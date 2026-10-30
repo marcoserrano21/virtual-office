@@ -72,8 +72,8 @@ A cron trigger runs every 5 minutes and writes a heartbeat. The header only warn
 4. Push a test status and watch the bot walk.
 
 ## Deploying
-1. Set `CLOUDFLARE_API_TOKEN` in your shell (never in a file here). Look up the account id with the API and export it as `CLOUDFLARE_ACCOUNT_ID`.
-2. `npm run deploy` (builds the office and `/demo`, stamps the deploy time shown in the About panel, then runs `wrangler deploy`)
+1. Set `CLOUDFLARE_API_TOKEN` in your shell (never in a file here). Wrangler also needs `CLOUDFLARE_ACCOUNT_ID` set right next to it, or deploys and `secret put` fail. Look up the account id with the API and export both in the same shell.
+2. `npm run deploy` (builds the office and `/demo`, stamps the deploy time as epoch ms for the About panel, then runs `wrangler deploy`). The About panel also reads older ISO stamps, and `npm run test:unit` checks both.
 3. Set the secrets by piping, so they never land in a file or your shell history:
    ```
    printf '%s' "$OFFICE_SITE_PASSWORD" | npx wrangler secret put SITE_PASSWORD

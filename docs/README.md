@@ -1,8 +1,10 @@
 # Domain Expansion
 
-Step inside. 23 bots, one domain, zero misses.
+Step inside. 25 bots, one domain, zero misses.
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
+
+The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 
@@ -10,10 +12,10 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 
 | Path | What it is |
 | --- | --- |
-| `src/team.ts` | The team. Names, titles, colors, departments, bot ids. Edit here. |
+| `src/team.ts` | The team. Names, titles, departments, who reports to who, roles, skills, looks, bot ids. Edit here. The header count is worked out from this list. |
 | `src/main.ts` | Front end entry: renderer, camera, polling, picking, simulation button. |
 | `src/scene/` | Everything 3D: the room, the bots, textures, screens, materials. |
-| `src/ui.ts` | Name tags, the bot card, the header summary. |
+| `src/ui.ts` | Name tags, the profile card (Role, Responsibilities, Team, Skills), the header summary. |
 | `src/ui/hud.ts` | Activity feed, filters, search, shortcuts, feed pill, settings, help, About panels, screen-reader list. |
 | `src/copy.ts` | Every bit of user-facing copy, including the About Me card and the footer. |
 | `src/time.ts`, `src/sound.ts`, `src/prefs.ts` | Orlando time and after-hours, the opt-in sounds, saved settings. |
@@ -22,13 +24,15 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 | `worker/` | The Worker, the Durable Object, login page, session crypto. |
 | `scripts/status.sh`, `scripts/status.mjs` | How a bot reports its status. |
 | `scripts/usage.sh` | Post a usage reading to the wall board. |
-| `scripts/screenshots.mjs` | Playwright check: logs in, takes screenshots, does the idle pixel diff, tag overlap, tap and round 2 checks, and the demo checks. |
+| `scripts/screenshots.mjs` | Playwright check: logs in, takes screenshots, does the idle pixel diff, tag overlap, tap, round 2 and round 3 (offices, profile card tabs and keys) checks, and the demo checks. |
+| `scripts/budget.mjs` | The perf budget check. Fails if a phone frame hits 100 draw calls or a phone load with the CPU slowed 4x goes over 3 seconds. Rules in `docs/perf-budget.md`. |
+| `scripts/test-deployed.mjs` | Unit test for the deploy time stamp in the About panel. |
 | `scripts/perf.mjs`, `scripts/profile-load.mjs` | Frame rate, CPU and draw call harness, and the login to office load timer. |
 | `scripts/lighthouse.mjs` | Lighthouse on the local office and demo, mobile and desktop. Reports go in `docs/lighthouse/`. |
 | `scripts/seed-local.mjs` | Pushes a few test statuses into your local dev office. Local only. |
 | Figma | [Domain Expansion design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office): tokens, wireframes, bot roster. |
 | `docs/` | All the docs. Start with ARCHITECTURE and WORKFLOWS. Features are in `docs/FEATURES.md`, the story is in `docs/case-study.md`, scores are in `docs/lighthouse/`. Bots follow `docs/BOT-STATUS-RULE.md`. |
-| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. |
+| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. `v130-*` are from 1.3.0 on my local dev setup. The other `local-*` files and `local-report.json` are from 1.2.0 and still use the old bot names. |
 
 ## Run it locally
 
@@ -72,9 +76,44 @@ Open `/demo` for a public copy of the office on sample data. It says "Sample dat
 ```
 npm run typecheck
 npm run build
+npm test             # unit test, budget check and screenshot checks in a row
+npm run test:unit
 npm run shots        # needs wrangler dev running on :8787
+npm run test:budget  # fails if the phone goes over budget
 npm run perf
 npm run lighthouse
 ```
 
-Details in `docs/TESTING.md`.
+Details in `docs/TESTING.md`. The perf budget is in `docs/perf-budget.md`.
+
+## The team
+
+Me plus 25 bots. Private office means C-suite, everyone else is on the open floor.
+
+| Bot | Character | Title | Department | Where | Reports to |
+| --- | --- | --- | --- | --- | --- |
+| Lelouch vi Britannia | Lelouch, from Code Geass | CEO | Leadership | Private office | Marco |
+| Senku Ishigami | Senku, from Dr. Stone | CFO | Finance | Private office | Lelouch |
+| Erwin Smith | Erwin, from Attack on Titan | COO | Operations | Private office | Lelouch |
+| Denji | Denji, from Chainsaw Man | CMO | Marketing | Private office | Lelouch |
+| Chrome | Chrome, from Dr. Stone | CTO | Technology | Private office | Lelouch |
+| Frieren | Frieren, from Frieren: Beyond Journey's End | CDO | Design | Private office | Lelouch |
+| Armin Arlert | Armin, from Attack on Titan | CAO (Analytics) | Analytics | Private office | Lelouch |
+| Tenya Iida | Iida, from My Hero Academia | CCO (Compliance) | Compliance | Private office | Lelouch |
+| Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | CSO (Strategy) | Strategy | Private office | Lelouch |
+| Yuta Okkotsu | Yuta, from Jujutsu Kaisen | CAIO (AI) | AI | Private office | Lelouch |
+| Killua | Killua, from Hunter x Hunter | Lead Bot, Product | Product | Open floor | Marco |
+| Shikamaru Nara | Shikamaru, from Naruto | Product Lead | Product | Open floor | Lelouch |
+| Nami | Nami, from One Piece | Client Partner | Clients | Open floor | Lelouch |
+| Yor Forger | Yor, from Spy x Family | Advisor, Customer Experience Specialist | Clients | Open floor | Killua |
+| Ai Hoshino | Ai, from Oshi no Ko | Launch Lead | Marketing | Open floor | Denji |
+| Nobara Kugisaki | Nobara, from Jujutsu Kaisen | X Strategist | Marketing | Open floor | Denji |
+| Izuku Midoriya | Izuku, from My Hero Academia | X Growth Coach | Marketing | Open floor | Denji |
+| Mitsuri Kanroji | Mitsuri, from Demon Slayer | LinkedIn Strategist | Marketing | Open floor | Denji |
+| Sung Jin-Woo | Jin-Woo, from Solo Leveling | Bot Recruiter | AI | Open floor | Yuta |
+| Hange Zoë | Hange, from Attack on Titan | Research Analyst | Research | Open floor | Denji |
+| Fern | Fern, from Frieren | UI Engineer | Engineering | Open floor | Chrome |
+| Kafka Hibino | Kafka, from Kaiju No. 8 | Demo Builder | Engineering | Open floor | Not set in its profile yet |
+| Nanami Kento | Nanami, from Jujutsu Kaisen | Site Auditor | Design | Open floor | Frieren |
+| Rohan Kishibe | Rohan, from JoJo's Bizarre Adventure | Art Director | Design | Open floor | Frieren |
+| Gojo Satoru | Gojo, from Jujutsu Kaisen | Motion Designer | Design | Open floor | Frieren |

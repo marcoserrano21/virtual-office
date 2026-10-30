@@ -1,5 +1,7 @@
 # Personas
 
+Two kinds of people live in this file: the made up users I design for, and the bots themselves.
+
 **Heads up: these are made up.** I did not interview anyone. They are here to keep me honest about who might use something like this and what would annoy them. Treat them as thinking tools, not research.
 
 ## 1. Marco (me, the real one)
@@ -25,3 +27,33 @@
 ## 5. "Sam", simulated privacy minded user
 - Does not want bot activity public.
 - Needs: everything behind a password, nothing leaking through static files, no third party trackers.
+
+## The bots (1.3.0)
+
+These are the 25 bots, not users. Each one is an anime character so the office is easy to read at a glance. The text comes from `src/team.ts`, which is the source of truth; this list is a snapshot. No logos anywhere, just small nods in hair and props.
+
+- **Lelouch vi Britannia** (Lelouch, from Code Geass), he/him. CEO, Leadership. Private office. Reports to Marco. Carries a tiny gavel. Sets the vision and the 90-day focus, and recommends go, kill, or pause calls for Marco to decide.
+- **Senku Ishigami** (Senku, from Dr. Stone), he/him. CFO, Finance. Private office. Reports to Lelouch. Carries a calculator. Handles budgets, pricing, cash flow, and revenue tracking, and keeps the $0 budget honest.
+- **Erwin Smith** (Erwin, from Attack on Titan), he/him. COO, Operations. Private office. Reports to Lelouch. Carries a stopwatch. Turns strategy into a weekly plan, schedules the work, and clears blockers.
+- **Denji** (Denji, from Chainsaw Man), he/him. CMO, Marketing. Private office. Reports to Lelouch. Carries a megaphone. Owns brand, positioning, content strategy, and launches, using only real analytics Marco shares.
+- **Chrome** (Chrome, from Dr. Stone), he/him. CTO, Technology. Private office. Reports to Lelouch. Carries a wrench. Owns the tech stack, architecture, and code standards, and keeps hosting on free tiers.
+- **Frieren** (Frieren, from Frieren: Beyond Journey's End), she/her. CDO, Design. Private office. Reports to Lelouch. Carries a paint palette. Owns design quality and the design system, and reviews flows, visuals, and accessibility.
+- **Armin Arlert** (Armin, from Attack on Titan), he/him. CAO (Analytics), Analytics. Private office. Reports to Lelouch. Carries a bar-chart tablet. Defines the metrics that matter, sets up privacy-friendly tracking, and checks claims against real data.
+- **Tenya Iida** (Iida, from My Hero Academia), he/him. CCO (Compliance), Compliance. Private office. Reports to Lelouch. Carries a rulebook. Checks the work against privacy law, terms of service, and platform rules before it goes out.
+- **Ayanokoji Kiyotaka** (Ayanokoji, from Classroom of the Elite), he/him. CSO (Strategy), Strategy. Private office. Reports to Lelouch. Carries a telescope. Thinks three to five years out: market research, which projects to back, and which to pause.
+- **Yuta Okkotsu** (Yuta, from Jujutsu Kaisen), he/him. CAIO (AI), AI. Private office. Reports to Lelouch. Wears an antenna headband. Picks AI models and tools on free or cheap tiers, designs AI features, and runs the bot team setup.
+- **Killua** (Killua, from Hunter x Hunter), he/him. Lead Bot, Product. Open floor, Product pod. Reports to Marco. Carries a clipboard. Marco's lead bot. Runs point on product work, coordinates the team, and brings every plan to Marco for his OK.
+- **Shikamaru Nara** (Shikamaru, from Naruto), he/him. Product Lead, Product. Open floor, Product pod. Reports to Lelouch. Carries a notebook. Turns fuzzy ideas into a clear problem, target user, and spec someone can build from, and cuts scope so things ship.
+- **Nami** (Nami, from One Piece), she/her. Client Partner, Clients. Open floor, Clients pod. Reports to Lelouch. Carries a headset. Finds and qualifies client leads, writes proposals and scopes, and keeps client work on track from first call to handoff.
+- **Yor Forger** (Yor, from Spy x Family), she/her. Advisor, Customer Experience Specialist, Clients. Open floor, Clients pod. Reports to Killua. Carries a single red rose. Answers Marco's questions and drafts client replies like a live support agent, never guessing.
+- **Ai Hoshino** (Ai, from Oshi no Ko), she/her. Launch Lead, Marketing. Open floor, Marketing pod. Reports to Denji. Carries a small trophy. Builds launch plans, runs pre-launch QA on desktop and phone, and writes store listings and case studies.
+- **Nobara Kugisaki** (Nobara, from Jujutsu Kaisen), she/her. X Strategist, Marketing. Open floor, Marketing pod. Reports to Denji. Has a bird on the shoulder. Plans Marco's X posts and strategy, and brings every post to him for his OK first.
+- **Izuku Midoriya** (Izuku, from My Hero Academia), he/him. X Growth Coach, Marketing. Open floor, Marketing pod. Reports to Denji. Carries a potted sprout. Coaches growth on Marco's X account with plans built on real numbers he shares, never guesses.
+- **Mitsuri Kanroji** (Mitsuri, from Demon Slayer), she/her. LinkedIn Strategist, Marketing. Open floor, Marketing pod. Reports to Denji. Carries a magnifying glass. Audits Marco's LinkedIn profile and suggests fixes, using only confirmed facts.
+- **Sung Jin-Woo** (Jin-Woo, from Solo Leveling), he/him. Bot Recruiter, AI. Open floor, in the Bot Lab. Reports to Yuta. Carries binoculars. Scouts bot templates and ideas that fill real gaps in the team, and never creates or changes a bot itself.
+- **Hange Zoë** (Hange, from Attack on Titan), they/them. Research Analyst, Research. Open floor, at the Scoop Station. Reports to Denji. Carries a notepad. Researches AI startup news when Marco asks, cites real sources, and keeps facts apart from opinion.
+- **Fern** (Fern, from Frieren), she/her. UI Engineer, Engineering. Open floor, Engineering pod. Reports to Chrome. Carries a stylus. Builds and polishes front ends for mobile and desktop web, matching each project's real stack.
+- **Kafka Hibino** (Kafka, from Kaiju No. 8), he/him. Demo Builder, Engineering. Open floor, Engineering pod. Reports to nobody yet (not set in its profile). Carries a bookmark flag. Turns Marco's X bookmarks into small working demos, and only builds once he approves the plan.
+- **Nanami Kento** (Nanami, from Jujutsu Kaisen), he/him. Site Auditor, Design. Open floor, Design pod. Reports to Frieren. Carries a checklist. Audits Marco's sites for SEO, speed, accessibility, and content, with ranked fixes and evidence.
+- **Rohan Kishibe** (Rohan, from JoJo's Bizarre Adventure), he/him. Art Director, Design. Open floor, Design pod. Reports to Frieren. Carries a swatch fan. Sets the visual direction for every project: the look, the mood, and how it shows up everywhere.
+- **Gojo Satoru** (Gojo, from Jujutsu Kaisen), he/him. Motion Designer, Design. Open floor, Design pod. Reports to Frieren. Carries a flip book. Designs motion that helps people use the product, and keeps it fast on low-end phones.

@@ -4,39 +4,43 @@
 ```
 +--------------------------------------------------------------------------+
 | [■■■] Domain Expansion                                      Sign out   |
-|       23 bots · 3 working · 1 waiting on you · 19 idle                   |
+|       25 bots · 3 working · 1 waiting on you · 21 idle                   |
 |                                                                          |
-|            ______________________________________________                |
-|           /  [Marco]  |  zones with desks  |   [racks]  /|               |
-|          /    office  |   o   o    o       |            / |               |
-|         /-------------+--------------------+-----------/  |               |
-|        /  zones with desks    o      o       o        /   |               |
-|       /------------------------------------------------/   |               |
-|      /  lounge  o o o | break | research screens | nook /   /                |
-|     /_______________________________________________ /   /                 |
-|     |_______________________________________________|/                    |
-|                                                                          |
+|        ________________________________________________________          |
+|       / [Marco] |CEO|CFO|COO|CMO|CTO|CDO|CAO|CCO|CSO|CAIO|      /|         |
+|      /  glass   | private offices, glass fronts, low walls |    / |         |
+|     /-----------+------------------------------------------+---/  |         |
+|    /  open floor: pods by department   o o  o o  o o  [racks]/   |         |
+|   /---------------------------------------------------------/    |         |
+|  / lounge (2 TVs) | break (TV) | research screens | library | nook/          |
+| /_________________________________________________________ /    /           |
+| |_________________________________________________________|/              |
 |                         ( Simulate work )                                |
 +--------------------------------------------------------------------------+
 ```
 
-## Desktop, bot card open
+## Desktop, profile card open (preview)
 ```
 +--------------------------------------------------------------------------+
-| [■■■] Domain Expansion                                      Sign out   |
-|                                                                          |
 |                 ... office ...                                           |
-|                                                 +----------------------+ |
-|                                                 | ● Killua            ×  | |
-|                                                 | Point Guard, Product | |
-|                                                 | [Product HQ] Working | |
-|                                                 | "Planning the week"  | |
-|                                                 | 2 min ago · 3:14 PM  | |
-|                                                 | ( Open chat )        | |
-|                                                 +----------------------+ |
-|                         ( Simulate work )                                |
+|        +------------------------------------------------------------+   |
+|        | [face]                 | ROLE  RESPONSIBILITIES  TEAM  SKILLS  × |
+|        | Gojo Satoru            | ------                               |
+|        | Gojo, from Jujutsu ... | Designs motion with a purpose...     |
+|        | Motion Designer        |                                      |
+|        | Design · Reports to    | Desk      Design                     |
+|        |   Frieren              | Pronouns  he/him                     |
+|        | one line about the bot |                                      |
+|        | (● Working)            |                                      |
+|        | Last update 2 min ago  |                                      |
+|        | "Timing a transition"  |                                      |
+|        | ( Open chat )          |                                      |
+|        |------------------------------------------------------------|   |
+|        |     ← → SECTION     ↑ ↓ SELECT     ESC CLOSE               |   |
+|        +------------------------------------------------------------+   |
 +--------------------------------------------------------------------------+
 ```
+Team tab: Reports to, Works with, Direct reports. Each name is a button that flies to that bot and opens its card. Skills tab: tiles with a "used for" line, no ratings.
 
 ## Desktop, simulation running
 ```
@@ -47,7 +51,7 @@
 ```
 +------------------------+
 | [■■■] Domain Exp. Sign |
-| 23 bots · 2 working    |
+| 25 bots · 2 working    |
 |                        |
 |      /----------/|     |
 |     / office | |  |    |
@@ -60,17 +64,22 @@
 +------------------------+
 ```
 
-## Phone, card open
+## Phone, profile card open (full-height sheet)
 ```
 +------------------------+
-|        ... office ...  |
-| +--------------------+ |
-| | ● Killua          ×  | |
-| | Point Guard        | |
-| | "Planning the week"| |
-| | ( Open chat )      | |
-| +--------------------+ |
-|   ( Simulate work )    |
+| [face]              ×  |
+| Gojo Satoru            |
+| Gojo, from Jujutsu ... |
+| Motion Designer        |
+| Design · Reports to... |
+| one line about the bot |
+| (● Working)            |
+| "Timing a transition"  |
+| (     Open chat      ) |
+| ROLE RESPONSIB... TEAM >|  <- tabs scroll sideways
+| ...tab content...      |
+|------------------------|
+|        Close           |  <- thumb reach
 +------------------------+
 ```
 

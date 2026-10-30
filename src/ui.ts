@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEAM, COLORS, type TeamMember } from './team';
+import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { formatET } from './scene/textures';
 import { ABOUT_ME } from './copy';
@@ -37,7 +37,7 @@ export function relTime(ms: number | null, now = Date.now()) {
 
 // ---------- tags ----------
 
-interface TagEl { el: HTMLDivElement; key: string; st: string; stale: boolean; line: string; x: number; y: number; w: number; h: number; vis: boolean; expanded: boolean; faded: boolean }
+interface TagEl { el: HTMLDivElement; key: string; st: string; stale: boolean; line: string; x: number; y: number; w: number; h: number; vis: boolean; expanded: boolean; faded: boolean; hiddenAt: number; boostUntil: number }
 
 export class Tags {
   private tags = new Map<string, TagEl>();
@@ -49,7 +49,7 @@ export class Tags {
       const el = document.createElement('div');
       el.className = 'tag' + (a.isLead ? ' lead' : '');
       host.appendChild(el);
-      this.tags.set(a.member.botId, { el, key: '', st: '', stale: false, line: '', x: -1, y: -1, w: 0, h: 0, vis: true, expanded: false, faded: false });
+      this.tags.set(a.member.botId, { el, key: '', st: '', stale: false, line: '', x: -1, y: -1, w: 0, h: 0, vis: true, expanded: false, faded: false, hiddenAt: 0, boostUntil: 0 });
     }
   }
 
@@ -90,7 +90,7 @@ export class Tags {
   private placed: TagEl[] = [];
   private order = (p: { pri: number; depth: number }, q: { pri: number; depth: number }) => q.pri - p.pri || p.depth - q.depth;
 
-  update(camera: THREE.Camera, width: number, height: number, selected: string | null) {
+  update(camera: THREE.Camera, width: number, height: number, selected: string | null, now = performance.now()) {
     const items = this.items;
     if (items.length !== this.agents.length) {
       items.length = 0;
@@ -108,6 +108,11 @@ export class Tags {
       it.y = Math.round((-this.v.y * 0.5 + 0.5) * height - t.h);
       const id = a.member.botId;
       it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : a.eff.state === 'waiting' ? 2.2 : a.eff.state !== 'idle' ? 2 : 1;
+      // No tag stays hidden for good: one that has been crowded out for a while takes a
+      // turn on top for a few seconds, and whoever it bumps waits for its own turn.
+      if (!it.ok || t.faded || it.pri >= 3) t.hiddenAt = 0;
+      else if (!t.vis && t.hiddenAt && now - t.hiddenAt > TURN_WAIT_MS && now >= t.boostUntil) t.boostUntil = now + TURN_HOLD_MS;
+      if (now < t.boostUntil && it.ok && !t.faded && it.pri < 3) it.pri = 2.9;
       it.depth = this.v.z;
     }
     items.sort(this.order);
@@ -128,6 +133,8 @@ export class Tags {
         }
       }
       if (vis !== t.vis) { t.vis = vis; t.el.classList.toggle('hidden', !vis); }
+      if (vis || !it.ok) t.hiddenAt = 0;
+      else if (!t.hiddenAt) t.hiddenAt = now;
       if (x !== t.x || y !== t.y) {
         t.x = x; t.y = y;
         t.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
@@ -153,6 +160,8 @@ export class Tags {
   }
 }
 
+/** A crowded-out tag waits this long, then shows for TURN_HOLD_MS while another one waits. */
+export const TURN_WAIT_MS = 6000, TURN_HOLD_MS = 5000;
 /** Gap kept between tags, in px. */
 const MX = 6, MY = 3;
 /** Where a tag may move to dodge another one, in tag widths / heights. Small on purpose. */
@@ -160,74 +169,156 @@ const NUDGES: [number, number][] = [[0, 0], [0, -1], [-0.5, 0], [0.5, 0], [-0.5,
 
 // ---------- card ----------
 
+type TabId = 'role' | 'resp' | 'team' | 'skills' | 'about' | 'projects';
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'role', label: 'Role' }, { id: 'resp', label: 'Responsibilities' }, { id: 'team', label: 'Team' }, { id: 'skills', label: 'Skills' },
+];
+const ME_TABS: { id: TabId; label: string }[] = [
+  { id: 'about', label: 'About me' }, { id: 'projects', label: 'Projects' }, { id: 'team', label: 'Team' },
+];
+
+/** A small voxel face in CSS that matches the bot's 3D look (hair, skin, shirt). */
+function portrait(m: TeamMember, skin: string, hair: string, hair2: string) {
+  const pieces = new Set(m.look?.pieces ?? ['short']);
+  const has = (p: string) => pieces.has(p as never);
+  const parts = [
+    has('long') ? '<i class="pv-long"></i>' : '',
+    has('twin') ? '<i class="pv-twin l"></i><i class="pv-twin r"></i>' : '',
+    has('pony') ? '<i class="pv-pony"></i>' : '',
+    '<i class="pv-shirt"></i><i class="pv-head"></i><i class="pv-eye l"></i><i class="pv-eye r"></i><i class="pv-cap"></i>',
+    has('sides') || has('bob') ? `<i class="pv-side l${has('bob') ? ' bob' : ''}"></i><i class="pv-side r${has('bob') ? ' bob' : ''}"></i>` : '',
+    has('bangs') ? '<i class="pv-bangs"></i>' : '',
+    has('spiky') ? '<i class="pv-spike a"></i><i class="pv-spike b"></i><i class="pv-spike c"></i>' : '',
+    has('band') ? '<i class="pv-band"></i>' : '',
+    has('glasses') ? '<i class="pv-glasses"></i>' : '',
+  ].join('');
+  return `<div class="portrait" aria-hidden="true" style="--skin:${skin};--hair:${hair};--hair2:${hair2};--shirt:${COLORS[m.color]}">${parts}</div>`;
+}
+
+/**
+ * The profile card. Left column: who the bot is and its live status. Right: four tabs
+ * (Role, Responsibilities, Team, Skills). Keyboard: left and right switch tabs, up and
+ * down move through the items in a tab, Esc closes. Tab and Shift+Tab stay inside.
+ * Status updates patch the left column in place, so the open tab and focus never jump.
+ */
 export class Card {
   botId: string | null = null;
   private typing: ReturnType<typeof setInterval> | null = null;
   private shownKey = '';
+  private builtFor = '';
+  private tab: TabId = 'role';
+  private returnFocus: HTMLElement | null = null;
   /** Return true when something on top (a panel) should get Esc first. */
   escGuard: () => boolean = () => false;
+  /** Set by main: open another bot's card and fly the camera to it. */
+  onJump: (botId: string) => void = () => undefined;
 
   constructor(private el: HTMLElement, private onClose: () => void) {
+    el.setAttribute('role', 'dialog');
+    el.removeAttribute('aria-live');
     el.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-close]')) this.close();
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-close]')) { this.close(); return; }
+      const tab = t.closest<HTMLElement>('[role=tab]');
+      if (tab) { this.select(tab.dataset.tab as TabId, true); return; }
+      const jump = t.closest<HTMLElement>('[data-jump]');
+      if (jump) this.onJump(jump.dataset.jump!);
     });
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.botId && !this.escGuard()) this.close(); });
+    el.addEventListener('keydown', (e) => this.keys(e));
+    window.addEventListener('keydown', (e) => {
+      if (!this.botId || e.defaultPrevented || this.el.contains(document.activeElement)) return;
+      if (e.key === 'Escape' && !this.escGuard()) this.close();
+      // arrows work while the card is open even before it has focus, unless typing somewhere
+      const typing = (document.activeElement as HTMLElement | null)?.closest('input, textarea, select');
+      if (!typing && !this.escGuard() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); this.step(e.key === 'ArrowRight' ? 1 : -1); }
+    });
+  }
+
+  private tabs(): { id: TabId; label: string }[] { return this.el.classList.contains('me') ? ME_TABS : TABS; }
+
+  private step(dir: number) {
+    const list = this.tabs();
+    const i = list.findIndex((t) => t.id === this.tab);
+    this.select(list[(i + dir + list.length) % list.length].id, true);
+  }
+
+  private select(id: TabId, focusTab: boolean) {
+    this.tab = id;
+    for (const t of this.el.querySelectorAll<HTMLElement>('[role=tab]')) {
+      const on = t.dataset.tab === id;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      if (on && focusTab) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }
+    for (const p of this.el.querySelectorAll<HTMLElement>('[role=tabpanel]')) p.hidden = p.dataset.tab !== id;
+  }
+
+  private keys(e: KeyboardEvent) {
+    if (e.key === 'Escape') { if (!this.escGuard()) { e.stopPropagation(); this.close(); } return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); this.step(e.key === 'ArrowRight' ? 1 : -1); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const panel = this.el.querySelector<HTMLElement>('[role=tabpanel]:not([hidden])');
+      const items = panel ? [...panel.querySelectorAll<HTMLElement>('[data-item]')] : [];
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)));
+      items[next].focus();
+      items[next].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (e.key === 'Tab') {
+      // focus trap: Tab and Shift+Tab cycle inside the card
+      const f = [...this.el.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]')].filter((x) => x.tabIndex >= 0 && x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
   }
 
   open(a: BotAgent, focus = false) {
+    if (!this.botId && document.activeElement instanceof HTMLElement && !this.el.contains(document.activeElement)) this.returnFocus = document.activeElement;
+    if (this.botId !== a.member.botId) this.tab = a.isLead ? 'about' : 'role';
     this.botId = a.member.botId;
     this.shownKey = '';
+    this.builtFor = '';
     this.refresh(a);
     this.el.hidden = false;
-    if (focus) this.el.querySelector<HTMLElement>('[data-close]')?.focus({ preventScroll: true });
+    if (focus) this.el.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus({ preventScroll: true });
   }
 
   close() {
     this.botId = null;
+    this.builtFor = '';
     this.el.hidden = true;
     if (this.typing) clearInterval(this.typing);
     this.typing = null;
     this.onClose();
+    if (this.returnFocus?.isConnected) this.returnFocus.focus({ preventScroll: true });
+    this.returnFocus = null;
   }
 
+  /** Builds the card once per bot; later calls only patch the live status. */
   refresh(a: BotAgent) {
     if (a.member.botId !== this.botId) return;
-    if (a.isLead) { this.aboutMe(); return; }
+    if (a.isLead) { this.aboutMe(a); return; }
     const m: TeamMember = a.member;
+    if (this.builtFor !== m.botId) this.build(a);
     const area = a.breakArea;
     const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000), area].join('|');
     if (key === this.shownKey) return;
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
-    this.el.classList.remove('me');
     this.el.setAttribute('aria-label', `${m.name}, ${stateLabel(a)}`);
-    const color = COLORS[m.color];
     const waiting = a.eff.state === 'waiting';
-    // A deep link into the Grok Bot app. There is no approve button here on purpose: the
-    // bots never read approvals from this site, so a button would only pretend.
-    const href = `grokbot://app/v1/agent?id=${encodeURIComponent(m.botId)}`;
-    const chat = uiFlags.demo
-      ? `<div class="actions"><span class="btn ghost" aria-disabled="true">Open chat (off in the demo)</span></div>`
-      : `<div class="actions"><a class="btn${waiting ? ' warm' : ''}" href="${href}">Open chat</a></div>`;
-    const ask = waiting ? `<p class="ask"><span class="qmark" aria-hidden="true">?</span>Waiting on you. Open the chat to approve or reply.</p>` : '';
-    const updated = a.eff.updatedAt ? `Last updated ${relTime(a.eff.updatedAt)} · ${formatET(a.eff.updatedAt)}` : 'No update yet';
-    this.el.innerHTML = `
-      <div class="top">
-        <div class="portrait" style="background:${color}"></div>
-        <div><h2>${esc(m.name)}</h2><div class="title">${esc(m.title)}</div></div>
-        <button class="close" type="button" data-close aria-label="Close">×</button>
-      </div>
-      <p class="about">${esc(m.about)}</p>
-      <div class="meta">
-        <span class="chip">${esc(m.department)}</span>
-        <span class="chip"><span class="dot" style="background:${STATE_COLOR[a.eff.state]}"></span>${esc(stateLabel(a))}</span>
-        ${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}
-      </div>
-      ${ask}
-      <div class="speech${a.eff.line ? '' : ' empty'}" data-speech></div>
-      <div class="updated">${esc(updated)}</div>
-      ${chat}`;
-    const sp = this.el.querySelector<HTMLElement>('[data-speech]')!;
+    const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
+    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot" style="background:${STATE_COLOR[a.eff.state]}"></span>${esc(stateLabel(a))}</span>${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}`;
+    q('[data-updated]').textContent = a.eff.updatedAt ? `Last update ${relTime(a.eff.updatedAt)}, ${formatET(a.eff.updatedAt)}` : 'No update yet';
+    q('[data-ask]').innerHTML = waiting ? `<p class="ask"><span class="qmark" aria-hidden="true">?</span>Waiting on you. Open the chat to approve or reply.</p>` : '';
+    this.el.querySelector('a.btn')?.classList.toggle('warm', waiting);
+    const sp = q('[data-speech]');
+    sp.classList.toggle('empty', !a.eff.line);
     // The note is the bot's real line. Without one, idle bots just say where they are.
     const text = a.eff.line || (a.eff.state === 'idle' ? (area ? `On break in the ${area}.` : 'Heading out for a break.') : 'No note.');
     if (this.typing) clearInterval(this.typing);
@@ -242,25 +333,101 @@ export class Card {
     }, 22);
   }
 
-  /** Marco's own card: a short About Me. All the words live in copy.ts. */
-  private aboutMe() {
-    if (this.shownKey === 'me') return;
-    this.shownKey = 'me';
-    this.el.classList.add('me');
-    this.el.setAttribute('aria-label', `About ${ABOUT_ME.name}`);
-    const chips = ABOUT_ME.projects.map((p) => p.url
-      ? `<a class="chip pj" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}<span aria-hidden="true">↗</span></a>`
-      : `<span class="chip pj">${esc(p.name)}${p.note ? `<em>${esc(p.note)}</em>` : ''}</span>`).join('');
-    this.el.innerHTML = `
-      <div class="top">
-        <div class="portrait" style="background:${COLORS.gold}"></div>
-        <div><div class="eyebrow">About me</div><h2>${esc(ABOUT_ME.name)}</h2></div>
-        <button class="close" type="button" data-close aria-label="Close">×</button>
+  private shell(left: string, tabs: { id: TabId; label: string }[], panels: Record<string, string>, label: string) {
+    const id = (t: TabId) => `card-${t}`;
+    return `
+      <button class="close x" type="button" data-close aria-label="Close">×</button>
+      <div class="card-grid">
+        <div class="card-left top">${left}</div>
+        <div class="card-right">
+          <div class="tabs" role="tablist" aria-label="${esc(label)}">
+            ${tabs.map((t) => `<button type="button" role="tab" id="${id(t.id)}-tab" aria-controls="${id(t.id)}" data-tab="${t.id}" aria-selected="false" tabindex="-1">${esc(t.label)}</button>`).join('')}
+          </div>
+          ${tabs.map((t) => `<div class="tabpanel" role="tabpanel" id="${id(t.id)}" aria-labelledby="${id(t.id)}-tab" data-tab="${t.id}" hidden>${panels[t.id]}</div>`).join('')}
+        </div>
       </div>
+      <div class="hints" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd>Section</span><span><kbd>↑</kbd><kbd>↓</kbd>Select</span><span><kbd>Esc</kbd>Close</span></div>
+      <button class="close-bottom" type="button" data-close>Close</button>`;
+  }
+
+  private person(o: TeamMember) {
+    return `<li><button type="button" class="person" data-item data-jump="${esc(o.botId)}"><span class="sw" style="background:${COLORS[o.color]}"></span><span class="pn">${esc(o.name)}</span><span class="pt">${esc(o.title)}</span></button></li>`;
+  }
+
+  private teamPanel(m: TeamMember) {
+    const boss = m.reportsTo ? byKey(m.reportsTo) : null;
+    const reports = directReports(m);
+    const peers = collaborators(m).filter((o) => o.key !== m.reportsTo && o.reportsTo !== m.key);
+    const group = (title: string, list: TeamMember[], empty: string) =>
+      `<h3>${esc(title)}</h3>${list.length ? `<ul class="people">${list.map((o) => this.person(o)).join('')}</ul>` : `<p class="empty-note" data-item tabindex="-1">${esc(empty)}</p>`}`;
+    return (m.lead ? '' : group('Reports to', boss ? [boss] : [], 'Not set in its profile'))
+      + group('Works with', peers, 'Nobody named yet')
+      + group('Direct reports', reports, 'None');
+  }
+
+  private build(a: BotAgent) {
+    const m = a.member;
+    this.builtFor = m.botId;
+    this.el.classList.remove('me');
+    const c = a.avatar.colors;
+    const boss = m.reportsTo ? byKey(m.reportsTo) : null;
+    const sub = [m.subtitle, m.department, boss ? `Reports to ${boss.shortName}` : 'Reporting line not set'].filter(Boolean).join(' · ');
+    // A deep link into the Grok Bot app. There is no approve button here on purpose: the
+    // bots never read approvals from this site, so a button would only pretend.
+    const href = `grokbot://app/v1/agent?id=${encodeURIComponent(m.botId)}`;
+    const chat = uiFlags.demo
+      ? `<span class="btn ghost" aria-disabled="true">Open chat (off in the demo)</span>`
+      : `<a class="btn" href="${href}">Open chat</a>`;
+    const left = `
+      ${portrait(m, '#' + c.skin.getHexString(), '#' + c.hair.getHexString(), '#' + c.hair2.getHexString())}
+      <h2 id="card-name">${esc(m.name)}</h2>
+      <div class="from">${esc(m.shortName)}, from ${esc(m.from)}</div>
+      <div class="title">${esc(m.title)}</div>
+      <div class="sub">${esc(sub)}</div>
+      <p class="about">${esc(m.about)}</p>
+      <div class="meta" data-status></div>
+      <div class="updated" data-updated></div>
+      <div data-ask></div>
+      <div class="speech" data-speech></div>
+      <div class="actions">${chat}</div>`;
+    const panels = {
+      role: `<p class="role-text" data-item tabindex="-1">${esc(m.role || COMING_SOON)}</p><dl class="facts"><dt>Desk</dt><dd>${esc(m.desk)}</dd><dt>Pronouns</dt><dd>${esc(m.pronouns === 'they' ? 'they/them' : m.pronouns === 'she' ? 'she/her' : 'he/him')}</dd></dl>`,
+      resp: m.responsibilities.length ? `<ol class="resp">${m.responsibilities.map((r) => `<li data-item tabindex="-1">${esc(r)}</li>`).join('')}</ol>` : `<p class="empty-note">${COMING_SOON}</p>`,
+      team: this.teamPanel(m),
+      skills: m.skills.length ? `<ul class="skills">${m.skills.map((k) => `<li data-item tabindex="-1"><span class="sk">${esc(k.name)}</span><span class="uf">Used for: ${esc(k.usedFor)}</span></li>`).join('')}</ul>` : `<p class="empty-note">${COMING_SOON}</p>`,
+    };
+    this.el.innerHTML = this.shell(left, TABS, panels, `${m.name} profile`);
+    this.el.setAttribute('aria-labelledby', 'card-name');
+    this.select(this.tab, false);
+  }
+
+  /** Marco's own card: the About Me, in the same layout. All the words live in copy.ts. */
+  private aboutMe(a: BotAgent) {
+    if (this.builtFor === 'me') return;
+    this.builtFor = 'me';
+    this.el.classList.add('me');
+    const m = a.member;
+    const c = a.avatar.colors;
+    const chips = ABOUT_ME.projects.map((p) => p.url
+      ? `<li><a class="chip pj" data-item href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}<span aria-hidden="true">↗</span></a></li>`
+      : `<li><span class="chip pj" data-item tabindex="-1">${esc(p.name)}${p.note ? `<em>${esc(p.note)}</em>` : ''}</span></li>`).join('');
+    const left = `
+      ${portrait(m, '#' + c.skin.getHexString(), '#' + c.hair.getHexString(), '#' + c.hair2.getHexString())}
+      <div class="eyebrow">About me</div>
+      <h2 id="card-name">${esc(ABOUT_ME.name)}</h2>
+      <div class="title">${esc(m.title)}</div>
+      <div class="sub">Corner Office · Final say on every bot</div>
       <p class="headline">${esc(ABOUT_ME.headline)}</p>
-      <ul class="lines">${ABOUT_ME.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-      <div class="eyebrow">Projects</div>
-      <div class="meta projects">${chips}</div>`;
+      <div class="meta"><span class="chip status"><span class="dot" style="background:var(--s-lead)"></span>In charge</span></div>`;
+    const panels = {
+      about: `<ul class="lines">${ABOUT_ME.lines.map((l) => `<li data-item tabindex="-1">${esc(l)}</li>`).join('')}</ul>`,
+      projects: `<ul class="projects">${chips}</ul>`,
+      team: this.teamPanel(m),
+    };
+    this.el.innerHTML = this.shell(left, ME_TABS, panels, 'About Marco');
+    this.el.setAttribute('aria-labelledby', 'card-name');
+    this.el.setAttribute('aria-label', `About ${ABOUT_ME.name}`);
+    this.select(this.tab, false);
   }
 }
 

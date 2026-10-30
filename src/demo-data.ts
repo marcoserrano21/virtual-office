@@ -8,16 +8,17 @@ import { etMidnight } from './time';
 const PLAN: [string, BotState, string, number][] = [
   // shortName, state, line, minutes ago
   ['Killua', 'working', 'Lining up the sprint plan', 3],
-  ['Mamba Mode', 'waiting', 'Needs a yes on the spec', 6],
-  ['Big Boss', 'done', 'Quarter themes drafted', 9],
-  ['Ate Closer', 'working', 'Prepping a client call', 4],
-  ['Kuya', 'working', 'Clearing the ops queue', 2],
-  ['Glow Up', 'working', 'Drafting a post', 5],
-  ['Main Char', 'waiting', 'Ready for review', 12],
-  ['Chismis', 'done', 'Thread summarized', 18],
-  ['Lighthouse', 'error', 'Login expired', 7],
-  ['Stat Padder', 'working', 'Charting a trend', 1],
-  ['Pixel Pare', 'working', 'Nudging spacing on cards', 8],
+  ['Shikamaru', 'waiting', 'Needs a yes on the spec', 6],
+  ['Lelouch', 'done', 'Quarter themes drafted', 9],
+  ['Nami', 'working', 'Prepping a client call', 4],
+  ['Erwin', 'working', 'Clearing the ops queue', 2],
+  ['Izuku', 'working', 'Drafting a post', 5],
+  ['Denji', 'waiting', 'Ready for review', 12],
+  ['Hange', 'done', 'Thread summarized', 18],
+  ['Nanami', 'error', 'Login expired', 7],
+  ['Armin', 'working', 'Charting a trend', 1],
+  ['Fern', 'working', 'Nudging spacing on cards', 8],
+  ['Gojo', 'working', 'Timing a page transition', 10],
 ];
 
 export function demoSnapshot(now = Date.now()): Snapshot {

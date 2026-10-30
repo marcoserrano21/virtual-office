@@ -13,12 +13,13 @@ A cozy, warm little studio. Think a nice architect's model of an office. Soft li
 ## Zoning
 - Every zone sits on its own rug, with walkways of bare wood between them.
 - Each zone gets one or two things that say what it does, plus a plant or a lamp. No more than that, so there is room to breathe.
-- The Deal Room has a dark charcoal rug, a credenza with a lamp and a vase, and two linen guest chairs.
+- The C-suite sit in ten small private offices along the back wall, with glass fronts and low shared side walls. Dark wood desks, a lamp, a low shelf, a plant and one thing on the wall. Cozy and minimal.
+- Everyone else sits on the open floor in pods by department, on light oak desks, split by low planters.
 
 ## Color
 - Floor: light warm wood.
 - Walls: warm off white.
-- Rugs: one muted color per zone (sage, mustard, dusty blue, terracotta, plum, sand).
+- Rugs: four muted colors (oat, clay, sage, stone), one per zone.
 - Background: soft cream, so the room looks like it is floating on paper.
 - State colors are small and quiet: green dot for working, amber for waiting, a small red marker for error.
 
@@ -40,6 +41,8 @@ A cozy, warm little studio. Think a nice architect's model of an office. Soft li
 
 ## Bots
 - Simple blocky figures, matte, in their team color, each holding its own accessory.
+- Hair and build follow each bot's pronouns. The she bots mostly have longer hair and a narrower torso, the he bots shorter hair and the full width, and Hange (they) sits in between.
+- A few get a quiet nod to their character, never a logo: Gojo's white spiky hair and blindfold band, Frieren's silver twin tails, Denji's blond hair, Mitsuri's pink hair with green tips, Nami's long orange hair, Yor's single red rose.
 - Name tags are small and low contrast.
 - Idle means still. No idle bobbing, no breathing animation. That is on purpose so the idle view is calm and the pixel diff stays clean.
 

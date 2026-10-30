@@ -98,15 +98,25 @@ export function woodFloor(): THREE.CanvasTexture {
   return toTexture(c, { repeat: [5, 10 / 3] });
 }
 
-/** Woven rug with its department name lettered into the pile along the front edge. */
-export function rugTexture(zone: Zone): THREE.CanvasTexture {
-  const w = zone.rect.x1 - zone.rect.x0;
-  const d = zone.rect.z1 - zone.rect.z0;
-  const ppu = Math.min(RUG_PPU, Math.floor(2048 / Math.max(w, d)));
-  const W = Math.round(w * ppu);
-  const H = Math.round(d * ppu);
-  const { c, g } = canvas(W, H);
-  const r = rng(zone.id.length * 97 + W);
+// A small tile of tiny fibers, drawn once and laid over every rug as a pattern.
+// Drawing fibers one by one per rug used to be the single biggest chunk of startup work.
+let fiberTile: HTMLCanvasElement | null = null;
+function fibers(): HTMLCanvasElement {
+  if (fiberTile) return fiberTile;
+  const S = 384;
+  const { c, g } = canvas(S, S);
+  const r = rng(4242);
+  const n = Math.floor(S * S * 0.02);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = r() > 0.5 ? 'rgba(255,248,236,0.07)' : 'rgba(40,24,12,0.07)';
+    g.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2);
+  }
+  fiberTile = c;
+  return c;
+}
+
+/** Paint one woven rug (pile, borders, lettering band) into a W x H box at the origin. */
+function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number, ppu: number, pile: CanvasPattern) {
   const rad = 0.22 * ppu;
   g.save();
   g.beginPath();
@@ -114,14 +124,8 @@ export function rugTexture(zone: Zone): THREE.CanvasTexture {
   g.clip();
   g.fillStyle = zone.rug;
   g.fillRect(0, 0, W, H);
-  // pile texture: lots of tiny fibers
-  const fibers = Math.floor(W * H * 0.02);
-  for (let i = 0; i < fibers; i++) {
-    const v = r();
-    g.fillStyle = v > 0.5 ? 'rgba(255,248,236,0.07)' : 'rgba(40,24,12,0.07)';
-    g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2);
-  }
-  // borders
+  g.fillStyle = pile;
+  g.fillRect(0, 0, W, H);
   const inset = 0.16 * ppu;
   g.strokeStyle = zone.ink;
   g.globalAlpha = 0.55;
@@ -135,7 +139,6 @@ export function rugTexture(zone: Zone): THREE.CanvasTexture {
   g.roundRect(inset * 1.7, inset * 1.7, W - inset * 3.4, H - inset * 3.4, rad * 0.4);
   g.stroke();
   g.globalAlpha = 1;
-  // lettering band
   if (zone.label) {
     const bandTop = H - zone.band * ppu;
     const bandMid = H - zone.band * ppu * 0.5 - 0.04 * ppu;
@@ -165,15 +168,67 @@ export function rugTexture(zone: Zone): THREE.CanvasTexture {
       g.fillText(ch, x, bandMid);
       x += g.measureText(ch).width + tracking * size;
     }
-    g.globalAlpha = 1;
     // fibers over the letters so they read as woven, not printed
-    for (let i = 0; i < fibers * 0.25; i++) {
-      g.fillStyle = 'rgba(255,248,236,0.08)';
-      g.fillRect(r() * W, bandTop + r() * (H - bandTop), 1 + r() * 2, 1);
-    }
+    g.globalAlpha = 1;
+    g.fillStyle = pile;
+    g.fillRect(0, bandTop, W, H - bandTop);
   }
   g.restore();
-  return toTexture(c);
+}
+
+/** Round reading-nook rug. */
+function paintRound(g: CanvasRenderingContext2D, W: number) {
+  const R = W / 2;
+  g.fillStyle = '#ddd0b8';
+  g.beginPath(); g.arc(R, R, R - 2, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(110,90,66,0.35)';
+  g.lineWidth = Math.max(2, W / 85);
+  g.beginPath(); g.arc(R, R, R * 0.88, 0, Math.PI * 2); g.stroke();
+}
+
+export interface RugItem { zone?: Zone; round?: boolean; w: number; d: number }
+export interface RugAtlas { texture: THREE.CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] }
+
+/**
+ * Every rug in the room packed into one texture, so all rugs share one material and
+ * draw as a single mesh. Shelf packing, tallest first, with a transparent gutter.
+ */
+export function rugAtlas(items: RugItem[]): RugAtlas {
+  const MAX = 4096, PAD = 6;
+  let ppu = RUG_PPU;
+  type Placed = { x: number; y: number; W: number; H: number };
+  let placed: Placed[] = [];
+  let width = 0, height = 0;
+  const order = items.map((_, i) => i).sort((a, b) => items[b].d - items[a].d);
+  for (let tries = 0; tries < 30; tries++) {
+    placed = new Array(items.length);
+    const rowW = Math.min(MAX, Math.ceil(Math.sqrt(items.reduce((s, it) => s + it.w * it.d, 0)) * ppu * 1.25));
+    let x = PAD, y = PAD, rowH = 0;
+    width = 0;
+    for (const i of order) {
+      const W = Math.round(items[i].w * ppu), H = Math.round(items[i].d * ppu);
+      if (x + W + PAD > rowW) { x = PAD; y += rowH + PAD; rowH = 0; }
+      placed[i] = { x, y, W, H };
+      x += W + PAD;
+      rowH = Math.max(rowH, H);
+      width = Math.max(width, x);
+    }
+    height = y + rowH + PAD;
+    if (height <= MAX && width <= MAX) break;
+    ppu *= 0.9;
+  }
+  const { c, g } = canvas(width, height);
+  const pile = g.createPattern(fibers(), 'repeat')!;
+  items.forEach((it, i) => {
+    const p = placed[i];
+    g.save();
+    g.translate(p.x, p.y);
+    if (it.round) paintRound(g, p.W);
+    else paintRug(g, it.zone!, p.W, p.H, ppu, pile);
+    g.restore();
+  });
+  const uv = placed.map((p) => ({ u0: p.x / width, u1: (p.x + p.W) / width, v0: 1 - (p.y + p.H) / height, v1: 1 - p.y / height }));
+  return { texture: toTexture(c), uv };
 }
 
 export function plasterTexture(base: string, seed: number, repeat: [number, number]) {

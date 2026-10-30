@@ -1,22 +1,23 @@
 // In-browser "busy workday" for demos. Never talks to the API or the Durable Object.
-import { TEAM, type BotState, type Department } from './team';
+import { TEAM, type BotState } from './team';
 import type { Effective } from './scene/agents';
 
-const LINES: Record<Department, string[]> = {
+const LINES: Record<string, string[]> = {
   'Corner Office': ['Reviewing handoffs'],
-  'Product HQ': ['Sorting the backlog', 'Writing a one-page brief', 'Trimming scope for this week'],
-  'The Big Desk': ['Sketching the big picture', 'Lining up next quarter themes'],
-  'Coin Counting': ['Reconciling receipts', 'Checking subscriptions'],
-  'Ops Deck': ['Running the morning checklist', 'Clearing the ops queue'],
-  'Megaphone Row': ['Drafting a post', 'Tightening a hook', 'Lining up replies', 'Polishing a headline'],
-  'Gadget Garage': ['Fixing a flaky test', 'Wiring up an endpoint', 'Building a quick demo'],
-  'Swatch Studio': ['Nudging spacing on cards', 'Auditing a page'],
-  'Number Nook': ['Cleaning a spreadsheet', 'Charting a trend'],
-  'Rulebook Room': ['Reading the fine print', 'Checking a policy'],
-  'Far-Look Tower': ['Mapping long-term options', 'Scouting what is next'],
-  'Bot Lab': ['Tuning a prompt', 'Interviewing a new bot'],
-  'Scoop Station': ['Digging through sources', 'Summarizing a thread'],
-  'Deal Room': ['Prepping a client call', 'Following up on a proposal'],
+  Leadership: ['Sketching the big picture', 'Lining up next quarter themes'],
+  Finance: ['Reconciling receipts', 'Checking a pricing sheet'],
+  Operations: ['Running the morning checklist', 'Clearing the ops queue'],
+  Marketing: ['Drafting a post', 'Tightening a hook', 'Lining up replies', 'Polishing a headline'],
+  Technology: ['Reviewing an architecture note', 'Checking free-tier limits'],
+  Design: ['Nudging spacing on cards', 'Auditing a page', 'Timing a transition'],
+  Analytics: ['Cleaning a spreadsheet', 'Charting a trend'],
+  Compliance: ['Reading the fine print', 'Checking a policy'],
+  Strategy: ['Mapping long-term options', 'Scouting what is next'],
+  AI: ['Tuning a prompt', 'Interviewing a new bot'],
+  Product: ['Sorting the backlog', 'Writing a one-page brief', 'Trimming scope for this week'],
+  Clients: ['Prepping a client call', 'Following up on a proposal'],
+  Engineering: ['Fixing a flaky test', 'Wiring up an endpoint', 'Building a quick demo'],
+  Research: ['Digging through sources', 'Summarizing a thread'],
 };
 
 const WAIT_LINES = ['Needs a quick yes or no', 'Waiting on a decision', 'Ready for review'];
@@ -71,7 +72,7 @@ export class Simulation {
       const m = this.pick(this.bots);
       const cur = this.states.get(m.botId)?.state ?? 'idle';
       const roll = this.r();
-      const work = this.pick(LINES[m.department]);
+      const work = this.pick(LINES[m.department] ?? LINES.Product);
       if (this.ticks <= 4) {
         if (cur !== 'working') this.set(m.botId, 'working', work);
         continue;

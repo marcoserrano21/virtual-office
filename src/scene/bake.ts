@@ -11,10 +11,15 @@ export const VERTEX_COLOR_MAT = new THREE.MeshLambertMaterial({ vertexColors: tr
 const KEEP = new Set(['position', 'normal', 'uv']);
 const tmpColor = new THREE.Color();
 
-/** Geometry in the given space, with a plain position/normal/uv layout (+ color when asked). */
-export function flatten(mesh: THREE.Mesh, matrix: THREE.Matrix4, color?: THREE.Color): THREE.BufferGeometry {
+/**
+ * Geometry in the given space, with a plain position/normal/uv layout (+ color when asked).
+ * With indexed set, shared corners stay shared (a box is 24 vertices instead of 36), which
+ * cuts vertex work on phones; non-indexed sources get a plain 0..n-1 index so they still merge.
+ */
+export function flatten(mesh: THREE.Mesh, matrix: THREE.Matrix4, color?: THREE.Color, indexed = false): THREE.BufferGeometry {
   const src = mesh.geometry;
-  const g = src.index ? src.toNonIndexed() : src.clone();
+  const g = indexed ? src.clone() : src.index ? src.toNonIndexed() : src.clone();
+  if (indexed && !g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
   for (const k of Object.keys(g.attributes)) if (!KEEP.has(k)) g.deleteAttribute(k);
   const n = g.attributes.position.count;
   if (!g.attributes.normal) g.computeVertexNormals();
@@ -53,7 +58,7 @@ export function mergeGroup(group: THREE.Object3D, material: THREE.Material = VER
  * left alone (clock hands). Plain colored materials merge into one vertex-colored mesh,
  * textured ones merge per texture, glowing or see-through ones merge per material.
  */
-export function bakeStatic(root: THREE.Object3D): { drawables: number } {
+export async function bakeStatic(root: THREE.Object3D, yieldFn?: () => Promise<void>): Promise<{ drawables: number }> {
   root.updateMatrixWorld(true);
   const buckets = new Map<string, { mat: THREE.Material; vc: boolean; parts: THREE.BufferGeometry[]; order: number }>();
   const remove: THREE.Mesh[] = [];
@@ -84,7 +89,7 @@ export function bakeStatic(root: THREE.Object3D): { drawables: number } {
       b = { mat: m, vc, parts: [], order: mesh.renderOrder };
       buckets.set(key, b);
     }
-    b.parts.push(flatten(mesh, mesh.matrixWorld, vc ? tmpColor.copy(mt.color) : undefined));
+    b.parts.push(flatten(mesh, mesh.matrixWorld, vc ? tmpColor.copy(mt.color) : undefined, true));
     remove.push(mesh);
   });
   for (const m of remove) m.removeFromParent();
@@ -95,10 +100,15 @@ export function bakeStatic(root: THREE.Object3D): { drawables: number } {
   };
   prune(root);
   let drawables = 0;
+  let work = 0;
   for (const b of buckets.values()) {
+    // merging is the heaviest part of the build; hand the thread back every so often
+    work += b.parts.length;
+    if (yieldFn && work > 400) { work = 0; await yieldFn(); }
     const geo = mergeGeometries(b.parts, false);
     b.parts.forEach((p) => p.dispose());
     if (!geo) continue;
+    if (b.vc) dropUndersides(geo);
     const mesh = new THREE.Mesh(geo, b.mat);
     mesh.renderOrder = b.order;
     mesh.matrixAutoUpdate = false;
@@ -107,6 +117,31 @@ export function bakeStatic(root: THREE.Object3D): { drawables: number } {
     drawables++;
   }
   return { drawables };
+}
+
+/**
+ * The camera never goes below the walls (it stays well above 3 m), so a face pointing
+ * straight down is always facing away and gets culled anyway. Dropping those faces up
+ * front saves the vertex work for them (the undersides of every box on the floor).
+ */
+const DOWN = -0.9;
+function dropUndersides(geo: THREE.BufferGeometry) {
+  const idx = geo.index;
+  if (!idx) return;
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const keep: number[] = [];
+  for (let i = 0; i < idx.count; i += 3) {
+    const i0 = idx.getX(i), i1 = idx.getX(i + 1), i2 = idx.getX(i + 2);
+    a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+    c.sub(b); b.sub(a);
+    const n = b.cross(c);
+    const len = n.length();
+    if (len > 0 && n.y / len < DOWN) continue;
+    keep.push(i0, i1, i2);
+  }
+  // unused vertices stay in the buffer but cost nothing: only indexed ones get shaded
+  geo.setIndex(keep);
 }
 
 // ---------- floor overlay: contact shadows + light pools ----------

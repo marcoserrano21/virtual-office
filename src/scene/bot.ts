@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, type TeamMember } from '../team';
 import { buildAccessory, buildFolder, MOUNT } from './accessories';
+import { FEAT } from './hair';
 import type { Seat } from './layout';
 
 export const SKIN = ['#efcfae', '#e0b48c', '#c99872', '#a8774f', '#87583a', '#f3d9bf', '#b98660'];
@@ -31,7 +32,11 @@ export class Avatar {
   armR = new THREE.Group();
   legL = { hip: new THREE.Group(), knee: new THREE.Group() };
   legR = { hip: new THREE.Group(), knee: new THREE.Group() };
-  colors: { skin: THREE.Color; shirt: THREE.Color; pants: THREE.Color; hair: THREE.Color };
+  colors: { skin: THREE.Color; shirt: THREE.Color; pants: THREE.Color; hair: THREE.Color; hair2: THREE.Color };
+  /** bitmask of hair pieces (see FEAT) */
+  style = 0;
+  /** torso width: he 1, they 0.93, she 0.87 */
+  build = 1;
   accessory: THREE.Group;
   mount: ReturnType<typeof mountOf>;
   private folder = buildFolder();
@@ -46,10 +51,15 @@ export class Avatar {
     const h = hash(member.botId);
     this.colors = {
       skin: new THREE.Color(SKIN[h % SKIN.length]),
-      hair: new THREE.Color(HAIR[(h >>> 4) % HAIR.length]),
+      hair: new THREE.Color(member.look?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      hair2: new THREE.Color(member.look?.hair2 ?? member.look?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
       shirt: new THREE.Color(COLORS[member.color]),
       pants: new THREE.Color(PANTS[(h >>> 8) % PANTS.length]),
     };
+
+    for (const p of member.look?.pieces ?? ['short']) this.style |= FEAT[p];
+    this.build = member.pronouns === 'she' ? 0.87 : member.pronouns === 'they' ? 0.93 : 1;
+    const armX = 0.055 + 0.18 * this.build;
 
     this.root.add(this.hips);
     for (const [leg, x] of [[this.legL, -0.075], [this.legR, 0.075]] as const) {
@@ -58,7 +68,7 @@ export class Avatar {
       leg.hip.add(leg.knee);
       this.hips.add(leg.hip);
     }
-    for (const [arm, x] of [[this.armL, -0.235], [this.armR, 0.235]] as const) {
+    for (const [arm, x] of [[this.armL, -armX], [this.armR, armX]] as const) {
       arm.position.set(x, 0.37, 0);
       this.hips.add(arm);
     }

@@ -25,3 +25,11 @@ Blocked again on Oct 30, 2026: the Figma connection is on the Starter plan and h
 - New components: activity feed panel, filter chips, search box and results, toolbar, feed pill (live, quiet, offline, sample), waiting marker and the "Waiting on you" box on the card with Open chat, About Me card, help panel, settings panel (lighting, motion, sound), About panel, "How it's built" footer, demo badge.
 - After-hours look and the four times of day as color notes.
 - Name tags (normal, hovered, waiting), still missing from 1.1.1.
+
+## Pending from 1.3.0 (round 3)
+Checked again on Oct 30, 2026 at the start of round 3: still blocked, the first call came back with the Starter plan tool call limit. Nothing in the file changed. On top of the 1.2.0 list above, still to do in Figma:
+
+- Bot Roster: every bot renamed to its character (Killua, Shikamaru, Lelouch, Nami, Senku, Erwin, Denji, Nobara, Izuku, Mitsuri, Ai, Chrome, Fern, Kafka, Frieren, Nanami, Rohan, Armin, Iida, Ayanokoji, Yuta, Jin-Woo, Hange) plus two new cards, Gojo Satoru and Yor Forger. That's 25 bots plus me, pulled from `src/team.ts`.
+- Hook line now "Step inside. 25 bots, one domain, zero misses." (the number is counted from `src/team.ts`).
+- Profile card component: left column (portrait, name, "Short, from Anime", title, department and reports to, one-liner, status chip and last update, Open chat), the four tabs (Role, Responsibilities, Team, Skills), the hint row and the close X. Plus my version with About me, Projects and Team, and the phone full-height sheet.
+- Wireframes: the new floor plan with 10 C-suite offices and the department pods (see `docs/WIREFRAMES.md` and `docs/BLUEPRINT.md`).

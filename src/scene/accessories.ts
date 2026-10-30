@@ -12,6 +12,7 @@ export const MOUNT: Record<Accessory, Mount> = {
   wrench: 'hand', stylus: 'hand', 'bookmark flag': 'hand', 'paint palette': 'hand', checklist: 'hand',
   'bar-chart tablet': 'hand', rulebook: 'hand', telescope: 'hand', 'antenna headband': 'head',
   binoculars: 'hand', notepad: 'hand', 'swatch fan': 'hand', headset: 'head', notebook: 'hand', 'small trophy': 'hand',
+  'flip book': 'hand', rose: 'hand',
 };
 
 function g(...parts: THREE.Object3D[]) {
@@ -171,6 +172,19 @@ function parts(a: Accessory): THREE.Group {
       const pencil = at(cyl(0.005, 0.005, 0.13, P.folder, 6), -0.068, 0.006, 0);
       pencil.rotation.x = Math.PI / 2;
       return g(cover, pages, strap, pencil);
+    }
+    case 'flip book': {
+      // a little stack of animation frames with a binder clip: the motion designer's prop
+      const pages = [0, 1, 2, 3].map((i) => at(box(0.12, 0.006, 0.09, i % 2 ? P.paper : P.cream), (i - 1.5) * 0.004, 0.004 + i * 0.007, 0));
+      const dot = at(box(0.025, 0.003, 0.025, P.terra), 0.02, 0.032, 0.01);
+      return g(...pages, dot, at(box(0.04, 0.018, 0.02, P.charcoal), -0.04, 0.02, -0.04));
+    }
+    case 'rose': {
+      // a single red rose on a slim stem: a quiet nod, nothing more
+      const stem = at(cyl(0.006, 0.006, 0.16, P.leafDark, 5), 0, 0.08, 0);
+      const leaf = at(box(0.03, 0.004, 0.016, P.leaf), 0.018, 0.07, 0);
+      const bloom = at(new THREE.Mesh(new THREE.IcosahedronGeometry(0.028, 0), mat('#9e2f35')), 0, 0.175, 0);
+      return g(stem, leaf, bloom);
     }
     case 'small trophy': {
       const base = at(box(0.07, 0.03, 0.07, P.woodDark), 0, 0.015, 0);

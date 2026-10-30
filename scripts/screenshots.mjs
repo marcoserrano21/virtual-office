@@ -101,10 +101,33 @@ for (const v of VIEWS) {
   const tagRects = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
   const rects = [...bots.filter((r) => r.state === 'idle'), ...tagRects].map((r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr }));
   const tvs = (await page.evaluate(() => window.__office.tvRects())).map((r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr }));
-  const d = diff(a, b, rects, tvs);
+  // Working bots type and fidget on purpose. Where one sits behind a see-through tag, its
+  // motion shows inside the tag box, so those boxes are cut out like the TVs (round 3).
+  const movers = bots.filter((r) => r.state !== 'idle').map((r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr }));
+  const d = diff(a, b, rects, [...tvs, ...movers]);
   if (d.maskedNoTv) process.exitCode = 1;
   report.results[v.name] = { overviewChecks, idleDiff: d, states: bots.reduce((m, r) => ((m[r.state] = (m[r.state] || 0) + 1), m), {}) };
-  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), bot+tag regions ${d.masked}/${d.maskedTotal} px, same without the TV pictures ${d.maskedNoTv}/${d.maskedNoTvTotal} px`);
+  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), bot+tag regions ${d.masked}/${d.maskedTotal} px, same without the TV pictures and working bots ${d.maskedNoTv}/${d.maskedNoTvTotal} px`);
+
+  // Tag turns (round 3): a crowded-out tag must not stay hidden for good. Watch the idle
+  // overview for 40 s; every bot's tag has to show at least once, and no two may overlap.
+  {
+    const all = await page.evaluate(() => [...document.querySelectorAll('#tags .tag')].map((e) => e.querySelector('.row span:nth-child(2)')?.textContent));
+    const seen = new Set();
+    let overlapSamples = 0, hiddenAtStart = null;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 40000) {
+      const r = await page.evaluate(() => ({ v: [...document.querySelectorAll('#tags .tag:not(.hidden)')].map((e) => e.querySelector('.row span:nth-child(2)')?.textContent), o: window.__office.tagOverlaps().length }));
+      hiddenAtStart ??= all.filter((x) => !r.v.includes(x));
+      r.v.forEach((x) => seen.add(x));
+      overlapSamples += r.o;
+      await page.waitForTimeout(500);
+    }
+    const neverShown = all.filter((x) => !seen.has(x));
+    report.results[v.name].tagTurns = { hiddenAtStart, neverShown, overlapSamples };
+    console.log(`[${v.name}] tag turns: hidden at start ${hiddenAtStart.length} (${hiddenAtStart.join(', ')}), never shown in 40 s ${neverShown.length}, overlapping samples ${overlapSamples}`);
+    if (neverShown.length || overlapSamples) process.exitCode = 1;
+  }
 
   // Tap test: one synthetic tap (phone) or click (desktop) on Killua must open its card
   // on the first try. On the phone we tap where the name tag sits.
@@ -165,7 +188,11 @@ for (const v of VIEWS) {
     console.log(`[${v.name}] gestures:`, JSON.stringify({ ...gestures, views: undefined }));
     if (!gestures.pass) process.exitCode = 1;
     if (dragOpenedCard) await page.click('#card [data-close]');
-    // one tap on a bot's body (not its tag) must open that bot's card too
+    // one tap on a bot's body (not its tag) must open that bot's card too. The pinch above
+    // ends fully zoomed out, where every body on the bigger floor sits under a tag, so zoom
+    // to the open floor first like a person would.
+    await page.evaluate(() => window.__office.focus(0, -2.5, 0.25));
+    await page.waitForTimeout(1300);
     const rects = await page.evaluate(() => window.__office.botRects());
     const tagBoxes = await page.evaluate(() => [...document.querySelectorAll('#tags .tag:not(.hidden)')].map((e) => e.getBoundingClientRect()).map((r) => ({ l: r.left - 10, t: r.top - 10, r: r.right + 10, b: r.bottom + 10 })));
     const body = rects.find((r) => r.name !== 'Marco' && r.x0 > 20 && r.x1 < v.viewport.width - 20 && r.y0 > 140 && r.y1 < v.viewport.height - 100 &&
@@ -186,14 +213,82 @@ for (const v of VIEWS) {
   }
 
   // break room close-up (camera only), then back to the overview
-  await page.evaluate(() => window.__office.focus(-2.4, 6.2, 0.02));
+  await page.evaluate(() => window.__office.focus(-4.6, 6.4, 0.02));
   await page.waitForTimeout(1500);
   await shot(page, `${v.name}-6-breakroom`);
   report.results[v.name].breakroomChecks = await checks();
-  await page.evaluate(() => window.__office.focus(-9.9, 5.85, 0.08));
+  await page.evaluate(() => window.__office.focus(-12.4, 6.4, 0.08));
   await page.waitForTimeout(1500);
   await shot(page, `${v.name}-7-lounge`);
   report.results[v.name].loungeChecks = await checks();
+
+  // ---- round 3: C-suite offices, open floor, close-ups, the profile card ----
+  const r3 = {};
+  const byName = async (n) => (await page.evaluate(() => window.__office.botRects())).find((r) => r.name.toLowerCase().startsWith(n));
+  await page.evaluate(() => window.__office.focus(-6, -9.2, 0.05));
+  await page.waitForTimeout(1500);
+  await shot(page, `${v.name}-15-csuite`);
+  r3.csuiteChecks = await checks();
+  await page.evaluate(() => window.__office.focus(2, -2.8, 0.3));
+  await page.waitForTimeout(1500);
+  await shot(page, `${v.name}-16-openfloor`);
+  r3.floorChecks = await checks();
+  for (const n of ['gojo', 'yor']) {
+    const b = await byName(n);
+    const p = await page.evaluate((id) => window.__office.botPos(id), b.botId);
+    await page.evaluate(([x, z]) => window.__office.focus(x, z, 0), [p.x, p.z]);
+    await page.waitForTimeout(1300);
+    await shot(page, `${v.name}-17-${n}`);
+  }
+  await page.evaluate(() => window.__office.focus(0, 0, 1));
+  await page.waitForTimeout(900);
+  // every tab of the card for these bots, plus Marco's own card
+  r3.cards = {};
+  for (const n of ['lelouch', 'gojo', 'rohan', 'yor', 'marco']) {
+    const id = n === 'marco' ? 'marco' : (await byName(n)).botId;
+    await page.evaluate((id) => window.__office.openCard(id), id);
+    await page.waitForTimeout(1300);
+    const tabs = await page.locator('#card [role=tab]').allTextContents();
+    for (let t = 0; t < tabs.length; t++) {
+      await page.locator('#card [role=tab]').nth(t).click();
+      await page.waitForTimeout(200);
+      await shot(page, `${v.name}-18-card-${n}-${t + 1}-${tabs[t].toLowerCase().replace(/\W+/g, '')}`);
+    }
+    r3.cards[n] = { tabs, numbers: await page.evaluate(() => /\b\d+\s*\/\s*\d+\b|★|●●/.test(document.querySelector('#card [data-tab="skills"].tabpanel')?.textContent ?? '')) };
+    await page.click('#card [data-close]');
+    await page.waitForTimeout(300);
+  }
+  // keyboard: right arrow moves to the next tab, down selects an item, Tab stays inside, Esc closes
+  {
+    const b = await byName('gojo');
+    await page.evaluate((id) => window.__office.openCard(id), b.botId);
+    await page.waitForTimeout(1300);
+    const sel = () => page.evaluate(() => document.querySelector('#card [role=tab][aria-selected=true]')?.dataset.tab);
+    const k = { start: await sel() };
+    await page.keyboard.press('ArrowRight'); k.afterRight = await sel();
+    await page.keyboard.press('ArrowRight'); k.afterRight2 = await sel();
+    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown'); k.downFocus = await page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 40));
+    let inside = true;
+    for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); inside = inside && await page.evaluate(() => !!document.activeElement?.closest('#card')); }
+    k.trapHeld = inside;
+    // Team names jump to that bot
+    await page.locator('#card [data-jump]').first().click();
+    await page.waitForTimeout(1300);
+    k.jumpedTo = await page.evaluate(() => window.__office.cardFor());
+    k.jumpOk = k.jumpedTo !== b.botId && !!k.jumpedTo;
+    await page.locator('#card [role=tab]').first().focus();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    k.escClosed = !(await page.isVisible('#card'));
+    k.pass = k.start === 'role' && k.afterRight === 'resp' && k.afterRight2 === 'team' && !!k.downFocus && k.trapHeld && k.jumpOk && k.escClosed;
+    r3.keyboard = k;
+    if (!k.pass) process.exitCode = 1;
+  }
+  r3.noRatings = Object.values(r3.cards).every((c) => !c.numbers);
+  if (!r3.noRatings) process.exitCode = 1;
+  report.results[v.name].round3 = r3;
+  console.log(`[${v.name}] round 3:`, JSON.stringify({ keyboard: r3.keyboard, noRatings: r3.noRatings, tabs: Object.fromEntries(Object.entries(r3.cards).map(([k2, c]) => [k2, c.tabs.length])) }));
 
   // ---- round 2 UI: feed, filters, search, waiting card, About Me, after hours ----
   await page.evaluate(() => window.__office.focus(0, 0, 1));
@@ -229,7 +324,7 @@ for (const v of VIEWS) {
   await page.keyboard.press('ArrowUp');
   r2.searchResults = await page.locator('#search-results li[role=option]').count();
   await shot(page, `${v.name}-10-search`);
-  await page.fill('#search-input', 'mamba');
+  await page.fill('#search-input', 'shikamaru');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1400);
   const waitingCard = await page.evaluate(() => ({
@@ -306,8 +401,8 @@ for (const v of VIEWS) {
 }
 await browser.close();
 for (const [name, r] of Object.entries(report.results)) {
-  for (const k of ['overviewChecks', 'breakroomChecks', 'loungeChecks', 'simulationChecks', 'filterChecks', 'afterHoursChecks']) {
-    const c = k === 'filterChecks' ? r.round2?.filterChecks : k === 'afterHoursChecks' ? r.round2?.afterHours?.checks : r[k];
+  for (const k of ['overviewChecks', 'breakroomChecks', 'loungeChecks', 'simulationChecks', 'filterChecks', 'afterHoursChecks', 'csuiteChecks', 'floorChecks']) {
+    const c = k === 'filterChecks' ? r.round2?.filterChecks : k === 'afterHoursChecks' ? r.round2?.afterHours?.checks : k === 'csuiteChecks' || k === 'floorChecks' ? r.round3?.[k] : r[k];
     if (!c) continue;
     const bad = c.tagOverlaps.length + c.bandViolations.length + c.botsOnBands.length;
     if (bad) { console.log(`[${name}] ${k} FAILED`, JSON.stringify(c)); process.exitCode = 1; }

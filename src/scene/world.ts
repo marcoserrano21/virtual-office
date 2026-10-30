@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { P, mat, glow, box, cyl, at } from './materials';
-import { woodFloor, rugTexture, plasterTexture, fabricTexture, artTexture, rng, UsageBoard, RUG_PPU, CPU_2D } from './textures';
+import { woodFloor, rugAtlas, plasterTexture, fabricTexture, artTexture, rng, UsageBoard, RUG_PPU, CPU_2D, type RugItem } from './textures';
 import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, type DeskSpec, type Rect,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, type DeskSpec, type Rect,
 } from './layout';
 
 export interface World {
@@ -27,6 +27,10 @@ export interface World {
 
 function rbox(w: number, h: number, d: number, color: string | THREE.Material, r = 0.03, seg = 1) {
   const m = typeof color === 'string' ? mat(color) : color;
+  // A 3 cm round-over is about a pixel at the default zoom, but RoundedBoxGeometry costs
+  // 108 triangles to a plain box's 12. Small radii get a plain box, so the baked floor
+  // stays cheap for phones (see docs/perf-budget.md).
+  if (r <= 0.03 && seg === 1) return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)), m);
 }
 function group(...kids: THREE.Object3D[]) {
@@ -180,8 +184,8 @@ function sofa(len: number, color: string) {
   g.add(at(rbox(len, 0.16, 0.8, fabDark, 0.05), 0, 0.12, 0));
   const cushions = Math.max(1, Math.round(len / 1.25));
   const cw = (len - 0.3) / cushions;
-  for (let i = 0; i < cushions; i++) g.add(at(rbox(cw - 0.03, 0.09, 0.62, fab, 0.04, 2), -len / 2 + 0.15 + cw * (i + 0.5), SOFA_H - 0.04, 0.06));
-  g.add(at(rbox(len, 0.4, 0.2, fab, 0.07, 2), 0, 0.39, -0.31));
+  for (let i = 0; i < cushions; i++) g.add(at(rbox(cw - 0.03, 0.09, 0.62, fab, 0.04), -len / 2 + 0.15 + cw * (i + 0.5), SOFA_H - 0.04, 0.06));
+  g.add(at(rbox(len, 0.4, 0.2, fab, 0.07), 0, 0.39, -0.31));
   g.add(at(rbox(0.16, 0.28, 0.8, fabDark, 0.06), -len / 2 + 0.06, 0.28, 0));
   g.add(at(rbox(0.16, 0.28, 0.8, fabDark, 0.06), len / 2 - 0.06, 0.28, 0));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(box(0.03, 0.05, 0.03, METAL), sx * (len / 2 - 0.08), 0.025, sz * 0.32));
@@ -458,7 +462,40 @@ function vase() {
 
 // ---------- build ----------
 
-export function buildWorld(): World {
+/**
+ * Hand the main thread back between build stages so the page stays responsive while the
+ * office is put together (keeps long tasks, and with them blocking time, short).
+ */
+export const pause = (): Promise<void> => new Promise((resolve) => {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (s?.yield) s.yield().then(resolve, () => setTimeout(resolve, 0));
+  else setTimeout(resolve, 0);
+});
+
+/** Art reuses a few seeds so pieces share textures and merge into fewer draw calls. */
+const ART_SEEDS = [77, 41, 52, 9];
+
+/** Felt acoustic panels: three soft slabs on a wall. */
+function acoustic(color: string) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) g.add(at(rbox(0.32, 0.9, 0.05, color, 0.02), (i - 1) * 0.38, (i % 2) * 0.12, 0));
+  return g;
+}
+
+/** Long low planter used as a soft divider between pods. */
+function planter(len: number, seed: number) {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.3, 0.34, len, P.woodDark, 0.02), 0, 0.17, 0));
+  const r = rng(seed);
+  const n = Math.max(2, Math.round(len / 0.45));
+  for (let i = 0; i < n; i++) {
+    const s = 0.13 + r() * 0.06;
+    g.add(at(leafBall(s, LEAVES[i % 3]), (r() - 0.5) * 0.08, 0.36 + s * 0.6, -len / 2 + (len * (i + 0.5)) / n));
+  }
+  return g;
+}
+
+export async function buildWorld(): Promise<World> {
   const root = new THREE.Group();
   const feet: Footprint[] = [];
   const pools: Pool[] = [];
@@ -474,39 +511,54 @@ export function buildWorld(): World {
   };
 
   const W = FLOOR.x1 - FLOOR.x0, D = FLOOR.z1 - FLOOR.z0;
+  const CX = (FLOOR.x0 + FLOOR.x1) / 2, CZ = (FLOOR.z0 + FLOOR.z1) / 2;
 
   // floor, slab, plinth
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat('#ffffff', { map: woodFloor(), key: 'floor' }));
   floor.rotation.x = -Math.PI / 2;
+  floor.position.set(CX, 0, CZ);
   root.add(floor);
-  root.add(at(box(W + 0.3, 0.35, D + 0.3, '#8a6a4f'), 0, -0.176, 0));
-  root.add(at(box(W + 0.9, 0.08, D + 0.9, '#ddd0bc'), 0, -0.39, 0));
+  root.add(at(box(W + 0.3, 0.35, D + 0.3, '#8a6a4f'), CX, -0.176, CZ));
+  root.add(at(box(W + 0.9, 0.08, D + 0.9, '#ddd0bc'), CX, -0.39, CZ));
+  await pause();
 
-  // rugs with lettering
-  for (const zone of ZONES) {
-    const r = zone.rect;
-    const rug = new THREE.Mesh(
-      new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0),
-      new THREE.MeshLambertMaterial({ map: rugTexture(zone), alphaTest: 0.5 }),
-    );
-    rug.rotation.x = -Math.PI / 2;
-    rug.position.set((r.x0 + r.x1) / 2, 0.006, (r.z0 + r.z1) / 2);
-    root.add(rug);
+  // Every rug, including the round one in the reading nook, comes from one atlas and
+  // one material, so they all bake into a single draw call.
+  const NOOK = { x: 15.2, z: 6.4, r: 2.1 };
+  {
+    const items: RugItem[] = ZONES.map((zone) => ({ zone, w: zone.rect.x1 - zone.rect.x0, d: zone.rect.z1 - zone.rect.z0 }));
+    items.push({ round: true, w: NOOK.r * 2, d: NOOK.r * 2 });
+    const atlas = rugAtlas(items);
+    const rugMat = new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.5 });
+    items.forEach((it, i) => {
+      const geo = new THREE.PlaneGeometry(it.w, it.d);
+      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      const q = atlas.uv[i];
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, q.u0 + uv.getX(k) * (q.u1 - q.u0), q.v0 + uv.getY(k) * (q.v1 - q.v0));
+      const rug = new THREE.Mesh(geo, rugMat);
+      rug.rotation.x = -Math.PI / 2;
+      if (it.zone) rug.position.set((it.zone.rect.x0 + it.zone.rect.x1) / 2, 0.006, (it.zone.rect.z0 + it.zone.rect.z1) / 2);
+      else rug.position.set(NOOK.x, 0.006, NOOK.z);
+      root.add(rug);
+    });
   }
+  await pause();
 
-  // walls
+  // walls: one window per private office, one in Marco's office
   const plaster = mat('#ffffff', { map: plasterTexture(P.wall, 5, [6, 1]), key: 'plaster' });
   const sky = skyMaterial();
-  const back = wallRun(W + 0.3, [[-12.3, 2.4], [-7.0, 1.6], [-3.35, 1.9], [4.1, 1.8], [10.7, 1.6]], plaster, sky);
-  back.position.set(0, 0, FLOOR.z0 - 0.15);
+  const backWins: [number, number][] = [[-16.6, 1.4], ...OFFICES.map((o) => [o.cx, 1.4] as [number, number])];
+  const back = wallRun(W + 0.3, backWins, plaster, sky);
+  back.position.set(CX, 0, FLOOR.z0 - 0.15);
   root.add(back);
-  const leftWins: [number, number][] = [[-7.3, 2.2], [-0.4, 2.0], [6.4, 2.4]];
-  const left = wallRun(D, leftWins, plaster, sky);
+  // left wall runs along z; local x maps to world z = CZ - x
+  const left = wallRun(D, [[CZ - 7.0, 2.2], [CZ + 1.8, 2.0], [CZ + 9.6, 1.8]], plaster, sky);
   left.rotation.y = Math.PI / 2;
-  left.position.set(FLOOR.x0 - 0.15, 0, 0);
+  left.position.set(FLOOR.x0 - 0.15, 0, CZ);
   root.add(left);
 
-  // corner office glass, black steel frames
+  // glass: Marco's corner office plus the ten office fronts, black steel frames.
+  // One shared glass material, so every pane bakes into one transparent draw call.
   {
     const glass = new THREE.MeshLambertMaterial({ color: '#dfe7e2', transparent: true, opacity: 0.16, depthWrite: false });
     const gh = 2.3;
@@ -533,89 +585,120 @@ export function buildWorld(): World {
     };
     frame(GLASS.x, FLOOR.z0, GLASS.x, GLASS.z);
     frame(FLOOR.x0, GLASS.z, GLASS.x, GLASS.z, [GLASS.doorX0 - FLOOR.x0, GLASS.doorX1 - FLOOR.x0]);
+    for (const o of OFFICES) frame(o.x0, GLASS.z, o.x1, GLASS.z, [o.doorX0 - o.x0, o.doorX1 - o.x0]);
     root.add(g);
   }
 
-  // Marco's office
+  // Low side partitions between offices: plaster with an oak cap, kept under bot-head
+  // height so the default camera always sees into every office.
   {
-    const d = put(desk(MARCO_DESK.w, P.woodDark), MARCO_DESK.x, MARCO_DESK.z, 0, 'Marco desk');
-    void d;
+    const len = GLASS.z - FLOOR.z0;
+    const PH = 1.05;
+    for (const x of [...OFFICES.slice(0, -1).map((o) => o.x1), FLOOR.x1 - 0.06]) {
+      const wall = group(at(box(0.1, PH, len, P.wall), 0, PH / 2, 0), at(box(0.15, 0.045, len + 0.04, P.wood), 0, PH + 0.02, 0));
+      root.add(at(wall, x, 0, FLOOR.z0 + len / 2));
+    }
+  }
+  await pause();
+
+  // Marco's office
+  const wallZ = FLOOR.z0 + 0.02;
+  {
+    put(desk(MARCO_DESK.w, P.woodDark), MARCO_DESK.x, MARCO_DESK.z, 0, 'Marco desk');
     put(chair(P.leather), MARCO_SEAT.pos.x, MARCO_SEAT.pos.z, 0, 'Marco chair');
     root.add(at(laptop('marco'), MARCO_DESK.x - 0.15, DESK_H, MARCO_DESK.z - 0.08));
     root.add(at(deskLamp(), MARCO_DESK.x - 0.8, DESK_H, MARCO_DESK.z - 0.18));
     pools.push({ x: MARCO_DESK.x - 0.8, z: MARCO_DESK.z, r: 1.3, a: 0.16 });
     root.add(at(books(91, 3), MARCO_DESK.x + 0.55, DESK_H, MARCO_DESK.z - 0.2, 0.2));
-    put(shelving(1.6, 1.9, 4), -14.78, -6.1, Math.PI / 2, 'Marco shelf');
-    put(tallPlant(12, P.stoneware), -14.35, -9.35, 0, 'plant');
-    put(bush(13, P.terra, 0.8), -10.05, -9.4, 0, 'plant');
-    put(armchair(P.leather), -10.3, -7.9, -Math.PI / 2, 'Marco armchair');
-    put(floorLamp(1.45), -14.3, -6.35, 0, 'lamp'); // kept off the lettering band
-    pools.push({ x: -14.2, z: -6.3, r: 1.6, a: 0.2 });
-    root.add(at(frameArt(0.8, 0.6, 77, P.wood), -14.83, 1.7, -9.1, Math.PI / 2));
+    put(shelving(1.6, 1.9, 4), -17.78, -9.4, Math.PI / 2, 'Marco shelf');
+    put(tallPlant(12, P.stoneware), -17.4, -11.55, 0, 'plant');
+    put(bush(13, P.terra, 0.8), -12.95, -11.55, 0, 'plant');
+    put(armchair(P.leather), -13.3, -9.9, -Math.PI / 2, 'Marco armchair');
+    put(floorLamp(1.45), -17.35, -8.6, 0, 'lamp');
+    pools.push({ x: -17.25, z: -8.55, r: 1.6, a: 0.2 });
+    root.add(at(frameArt(0.8, 0.6, ART_SEEDS[0], P.wood), FLOOR.x0 + 0.02, 1.7, -11.3, Math.PI / 2));
+    // low smoked-oak credenza under the usage board
+    put(credenza(2.2), -14.25, -11.62, 0, 'credenza');
+    root.add(at(tableLamp(), -15.05, 0.55, -11.62));
+    root.add(at(vase(), -13.45, 0.55, -11.62));
+    pools.push({ x: -15.05, z: -11.2, r: 1.2, a: 0.18 });
+  }
+  const usageBoard = new UsageBoard();
+  {
+    const bw = 2.4, bh = (bw * 760) / 1400;
+    const g = new THREE.Group();
+    g.add(at(box(bw + 0.08, bh + 0.08, 0.04, P.wood), 0, 0, 0));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: usageBoard.texture, color: '#e8e2d6' }));
+    face.position.z = 0.022;
+    g.add(face);
+    root.add(at(g, -14.25, 1.9, wallZ + 0.02));
   }
 
-  // department desks and chairs
+  // desks and chairs: dark exec desks in the offices, light oak on the open floor
   const CHAIR_BY_ZONE: Record<string, string> = {
-    'Product HQ': P.oat, 'The Big Desk': P.clay, 'Deal Room': P.leather, 'Ops Deck': P.sageDark, 'Coin Counting': P.olive,
-    'Bot Lab': P.oat, 'Megaphone Row': P.sage, 'Gadget Garage': P.clay, 'Swatch Studio': P.sageDark, 'Number Nook': P.olive,
-    'Rulebook Room': P.clay, 'Far-Look Tower': P.oat, 'Scoop Station': P.clay,
+    Marketing: P.sage, Product: P.oat, Clients: P.clay, Engineering: P.sageDark, Design: P.olive, 'Bot Lab': P.oat, 'Scoop Station': P.clay,
   };
-  DESKS.forEach((spec: DeskSpec) => put(desk(spec.w, spec.big ? P.wood : P.woodLight), spec.x, spec.z, 0, 'desk ' + spec.zone));
+  DESKS.forEach((spec: DeskSpec) => put(desk(spec.w, spec.big ? P.woodDark : P.woodLight), spec.x, spec.z, 0, 'desk ' + spec.zone));
   let ci = 0;
   for (const [botId, seat] of SEATS) {
-    const zone = ZONES.find((zz) => seat.pos.x >= zz.rect.x0 && seat.pos.x <= zz.rect.x1 && seat.pos.z >= zz.rect.z0 - 0.3 && seat.pos.z <= zz.rect.z1)?.id ?? '';
-    put(chair(CHAIR_BY_ZONE[zone] ?? P.oat), seat.pos.x, seat.pos.z, 0, 'chair ' + botId);
+    const zone = ZONES.find((zz) => seat.pos.x >= zz.rect.x0 && seat.pos.x <= zz.rect.x1 && seat.pos.z >= zz.rect.z0 - 0.3 && seat.pos.z <= zz.rect.z1);
+    put(chair(zone?.kind === 'office' ? P.leather : CHAIR_BY_ZONE[zone?.id ?? ''] ?? P.oat), seat.pos.x, seat.pos.z, 0, 'chair ' + botId);
     root.add(at(laptop(botId), seat.pos.x + 0.08, DESK_H, seat.pos.z + 0.55));
     if (ci % 3 === 0) root.add(at(mug(ci % 2 ? P.terra : P.cream), seat.pos.x + 0.45, DESK_H, seat.pos.z + 0.6));
     else if (ci % 3 === 1) root.add(at(smallPlant(ci), seat.pos.x - 0.4, DESK_H, seat.pos.z + 0.72));
     if (ci % 4 === 2) root.add(at(books(ci, 2), seat.pos.x + 0.4, DESK_H, seat.pos.z + 0.72, 0.3));
     ci++;
   }
+  await pause();
 
-  // ---- back row flavor ----
-  const wallZ = FLOOR.z0 + 0.02;
-  root.add(at(stickyBoard(1.2, 0.8, 3), -8.7, 1.65, wallZ));
-  root.add(at(trophy(), -2.75, DESK_H, -7.75));
-  put(bush(21, P.stoneware, 0.75), -1.4, -9.45, 0, 'plant');
-  // Deal Room: low smoked-oak credenza under the usage board
-  put(credenza(2.6), 0.5, -9.62, 0, 'credenza');
-  root.add(at(tableLamp(), -0.5, 0.55, -9.62));
-  root.add(at(vase(), 1.45, 0.55, -9.62));
-  pools.push({ x: -0.5, z: -9.2, r: 1.2, a: 0.18 });
-  const usageBoard = new UsageBoard();
-  {
-    const bw = 2.6, bh = (bw * 760) / 1400;
-    const g = new THREE.Group();
-    g.add(at(box(bw + 0.08, bh + 0.08, 0.04, P.wood), 0, 0, 0));
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: usageBoard.texture, color: '#e8e2d6' }));
-    face.position.z = 0.022;
-    g.add(face);
-    root.add(at(g, 0.5, 1.9, wallZ + 0.02));
-  }
-  for (const x of [0.0, 0.85]) put(chair(P.linen), x, -6.95, Math.PI, 'guest chair');
-  put(snakePlant(31), 2.4, -9.45, 0, 'plant');
-  // Ops clock
+  // ---- C-suite offices: cozy and minimal ----
   const clock = clockFace();
-  root.add(at(clock.g, 5.4, 1.75, wallZ + 0.02));
-  put(snakePlant(32, P.stoneware), 5.3, -9.4, 0, 'plant');
-  root.add(at(frameArt(0.8, 1.0, 41), 7.45, 1.6, wallZ));
-  root.add(at(group(at(cyl(0.03, 0.03, 0.03, P.brass, 8), 0, 0.015, 0), at(cyl(0.03, 0.03, 0.05, P.brass, 8), 0.07, 0.025, 0.02)), 7.9, DESK_H, -7.75));
-  // Bot Lab racks with a few blinking groups
-  const ledMats = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => glow(c, c, 0.9));
-  for (const [i, x] of [12.7, 13.6, 14.5].entries()) put(rack(50 + i, ledMats), x, -9.4, 0, 'rack');
-  put(bush(22, P.charcoal, 0.8), 9.5, -9.4, 0, 'plant');
+  OFFICES.forEach((o, i) => {
+    put(shelving(1.2, 0.9, 100 + i, 0.3), o.x0 + 0.24, -10.9, Math.PI / 2, 'office shelf');
+    put(i % 2 ? snakePlant(110 + i, P.stoneware) : bush(110 + i, P.terra, 0.75), o.x1 - 0.32, -11.6, 0, 'plant');
+    root.add(at(deskLamp(), o.cx - 0.85, DESK_H, OFFICE_DESK_Z - 0.16));
+    pools.push({ x: o.cx - 0.85, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
+    // back wall: a print on one side of the window, felt panels on the other
+    if (o.id === 'COO Office') root.add(at(clock.g, o.cx - 1.1, 1.75, wallZ + 0.02));
+    else if (i % 2 === 0) root.add(at(frameArt(0.5, 0.65, ART_SEEDS[i % ART_SEEDS.length]), o.cx - 1.1, 1.6, wallZ));
+    else {
+      const panels = acoustic(i % 4 === 1 ? P.sage : P.oat);
+      panels.scale.x = 0.62;
+      root.add(at(panels, o.cx - 1.08, 1.55, wallZ + 0.03));
+    }
+    root.add(at(books(120 + i, 2), o.x0 + 0.24, 0.94, -10.6, Math.PI / 2));
+  });
+  {
+    const cso = OFFICES.find((o) => o.id === 'CSO Office')!;
+    put(telescope(), cso.cx + 1.0, -11.25, -0.6, 'telescope');
+    const ceo = OFFICES.find((o) => o.id === 'CEO Office')!;
+    root.add(at(trophy(), ceo.cx + 0.25, DESK_H, OFFICE_DESK_Z - 0.15));
+    const cdo = OFFICES.find((o) => o.id === 'CDO Office')!;
+    put(easel(), cdo.cx + 1.0, -11.2, -0.4, 'easel');
+  }
+  await pause();
 
-  // ---- middle row flavor ----
-  put(speaker(), -13.25, -3.05, 0, 'speaker');
-  put(tallPlant(23, P.terra, 1.2), -10.22, -3.1, 0, 'plant');
-  put(pegboard(0.8), -4.67, -3.1, 0, 'pegboard');
-  put(easel(), 0.63, -3.0, 0.2, 'easel');
-  put(whiteboard(0.75), 4.75, -3.1, 0, 'whiteboard');
-  put(shelving(0.8, 0.9, 61, 0.3), 7.8, -3.1, 0, 'low shelf');
-  put(smallPlant(62), 9.9, -3.1, 0, 'plant');
-  put(telescope(), 14.2, -2.6, -0.6, 'telescope');
-  put(bush(24, P.stoneware, 0.85), 11.6, -3.0, 0, 'plant');
-  root.add(at(frameArt(0.7, 0.9, 52), FLOOR.x0 + 0.02, 1.55, -3.2, Math.PI / 2));
+  // ---- open-floor pods: decor in the back area between chair lanes ----
+  const ledMats = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => glow(c, c, 0.9));
+  put(tallPlant(23, P.terra, 1.2), -17.4, -4.9, 0, 'plant');
+  put(speaker(), -15.97, -4.7, 0, 'speaker');
+  put(bush(21, P.stoneware, 0.75), -14.17, -4.7, 0, 'plant');
+  put(whiteboard(0.75), -12.39, -4.7, 0, 'whiteboard');
+  put(pegboard(0.8), -7.6, -4.7, 0, 'pegboard');
+  put(snakePlant(31), -9.3, -4.8, 0, 'plant');
+  root.add(at(stickyBoard(0.9, 0.6, 3), -3.8, 1.2, -5.2));
+  put(easel(), 0.2, -4.6, 0.2, 'easel');
+  put(whiteboard(0.75), 4.73, -4.7, 0, 'whiteboard');
+  put(shelving(0.8, 0.9, 61, 0.3), 6.67, -4.7, 0, 'low shelf');
+  put(smallPlant(62), 8.3, -4.9, 0, 'plant');
+  put(bush(22, P.charcoal, 0.8), 10.1, -4.8, 0, 'plant');
+  for (const [i, x] of [13.4, 14.3, 15.2].entries()) put(rack(50 + i, ledMats), x, -4.9, 0, 'rack');
+  put(bush(24, P.stoneware, 0.85), 17.2, -4.8, 0, 'plant');
+  // soft dividers between pods, ending well before the lettering band
+  for (const [i, x] of [-5.4, -2.2, 2.6].entries()) put(planter(4.6, 140 + i), x, -2.4, 0, 'planter');
+  root.add(at(frameArt(0.7, 0.9, ART_SEEDS[2]), FLOOR.x0 + 0.02, 1.55, -2.2, Math.PI / 2));
+  root.add(at(acoustic(P.sage), FLOOR.x0 + 0.03, 1.5, -4.4, Math.PI / 2));
+  await pause();
 
   // ---- lounge ----
   const sofaColors = [P.oat, P.sage, P.linen, P.clay];
@@ -628,13 +711,14 @@ export function buildWorld(): World {
     g.add(at(cyl(0.12, 0.08, 0.08, P.stoneware, 10), -0.1, 0.345, 0.45));
     put(g, t.x, t.z, 0, 'coffee table');
   }
-  put(floorLamp(), -14.4, 3.5, 0, 'lamp');
-  put(floorLamp(), -8.0, 8.3, 0, 'lamp');
-  pools.push({ x: -14.2, z: 3.7, r: 1.8, a: 0.2 }, { x: -8.0, z: 8.1, r: 1.8, a: 0.2 });
-  put(tallPlant(25, P.stoneware, 1.7), -14.35, 8.3, 0, 'plant');
-  put(bush(26, P.terra, 0.9), -5.6, 3.45, 0, 'plant');
-  put(tallPlant(27, P.charcoal, 1.0), -14.45, 2.55, 0, 'plant');
-  root.add(at(frameArt(1.2, 0.8, 9, P.wood), FLOOR.x0 + 0.02, 1.6, 3.0, Math.PI / 2));
+  put(floorLamp(), -16.9, 3.5, 0, 'lamp');
+  put(floorLamp(), -10.5, 8.3, 0, 'lamp');
+  pools.push({ x: -16.7, z: 3.7, r: 1.8, a: 0.2 }, { x: -10.5, z: 8.1, r: 1.8, a: 0.2 });
+  put(tallPlant(25, P.stoneware, 1.7), -16.85, 8.3, 0, 'plant');
+  put(bush(26, P.terra, 0.9), -8.1, 3.45, 0, 'plant');
+  put(tallPlant(27, P.charcoal, 1.0), -17.4, 2.55, 0, 'plant');
+  root.add(at(frameArt(1.2, 0.8, ART_SEEDS[3], P.wood), FLOOR.x0 + 0.02, 1.6, 3.0, Math.PI / 2));
+  root.add(at(acoustic(P.oat), FLOOR.x0 + 0.03, 1.5, 5.6, Math.PI / 2));
 
   // ---- break room ----
   {
@@ -642,16 +726,16 @@ export function buildWorld(): World {
     counter.add(at(box(3.2, 0.62, 0.62, P.sageDark), 0, 0.31, 0));
     counter.add(at(box(3.24, 0.04, 0.66, P.stoneware), 0, 0.64, 0));
     for (let i = 0; i < 4; i++) counter.add(at(box(0.012, 0.5, 0.005, tint(P.sageDark, 0.85)), -1.2 + i * 0.8, 0.31, 0.312));
-    put(counter, -3.0, 3.55, Math.PI, 'counter');
+    put(counter, -5.5, 3.55, Math.PI, 'counter');
     const machine = new THREE.Group();
     machine.add(at(rbox(0.3, 0.36, 0.3, METAL, 0.03), 0, 0.18, 0));
     machine.add(at(cyl(0.05, 0.05, 0.03, P.brass, 8), 0, 0.37, 0));
-    root.add(at(machine, -4.0, 0.66, 3.5));
-    root.add(at(mug(P.cream), -3.6, 0.66, 3.45));
-    root.add(at(mug(P.terra), -3.45, 0.66, 3.55));
-    root.add(at(bush(40, P.stoneware, 0.35), -2.0, 0.66, 3.55));
+    root.add(at(machine, -6.5, 0.66, 3.5));
+    root.add(at(mug(P.cream), -6.1, 0.66, 3.45));
+    root.add(at(mug(P.terra), -5.95, 0.66, 3.55));
+    root.add(at(bush(40, P.stoneware, 0.35), -4.5, 0.66, 3.55));
     const fridge = group(at(rbox(0.72, 1.6, 0.68, P.cream, 0.04), 0, 0.8, 0), at(box(0.03, 0.4, 0.03, P.brass), 0.28, 1.1, 0.35));
-    put(fridge, 0.12, 4.7, -Math.PI / 2, 'fridge');
+    put(fridge, -2.38, 4.7, -Math.PI / 2, 'fridge');
     const table = new THREE.Group();
     table.add(at(cyl(0.5, 0.5, 0.04, P.woodLight, 24), 0, 0.5, 0));
     table.add(at(cyl(0.04, 0.04, 0.48, METAL, 6), 0, 0.24, 0));
@@ -667,7 +751,7 @@ export function buildWorld(): World {
       }
       put(st, s.x, s.z, 0, 'stool');
     }
-    put(tallPlant(41, P.terra, 1.3), 0.2, 7.7, 0, 'plant');
+    put(tallPlant(41, P.terra, 1.3), -2.3, 7.7, 0, 'plant');
     pools.push({ x: BREAK_TABLE.x, z: BREAK_TABLE.z, r: 1.5, a: 0.12 });
   }
 
@@ -693,6 +777,7 @@ export function buildWorld(): World {
     });
     pools.push({ x: TVS[0].x, z: TVS[0].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' }, { x: TVS[1].x, z: TVS[1].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' });
   }
+  await pause();
 
   // ---- research wall (Scoop Station) ----
   const research = new ResearchWall();
@@ -711,44 +796,43 @@ export function buildWorld(): World {
       g.add(screen);
       g.add(at(box(0.05, 0.36, 0.05, METAL), x, 0.66, -0.06));
     }
-    put(g, 3.85, 4.55, 0, 'research wall');
-    pools.push({ x: 3.85, z: 5.4, r: 2.2, a: 0.08, color: '205,225,215' });
+    put(g, 1.85, 4.55, 0, 'research wall');
+    pools.push({ x: 1.85, z: 5.4, r: 2.2, a: 0.08, color: '205,225,215' });
     const bench = group(at(rbox(1.8, 0.06, 0.42, P.wood, 0.02), 0, 0.3, 0));
     for (const sx of [-1, 1]) bench.add(at(box(0.04, 0.28, 0.36, METAL), sx * 0.8, 0.14, 0));
-    put(bench, 3.85, 6.5, 0, 'bench');
-    put(bush(42, P.stoneware), 1.5, 7.8, 0, 'plant');
-    root.add(at(deskLamp(), 7.85, DESK_H, 5.0));
-    pools.push({ x: 7.85, z: 5.3, r: 1.2, a: 0.14 });
-    root.add(at(books(43, 3), 6.9, DESK_H, 5.25, -0.2));
+    put(bench, 1.85, 6.5, 0, 'bench');
+    put(bush(42, P.stoneware), -0.5, 7.8, 0, 'plant');
+    root.add(at(deskLamp(), 5.85, DESK_H, 5.0));
+    pools.push({ x: 5.85, z: 5.3, r: 1.2, a: 0.14 });
+    root.add(at(books(43, 3), 4.9, DESK_H, 5.25, -0.2));
+  }
+
+  // ---- library corner: low shelves (nothing tall near the aisle), a bench, a lamp ----
+  {
+    put(shelving(1.8, 0.9, 150, 0.3), 8.9, 4.75, 0, 'library shelf');
+    put(shelving(1.8, 0.9, 151, 0.3), 11.3, 4.75, 0, 'library shelf');
+    const bench = group(at(rbox(1.6, 0.06, 0.42, P.wood, 0.02), 0, 0.3, 0), at(rbox(1.5, 0.08, 0.36, P.linen, 0.03), 0, 0.37, 0));
+    for (const sx of [-1, 1]) bench.add(at(box(0.04, 0.28, 0.36, METAL), sx * 0.7, 0.14, 0));
+    put(bench, 10.1, 6.6, 0, 'library bench');
+    put(floorLamp(1.5), 8.1, 8.7, 0, 'lamp');
+    pools.push({ x: 8.2, z: 8.5, r: 1.7, a: 0.2 });
+    put(tallPlant(152, P.terra, 1.5), 12.2, 8.9, 0, 'plant');
+    put(smallPlant(153), 7.9, 6.3, 0, 'plant');
   }
 
   // ---- reading nook ----
   {
-    const r = { x0: 12.2 - 2.1, z0: 6.4 - 2.1, x1: 12.2 + 2.1, z1: 6.4 + 2.1 };
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d', CPU_2D)!;
-    g.fillStyle = '#ddd0b8';
-    g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(110,90,66,0.35)';
-    g.lineWidth = 3;
-    g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0), new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5 }));
-    rug.rotation.x = -Math.PI / 2;
-    rug.position.set(12.2, 0.006, 6.4);
-    root.add(rug);
     NOOK_CHAIRS.forEach((ch, i) => put(armchair(i ? P.sage : P.clay), ch.x, ch.z, ch.facing, 'nook chair'));
     const side = group(at(cyl(0.28, 0.28, 0.04, P.wood, 16), 0, 0.42, 0), at(cyl(0.025, 0.025, 0.4, METAL, 6), 0, 0.2, 0), at(cyl(0.18, 0.18, 0.02, METAL, 12), 0, 0.01, 0));
     side.add(at(books(80, 2), 0, 0.44, 0, 0.5));
-    put(side, 12.3, 6.3, 0, 'side table');
-    put(floorLamp(1.5), 14.3, 8.6, 0, 'lamp');
-    pools.push({ x: 14.0, z: 8.3, r: 1.8, a: 0.2 });
-    put(tallPlant(81, P.stoneware, 1.6), 14.4, 4.0, 0, 'plant');
-    put(bush(82, P.terra), 10.0, 9.3, 0, 'plant');
-    put(snakePlant(83, P.stoneware), 10.0, 3.6, 0, 'plant');
+    put(side, NOOK.x + 0.1, NOOK.z - 0.1, 0, 'side table');
+    put(floorLamp(1.5), 17.3, 8.6, 0, 'lamp');
+    pools.push({ x: 17.0, z: 8.3, r: 1.8, a: 0.2 });
+    put(tallPlant(81, P.stoneware, 1.6), 17.4, 4.0, 0, 'plant');
+    put(bush(82, P.terra), 13.4, 9.4, 0, 'plant');
+    put(snakePlant(83, P.stoneware), 13.3, 3.6, 0, 'plant');
   }
+  await pause();
 
   // ---- band check: nothing may stand on a lettering band ----
   const bandViolations: string[] = [];
@@ -812,9 +896,9 @@ export function buildWorld(): World {
 
   // ---- bake static geometry, then paint the floor overlay ----
   performance.mark('vo:built');
-  const { drawables } = bakeStatic(root);
+  const { drawables } = await bakeStatic(root, pause);
   performance.mark('vo:merged');
-  const spills: Spill[] = [[-12.3, 2.4], [-7.0, 1.6], [-3.35, 1.9], [4.1, 1.8], [10.7, 1.6]].map(([c, w]) => ({ x0: c - w / 2, z0: FLOOR.z0, x1: c + w / 2, z1: FLOOR.z0 + 2.6, a: 0.14 }));
+  const spills: Spill[] = backWins.map(([c, w]) => ({ x0: c - w / 2, z0: FLOOR.z0, x1: c + w / 2, z1: FLOOR.z0 + 2.6, a: 0.14 }));
   const walls = [{ x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x1, z1: FLOOR.z0 + 0.6 }, { x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x0 + 0.6, z1: FLOOR.z1 }];
   const overlay = floorOverlay(FLOOR, feet, pools, spills, walls, Math.max(14, Math.round(RUG_PPU / 3.5)));
   root.add(overlay);

@@ -1,10 +1,15 @@
 // All the words Marco might want to tweak, in one place. Edit freely.
 // Keep it short and plain. No em dashes.
 
+import { TEAM } from './team';
+
+/** How many bots are on the team, from the roster in team.ts, so the copy stays true. */
+export const BOT_COUNT = TEAM.filter((m) => !m.lead).length;
+
 export const SITE_NAME = 'Domain Expansion';
 
 /** One line under the title. Marco picked this one. */
-export const HOOK = 'Step inside. 23 bots, one domain, zero misses.';
+export const HOOK = `Step inside. ${BOT_COUNT} bots, one domain, zero misses.`;
 
 /** What the sign-in page says under the title. */
 export const LOGIN_SUB = 'Private, so you need the password.';
@@ -17,8 +22,8 @@ export const ABOUT_ME = {
   name: 'Marco Serrano',
   headline: 'Clean UI, no cap.',
   lines: [
-    'Filipino American product designer and developer. Orlando, 407 to the world.',
-    'Runs a product design and dev studio with a 23-bot team. Welcome to his Domain Expansion.',
+    'Filipino product designer and developer. Orlando, from 805 to the world.',
+    `Runs a product design and dev studio with a ${BOT_COUNT}-bot team. Welcome to his Domain Expansion.`,
     'Full Sail University, Digital Marketing, class of 2027.',
     'Minimalist, award-level UI or nothing. AI slop gets left on read.',
   ],
@@ -36,8 +41,8 @@ export const ABOUT_ME = {
 export const BUILT_WITH = {
   stack: 'Cloudflare Workers + Durable Object, Vite, Three.js, TypeScript',
   budget: '$0 budget',
-  /** From the latest measured perf run: screenshots/perf-v120.json and perf-v120-idle-settled.json. */
-  perf: '72 draw calls a frame, 1 fps when idle, 0 when the tab is hidden',
+  /** From the latest measured perf run: screenshots/perf-v130.json and perf-v130-idle-settled.json. */
+  perf: '57 draw calls a frame, 1 fps when idle, 0 when the tab is hidden',
   caseStudyUrl: 'https://github.com/marcoserrano21/virtual-office/blob/master/docs/case-study.md',
 };
 

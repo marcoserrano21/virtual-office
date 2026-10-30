@@ -2,6 +2,7 @@
 // activity feed, filters, search, shortcuts, settings, about panel, bot list and footer.
 // Plain DOM, no framework. Nothing here runs per frame.
 import { TEAM, type BotState, type TeamMember } from '../team';
+import { parseDeployedAt } from '../deployed';
 import type { BotAgent } from '../scene/agents';
 import type { Snapshot, HistoryEvent } from '../api';
 import type { LightMode } from '../scene/lighting';
@@ -306,7 +307,8 @@ export class Hud {
 
   // ---------- about + footer ----------
   private renderAbout(demo: boolean) {
-    const deployed = __DEPLOYED_AT__ ? formatET(Number(__DEPLOYED_AT__)) : 'Not deployed yet';
+    const stamp = parseDeployedAt(__DEPLOYED_AT__);
+    const deployed = stamp === null ? 'Not deployed yet' : formatET(stamp);
     $('panel-about').innerHTML = `
       <h2>About</h2>
       <dl class="kv">

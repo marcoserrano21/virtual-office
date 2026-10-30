@@ -1,9 +1,9 @@
 # Domain Expansion: case study
 
-Step inside. 23 bots, one domain, zero misses.
+Step inside. 25 bots, one domain, zero misses.
 
 ## The problem
-I run a product design and dev studio with a team of 23 bots. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
+I run a product design and dev studio with a team of 25 bots. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
 
 So I built an office. Every bot has a desk. When one's working it sits at its desk, when it needs me it gets a "waiting on Marco" tag, when it's done it walks a folder to my corner office and goes to chill in the lounge. One look and I know what's up.
 
@@ -26,26 +26,35 @@ So I built an office. Every bot has a desk. When one's working it sits at its de
 
 **Fewer colors.** The rugs went from 14 colors down to 4. Zones read by layout and the lettering on the carpet now. It looks way more intentional.
 
+**Round 3 was about who's who.** Every bot got a character name, and two new ones joined (Gojo, Motion Designer, and Yor, Advisor). The C-suite moved into ten small glass-front offices, everyone else sits in pods by department, and the floor got bigger. Click a bot and a profile card opens with its role, what it does, its team and its skills, all from the bot's real instructions. No skill ratings, because any number there would be made up.
+
+**Pay for it.** All of that had to fit in a hard budget: under 3 seconds to load on a mid-range phone and under 100 draw calls a phone frame. Every new feature has to fit, or something else comes out. A check fails the build if either breaks. To pay for 2 more bots and 10 offices I merged more furniture, made boxes share their corners, cut the undersides nobody can see, and built the office in small steps so the page never freezes while it loads.
+
 ## Before and after
 All measured locally in headless Chrome with software WebGL (so the GPU work runs on the CPU too). Perf tests use 4x CPU throttle, 10 seconds each. Load is from clicking Sign in to the office showing, 3 runs, no throttle.
 
-| | 1.0 | 1.2.0 |
-|---|---|---|
-| Draw calls per frame, desktop | 2,820 | 72 |
-| Triangles per frame, desktop | 228,934 | 44,194 |
-| Load, desktop | 10,878 to 13,944 ms | 1,012 to 1,121 ms |
-| Load, phone | not measured | 970 to 1,075 ms |
-| Desktop camera drag | 2.7 fps | 13.3 fps |
-| Phone camera drag | 1.4 fps | 32.7 fps |
-| Desktop idle, CPU cores used | 5.82 | 1.27 (after it settles) |
-| Hidden tab, desktop | 1.9 fps at 3.83 cores | 0 fps at 0.8 cores |
+| | 1.0 | 1.2.0 | 1.3.0 |
+|---|---|---|---|
+| Bots | 19 | 23 | 25 |
+| Draw calls per frame, desktop | 2,820 | 72 | 57 |
+| Triangles per frame, desktop | 228,934 | 44,194 | 44,114 |
+| Load, desktop | 10,878 to 13,944 ms | 1,031 to 1,104 ms | 894 to 934 ms |
+| Load, phone | not measured | 1,062 to 1,184 ms | 821 to 1,041 ms |
+| Desktop camera drag | 2.7 fps | 11.3 to 14.0 fps | 11.8 to 13.2 fps |
+| Phone camera drag | 1.4 fps | 29.2 to 37.5 fps | 29.6 to 30.3 fps |
+| Desktop idle, CPU cores used | 5.82 | 1.27 (after it settles) | 1.36 (after it settles) |
+| Hidden tab, desktop | 1.9 fps at 3.83 cores | 0 fps at 0.8 cores | 0 fps at 0.8 cores |
 
-Lighthouse on the local preview, Oct 30, 2026: desktop 83 performance, 100 accessibility, 100 best practices. Mobile 61, 100, 100. SEO is 63 on purpose because the office asks not to be indexed. Full report in `docs/lighthouse/2026-10-30.md`.
+The 1.2.0 and 1.3.0 columns are from the same day and machine, 1.2.0 re-run 5 times and 1.3.0 3 times next to each other, so they show a range.
+
+Lighthouse on the local preview, Oct 30, 2026, 1.3.0: desktop 96 performance, 100 accessibility, 100 best practices. Mobile 80, 100, 100 (1.2.0 was 83 and 61). Mobile blocking time went from 1,720 ms to 630 ms. SEO is 63 on purpose because the office asks not to be indexed. Full reports in `docs/lighthouse/2026-10-30.md` (1.2.0) and `docs/lighthouse/2026-10-30-v130.md` (1.3.0).
 
 Round 2 added a lot of features and the numbers mostly held. Load got a bit faster, idle and hidden tab are the same, draw calls went from 71 to 72 (that's the waiting bubble). Desktop drag and the simulation came out a little slower than round 1b in my runs, about 13 to 14 fps in most runs vs about 15 to 16. The test setup is noisy so I'm calling it a small dip, not nothing. It's in the CHANGELOG with every run.
 
+Round 3 added 2 bots, 10 offices and a bigger floor and still came out lighter on draw calls, load and Lighthouse. Drag and the simulation are about the same as 1.2.0, not the clear win I wanted. Both builds bounce around a lot run to run here, and 1.3.0's phone runs sit at the low end of 1.2.0's range.
+
 ## What's next
-- Deploy round 2 and capture a screen recording of the live office (a real day, not the simulation) for this page.
-- Look into that small drag dip.
+- Deploy 1.3.0 and capture a screen recording of the live office (a real day, not the simulation) for this page.
+- Keep digging on drag speed.
 - Figma file catch-up: the rename, the new panels and the type scale.
 - Decide what the Art Director bot actually does.

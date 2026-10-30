@@ -6,7 +6,7 @@ import { FLOOR, ZONES, TVS, SEATS } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
-import { buildWorld } from './scene/world';
+import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
 import { Tags, Card, summaryText, uiFlags } from './ui';
@@ -100,7 +100,7 @@ async function boot() {
   let prevBusy = false;
 
   mark('renderer');
-  const world = buildWorld();
+  const world = await buildWorld();
   scene.add(world.root);
   mark('world');
 
@@ -128,6 +128,7 @@ async function boot() {
   const byId = new Map(agents.map((a) => [a.member.botId, a]));
   const hitboxes = agents.map((a) => a.avatar.hitbox);
   mark('agents');
+  await pause();
 
   // camera
   const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
@@ -147,8 +148,8 @@ async function boot() {
   controls.zoomToCursor = true;
   // Keep the view over the office. OrbitControls clamps the target inside its own update,
   // so this stays smooth while damping (the old clamp in 'change' fought it and jittered).
-  controls.cursor.set(0, 0, 0.5);
-  controls.maxTargetRadius = 11;
+  controls.cursor.set(0, 0, -0.5);
+  controls.maxTargetRadius = 13;
 
   const isPhone = () => innerWidth < 640;
   function fitCamera() {
@@ -160,7 +161,7 @@ async function boot() {
     // Phones look along the long side so the office runs top to bottom.
     const az = isPhone() ? 1.42 : 0.32;
     const polar = isPhone() ? 0.7 : 0.9;
-    const target = new THREE.Vector3(0, 0, isPhone() ? 0.6 : 0.4);
+    const target = new THREE.Vector3(0, 0, isPhone() ? -0.4 : -0.6);
     controls.minAzimuthAngle = isPhone() ? 0.75 : -0.35;
     controls.maxAzimuthAngle = isPhone() ? 1.55 : 1.0;
     // find the smallest distance that fits the floor corners (plus wall tops)
@@ -189,6 +190,10 @@ async function boot() {
     renderer.setSize(w, h, false);
   }
   fitCamera();
+  // Compile every shader up front without blocking the thread (parallel compile where the
+  // GPU supports it), so the first frame is not one long task.
+  try { await renderer.compileAsync(scene, camera); } catch { /* first render compiles instead */ }
+  mark('compiled');
   addEventListener('resize', () => { fitCamera(); kick(); });
 
   // Any camera change, including the damped glide after letting go, keeps frames coming.
@@ -291,6 +296,7 @@ async function boot() {
   hud.initFeed(prefs.feedOpen);
   hud.onFeedToggle = (open) => { prefs.feedOpen = open; };
   card.escGuard = () => hud.anyOpen;
+  card.onJump = (id) => flyTo(id);
 
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
@@ -527,6 +533,10 @@ async function boot() {
         return { x: (headV.x * 0.5 + 0.5) * innerWidth, y: (-headV.y * 0.5 + 0.5) * innerHeight };
       },
       cardFor: () => card.botId,
+      /** Open a bot's card the same way search and the Team tab do (fly there, then open). */
+      openCard: (botId: string) => { if (byId.has(botId)) flyTo(botId); },
+      /** World position of a bot, for close-up screenshots. */
+      botPos: (botId: string) => { const a = byId.get(botId); return a ? { x: a.root.position.x, z: a.root.position.z } : null; },
       /** Draw calls in the last rendered frame (three's own counter). */
       drawCalls: () => renderer.info.render.calls,
       /** Screen boxes of the TV pictures, which change once a second on purpose. */

@@ -17,6 +17,13 @@ function sampleIds(): Plugin {
   };
 }
 
+/** Bot count for index.html, counted from team.ts (every entry except Marco's lead entry). */
+function botCount(): Plugin {
+  const src = readFileSync(new URL('./src/team.ts', import.meta.url), 'utf8');
+  const n = (src.match(/^\s+botId: '/gm) ?? []).length - 1;
+  return { name: 'bot-count', transformIndexHtml: (html) => html.replaceAll('%BOT_COUNT%', String(n)) };
+}
+
 // `vite build` makes the private office in dist/. `vite build --mode demo` makes the
 // public sample-data demo in dist/demo/, served at /demo/.
 export default defineConfig(({ mode }) => {
@@ -24,7 +31,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     publicDir: demo ? false : 'public',
-    plugins: demo ? [sampleIds()] : [],
+    plugins: demo ? [sampleIds(), botCount()] : [botCount()],
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
       // Written only by `npm run deploy`. Local builds show "Not deployed yet".

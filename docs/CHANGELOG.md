@@ -1,5 +1,68 @@
 # Changelog
 
+## 1.3.0, Oct 30, 2026 (local only, not deployed yet)
+Round 3. Every bot has a character name now, two new bots joined, the C-suite has offices, and clicking a bot opens a real profile card. "Step inside. 25 bots, one domain, zero misses." The why is in `docs/FEATURES.md`.
+
+### New
+- **Character names.** All 23 bots renamed (Killua, Lelouch, Frieren and the rest, full list in `docs/PERSONAS.md`). Old names are swept from the code and docs.
+- **Gojo Satoru**, Motion Designer, in the Design pod. Reports to Frieren, works with Rohan, Fern, Chrome and Nanami. Status pushes with his id work.
+- **Yor Forger**, Advisor (customer experience), in the Clients pod, with a small red rose. Status pushes with her id work.
+- **C-suite offices.** Ten small private offices along the back wall: glass fronts, shared side walls kept below head height so the camera sees in, a desk, lamp, books and a plant each, plus one personal touch for a few (trophy, easel, telescope, clock).
+- **Pods by department** on a bigger open floor: Marketing, Product, Clients, Engineering, Design and Bot Lab, split by low planters. Lounge (2 TVs), Break Room (TV), my corner office, Scoop Station and the racks all stayed. Felt panels, books and more lamps around the room. Still 4 rug colors.
+- **Hair and build** show each bot's gender by its pronouns, plus a small nod to some characters (Gojo's white hair and blindfold band, Frieren's silver twin tails, Denji blond, Mitsuri pink and green, Nami orange, Yor's rose). No logos, no copied art.
+- **Profile card (preview).** Portrait, name, "Short, from Anime", title, department and who it reports to, a one-liner, live status and Open chat. Tabs: Role, Responsibilities, Team (click a name to jump to that bot) and Skills (what each skill is used for, no ratings). Arrow keys, Esc, a focus trap and proper tab roles. Full-height sheet on phones with the close button at the bottom. Everything comes from each bot's real instructions. My card uses the same layout with About me, Projects and Team.
+- **Perf budget.** Under 3 seconds to load on a mid-range phone, under 100 draw calls a phone frame. `npm run test:budget` fails if either breaks. It's a proxy (headless Chrome, software WebGL, 4x CPU slowdown), not a real phone. Every new feature has to fit, or something else comes out. See `docs/perf-budget.md`.
+- **`npm test`** runs the unit test, the budget check and the screenshot checks in a row.
+
+### Changed
+- The bot count in the header and page description is counted from `src/team.ts` at build time, so it says 25 now and keeps up on its own.
+- About Me line 2: "Runs a product design and dev studio with a 25-bot team. Welcome to his Domain Expansion."
+- **Tags take turns.** When tags are crowded out, the hidden ones used to stay hidden until something moved (Killua, Chrome, Kafka and Yor on the live desktop). Now a tag hidden for 6 seconds gets a 5 second turn on top, and the tag it bumps waits for its own turn. Still no overlaps.
+- The office builds in stages and gives the main thread back between them, and rug fibers are drawn once as a tile. That's most of the drop in Lighthouse blocking time.
+- Fewer vertices: boxes share their corners (24 points a box instead of 36), the undersides of furniture are dropped because the camera never goes below 3 m, small rounded boxes are plain boxes, and the sofa cushions use fewer pieces. That paid for the 2 new bots and 10 offices: 44,114 triangles vs 44,194 in 1.2.0.
+- More furniture shares textures, so desktop draw calls went from 72 to 57.
+- The footer says 57 draw calls now.
+- Two dev hooks were added to `window.__office` for the tests: `botPos` and `openCard`. They read and open, they don't change any data.
+
+### Fixed
+- **Deploy time crash.** `npm run deploy` stamped the deploy time as date text, but the About panel expected a number, so live 1.2.0 threw "Invalid time value" at startup. The deploy script stamps milliseconds now, and the panel reads either form and says "Not deployed yet" for anything it can't read. `npm run test:unit` covers it.
+- `docs/WORKFLOWS.md` now says wrangler needs `CLOUDFLARE_ACCOUNT_ID` set alongside the token.
+- **Live hotfix folded in.** The live site was hotfixed from 1.2.0 with the character names, Gojo and Yor, the server allowing their ids, the 25 hook line and the milliseconds deploy stamp. All of that is in 1.3.0 (the server takes its allowed ids straight from `src/team.ts`), so the next deploy from here keeps it. The hotfix's desk edits for Swatch Studio and the Deal Room are replaced by the new pods.
+
+### Tests
+- Screenshot checks: no tag overlaps, nothing on any room's lettering, one tap opens the right card, idle frames match, and on desktop and phone. New: every bot's tag has to show at least once while the overview sits idle for 40 seconds, the card's keyboard and focus trap, and no ratings in Skills.
+- Two test changes, both written in `docs/TESTING.md`: the idle diff now cuts out working bots' tag boxes too (they type on purpose and show through the tag, like the TVs), and the phone body tap zooms to the open floor first, because fully zoomed out every body on the bigger floor sits under a tag.
+
+### Not done
+- Figma is still behind, the plan limit hit on the first call again. List in `docs/FIGMA.md`.
+- Kafka has no "reports to" in his instructions, so his card doesn't show one.
+- The card is a preview: it reads, it doesn't write anything.
+
+### Performance vs 1.2.0
+Same harness, same machine, same day, clean builds. I ran 1.2.0 (commit 62bff04) 5 times and 1.3.0 3 times, mixed in between each other. 4x CPU throttle, 10 seconds per test. Files: `screenshots/perf-v120-base-r3*.json`, `screenshots/perf-v130*.json`, `screenshots/perf-v130-idle-settled.json`.
+
+| | 1.2.0 (5 runs) | 1.3.0 (3 runs) |
+|---|---|---|
+| Draw calls, idle (desktop / phone) | 72 / 72 | 57 / 57 |
+| Draw calls, phone drag | 55 | 47 to 48 |
+| Triangles, desktop | 44,194 | 44,114 |
+| Desktop idle | 1.9 to 2.0 fps at 1.66 to 1.83 cores | 1.9 to 2.0 fps at 1.79 to 1.85 cores |
+| Phone idle | 1.4 to 1.5 fps at 1.14 to 1.25 cores | 1.5 fps at 1.21 to 1.26 cores |
+| Idle after it settles (desktop / phone) | 0.9 fps at 1.27 / 1 fps at 1.07 cores (round 2 file) | 1 fps at 1.36 / 1 fps at 1.14 cores |
+| Hidden tab | 0 fps at 0.8 cores | 0 fps at 0.75 to 0.8 cores |
+| Desktop drag | 12.7, 14.0, 11.3, 12.8, 12.6 fps | 11.8, 12.6, 13.2 fps |
+| Desktop sim | 13.9, 14.9, 12.0, 12.7, 12.9 fps | 12.7, 12.4, 13.3 fps |
+| Phone drag | 37.5, 29.2, 29.8, 33.8, 30.2 fps | 29.6, 29.7, 30.3 fps |
+| Phone sim | 36.7, 29.4, 30.1, 35.5, 29.4 fps | 26.5, 29.5, 29.8 fps |
+| Load from Sign in, desktop | 1,031 to 1,104 ms | 894 to 934 ms |
+| Load from Sign in, phone | 1,062 to 1,184 ms | 821 to 1,041 ms |
+| Budget: worst phone load, 4x CPU (office / demo) | 1,989 / 1,901 ms | 1,921 / 2,007 ms |
+| Budget: most phone draw calls | 74 | 57 |
+
+Lighthouse, mobile (office / demo): performance 61 / 57 to 80 / 76, blocking time 1,720 / 1,870 ms to 630 / 800 ms, largest paint 3.8 / 4.1 s to 2.6 / 2.7 s, first paint 1.8 / 2.0 s to 1.8 / 1.9 s. Desktop: 83 / 82 to 96 / 93. Full report in `docs/lighthouse/2026-10-30-v130.md`.
+
+Honest read: draw calls, load and Lighthouse got clearly better with more in the room. Drag and the simulation are about even with 1.2.0, not won back: the middle desktop runs are 12.6 vs 12.7 fps drag and 12.7 vs 12.9 sim, and phone 1.3.0 sits at the low end of 1.2.0's range (1.2.0 jumped between 29 and 37.5 on its own). Idle after it settles costs a little more CPU (1.36 vs 1.27 cores desktop). I did not pin down why yet. An earlier 1.3.0 build came out at 14.5 / 15.2 fps desktop, but it had a debug hook in it, so I'm not counting it.
+
 ## 1.2.0, Oct 30, 2026 (local only, not deployed yet)
 Round 2. It's called Domain Expansion now. "Step inside. 23 bots, one domain, zero misses." The why behind each piece is in `docs/FEATURES.md`.
 
@@ -148,7 +211,7 @@ Software WebGL runs the GPU work on the CPU, so the CPU numbers above include it
 - Figma text styles updated to match.
 
 ### Team
-- New bots: Art Director (Swatch Studio, swatch fan), Ate Closer (Client Partner, new Deal Room, headset), Mamba Mode (Product Lead, Product HQ, notebook), Chart Topper (Launch Lead, Megaphone Row, small trophy). All neutral shirts. Now it's me plus 23 bots.
+- New bots: Art Director (swatch fan), Client Partner (headset), Product Lead (notebook), Launch Lead (small trophy). Their names back then were swept out in 1.3.0; today they are Rohan, Nami, Shikamaru and Ai. All neutral shirts. Now it's me plus 23 bots.
 - Added to the docs and the Figma roster.
 
 ### Fixed

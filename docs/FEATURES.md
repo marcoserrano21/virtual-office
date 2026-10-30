@@ -1,6 +1,26 @@
-# Features and the why behind them (1.2.0)
+# Features and the why behind them (1.3.0)
 
 Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
+
+## New in 1.3.0
+
+### C-suite offices and pods
+Ten C-suite bots get their own small office along the back wall, glass front, shared walls between neighbors. Everyone else sits on the open floor in pods by department (Marketing, Product, Clients, Engineering, Design, Bot Lab). My glass corner office, the Lounge with its 2 TVs, the Break Room TV, Scoop Station and the racks all stayed. Full map in `docs/BLUEPRINT.md`.
+
+### Profile card (preview)
+Click or tap a bot, or pick one in search, and its card opens. Left side: portrait, name, "Short, from Anime", title, department and who it reports to, a one-liner, status with the last update, and Open chat. Tabs: Role, Responsibilities, Team (names you can click to jump to that bot) and Skills (what each skill is used for, no ratings). Keys: left and right switch tabs, up and down move through items, Esc closes. On phones it's a full-height sheet, the tabs scroll sideways and the close button sits at the bottom where your thumb is. My own card uses the same layout with About me, Projects and Team. It's a preview: the words come from each bot's profile, nothing on it writes anywhere.
+
+### Hair and build
+The voxel people show gender through hair and build, going by each bot's pronouns. A few have a small nod to their character (Gojo's white spiky hair and blindfold band, Frieren's silver twin tails, Denji's blond hair, Mitsuri's pink hair with green tips, Nami's long orange hair, Yor's red rose). No logos.
+
+### Tags take turns
+When the room is zoomed out some name tags can't fit without overlapping, so the less important one hides. In 1.2.0 a hidden tag could stay hidden as long as nothing moved (on desktop live that was Killua, Chrome, Kafka and Yor). Now a tag that's been crowded out for 6 seconds gets a 5 second turn on top, and the one it bumps waits for its own turn. Tags still never overlap. The screenshot script watches the idle overview for 40 seconds and fails if any bot's tag never shows.
+
+### Perf budget
+Under 3 seconds to load on a mid-range phone and under 100 draw calls per phone frame. `npm run test:budget` fails the build if either is broken. Every new feature has to fit, or something else comes out. Details in `docs/perf-budget.md`.
+
+### Header count
+The "25 bots" in the hook line and the page description is counted from `src/team.ts` at build time, so adding a bot updates it.
 
 ## Activity feed
 Bottom left. The last 10 real status changes, newest first, with the time in ET. It comes from a `history` table in the Durable Object. Only a change of state gets logged (working to done, say). A new line on the same state just updates the bot's status. History keeps 8 days, max 3,000 rows. Changes from before the log existed were never recorded, so the empty state says "Logging since ...". On phones it starts collapsed. Tap a row to fly to that bot.
@@ -35,12 +55,12 @@ The chalkboard now has a Today side: who finished, who's waiting on me and who h
 Replaces the old red banner. Green dot "Live, last update 6m ago" when bots or the heartbeat checked in within 45 minutes. "Feed quiet since 9:12 PM" when they didn't. "Can't reach the feed" when the API is down. Calmer, same info.
 
 ## About panel
-The (i) button. Version, last deploy time and a link to the CHANGELOG on the private repo. The deploy time is stamped by `npm run deploy` at build time. Built locally it says "Not deployed yet".
+The (i) button. Version, last deploy time and a link to the CHANGELOG on the private repo. The deploy time is stamped by `npm run deploy` at build time, as plain milliseconds since 1970. The panel also reads the older date-text form, and anything it can't read shows "Not deployed yet" instead of crashing (1.2.0 live threw an error here, fixed in 1.3.0, `npm run test:unit` covers it). Built locally it says "Not deployed yet".
 
 ## Accessibility
 - Text and controls meet WCAG AA contrast (Lighthouse accessibility 100, see `docs/lighthouse/2026-10-30.md`).
 - Every button has a label. Visible focus rings on everything you can tab to. A "Skip to the bot list" link.
-- The bot list button opens a plain list of all 24 people with their status, which is also what a screen reader gets.
+- The bot list button opens a plain list of everyone (25 bots plus me) with their status, which is also what a screen reader gets.
 - Settings has Reduce motion. It follows the system "reduce motion" setting until you change it. On: no camera fly, no glow, no typing effect, no CSS animation, no room tone.
 
 ## Public demo

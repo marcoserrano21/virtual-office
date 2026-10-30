@@ -18,6 +18,9 @@ const PUSHES = [
   ['e7d6687b-842f-4f23-98d1-dfd8018ac6c3', 'waiting', 'Local test: spec ready for review'],
   ['5c1e6083-51ca-4658-a742-e59d384ea663', 'done', 'Local test: focus doc ready'],
   ['7ddeb788-b1b2-4903-8730-18960736eaa5', 'working', 'Local test: checking the feed'],
+  // round 3: the new bots must take a status push by their real ids
+  ['b46a36d2-0fed-45a0-9fad-a1ee55478c8a', 'working', 'Local test: timing a page transition'],
+  ['b4a94468-c129-4fe9-9058-188a8dc095ed', 'working', 'Local test: drafting a client reply'],
 ];
 for (const [botId, state, line] of PUSHES) {
   const res = await fetch(new URL('/api/status', BASE), {
@@ -25,5 +28,6 @@ for (const [botId, state, line] of PUSHES) {
     body: JSON.stringify({ botId, state, line }),
   });
   console.log(res.status, state, line);
+  if (!res.ok) process.exitCode = 1;
   await new Promise((r) => setTimeout(r, 1100));
 }

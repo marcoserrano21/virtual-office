@@ -1,6 +1,9 @@
 # Testing
 
 ## What I run
+`npm test` runs `test:unit`, `test:budget` and the screenshot script in a row and stops at the first failure.
+
+0. `npm run test:unit`: the deploy stamp test. `npm run test:budget`: the perf budget check, see `docs/perf-budget.md`.
 1. `npm run typecheck`: front end and Worker.
 2. `npm run build`: Vite build of the office and of `/demo`.
    Before the screenshots on a fresh local setup: `npm run seed:local` pushes a few test statuses (working, waiting, error, done) into the local dev office so the feed and the waiting marker have something real to show. Local only, it refuses any other host.
@@ -17,6 +20,7 @@
    - `6-breakroom` and `7-lounge`: close-ups of the break room and the lounge.
    - `8-feed`, `9-filters`, `10-search`, `11-waiting`, `12-aboutme`, `13-afterhours`: the round 2 features.
    - `14-demo`: the public demo.
+   - `15` to `18`: the round 3 shots (C-suite office, open floor, Gojo, Yor, every card tab).
 
    It also writes `<prefix>-report.json` with the idle pixel diff and the checks below, and exits with an error if any of them fail.
 4. `node scripts/perf.mjs [baseUrl] [label]`: frame rate, draw calls and CPU with 4x CPU throttle. `--settle=12000` waits longer before measuring, `--scenario=idle` runs only idle and hidden.
@@ -26,10 +30,14 @@
 ## Checks in the screenshot script
 - Tag overlap: no two visible name tags may overlap on screen. Checked in the overview, both close-ups and during the simulation.
 - Lettering: no furniture and no bot may sit on a room's name on the floor.
-- Tap test: one synthetic tap on Killua's tag must open Killua's card on the first try. On the phone this is a real touch tap. If Killua's tag is hidden because a higher-priority tag (like a waiting bot) has that spot, the test taps the bot that owns the visible tag instead and says so in the report. On the phone that is Mamba Mode right now, because Mamba is waiting in the local data.
-- Round 2: the feed shows items, turning on a filter keeps the draw calls the same (72 before and after) and fades the other tags, search finds results, the waiting card's Open chat link is `grokbot://app/v1/agent?id=<that bot's id>`, the About Me card opens with its 6 project chips, and after hours switches the theme to night.
+- Tap test: one synthetic tap on Killua's tag must open Killua's card on the first try. On the phone this is a real touch tap. If Killua's tag is hidden because a higher-priority tag (like a waiting bot) has that spot, the test taps the bot that owns the visible tag instead and says so in the report.
+- Round 2: the feed shows items, turning on a filter keeps the draw calls the same (57 before and after in 1.3.0, 72 in 1.2.0) and fades the other tags, search finds results, the waiting card's Open chat link is `grokbot://app/v1/agent?id=<that bot's id>`, the About Me card opens with its 6 project chips, and after hours switches the theme to night.
 - Demo: the banner says "Sample data. Not live.", no real bot id appears anywhere in the page, the real office still redirects to login (302) and the API still says 401.
-- Phone gestures, with real touch events: a one-finger drag must move the view and not open a card, a pinch out must zoom in, a pinch in must zoom out, and zoom must stay inside its limits. Then one tap on a bot's body (not its tag) must open that bot's card.
+- Phone gestures, with real touch events: a one-finger drag must move the view and not open a card, a pinch out must zoom in, a pinch in must zoom out, and zoom must stay inside its limits. Then one tap on a bot's body (not its tag) must open that bot's card. Since 1.3.0 the script zooms to the open floor before that tap, because fully zoomed out on the bigger floor every body sits under a tag.
+- Tag turns (1.3.0): the idle overview is watched for 40 seconds, sampled every half second. Every bot's tag has to show at least once, and no two tags may overlap in any sample.
+- Round 3: shots of a C-suite office (`15-csuite`), the open floor (`16-openfloor`), Gojo and Yor up close (`17-gojo`, `17-yor`), and every tab of the card for Lelouch, Gojo, Rohan, Yor and me (`18-card-<name>-<n>-<tab>`). The card's keys are checked (right arrow moves tabs, down moves through items, Tab stays inside the card, a Team name jumps to that bot, Esc closes) and Skills must have no ratings.
+
+Local results from Oct 30, 2026, 1.3.0 (`screenshots/v130-report.json`): all pass on desktop and phone, 0 tag overlaps, nothing on the lettering, one tap opens the right card, card keys pass, no ratings. Tag turns: desktop had 3 tags hidden at the start (Erwin, Armin, Iida), phone 13, and on both every tag showed within 40 seconds with 0 overlapping samples.
 
 Local results from Oct 30, 2026, 1.2.0 (`screenshots/local-report.json`): all pass, including round 2 and the demo checks, on desktop and phone, with 0 tag overlaps and nothing on the lettering.
 
@@ -37,6 +45,15 @@ Local results from Oct 30, 2026, 1.2.0 (`screenshots/local-report.json`): all pa
 The point: when everyone is idle, nothing should move. The script compares the two idle shots pixel by pixel. It reports the whole frame and, separately, the boxes around every bot and tag. The rest of the frame is allowed small changes from things that are supposed to move (research screens, TVs, server LEDs, the clock).
 
 Since 1.1.1 idle bots hang out near the TVs, so some bot and tag boxes cover a TV picture. The script also reports the bot and tag boxes with the TV pictures cut out, and that number must be zero.
+
+Since 1.3.0 the boxes of working bots are cut out of that number too. Working bots type at their desks on purpose, and behind a see-through tag that shows up as changed pixels. Idle bots still count.
+
+Local results from Oct 30, 2026, 1.3.0:
+
+| Size | Whole frame changed | Bot and tag boxes changed | Same, TV pictures and working bots cut out |
+| --- | --- | --- | --- |
+| Desktop | 416 of 1,296,000 px | 16 of 56,457 px | 0 of 51,324 px |
+| Phone | 302 of 1,316,640 px | 96 of 52,685 px | 0 of 49,486 px |
 
 Local results from Oct 30, 2026, 1.2.0:
 
@@ -69,11 +86,13 @@ Live results on https://virtual-office.marcoserrano.workers.dev, Oct 29, 2026 (f
 ## Status push test
 1. Set Killua to idle, load the page, see Killua in the lounge.
 2. `scripts/status.sh 7ddeb788-b1b2-4903-8730-18960736eaa5 working "Testing the status push"`
-3. Within one poll (15 seconds), Killua walks to the Product HQ desk.
+3. Within one poll (15 seconds), Killua walks to his desk in the Product pod.
 
 Result locally: Killua started walking on the next poll and was seated at the desk 15 seconds after the push. Screenshot: `screenshots/local-desktop-6-goji-working.png`.
 
 Live: pushed Killua `idle` / "Office online" with `scripts/status.sh` (reading `~/.config/virtual-office/env`). `/api/state` returned it and the card (still named Goji back then) showed "Office online, last updated just now, Thu, Oct 29, 10:41 PM ET". Screenshot: `screenshots/live-desktop-6-goji-online.png`.
+
+New bots, Oct 30, 2026, 1.3.0, local: `npm run seed:local` pushed `working` for Gojo (`b46a36d2-0fed-45a0-9fad-a1ee55478c8a`) and Yor (`b4a94468-c129-4fe9-9058-188a8dc095ed`). Both got 200, and both show in the feed and walk to their desks (`screenshots/v130-desktop-2-overview.png`). The same pushes to an unpatched 1.2.0 (62bff04) got 400, which is why the server change from the live hotfix has to ship with this version.
 
 ## Auth checks (curl)
 - `/` without a session: 302 to `/login`.
