@@ -53,3 +53,19 @@ Speed wins over looks when they fight. The page should be quiet on a cheap lapto
 - It only draws when something changes. Moving the camera or a bot walking gets smooth frames. Otherwise it redraws a few times a second for the research screens and rack lights, then once a second after 8 seconds of quiet.
 - Nothing is drawn when the tab is hidden or the office is scrolled out of view.
 - All the furniture that never moves is merged into a handful of meshes, and all the bots share a few instanced meshes.
+
+## Walls in the 360 view (decision, 1.3.1)
+Since 1.3.1 you can turn the office all the way around. The catch is that the room has two tall outer walls (back and left) plus the C-suite glass and the shared walls between offices, and from behind they'd block the whole floor. I looked at three ways to handle that:
+- **Make the near walls see-through.** Looks nice, but see-through things have to be sorted and drawn one by one every frame, and they fight with the glass that's already there. More draw calls and more work per frame. No.
+- **Hide whatever sits between the camera and each bot** (a ray test per bot). Precise, but it's per-frame work that grows with the bot count, and walls would blink on and off as people walk. No.
+- **Fold a wall down when the camera goes past it.** This is the one I picked.
+
+How it works:
+- The back wall, the left wall and the C-suite (glass fronts, frames, the shared side walls and the low partitions) are each baked into their own small group instead of the one big merged room mesh. Everything hung on a wall (the usage board, the clock, art, felt panels) lives in that wall's group so it folds with it.
+- Each frame the camera position is checked against a straight line for each wall. That's three comparisons, nothing else. When the camera is behind the back wall line it folds down, same for the left wall. The C-suite drops to about 40 percent height when the camera is behind the glass line or past the left edge, so you still see the offices and the people in them.
+- There's a little dead zone (about a meter) so a wall doesn't flicker when you stop right on its line.
+- Folding takes about a quarter second. With Reduce motion on it's instant.
+- A short curb stays on the floor where each tall wall was, so the room still has an edge from every side.
+- No new materials and nothing see-through. The cost is a few extra draw calls because the three groups aren't merged into the room: 66 a frame in the starting view instead of 57, and fewer (52 to 63) when a wall is folded away, since folded walls aren't drawn at all. Still well under the 100 budget.
+- The glass is drawn on both sides now so it looks right from inside the offices too.
+- Nothing ever goes underneath the floor: the camera still can't tilt below the same limit as before, so the dropped furniture undersides stay hidden.

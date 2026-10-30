@@ -31,11 +31,24 @@
 - Tag overlap: no two visible name tags may overlap on screen. Checked in the overview, both close-ups and during the simulation.
 - Lettering: no furniture and no bot may sit on a room's name on the floor.
 - Tap test: one synthetic tap on Killua's tag must open Killua's card on the first try. On the phone this is a real touch tap. If Killua's tag is hidden because a higher-priority tag (like a waiting bot) has that spot, the test taps the bot that owns the visible tag instead and says so in the report.
-- Round 2: the feed shows items, turning on a filter keeps the draw calls the same (57 before and after in 1.3.0, 72 in 1.2.0) and fades the other tags, search finds results, the waiting card's Open chat link is `grokbot://app/v1/agent?id=<that bot's id>`, the About Me card opens with its 6 project chips, and after hours switches the theme to night.
+- Round 2: the feed shows items, turning on a filter keeps the draw calls the same (66 before and after in 1.3.1, 57 in 1.3.0, 72 in 1.2.0) and fades the other tags, search finds results, the waiting card's Open chat link is `grokbot://app/v1/agent?id=<that bot's id>`, the About Me card opens with its 6 project chips, and after hours switches the theme to night.
 - Demo: the banner says "Sample data. Not live.", no real bot id appears anywhere in the page, the real office still redirects to login (302) and the API still says 401.
-- Phone gestures, with real touch events: a one-finger drag must move the view and not open a card, a pinch out must zoom in, a pinch in must zoom out, and zoom must stay inside its limits. Then one tap on a bot's body (not its tag) must open that bot's card. Since 1.3.0 the script zooms to the open floor before that tap, because fully zoomed out on the bigger floor every body sits under a tag.
+- Phone gestures, with real touch events: a one-finger drag must turn the view (1.3.1, it used to slide it) without moving what you're looking at and must not open a card, two fingers dragging together must slide the view, a pinch out must zoom in, a pinch in must zoom out, and zoom must stay inside its limits. Then one tap on a bot's body (not its tag) must open that bot's card. Since 1.3.0 the script zooms to the open floor before that tap, because fully zoomed out on the bigger floor every body sits under a tag. Since 1.3.1 it also skips a body that another bot's body overlaps on screen, because the one in front rightly wins that tap (the first 1.3.1 run picked Ayanokoji where Kafka stood in front, and got Kafka). With Reduce motion on, the view must stop the moment the finger lifts.
+- The full turn (1.3.1), desktop and phone: turn to 0, 90, 180 and 270 degrees from the starting view. At each angle no tag overlaps, nothing sits on a room's lettering, no tag covers a bot, and one tap on a showing tag opens that bot's card. Then the compass button (and R on desktop) has to bring the view back to 0.
+- Panel fit (1.3.1): at 320, 360, 390 and 430 wide it opens search, filters, settings, help, about, the bot list, the activity feed and every tab of a bot's card and my card. It fails if any visible element pokes past its panel or the screen, or if text is wider than its own box.
 - Tag turns (1.3.0): the idle overview is watched for 40 seconds, sampled every half second. Every bot's tag has to show at least once, and no two tags may overlap in any sample.
 - Round 3: shots of a C-suite office (`15-csuite`), the open floor (`16-openfloor`), Gojo and Yor up close (`17-gojo`, `17-yor`), and every tab of the card for Lelouch, Gojo, Rohan, Yor and me (`18-card-<name>-<n>-<tab>`). The card's keys are checked (right arrow moves tabs, down moves through items, Tab stays inside the card, a Team name jumps to that bot, Esc closes) and Skills must have no ratings.
+
+Local results from Oct 30, 2026, 1.3.1 (`screenshots/v131-report.json`): the run exits 0, everything passes on desktop and phone. Tag turns are the same as 1.3.0 (desktop 3 hidden at the start, phone 13, every tag showed within 40 seconds, 0 overlapping samples). Phone gestures: one finger turned the view 61 degrees and kept the target, two fingers slid it, no card opened. Fit check: 15 panels at each of 320, 360, 390 and 430 wide, 0 with problems. Full turn:
+
+| Turned | Desktop draw calls | Desktop tags shown | Phone draw calls | Phone tags shown | Tag overlaps, lettering, bots on lettering | Tap after the turn |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 66 | 23 | 66 | 15 | 0, 0, 0 | pass |
+| 90 | 58 | 21 | 54 | 14 | 0, 0, 0 | pass |
+| 180 | 58 | 22 | 52 | 14 | 0, 0, 0 | pass |
+| 270 | 60 | 26 | 63 | 15 | 0, 0, 0 | pass |
+
+The compass brings the view back to 0 on both, and `R` does on desktop.
 
 Local results from Oct 30, 2026, 1.3.0 (`screenshots/v130-report.json`): all pass on desktop and phone, 0 tag overlaps, nothing on the lettering, one tap opens the right card, card keys pass, no ratings. Tag turns: desktop had 3 tags hidden at the start (Erwin, Armin, Iida), phone 13, and on both every tag showed within 40 seconds with 0 overlapping samples.
 
@@ -47,6 +60,13 @@ The point: when everyone is idle, nothing should move. The script compares the t
 Since 1.1.1 idle bots hang out near the TVs, so some bot and tag boxes cover a TV picture. The script also reports the bot and tag boxes with the TV pictures cut out, and that number must be zero.
 
 Since 1.3.0 the boxes of working bots are cut out of that number too. Working bots type at their desks on purpose, and behind a see-through tag that shows up as changed pixels. Idle bots still count.
+
+Local results from Oct 30, 2026, 1.3.1:
+
+| Size | Whole frame changed | Bot and tag boxes changed | Same, TV pictures and working bots cut out |
+| --- | --- | --- | --- |
+| Desktop | 201 of 1,296,000 px | 19 of 56,457 px | 0 of 51,324 px |
+| Phone | 62 of 1,316,640 px | 18 of 52,685 px | 0 of 49,486 px |
 
 Local results from Oct 30, 2026, 1.3.0:
 

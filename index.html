@@ -65,15 +65,17 @@
 
         <div id="panel-settings" class="panel settings" role="dialog" aria-label="Settings" hidden>
           <h2>Settings</h2>
-          <fieldset class="seg" aria-label="Lighting">
-            <legend>Lighting</legend>
-            <label><input type="radio" name="light" value="auto" /> <span>Auto</span></label>
-            <label><input type="radio" name="light" value="day" /> <span>Day</span></label>
-            <label><input type="radio" name="light" value="night" /> <span>After hours</span></label>
-          </fieldset>
-          <p class="note" id="light-note"></p>
-          <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /> <span>Sound</span><em>Soft room tone and a chime when a bot finishes. Off by default.</em></label>
-          <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /> <span>Reduce motion</span><em>Follows your system setting until you change it.</em></label>
+          <div class="field">
+            <span class="field-label" id="light-label">Lighting</span>
+            <div class="seg" role="radiogroup" aria-labelledby="light-label">
+              <label><input type="radio" name="light" value="auto" /><span>Auto</span></label>
+              <label><input type="radio" name="light" value="day" /><span>Day</span></label>
+              <label><input type="radio" name="light" value="night" /><span>After hours</span></label>
+            </div>
+            <p class="note" id="light-note"></p>
+          </div>
+          <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /><span>Sound</span><em>Soft room tone and a chime when a bot finishes. Off by default.</em></label>
+          <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /><span>Reduce motion</span><em>Follows your system setting until you change it. Also turns off the glide after you let go of a turn.</em></label>
           <a class="signout phone-only" href="/logout">Sign out</a>
         </div>
 
@@ -84,10 +86,11 @@
             <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move through results</dd>
             <dt><kbd>Enter</kbd></dt><dd>Fly to that bot</dd>
             <dt><kbd>F</kbd></dt><dd>Filters</dd>
+            <dt><kbd>R</kbd></dt><dd>Back to the starting view</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
           </dl>
-          <p class="note">Drag to move around, scroll or pinch to zoom, tap a bot for its card.</p>
+          <p class="note">Drag to turn the office all the way around. Right-drag or Shift-drag to slide, scroll to zoom. On a phone, one finger turns, two fingers pinch to zoom or drag to slide. Tap a bot for its card.</p>
         </div>
 
         <div id="panel-about" class="panel about" role="dialog" aria-label="About this site" hidden></div>
@@ -107,6 +110,9 @@
     </aside>
 
     <section id="card" class="card" hidden aria-live="polite"></section>
+    <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
+    </button>
     <footer class="hud-bottom">
       <div class="sim-wrap">
         <div id="sim-label" class="sim-label" hidden>Simulation</div>

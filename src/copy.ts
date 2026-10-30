@@ -41,8 +41,8 @@ export const ABOUT_ME = {
 export const BUILT_WITH = {
   stack: 'Cloudflare Workers + Durable Object, Vite, Three.js, TypeScript',
   budget: '$0 budget',
-  /** From the latest measured perf run: screenshots/perf-v130.json and perf-v130-idle-settled.json. */
-  perf: '57 draw calls a frame, 1 fps when idle, 0 when the tab is hidden',
+  /** From the latest measured perf run: screenshots/perf-v131d.json and perf-v131-idle-settled.json. */
+  perf: '66 draw calls a frame, 1 fps when idle, 0 when the tab is hidden',
   caseStudyUrl: 'https://github.com/marcoserrano21/virtual-office/blob/master/docs/case-study.md',
 };
 

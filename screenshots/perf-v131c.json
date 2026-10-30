@@ -1,0 +1,111 @@
+{
+  "label": "v131c",
+  "base": "http://127.0.0.1:8787",
+  "throttle": 4,
+  "seconds": 10,
+  "when": "2026-10-30T12:58:15.323Z",
+  "views": {
+    "desktop": {
+      "loadMsUnthrottled": 265,
+      "loadMsFromClick": 974,
+      "tier": "high",
+      "scenarios": [
+        {
+          "scenario": "idle (real state, nothing moving)",
+          "seconds": 10,
+          "renderedFps": 2,
+          "drawCallsPerFrame": 66,
+          "trianglesPerFrame": 44200,
+          "frameMsP50": 350,
+          "frameMsP95": 1016.7,
+          "browserCpuCores": 1.92,
+          "mainThreadBusyPct": 4.4
+        },
+        {
+          "scenario": "camera drag",
+          "seconds": 10,
+          "renderedFps": 11.2,
+          "drawCallsPerFrame": 61,
+          "trianglesPerFrame": 43483,
+          "frameMsP50": 83.4,
+          "frameMsP95": 166.6,
+          "browserCpuCores": 6.42,
+          "mainThreadBusyPct": 45.3
+        },
+        {
+          "scenario": "simulation running (bots walking)",
+          "seconds": 10,
+          "renderedFps": 11.5,
+          "drawCallsPerFrame": 51,
+          "trianglesPerFrame": 41994,
+          "frameMsP50": 83.4,
+          "frameMsP95": 166.7,
+          "browserCpuCores": 6.44,
+          "mainThreadBusyPct": 16.8
+        },
+        {
+          "scenario": "hidden tab (visibilitychange fired, simulated)",
+          "seconds": 10,
+          "renderedFps": 0,
+          "drawCallsPerFrame": 0,
+          "trianglesPerFrame": 0,
+          "frameMsP50": null,
+          "frameMsP95": null,
+          "browserCpuCores": 0.8,
+          "mainThreadBusyPct": 1.4
+        }
+      ]
+    },
+    "phone": {
+      "loadMsUnthrottled": 161,
+      "loadMsFromClick": 897,
+      "tier": "medium",
+      "scenarios": [
+        {
+          "scenario": "idle (real state, nothing moving)",
+          "seconds": 10,
+          "renderedFps": 1.5,
+          "drawCallsPerFrame": 66,
+          "trianglesPerFrame": 44200,
+          "frameMsP50": 516.7,
+          "frameMsP95": 1016.7,
+          "browserCpuCores": 1.27,
+          "mainThreadBusyPct": 4
+        },
+        {
+          "scenario": "camera drag",
+          "seconds": 10,
+          "renderedFps": 20.8,
+          "drawCallsPerFrame": 60,
+          "trianglesPerFrame": 43383,
+          "frameMsP50": 50,
+          "frameMsP95": 83.3,
+          "browserCpuCores": 5.81,
+          "mainThreadBusyPct": 80.9
+        },
+        {
+          "scenario": "simulation running (bots walking)",
+          "seconds": 10,
+          "renderedFps": 29.1,
+          "drawCallsPerFrame": 48,
+          "trianglesPerFrame": 41652,
+          "frameMsP50": 33.3,
+          "frameMsP95": 50,
+          "browserCpuCores": 5.95,
+          "mainThreadBusyPct": 23.4
+        },
+        {
+          "scenario": "hidden tab (visibilitychange fired, simulated)",
+          "seconds": 10,
+          "renderedFps": 0,
+          "drawCallsPerFrame": 0,
+          "trianglesPerFrame": 0,
+          "frameMsP50": null,
+          "frameMsP95": null,
+          "browserCpuCores": 0.8,
+          "mainThreadBusyPct": 1.8
+        }
+      ]
+    }
+  }
+}

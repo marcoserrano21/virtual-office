@@ -19,7 +19,7 @@
 
 ## Camera
 - Starts framed on the whole office.
-- Drag to orbit a bit, scroll or pinch to zoom, right drag to pan. Limits keep you from flipping under the floor or losing the room.
+- Drag to turn the office all the way around (1.3.1), scroll or pinch to zoom, right drag or Shift drag to pan. On a phone one finger turns and two fingers pinch and slide. Tilt limits keep you from flipping under the floor, and the compass button (or R) brings you back to the start.
 
 ## Simulation
 - "Simulate work" button at the bottom.

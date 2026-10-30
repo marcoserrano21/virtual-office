@@ -1,6 +1,17 @@
-# Features and the why behind them (1.3.0)
+# Features and the why behind them (1.3.1)
 
 Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
+
+## New in 1.3.1
+
+### Turn the office all the way around
+You can spin the office a full 360 now, on a phone too. On a phone one finger turns it, two fingers pinch to zoom or drag together to slide it, and a tap on a bot still opens its card (a drag never opens one). On a computer drag to turn, right-drag or Shift-drag to slide, scroll to zoom. Tilt up and down is kept to a small range so you can't end up under the floor or flat on it. The walls closest to you fold down as you go around so they never block the floor (the why is in `docs/DESIGN.md`, "Walls in the 360 view"). Name tags keep their no-overlap and no-lettering rules at every angle.
+
+### Reset view button
+A small round compass sits above Simulate work. The needle shows how far you've turned from the starting view, and one tap glides you back. The R key does the same on a computer. With Reduce motion on the reset is instant and turns stop the moment you let go, no glide.
+
+### Settings fixed on phones
+The Lighting switch had its label stuck inside the gray track and "After hours" ran past the edge on an iPhone. It's rebuilt: the label sits above, the three choices are always equal thirds and their text wraps instead of spilling out, and the panel stays inside the screen (notch and home bar included) and scrolls if it's too tall. The card tabs fit on one line on small phones now too. The screenshot script checks every panel at 320, 360, 390 and 430 wide and fails if anything pokes out.
 
 ## New in 1.3.0
 
@@ -8,7 +19,7 @@ Everything here runs on real data only: statuses the bots actually pushed and us
 Ten C-suite bots get their own small office along the back wall, glass front, shared walls between neighbors. Everyone else sits on the open floor in pods by department (Marketing, Product, Clients, Engineering, Design, Bot Lab). My glass corner office, the Lounge with its 2 TVs, the Break Room TV, Scoop Station and the racks all stayed. Full map in `docs/BLUEPRINT.md`.
 
 ### Profile card (preview)
-Click or tap a bot, or pick one in search, and its card opens. Left side: portrait, name, "Short, from Anime", title, department and who it reports to, a one-liner, status with the last update, and Open chat. Tabs: Role, Responsibilities, Team (names you can click to jump to that bot) and Skills (what each skill is used for, no ratings). Keys: left and right switch tabs, up and down move through items, Esc closes. On phones it's a full-height sheet, the tabs scroll sideways and the close button sits at the bottom where your thumb is. My own card uses the same layout with About me, Projects and Team. It's a preview: the words come from each bot's profile, nothing on it writes anywhere.
+Click or tap a bot, or pick one in search, and its card opens. Left side: portrait, name, "Short, from Anime", title, department and who it reports to, a one-liner, status with the last update, and Open chat. Tabs: Role, Responsibilities, Team (names you can click to jump to that bot) and Skills (what each skill is used for, no ratings). Keys: left and right switch tabs, up and down move through items, Esc closes. On phones it's a full-height sheet, the tabs share the width and the close button sits at the bottom where your thumb is. My own card uses the same layout with About me, Projects and Team. It's a preview: the words come from each bot's profile, nothing on it writes anywhere.
 
 ### Hair and build
 The voxel people show gender through hair and build, going by each bot's pronouns. A few have a small nod to their character (Gojo's white spiky hair and blindfold band, Frieren's silver twin tails, Denji's blond hair, Mitsuri's pink hair with green tips, Nami's long orange hair, Yor's red rose). No logos.

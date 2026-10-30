@@ -32,7 +32,7 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 | `scripts/seed-local.mjs` | Pushes a few test statuses into your local dev office. Local only. |
 | Figma | [Domain Expansion design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office): tokens, wireframes, bot roster. |
 | `docs/` | All the docs. Start with ARCHITECTURE and WORKFLOWS. Features are in `docs/FEATURES.md`, the story is in `docs/case-study.md`, scores are in `docs/lighthouse/`. Bots follow `docs/BOT-STATUS-RULE.md`. |
-| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. `v130-*` are from 1.3.0 on my local dev setup. The other `local-*` files and `local-report.json` are from 1.2.0 and still use the old bot names. |
+| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. `v130-*` are from 1.3.0 on my local dev setup. `v131-*` are from 1.3.1 on my local dev setup, and `v131-live-*` from the real site after the 1.3.1 deploy. The other `local-*` files and `local-report.json` are from 1.2.0 and still use the old bot names. |
 
 ## Run it locally
 

@@ -154,18 +154,90 @@ for (const v of VIEWS) {
   if (cardOpen) await page.click('#card [data-close]');
   if (!v.hasTouch) await page.mouse.move(5, v.viewport.height - 5);
 
-  // Phone gestures through real touch events: a one-finger drag pans and must not open a
-  // card, and a two-finger pinch zooms and stays inside the zoom limits.
+  // 1.3.1: the full turn. Turn to 0, 90, 180 and 270 degrees from the starting view; at each
+  // one the tags must not overlap, sit on a band, or cover a bot, and one tap on a showing
+  // tag must still open the right card. Then the compass button has to bring the view home.
+  {
+    const orbit = {};
+    for (const deg of [0, 90, 180, 270]) {
+      await page.evaluate((d) => window.__office.orbit(d), deg);
+      await page.waitForTimeout(1800);
+      const h = await page.evaluate(() => window.__office.heading());
+      const c = await checks();
+      const draws = await page.evaluate(() => window.__office.drawCalls());
+      await shot(page, `${v.name}-orbit-${deg}`);
+      // tap the first non-Marco tag that is fully on screen and clear of the HUD
+      const tp = await page.evaluate((vh) => {
+        const ids = window.__office.botRects();
+        for (const e of document.querySelectorAll('#tags .tag:not(.hidden):not(.lead)')) {
+          const r = e.getBoundingClientRect();
+          if (r.left < 8 || r.right > innerWidth - 8 || r.top < 170 || r.bottom > vh - 120) continue;
+          const bot = ids.find((b) => e.textContent.startsWith(b.name));
+          if (bot) return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: bot.botId, name: bot.name };
+        }
+        return null;
+      }, v.viewport.height);
+      let tap = { pass: false, reason: 'no tag clear of the HUD' };
+      if (tp) {
+        if (v.hasTouch) await page.touchscreen.tap(tp.x, tp.y); else await page.mouse.click(tp.x, tp.y);
+        await page.waitForTimeout(1200);
+        const got = await page.evaluate(() => window.__office.cardFor());
+        tap = { bot: tp.name, cardOpen: await page.isVisible('#card'), rightBot: got === tp.id };
+        tap.pass = tap.cardOpen && tap.rightBot;
+        if (tap.cardOpen) await page.click('#card [data-close]');
+        if (!v.hasTouch) await page.mouse.move(5, v.viewport.height - 5);
+        await page.waitForTimeout(300);
+      }
+      const bad = c.tagOverlaps.length + c.bandViolations.length + c.botsOnBands.length;
+      orbit[deg] = { heading: h.deg, cut: h.cut, draws, visibleTags: c.visibleTags, tagOverlaps: c.tagOverlaps.length, bandViolations: c.bandViolations.length, botsOnBands: c.botsOnBands.length, tap, pass: !bad && tap.pass && Math.abs(((h.deg - deg + 540) % 360) - 180) <= 1 };
+      if (!orbit[deg].pass) { process.exitCode = 1; console.log(`[${v.name}] orbit ${deg} FAILED`, JSON.stringify(c)); }
+    }
+    // compass: turned a quarter, one press glides home
+    await page.evaluate(() => window.__office.orbit(120));
+    await page.waitForTimeout(600);
+    const turnedClass = await page.evaluate(() => document.getElementById('compass').classList.contains('turned'));
+    if (v.hasTouch) { const bb = await page.locator('#compass').boundingBox(); await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2); } else await page.click('#compass');
+    await page.waitForTimeout(1500);
+    const back = await page.evaluate(() => window.__office.heading());
+    orbit.compass = { turnedClass, headingAfter: back.deg, cut: back.cut, pass: turnedClass && (back.deg <= 1 || back.deg >= 359) };
+    if (!orbit.compass.pass) process.exitCode = 1;
+    if (!v.hasTouch) {
+      await page.evaluate(() => window.__office.orbit(200));
+      await page.waitForTimeout(500);
+      await page.keyboard.press('r');
+      await page.waitForTimeout(1500);
+      const k = await page.evaluate(() => window.__office.heading().deg);
+      orbit.rKey = { headingAfter: k, pass: k <= 1 || k >= 359 };
+      if (!orbit.rKey.pass) process.exitCode = 1;
+    }
+    report.results[v.name].orbit = orbit;
+    console.log(`[${v.name}] orbit:`, JSON.stringify(orbit));
+  }
+
+  // Phone gestures through real touch events (1.3.1): a one-finger drag turns the office
+  // without sliding it and must not open a card, a two-finger drag slides it, and a
+  // two-finger pinch zooms and stays inside the zoom limits.
   if (v.hasTouch) {
     const cdp = await ctx.newCDPSession(page);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const h0 = await page.evaluate(() => window.__office.heading().deg);
     const v0 = await page.evaluate(() => window.__office.view());
-    await touch('touchStart', [[200, 600]]);
-    for (let i = 1; i <= 12; i++) { await touch('touchMove', [[200 + i * 6, 600 - i * 8]]); await page.waitForTimeout(16); }
+    await touch('touchStart', [[120, 600]]);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', [[120 + i * 12, 600 - i * 2]]); await page.waitForTimeout(16); }
     await touch('touchEnd', []);
     await page.waitForTimeout(1200);
     const v1 = await page.evaluate(() => window.__office.view());
+    const h1 = await page.evaluate(() => window.__office.heading().deg);
     const dragOpenedCard = await page.isVisible('#card');
+    if (dragOpenedCard) await page.click('#card [data-close]');
+    // two fingers moving together slide the view
+    await touch('touchStart', [[150, 560], [240, 560]]);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', [[150 + i * 6, 560 - i * 8], [240 + i * 6, 560 - i * 8]]); await page.waitForTimeout(16); }
+    await touch('touchEnd', []);
+    await page.waitForTimeout(1200);
+    const vPan = await page.evaluate(() => window.__office.view());
+    const twoFingerOpenedCard = await page.isVisible('#card');
+    if (twoFingerOpenedCard) await page.click('#card [data-close]');
     await touch('touchStart', [[170, 500], [230, 520]]);
     for (let i = 1; i <= 12; i++) { await touch('touchMove', [[170 - i * 8, 500 - i * 8], [230 + i * 8, 520 + i * 8]]); await page.waitForTimeout(16); }
     await touch('touchEnd', []);
@@ -177,17 +249,37 @@ for (const v of VIEWS) {
     await touch('touchEnd', []);
     await page.waitForTimeout(1500);
     const v3 = await page.evaluate(() => window.__office.view());
+    const turned = Math.abs(((h1 - h0 + 540) % 360) - 180);
     const gestures = {
-      dragPanned: Math.hypot(v1.tx - v0.tx, v1.tz - v0.tz) > 0.1, dragOpenedCard,
+      oneFingerTurned: turned >= 10, turnedDeg: turned, oneFingerKeptTarget: Math.hypot(v1.tx - v0.tx, v1.tz - v0.tz) < 0.05, dragOpenedCard,
+      twoFingerSlid: Math.hypot(vPan.tx - v1.tx, vPan.tz - v1.tz) > 0.1, twoFingerOpenedCard,
       pinchOutZoomedIn: v2.dist < v1.dist, pinchInZoomedOut: v3.dist > v2.dist,
       inLimits: [v1, v2, v3].every((q) => q.dist >= q.min - 1e-3 && q.dist <= q.max + 1e-3),
-      views: [v0, v1, v2, v3],
+      views: [v0, v1, vPan, v2, v3],
     };
-    gestures.pass = gestures.dragPanned && !dragOpenedCard && gestures.pinchOutZoomedIn && gestures.pinchInZoomedOut && gestures.inLimits;
+    gestures.pass = gestures.oneFingerTurned && gestures.oneFingerKeptTarget && !dragOpenedCard && gestures.twoFingerSlid && !twoFingerOpenedCard && gestures.pinchOutZoomedIn && gestures.pinchInZoomedOut && gestures.inLimits;
     report.results[v.name].gestures = gestures;
     console.log(`[${v.name}] gestures:`, JSON.stringify({ ...gestures, views: undefined }));
     if (!gestures.pass) process.exitCode = 1;
-    if (dragOpenedCard) await page.click('#card [data-close]');
+    // Reduce motion: no glide after letting go of a turn
+    await page.click('button[data-panel="settings"]');
+    await page.check('#opt-motion');
+    await page.click('button[data-panel="settings"]');
+    await touch('touchStart', [[120, 600]]);
+    for (let i = 1; i <= 10; i++) { await touch('touchMove', [[120 + i * 18, 600]]); await page.waitForTimeout(16); }
+    await touch('touchEnd', []);
+    const r0 = await page.evaluate(() => window.__office.heading().deg);
+    await page.waitForTimeout(700);
+    const r1 = await page.evaluate(() => window.__office.heading().deg);
+    gestures.reduceMotionNoGlide = { atRelease: r0, after700ms: r1, pass: r0 === r1 };
+    if (!gestures.reduceMotionNoGlide.pass) process.exitCode = 1;
+    console.log(`[${v.name}] reduce motion, no glide after release:`, JSON.stringify(gestures.reduceMotionNoGlide));
+    await page.click('button[data-panel="settings"]');
+    await page.uncheck('#opt-motion');
+    await page.evaluate(() => localStorage.removeItem('de.reduceMotion'));
+    await page.click('button[data-panel="settings"]');
+    await page.evaluate(() => window.__office.orbit(0));
+    await page.waitForTimeout(600);
     // one tap on a bot's body (not its tag) must open that bot's card too. The pinch above
     // ends fully zoomed out, where every body on the bigger floor sits under a tag, so zoom
     // to the open floor first like a person would.
@@ -196,7 +288,9 @@ for (const v of VIEWS) {
     const rects = await page.evaluate(() => window.__office.botRects());
     const tagBoxes = await page.evaluate(() => [...document.querySelectorAll('#tags .tag:not(.hidden)')].map((e) => e.getBoundingClientRect()).map((r) => ({ l: r.left - 10, t: r.top - 10, r: r.right + 10, b: r.bottom + 10 })));
     const body = rects.find((r) => r.name !== 'Marco' && r.x0 > 20 && r.x1 < v.viewport.width - 20 && r.y0 > 140 && r.y1 < v.viewport.height - 100 &&
-      !tagBoxes.some((t) => (r.x0 + r.x1) / 2 > t.l && (r.x0 + r.x1) / 2 < t.r && r.y0 + (r.y1 - r.y0) * 0.8 > t.t && r.y0 + (r.y1 - r.y0) * 0.8 < t.b));
+      !tagBoxes.some((t) => (r.x0 + r.x1) / 2 > t.l && (r.x0 + r.x1) / 2 < t.r && r.y0 + (r.y1 - r.y0) * 0.8 > t.t && r.y0 + (r.y1 - r.y0) * 0.8 < t.b) &&
+      // 1.3.1: and not where another bot's body overlaps it on screen (the one in front wins the tap, as it should)
+      !rects.some((o) => o !== r && (r.x0 + r.x1) / 2 > o.x0 && (r.x0 + r.x1) / 2 < o.x1 && r.y0 + (r.y1 - r.y0) * 0.8 > o.y0 && r.y0 + (r.y1 - r.y0) * 0.8 < o.y1));
     if (!body) { console.log(`[${v.name}] body tap: no bot body clear of tags`); report.results[v.name].bodyTap = { pass: false, reason: "no clear body" }; process.exitCode = 1; }
     if (body) {
       const bx = (body.x0 + body.x1) / 2, by = body.y0 + (body.y1 - body.y0) * 0.8;
@@ -372,6 +466,89 @@ for (const v of VIEWS) {
   const simStates = await page.evaluate(() => window.__office.botRects().map((r) => r.state));
   report.results[v.name].simStates = simStates.reduce((m, s) => ((m[s] = (m[s] || 0) + 1), m), {});
   await page.click('#sim-btn');
+  await ctx.close();
+}
+// 1.3.1: panel fit. At 320, 360, 390 and 430 wide, open every popover and sheet and fail if
+// any visible element inside it pokes past the panel or the screen, or if text is cut off
+// inside its own box (scrollWidth wider than clientWidth).
+{
+  const audit = { widths: {} };
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log('[fit pageerror]', e.message));
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle' });
+  await page.fill('#pw', password());
+  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
+  const fit = (sel) => page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    if (!root || !root.checkVisibility()) return { sel, missing: true, issues: ['not visible'] };
+    const pr = root.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = innerHeight, issues = [];
+    const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '') + ' "' + (e.textContent || '').trim().slice(0, 24) + '"';
+    if (pr.left < -0.5 || pr.right > vw + 0.5 || pr.top < -0.5 || pr.bottom > vh + 0.5) issues.push(`panel outside screen ${Math.round(pr.left)},${Math.round(pr.top)},${Math.round(pr.right)},${Math.round(pr.bottom)}`);
+    if (root.scrollWidth > root.clientWidth + 1) issues.push(`panel scrolls sideways ${root.scrollWidth}>${root.clientWidth}`);
+    for (const e of root.querySelectorAll('*')) {
+      if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: false }) || e.closest('.sr-only')) continue;
+      const cs = getComputedStyle(e);
+      if (cs.position === 'fixed') continue;
+      const r = e.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) continue; // also skips 1px visually hidden screen reader text
+      // a sideways scroller (the card's tab strip) may run past its own box on purpose, but not past the panel
+      const scroller = e.parentElement && e.parentElement !== root && /auto|scroll/.test(getComputedStyle(e.parentElement).overflowX) ? e.parentElement.getBoundingClientRect() : null;
+      const box = scroller ?? pr;
+      if (r.left < box.left - 1 || r.right > box.right + 1) issues.push(`sticks out sideways: ${name(e)} ${Math.round(r.left)}..${Math.round(r.right)} vs ${Math.round(box.left)}..${Math.round(box.right)}`);
+      if (r.left < -1 || r.right > vw + 1) issues.push(`off screen: ${name(e)}`);
+      const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (hasText && e.clientWidth > 0 && !/auto|scroll/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1) issues.push(`text wider than its box: ${name(e)} ${e.scrollWidth}>${e.clientWidth}`);
+      // clipped without an ellipsis (catches pseudo-element text like the phone feed pill)
+      // (an ellipsis only works on plain text, not inside a flex or grid box)
+      else if (e.clientWidth > 4 && cs.overflowX === 'hidden' && !(cs.textOverflow === 'ellipsis' && !/flex|grid/.test(cs.display)) && e.scrollWidth > e.clientWidth + 1) issues.push(`text cut off: ${name(e)} ${e.scrollWidth}>${e.clientWidth}`);
+    }
+    return { sel, w: Math.round(pr.width), h: Math.round(pr.height), issues: [...new Set(issues)].slice(0, 12) };
+  }, sel);
+  const closeAll = async () => { await page.keyboard.press('Escape').catch(() => {}); await page.evaluate(() => document.querySelectorAll('.icon[aria-expanded="true"]').forEach((b) => b.click())); await page.waitForTimeout(200); };
+  for (const w of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(900);
+    const res = [];
+    await closeAll();
+    res.push(await fit('.hud-top')); // the header, status pill and toolbar
+    for (const p of ['search', 'filters', 'settings', 'help', 'about', 'roster']) {
+      await closeAll();
+      await page.click(`button[data-panel="${p}"]`);
+      await page.waitForTimeout(350);
+      if (p === 'search') { await page.fill('#search-input', 'a'); await page.waitForTimeout(200); }
+      const sel = p === 'roster' ? '#roster' : `#panel-${p}`;
+      res.push(await fit(sel));
+      if (p === 'settings' && w === 320) await shot(page, 'fit-320-settings');
+      if (p === 'settings' && w === 390) await shot(page, 'fit-390-settings');
+    }
+    await closeAll();
+    // activity feed, opened
+    if ((await page.getAttribute('#feed-toggle', 'aria-expanded')) !== 'true') await page.click('#feed-toggle');
+    await page.waitForTimeout(400);
+    res.push(await fit('#feed'));
+    await page.click('#feed-toggle');
+    // the card sheet: every tab for one bot, plus Marco's own card
+    for (const id of [await page.evaluate(() => window.__office.botRects().find((r) => r.name === 'Lelouch').botId), 'marco']) {
+      await page.evaluate((id) => window.__office.openCard(id), id);
+      await page.waitForTimeout(1000);
+      const tabs = await page.locator('#card [role=tab]').count();
+      for (let t = 0; t < Math.max(1, tabs); t++) {
+        if (tabs) { await page.locator('#card [role=tab]').nth(t).click(); await page.waitForTimeout(150); }
+        const r = await fit('#card'); r.sel = `#card ${id === 'marco' ? 'marco' : 'bot'} tab ${t + 1}`; res.push(r);
+      }
+      if (w === 320 && id !== 'marco') await shot(page, 'fit-320-card');
+      await page.click('#card [data-close]');
+      await page.waitForTimeout(300);
+    }
+    audit.widths[w] = res;
+    const bad = res.filter((r) => r.issues.length);
+    console.log(`[fit ${w}] ${res.length} panels, ${bad.length} with problems`, bad.length ? JSON.stringify(bad) : '');
+    if (bad.length) process.exitCode = 1;
+  }
+  report.results.panelFit = audit;
   await ctx.close();
 }
 // Public demo: no login, sample data only, and the real office still asks for the password.

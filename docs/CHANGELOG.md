@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.3.1, Oct 30, 2026 (live)
+You can turn the office all the way around now, on a phone too, and the Settings panel on phones is fixed. This one went live along with everything from 1.3.0.
+
+### New
+- **Full 360 turn.** One finger turns the office on a phone, two fingers slide it, a pinch zooms. On a computer you drag to turn, and right-drag or Shift-drag slides it. The tilt still has limits so you can't end up under the floor. A tap still opens a card, and a drag never does.
+- **Walls fold down.** When you turn the camera behind the back wall or the left wall, that wall folds down so you see in. From behind the offices or from the left, the C-suite glass and side walls drop to rail height so they don't stand in front of the bots. It's only scaling, no new materials and no see-through sorting. Instant with Reduce motion on.
+- **Reset view button.** A round compass button above Simulate work. The needle shows which way you're facing, and one tap glides back to the starting view. `R` does the same on a keyboard. It has a label for screen readers.
+- Low curbs along the open sides of the floor, so the edge reads as a floor from every side.
+
+### Changed
+- One finger on a phone turns the view now. It used to slide it.
+- After you let go of a turn the view glides to a stop. With Reduce motion on it stops right away, and the Settings text says so.
+- The card tabs share the width on phones, so Skills and Role don't hide off the edge on small screens.
+- On very narrow phones (under 360 wide) the feed pill gets its own line instead of being cut to "Qu...". At 360 it ends in "..." when the time is long.
+- The footer says 66 draw calls now. The back wall, the left wall and the C-suite are split into their own pieces so they can fold, which costs 9 more draw calls in the start view (66 vs 57). When you turn around it drops to 52 to 63 because folded walls aren't drawn.
+
+### Fixed
+- **Settings on phones.** Text was running over the edges and the Lighting buttons squeezed each other. The panel now stays inside the screen and the safe areas, the three Lighting buttons are equal width and their text wraps, the checkboxes line up with their labels, spacing and corners match the rest, and it scrolls if it's taller than the screen.
+- Checked every popover and sheet at 320, 360, 390 and 430 wide (search, filters, settings, help, about, roster, feed, bot cards, my card and the header). Nothing sticks out now.
+
+### Tests
+- New full turn check, on desktop and phone: at 0, 90, 180 and 270 degrees there must be no tag overlaps, nothing on any room's lettering, no bot standing on the lettering, and one tap on a tag still has to open the right card. The compass has to bring the view back, and `R` too on desktop.
+- The phone gesture check now expects one finger to turn at least 10 degrees without moving what you're looking at, and two fingers to slide. With Reduce motion on, the view must stop the moment the finger lifts.
+- New fit check: every popover and sheet at 320, 360, 390 and 430 wide must stay on screen, not scroll sideways, and have no text wider than its box or cut off without "...". It fails the run if anything breaks.
+- The phone body tap skips a body that another bot's body overlaps on screen, because the one in front rightly wins the tap.
+
+### Performance vs 1.3.0
+Same harness, 4x CPU throttle, 10 seconds per test. Files: `screenshots/perf-v131*.json`. Heads up: the first three 1.3.1 runs (v131, v131b, v131c) ran while a leftover Chrome from an earlier Lighthouse run was still eating CPU in the background. I found it and killed it before v131d and the budget runs.
+
+| | 1.3.0 (3 runs) | 1.3.1 |
+|---|---|---|
+| Draw calls, start view (desktop / phone) | 57 / 57 | 66 / 66 |
+| Draw calls, turned 90 / 180 / 270 (desktop) | can't turn that far | 58 / 58 / 60 |
+| Draw calls, turned 90 / 180 / 270 (phone) | can't turn that far | 54 / 52 / 63 |
+| Triangles, start view | 44,114 | 44,200 |
+| Idle | 1.9 to 2.0 fps desktop, 1.5 phone | same |
+| Idle after it settles | 1 fps | 1 fps at 1.42 / 1.16 cores |
+| Hidden tab | 0 fps | 0 fps at 0.8 cores |
+| Desktop drag | 11.8, 12.6, 13.2 fps | 10.2, 10.8, 11.2, 11.9 fps |
+| Desktop sim | 12.7, 12.4, 13.3 fps | 11.4, 11.3, 11.5, 11.6 fps |
+| Phone drag | 29.6, 29.7, 30.3 fps | 20.5, 20.9, 20.8, 21.1 fps |
+| Phone sim | 26.5, 29.5, 29.8 fps | 28.3, 27.2, 29.1, 26.3 fps |
+| Load from Sign in, desktop | 894 to 934 ms | 924 to 1,048 ms |
+| Load from Sign in, phone | 821 to 1,041 ms | 885 to 996 ms |
+
+Honest read on drag: the phone drag test isn't the same test anymore. In 1.3.0 one finger slid the view and it ran into the edge fast, then the view sat still. Now one finger turns it, so the whole office stays in view and keeps changing the whole time (60 draw calls a frame vs 48). The main thread is a lot busier during a turn (75% vs 31% on phone), so a turn costs more per frame than a slide did. It still runs about 21 fps on the slowed down proxy. The simulation, which didn't change, is about even.
+
+Budget (`npm run test:budget`, phone proxy, 4x CPU): passes, most draw calls 66 (under 100). Today this machine is slower than when I measured 1.3.0, so I ran 1.3.0 and 1.3.1 back to back on it:
+
+| Worst-of-3 phone load, same machine, same hour | 1.3.0 (ff7dfaf) | 1.3.1 |
+|---|---|---|
+| Office, 3 rounds | 2,289 / 2,283 / 2,931 ms | 2,494 / 2,514 / 2,489 ms |
+| Demo, 3 rounds | 2,391 / 2,622 / 2,325 ms | 2,418 / 2,519 / 2,542 ms |
+
+Both pass the 3,000 ms rule, but 1.3.1's office load is about 200 to 300 ms slower on the middle run of each round (2,400 / 2,478 / 2,380 vs 2,172 / 2,164 / 2,301 ms). My guess is the walls being baked as three pieces instead of one, but I didn't prove that. The demo is about even. That's the thing to pay back next round.
+
 ## 1.3.0, Oct 30, 2026 (local only, not deployed yet)
 Round 3. Every bot has a character name now, two new bots joined, the C-suite has offices, and clicking a bot opens a real profile card. "Step inside. 25 bots, one domain, zero misses." The why is in `docs/FEATURES.md`.
 

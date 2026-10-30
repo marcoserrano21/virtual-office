@@ -25,6 +25,17 @@ I don't have a mid-range phone hooked up to this. The check runs in headless Chr
 
 Both versions pass. The 1.2.0 column is the round 2 commit run through the same check. 1.3.0 has 2 more bots, 10 offices and a bigger floor and still uses fewer draw calls with load in the same range, because the extra stuff was paid for (see the CHANGELOG for what came out).
 
+## Where 1.3.1 stands (measured Oct 30, 2026)
+The machine was slower today than when I measured 1.3.0 above, so I ran 1.3.0 (ff7dfaf) and 1.3.1 back to back, three rounds each.
+
+| | Rule | 1.3.0, same machine today | 1.3.1 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 57 | 66 (start view), 52 to 63 turned around |
+| Office load, phone, 4x CPU, worst of 3 | 3,000 ms or less | 2,289 / 2,283 / 2,931 ms | 2,494 / 2,514 / 2,489 ms |
+| Demo load, phone, 4x CPU, worst of 3 | 3,000 ms or less | 2,391 / 2,622 / 2,325 ms | 2,418 / 2,519 / 2,542 ms |
+
+Both pass. 1.3.1 costs 9 draw calls for the folding walls and its office load is a bit slower (details in the CHANGELOG). That's the next thing to pay back.
+
 ## How to stay inside it
 - New furniture gets merged into the big shared meshes, not added as its own object.
 - New bots go into the instanced meshes, so 25 bots cost the same draw calls as 1.

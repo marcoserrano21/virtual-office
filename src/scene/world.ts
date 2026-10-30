@@ -21,6 +21,14 @@ export interface World {
   drawables: number;
   /** Materials the time-of-day lighting tints: the window sky and the lamp shades. */
   lightMats: { sky: THREE.MeshBasicMaterial; shade: THREE.MeshLambertMaterial };
+  /**
+   * Dollhouse cutaway for the 360 view. Walls between the camera and the room drop to a
+   * low curb, and the C-suite glass and partitions drop to rail height when you look from
+   * behind or from the left. Returns true while a wall is still moving (keep drawing).
+   */
+  cutaway(cam: THREE.Vector3, now: number, instant: boolean): boolean;
+  /** Which cut groups are down right now, for tests. */
+  cutState(): Record<string, number>;
 }
 
 // ---------- small helpers ----------
@@ -550,17 +558,28 @@ export async function buildWorld(): Promise<World> {
   const backWins: [number, number][] = [[-16.6, 1.4], ...OFFICES.map((o) => [o.cx, 1.4] as [number, number])];
   const back = wallRun(W + 0.3, backWins, plaster, sky);
   back.position.set(CX, 0, FLOOR.z0 - 0.15);
-  root.add(back);
+  // Each outer wall lives in its own group with everything hung on it, so the cutaway can
+  // fold the whole wall down in one go (see docs/DESIGN.md, "Walls in the 360 view").
+  const backWall = new THREE.Group(), leftWall = new THREE.Group(), suite = new THREE.Group();
+  for (const g of [backWall, leftWall, suite]) { g.userData.dynamic = true; g.userData.keep = true; root.add(g); }
+  backWall.add(back);
   // left wall runs along z; local x maps to world z = CZ - x
   const left = wallRun(D, [[CZ - 7.0, 2.2], [CZ + 1.8, 2.0], [CZ + 9.6, 1.8]], plaster, sky);
   left.rotation.y = Math.PI / 2;
   left.position.set(FLOOR.x0 - 0.15, 0, CZ);
-  root.add(left);
+  leftWall.add(left);
+  // Curbs stay put when a wall folds down, so the room still has an edge. They sit inside
+  // the wall, so they never show while the wall is up.
+  root.add(at(box(W + 0.26, 0.3, 0.27, plaster), CX, 0.15, FLOOR.z0 - 0.15));
+  root.add(at(box(W + 0.26, 0.03, 0.28, P.wallShade), CX, 0.31, FLOOR.z0 - 0.15));
+  root.add(at(box(0.27, 0.3, D - 0.04, plaster), FLOOR.x0 - 0.15, 0.15, CZ));
+  root.add(at(box(0.28, 0.03, D - 0.04, P.wallShade), FLOOR.x0 - 0.15, 0.31, CZ));
 
   // glass: Marco's corner office plus the ten office fronts, black steel frames.
   // One shared glass material, so every pane bakes into one transparent draw call.
   {
-    const glass = new THREE.MeshLambertMaterial({ color: '#dfe7e2', transparent: true, opacity: 0.16, depthWrite: false });
+    // two-sided, so the glass still reads as glass when the camera comes around behind it
+    const glass = new THREE.MeshLambertMaterial({ color: '#dfe7e2', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
     const gh = 2.3;
     const g = new THREE.Group();
     const frame = (x0: number, z0: number, x1: number, z1: number, door?: [number, number]) => {
@@ -586,7 +605,7 @@ export async function buildWorld(): Promise<World> {
     frame(GLASS.x, FLOOR.z0, GLASS.x, GLASS.z);
     frame(FLOOR.x0, GLASS.z, GLASS.x, GLASS.z, [GLASS.doorX0 - FLOOR.x0, GLASS.doorX1 - FLOOR.x0]);
     for (const o of OFFICES) frame(o.x0, GLASS.z, o.x1, GLASS.z, [o.doorX0 - o.x0, o.doorX1 - o.x0]);
-    root.add(g);
+    suite.add(g);
   }
 
   // Low side partitions between offices: plaster with an oak cap, kept under bot-head
@@ -596,7 +615,7 @@ export async function buildWorld(): Promise<World> {
     const PH = 1.05;
     for (const x of [...OFFICES.slice(0, -1).map((o) => o.x1), FLOOR.x1 - 0.06]) {
       const wall = group(at(box(0.1, PH, len, P.wall), 0, PH / 2, 0), at(box(0.15, 0.045, len + 0.04, P.wood), 0, PH + 0.02, 0));
-      root.add(at(wall, x, 0, FLOOR.z0 + len / 2));
+      suite.add(at(wall, x, 0, FLOOR.z0 + len / 2));
     }
   }
   await pause();
@@ -616,7 +635,7 @@ export async function buildWorld(): Promise<World> {
     put(armchair(P.leather), -13.3, -9.9, -Math.PI / 2, 'Marco armchair');
     put(floorLamp(1.45), -17.35, -8.6, 0, 'lamp');
     pools.push({ x: -17.25, z: -8.55, r: 1.6, a: 0.2 });
-    root.add(at(frameArt(0.8, 0.6, ART_SEEDS[0], P.wood), FLOOR.x0 + 0.02, 1.7, -11.3, Math.PI / 2));
+    leftWall.add(at(frameArt(0.8, 0.6, ART_SEEDS[0], P.wood), FLOOR.x0 + 0.02, 1.7, -11.3, Math.PI / 2));
     // low smoked-oak credenza under the usage board
     put(credenza(2.2), -14.25, -11.62, 0, 'credenza');
     root.add(at(tableLamp(), -15.05, 0.55, -11.62));
@@ -631,7 +650,7 @@ export async function buildWorld(): Promise<World> {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: usageBoard.texture, color: '#e8e2d6' }));
     face.position.z = 0.022;
     g.add(face);
-    root.add(at(g, -14.25, 1.9, wallZ + 0.02));
+    backWall.add(at(g, -14.25, 1.9, wallZ + 0.02));
   }
 
   // desks and chairs: dark exec desks in the offices, light oak on the open floor
@@ -659,12 +678,12 @@ export async function buildWorld(): Promise<World> {
     root.add(at(deskLamp(), o.cx - 0.85, DESK_H, OFFICE_DESK_Z - 0.16));
     pools.push({ x: o.cx - 0.85, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
     // back wall: a print on one side of the window, felt panels on the other
-    if (o.id === 'COO Office') root.add(at(clock.g, o.cx - 1.1, 1.75, wallZ + 0.02));
-    else if (i % 2 === 0) root.add(at(frameArt(0.5, 0.65, ART_SEEDS[i % ART_SEEDS.length]), o.cx - 1.1, 1.6, wallZ));
+    if (o.id === 'COO Office') backWall.add(at(clock.g, o.cx - 1.1, 1.75, wallZ + 0.02));
+    else if (i % 2 === 0) backWall.add(at(frameArt(0.5, 0.65, ART_SEEDS[i % ART_SEEDS.length]), o.cx - 1.1, 1.6, wallZ));
     else {
       const panels = acoustic(i % 4 === 1 ? P.sage : P.oat);
       panels.scale.x = 0.62;
-      root.add(at(panels, o.cx - 1.08, 1.55, wallZ + 0.03));
+      backWall.add(at(panels, o.cx - 1.08, 1.55, wallZ + 0.03));
     }
     root.add(at(books(120 + i, 2), o.x0 + 0.24, 0.94, -10.6, Math.PI / 2));
   });
@@ -696,8 +715,8 @@ export async function buildWorld(): Promise<World> {
   put(bush(24, P.stoneware, 0.85), 17.2, -4.8, 0, 'plant');
   // soft dividers between pods, ending well before the lettering band
   for (const [i, x] of [-5.4, -2.2, 2.6].entries()) put(planter(4.6, 140 + i), x, -2.4, 0, 'planter');
-  root.add(at(frameArt(0.7, 0.9, ART_SEEDS[2]), FLOOR.x0 + 0.02, 1.55, -2.2, Math.PI / 2));
-  root.add(at(acoustic(P.sage), FLOOR.x0 + 0.03, 1.5, -4.4, Math.PI / 2));
+  leftWall.add(at(frameArt(0.7, 0.9, ART_SEEDS[2]), FLOOR.x0 + 0.02, 1.55, -2.2, Math.PI / 2));
+  leftWall.add(at(acoustic(P.sage), FLOOR.x0 + 0.03, 1.5, -4.4, Math.PI / 2));
   await pause();
 
   // ---- lounge ----
@@ -717,8 +736,8 @@ export async function buildWorld(): Promise<World> {
   put(tallPlant(25, P.stoneware, 1.7), -16.85, 8.3, 0, 'plant');
   put(bush(26, P.terra, 0.9), -8.1, 3.45, 0, 'plant');
   put(tallPlant(27, P.charcoal, 1.0), -17.4, 2.55, 0, 'plant');
-  root.add(at(frameArt(1.2, 0.8, ART_SEEDS[3], P.wood), FLOOR.x0 + 0.02, 1.6, 3.0, Math.PI / 2));
-  root.add(at(acoustic(P.oat), FLOOR.x0 + 0.03, 1.5, 5.6, Math.PI / 2));
+  leftWall.add(at(frameArt(1.2, 0.8, ART_SEEDS[3], P.wood), FLOOR.x0 + 0.02, 1.6, 3.0, Math.PI / 2));
+  leftWall.add(at(acoustic(P.oat), FLOOR.x0 + 0.03, 1.5, 5.6, Math.PI / 2));
 
   // ---- break room ----
   {
@@ -896,6 +915,9 @@ export async function buildWorld(): Promise<World> {
 
   // ---- bake static geometry, then paint the floor overlay ----
   performance.mark('vo:built');
+  // The cut groups bake on their own (a few extra draw calls), the rest of the room as before.
+  let cutDraws = 0;
+  for (const g of [backWall, leftWall, suite]) cutDraws += (await bakeStatic(g, pause)).drawables;
   const { drawables } = await bakeStatic(root, pause);
   performance.mark('vo:merged');
   const spills: Spill[] = backWins.map(([c, w]) => ({ x0: c - w / 2, z0: FLOOR.z0, x1: c + w / 2, z1: FLOOR.z0 + 2.6, a: 0.14 }));
@@ -944,5 +966,35 @@ export async function buildWorld(): Promise<World> {
   tvFeed.frame(0);
   ambient(0);
 
-  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + 2, lightMats: { sky, shade: SHADE_MAT } };
+  // ---- cutaway ----
+  // A wall goes down when the camera is outside it (with a metre of slack so it does not
+  // flicker right at the line). The C-suite glass and partitions drop to rail height when
+  // you look from behind the offices or from the left, where they would stand in front of
+  // the bots. Scale only: no new materials, no transparency sorting, no extra draw calls.
+  const SUITE_LOW = 0.42;
+  const cuts = [
+    { name: 'backWall', g: backWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < FLOOR.z0 + (was ? 1.5 : 0.5), low: 0 },
+    { name: 'leftWall', g: leftWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.x < FLOOR.x0 + (was ? 1.5 : 0.5), low: 0 },
+    { name: 'suite', g: suite, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < GLASS.z + (was ? 2 : 1) || c.x < FLOOR.x0 + (was ? 1 : 0), low: SUITE_LOW },
+  ];
+  let lastCut = 0;
+  function cutaway(cam: THREE.Vector3, now: number, instant: boolean): boolean {
+    const dt = lastCut ? Math.min(0.1, (now - lastCut) / 1000) : 0.016;
+    lastCut = now;
+    let moving = false;
+    for (const c of cuts) {
+      c.down = c.test(cam, c.down === 1) ? 1 : 0;
+      const want = c.down ? c.low : 1;
+      if (c.s === want) continue;
+      // about a quarter second for a full fold, instant with reduce motion
+      c.s = instant ? want : c.s < want ? Math.min(want, c.s + dt * 4) : Math.max(want, c.s - dt * 4);
+      c.g.scale.y = Math.max(0.001, c.s);
+      c.g.visible = c.s > 0.02;
+      if (c.s !== want) moving = true;
+    }
+    return moving;
+  }
+  const cutState = () => Object.fromEntries(cuts.map((c) => [c.name, +c.s.toFixed(2)]));
+
+  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + cutDraws + 2, lightMats: { sky, shade: SHADE_MAT }, cutaway, cutState };
 }

@@ -137,13 +137,16 @@ async function boot() {
   controls.dampingFactor = 0.08;
   controls.minPolarAngle = 0.45;
   controls.maxPolarAngle = 1.05;
-  controls.minAzimuthAngle = -0.35;
-  controls.maxAzimuthAngle = 1.0;
+  // Full 360 turn (1.3.1). The tilt stays limited so the camera never drops below the walls.
+  controls.minAzimuthAngle = -Infinity;
+  controls.maxAzimuthAngle = Infinity;
   controls.screenSpacePanning = false;
   controls.zoomSpeed = 0.8;
   controls.rotateSpeed = 0.6;
-  // Phones: one finger drags the office around, two fingers pinch to zoom (and pan).
-  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+  // Phones: one finger turns the office, two fingers pinch to zoom and drag to slide.
+  // Desktop: drag turns, right-drag or Shift-drag slides (OrbitControls does Shift for us).
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
   // Pinch and wheel zoom toward the fingers / mouse, not the middle of the screen.
   controls.zoomToCursor = true;
   // Keep the view over the office. OrbitControls clamps the target inside its own update,
@@ -152,6 +155,8 @@ async function boot() {
   controls.maxTargetRadius = 13;
 
   const isPhone = () => innerWidth < 640;
+  /** The starting view, which the compass button goes back to. */
+  const home = { target: new THREE.Vector3(), az: 0, polar: 0, dist: 0 };
   function fitCamera() {
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h;
@@ -162,8 +167,8 @@ async function boot() {
     const az = isPhone() ? 1.42 : 0.32;
     const polar = isPhone() ? 0.7 : 0.9;
     const target = new THREE.Vector3(0, 0, isPhone() ? -0.4 : -0.6);
-    controls.minAzimuthAngle = isPhone() ? 0.75 : -0.35;
-    controls.maxAzimuthAngle = isPhone() ? 1.55 : 1.0;
+    // a finger needs a quicker turn than a mouse: one swipe across a phone is about half a turn
+    controls.rotateSpeed = isPhone() ? 1.0 : 0.6;
     // find the smallest distance that fits the floor corners (plus wall tops)
     const corners: THREE.Vector3[] = [];
     for (const x of [FLOOR.x0, FLOOR.x1]) for (const z of [FLOOR.z0, FLOOR.z1]) for (const y of [0, 3]) corners.push(new THREE.Vector3(x, y, z));
@@ -187,6 +192,7 @@ async function boot() {
     controls.minDistance = dist * 0.35;
     controls.maxDistance = dist * 1.25;
     controls.update();
+    home.target.copy(target); home.az = az; home.polar = polar; home.dist = dist;
     renderer.setSize(w, h, false);
   }
   fitCamera();
@@ -245,32 +251,77 @@ async function boot() {
   };
 
   // ---------- camera fly-to ----------
-  let fly: { t0: number; ms: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3 } | null = null;
+  // Moves glide around the target on a sphere (not in a straight line), so a half turn
+  // back to the start swings around the room instead of diving through it.
+  type Sph = { az: number; polar: number; dist: number };
+  let fly: { t0: number; ms: number; fromT: THREE.Vector3; toT: THREE.Vector3; from: Sph; to: Sph } | null = null;
+  const sphNow = (): Sph => {
+    const off = camera.position.clone().sub(controls.target);
+    const dist = off.length();
+    return { az: Math.atan2(off.x, off.z), polar: Math.acos(Math.min(1, Math.max(-1, off.y / dist))), dist };
+  };
+  const placeCamera = (t: THREE.Vector3, q: Sph) => {
+    controls.target.copy(t);
+    camera.position.set(
+      t.x + q.dist * Math.sin(q.polar) * Math.sin(q.az),
+      t.y + q.dist * Math.cos(q.polar),
+      t.z + q.dist * Math.sin(q.polar) * Math.cos(q.az),
+    );
+  };
+  const glide = (toT: THREE.Vector3, to: Sph, ms = 650) => {
+    const from = sphNow();
+    // turn the short way round
+    let d = (to.az - from.az) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    to = { ...to, az: from.az + d };
+    if (reduce) { placeCamera(toT, to); controls.update(); kick(); return; }
+    fly = { t0: performance.now(), ms, fromT: controls.target.clone(), toT: toT.clone(), from, to };
+    kick(ms + 50);
+  };
   const flyTo = (botId: string) => {
     const a = byId.get(botId);
     if (!a) return;
     const p = a.root.getWorldPosition(new THREE.Vector3());
-    const toT = new THREE.Vector3(p.x, 0, p.z);
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    const d = Math.min(camera.position.distanceTo(controls.target), controls.minDistance + 0.3 * (controls.maxDistance - controls.minDistance));
-    const toP = toT.clone().addScaledVector(dir, d);
+    const now = sphNow();
+    const d = Math.min(now.dist, controls.minDistance + 0.3 * (controls.maxDistance - controls.minDistance));
     card.open(a, true);
-    if (reduce) {
-      controls.target.copy(toT); camera.position.copy(toP); controls.update(); kick();
-    } else {
-      fly = { t0: performance.now(), ms: 650, fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP };
-      kick(700);
-    }
+    glide(new THREE.Vector3(p.x, 0, p.z), { ...now, dist: d });
   };
+  /** Back to the starting view: the compass button and the R key. */
+  const resetView = () => glide(home.target, { az: home.az, polar: home.polar, dist: home.dist }, 800);
   const stepFly = (now: number) => {
     if (!fly) return false;
     const k = Math.min(1, (now - fly.t0) / fly.ms);
     const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-    controls.target.lerpVectors(fly.fromT, fly.toT, e);
-    camera.position.lerpVectors(fly.fromP, fly.toP, e);
+    const f = fly.from, t2 = fly.to;
+    placeCamera(new THREE.Vector3().lerpVectors(fly.fromT, fly.toT, e), { az: f.az + (t2.az - f.az) * e, polar: f.polar + (t2.polar - f.polar) * e, dist: f.dist + (t2.dist - f.dist) * e });
     if (k >= 1) fly = null;
     return true;
   };
+  // Any touch or click on the scene takes over from a glide in progress.
+  canvas.addEventListener('pointerdown', () => { fly = null; });
+
+  // Compass: points the way the camera faces, relative to the starting view. One tap resets.
+  const compass = document.getElementById('compass') as HTMLButtonElement;
+  const needle = compass.querySelector<SVGElement>('.needle')!;
+  let compassDeg = NaN;
+  const syncCompass = () => {
+    const deg = Math.round(((sphNow().az - home.az) * 180) / Math.PI);
+    if (deg === compassDeg) return;
+    compassDeg = deg;
+    needle.style.transform = `rotate(${deg}deg)`;
+    const off = ((deg % 360) + 540) % 360 - 180;
+    compass.classList.toggle('turned', Math.abs(off) > 3);
+  };
+  compass.addEventListener('click', () => resetView());
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'r' && e.key !== 'R') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select, [contenteditable]') || card.botId) return;
+    resetView();
+  });
 
   const setReduce = (on: boolean) => {
     reduce = on;
@@ -552,6 +603,16 @@ async function boot() {
         return { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 };
       }),
       view: () => ({ tx: +controls.target.x.toFixed(3), tz: +controls.target.z.toFixed(3), dist: +camera.position.distanceTo(controls.target).toFixed(3), min: +controls.minDistance.toFixed(3), max: +controls.maxDistance.toFixed(3) }),
+      /** Test-only: turn to the starting view plus deg degrees (instant), keeping the zoom. */
+      orbit: (deg: number) => {
+        fly = null;
+        placeCamera(home.target, { az: home.az + (deg * Math.PI) / 180, polar: home.polar, dist: home.dist });
+        controls.update();
+        world.cutaway(camera.position, performance.now(), true);
+        kick(600);
+      },
+      /** Camera turn from the starting view, in degrees (0..359), and which walls are down. */
+      heading: () => ({ deg: ((Math.round(((sphNow().az - home.az) * 180) / Math.PI) % 360) + 360) % 360, cut: world.cutState() }),
       /** Test-only camera move for close-up screenshots: look at (x, z), zoomed by frac (0 = closest). */
       focus: (x: number, z: number, frac: number) => {
         const dir = camera.position.clone().sub(controls.target).normalize();
@@ -613,6 +674,7 @@ async function boot() {
     if (!shown) mark('preRender');
     renderer.render(scene, camera);
     if (!shown) mark('render');
+    syncCompass();
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) { shown = true; mark('firstDraw'); loading.classList.add('done'); }
   };
@@ -637,7 +699,8 @@ async function boot() {
     let lit = false;
     if (lighting.blending) { lit = lighting.tick(Date.now(), now - lastLight); }
     lastLight = now;
-    const busy = flying || moving || walking || glowing || lit || now < busyUntil;
+    const cutting = world.cutaway(camera.position, now, reduce);
+    const busy = flying || moving || walking || glowing || lit || cutting || now < busyUntil;
     // keep the frame cap on low-end devices
     const minGap = 1000 / set.fpsCap - 2;
     if (now - lastDraw >= minGap) {
