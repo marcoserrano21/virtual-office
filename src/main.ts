@@ -2,25 +2,48 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { TEAM, STALE_WORKING_MS } from './team';
-import { FLOOR, ZONES, TVS } from './scene/layout';
+import { FLOOR, ZONES, TVS, SEATS } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
-import { Tags, Card, summaryText } from './ui';
+import { Tags, Card, summaryText, uiFlags } from './ui';
 import { Simulation } from './sim';
+import { Lighting, type LightMode } from './scene/lighting';
+import { DoneGlow, WaitMarkers } from './scene/effects';
+import { Hud, filterOf, type Filter } from './ui/hud';
+import { prefs } from './prefs';
+import { etHour } from './time';
+import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
+import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
 const PERF_FIXED = params.get('perf') === 'fixed';
 const POLL_MS = 15000;
 const FRESH_DONE_MS = 2 * 60 * 1000;
+/** The public /demo build runs on made-up sample data only. */
+const DEMO = import.meta.env.MODE === 'demo';
+/** Quiet hours for sound, ET: no chime and no room tone. */
+const quietHours = () => { const h = etHour(Date.now()); return h >= 22 || h < 8; };
 
 const mark = (n: string) => { try { performance.mark('vo:' + n); } catch { /* old browsers */ } };
 
 async function boot() {
   mark('boot');
+  uiFlags.demo = DEMO;
+  document.title = DEMO ? `${SITE_NAME} · demo` : SITE_NAME;
+  document.getElementById('site-name')!.textContent = SITE_NAME;
+  document.getElementById('hook')!.textContent = HOOK;
+  if (DEMO) {
+    const b = document.getElementById('demo-banner')!;
+    b.textContent = DEMO_BANNER;
+    b.hidden = false;
+    document.documentElement.dataset.demo = '1';
+  }
+  let reduce = prefs.reduceMotion;
+  document.documentElement.dataset.reduceMotion = reduce ? '1' : '0';
   // Fonts first so canvas lettering uses the real faces.
   await Promise.all([
     document.fonts.load('400 64px "Source Sans 3"'),
@@ -80,6 +103,23 @@ async function boot() {
   const world = buildWorld();
   scene.add(world.root);
   mark('world');
+
+  // Time-of-day lighting (America/New_York). Tests pin it so screenshots stay identical.
+  const lighting = new Lighting({ hemi, sun, fill, scene, renderer, sky: world.lightMats.sky, shade: world.lightMats.shade }, PERF_FIXED);
+  const themeMeta = document.querySelector('meta[name=theme-color]');
+  lighting.onTheme = (night) => {
+    document.documentElement.dataset.theme = night ? 'night' : 'day';
+    themeMeta?.setAttribute('content', night ? '#23252f' : '#efe6d8');
+  };
+  const forcedLight = params.get('light');
+  const startMode: LightMode = forcedLight === 'night' || forcedLight === 'day' || forcedLight === 'auto' ? forcedLight : PERF_FIXED ? 'day' : prefs.light;
+  lighting.setMode(startMode, true);
+  let lastLight = performance.now();
+
+  // In-world effects: the done glow and the waiting-on-Marco bubbles.
+  const glow = new DoneGlow();
+  const markers = new WaitMarkers(TEAM.length);
+  scene.add(glow.mesh, markers.mesh);
 
   const agents = TEAM.map((m) => new BotAgent(m, world.root));
   agents.forEach((a) => world.root.add(a.root));
@@ -160,13 +200,106 @@ async function boot() {
   const tags = new Tags(document.getElementById('tags')!, agents);
   const card = new Card(document.getElementById('card')!, () => undefined);
   const summary = document.getElementById('summary')!;
-  const warn = document.getElementById('feed-warning')!;
   const simBtn = document.getElementById('sim-btn') as HTMLButtonElement;
   const simLabel = document.getElementById('sim-label')!;
 
+  // ---------- filters ----------
+  let filters = new Set<Filter>();
+  const applyFilter = () => {
+    let changed = false;
+    agents.forEach((a, i) => {
+      const dim = filters.size > 0 && (a.isLead || !filters.has(filterOf(a.eff.state)));
+      if (bodies.setFade(i, dim ? 0 : 1)) changed = true;
+      tags.setFaded(a.member.botId, dim);
+    });
+    if (changed) kick();
+  };
+
+  // ---------- sound (loaded only after opt-in) ----------
+  let sound: Sound | null = null;
+  const syncSound = async () => {
+    if (!prefs.sound) { if (sound) { sound.roomTone(false); setTimeout(() => { if (!prefs.sound) sound?.suspend(); }, 1600); } return; }
+    if (!sound) {
+      const { Sound: S } = await import('./sound');
+      sound = new S();
+    }
+    if (document.hidden) { sound.suspend(); return; }
+    await sound.resume();
+    sound.roomTone(!reduce && !quietHours());
+  };
+  // Browsers only start audio after a tap or key press.
+  const unlock = () => { if (prefs.sound) syncSound(); };
+  addEventListener('pointerdown', unlock, { once: true });
+  addEventListener('keydown', unlock, { once: true });
+
+  /** A bot just finished: warm light at its desk, plus a chime if sound is on. */
+  const celebrate = (id: string) => {
+    const seat = SEATS.get(id);
+    if (seat && !reduce) { glow.show(seat.pos.x, seat.pos.z, performance.now()); kick(DoneGlow.MS + 100); }
+    if (sound && prefs.sound && !quietHours() && !document.hidden) sound.chime();
+  };
+
+  // ---------- camera fly-to ----------
+  let fly: { t0: number; ms: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3 } | null = null;
+  const flyTo = (botId: string) => {
+    const a = byId.get(botId);
+    if (!a) return;
+    const p = a.root.getWorldPosition(new THREE.Vector3());
+    const toT = new THREE.Vector3(p.x, 0, p.z);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    const d = Math.min(camera.position.distanceTo(controls.target), controls.minDistance + 0.3 * (controls.maxDistance - controls.minDistance));
+    const toP = toT.clone().addScaledVector(dir, d);
+    card.open(a, true);
+    if (reduce) {
+      controls.target.copy(toT); camera.position.copy(toP); controls.update(); kick();
+    } else {
+      fly = { t0: performance.now(), ms: 650, fromT: controls.target.clone(), toT, fromP: camera.position.clone(), toP };
+      kick(700);
+    }
+  };
+  const stepFly = (now: number) => {
+    if (!fly) return false;
+    const k = Math.min(1, (now - fly.t0) / fly.ms);
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    controls.target.lerpVectors(fly.fromT, fly.toT, e);
+    camera.position.lerpVectors(fly.fromP, fly.toP, e);
+    if (k >= 1) fly = null;
+    return true;
+  };
+
+  const setReduce = (on: boolean) => {
+    reduce = on;
+    document.documentElement.dataset.reduceMotion = on ? '1' : '0';
+    controls.enableDamping = !on;
+    if (sound && prefs.sound) syncSound();
+  };
+  controls.enableDamping = !reduce;
+
+  const lightNote = () => {
+    const m = lighting.mode;
+    return m === 'auto' ? `Auto follows Orlando time. Right now: ${lighting.phase}.` : m === 'night' ? 'After hours look, all the time.' : 'Daytime look, all the time.';
+  };
+
+  const hud = new Hud(agents, {
+    fly: flyTo,
+    filter: (set) => { filters = new Set(set); applyFilter(); },
+    light: (mode) => { prefs.light = mode; lighting.setMode(mode, reduce); kick(reduce ? 250 : 1500); hud.lightNote(lightNote()); },
+    sound: (on) => { prefs.sound = on; syncSound(); },
+    motion: (on) => { prefs.reduceMotion = on; setReduce(on); },
+  }, { light: startMode, sound: prefs.sound, reduceMotion: reduce, demo: DEMO });
+  hud.lightNote(lightNote());
+  hud.initFeed(prefs.feedOpen);
+  hud.onFeedToggle = (open) => { prefs.feedOpen = open; };
+  card.escGuard = () => hud.anyOpen;
+
+  let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
     summary.textContent = summaryText(agents);
     if (card.botId) card.refresh(byId.get(card.botId)!);
+    applyFilter();
+    // The bot list and filter counts are plain DOM. Rebuilding them on every status change
+    // cost frames while the sim runs, so they catch up at most once a second.
+    if (!listsTimer) listsTimer = setTimeout(() => { listsTimer = 0; hud.counts(); hud.roster(); }, 1000);
   };
 
   // picking
@@ -237,7 +370,9 @@ async function boot() {
   let real = new Map<string, Effective>();
   let first = true;
   const sim = new Simulation((id, eff, fresh) => {
+    const was = byId.get(id)?.eff.state;
     byId.get(id)?.apply(eff, { fresh });
+    if (fresh && eff.state === 'done' && was !== 'done') celebrate(id);
     refreshUI();
   });
 
@@ -256,6 +391,7 @@ async function boot() {
       if (!changed && !instant) continue;
       const fresh = eff.state === 'done' && !!eff.updatedAt && serverNow - eff.updatedAt < FRESH_DONE_MS && (!was || was.updatedAt !== eff.updatedAt);
       a.apply(eff, { instant, fresh });
+      if (fresh && !instant && was && was.state !== 'done') celebrate(a.member.botId);
     }
     refreshUI();
   };
@@ -263,22 +399,31 @@ async function boot() {
   let feedOk = true;
   let lastSnap: Snapshot | null = null;
   const showWarning = () => {
-    let msg = '';
-    if (!feedOk) msg = 'Status feed is not responding. Showing the last known state.';
-    else if (lastSnap && !lastSnap.feed.healthy) msg = 'No status updates or heartbeat in 45+ min. The feed may be down.';
-    warn.textContent = msg;
-    warn.hidden = !msg;
+    if (DEMO) {
+      const el = document.getElementById('feed-pill')!;
+      el.dataset.state = 'demo';
+      el.dataset.short = 'Sample';
+      document.getElementById('feed-pill-text')!.textContent = 'Sample feed, not live';
+      return;
+    }
+    hud.pill(lastSnap, feedOk);
   };
+  const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 
   const poll = async () => {
     if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
-      const s = await fetchState();
+      const s = DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState();
       feedOk = true;
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);
-      world.usageBoard.draw(s.usage ? { percentLeft: s.usage.percentLeft, resetsAt: s.usage.resetsAt, readAt: s.usage.readAt } : null);
+      const td = s.today;
+      world.usageBoard.draw(
+        s.usage ? { percentLeft: s.usage.percentLeft, resetsAt: s.usage.resetsAt, readAt: s.usage.readAt } : null,
+        td ? { done: td.done.map(nameOf), waiting: td.waiting.map(nameOf), error: td.error.map(nameOf) } : null,
+      );
+      hud.feed(s.history ?? [], s.historySince ?? null);
       if (!sim.running) applyReal(first, prev, s.now);
       first = false;
     } catch (e) {
@@ -291,7 +436,7 @@ async function boot() {
   mark('ui');
   await poll();
   mark('poll');
-  setInterval(poll, POLL_MS);
+  if (!DEMO) setInterval(poll, POLL_MS);
   // Mark working bots as stale locally between polls too.
   setInterval(() => {
     if (sim.running || document.hidden) return;
@@ -303,6 +448,8 @@ async function boot() {
       }
     }
     refreshUI();
+    showWarning();
+    if (sound && prefs.sound) sound.roomTone(!reduce && !quietHours());
   }, 30000);
 
   // ---------- simulation ----------
@@ -380,6 +527,8 @@ async function boot() {
         return { x: (headV.x * 0.5 + 0.5) * innerWidth, y: (-headV.y * 0.5 + 0.5) * innerHeight };
       },
       cardFor: () => card.botId,
+      /** Draw calls in the last rendered frame (three's own counter). */
+      drawCalls: () => renderer.info.render.calls,
       /** Screen boxes of the TV pictures, which change once a second on purpose. */
       tvRects: () => TVS.map((tv) => {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -432,8 +581,23 @@ async function boot() {
     return changed;
   };
 
+  const heads: THREE.Vector3[] = TEAM.map(() => new THREE.Vector3());
+  const waitingHeads: THREE.Vector3[] = [];
+  const syncMarkers = () => {
+    waitingHeads.length = 0;
+    agents.forEach((a, i) => {
+      if (a.eff.state !== 'waiting' || a.walking) return;
+      const v = heads[i].set(0, a.avatar.tagHeight - 0.4, 0);
+      a.root.localToWorld(v);
+      waitingHeads.push(v);
+    });
+    camera.updateMatrixWorld();
+    markers.sync(waitingHeads, camera);
+  };
+
   const draw = () => {
     updateScreens();
+    syncMarkers();
     scene.updateMatrixWorld();
     bodies.sync();
     if (!shown) mark('preRender');
@@ -456,9 +620,14 @@ async function boot() {
   const frame = (now: number) => {
     raf = 0;
     if (paused()) return;
+    const flying = stepFly(now);
     const moving = controls.update();
     const walking = step(now, 0.5);
-    const busy = moving || walking || now < busyUntil;
+    const glowing = glow.update(now);
+    let lit = false;
+    if (lighting.blending) { lit = lighting.tick(Date.now(), now - lastLight); }
+    lastLight = now;
+    const busy = flying || moving || walking || glowing || lit || now < busyUntil;
     // keep the frame cap on low-end devices
     const minGap = 1000 / set.fpsCap - 2;
     if (now - lastDraw >= minGap) {
@@ -478,6 +647,9 @@ async function boot() {
     const now = performance.now();
     const walking = step(now, 0.5);
     if (walking || now < busyUntil) { kick(); return; }
+    // Time-of-day check rides on this slow tick, never on its own timer.
+    lighting.tick(Date.now(), now - lastLight);
+    lastLight = now;
     world.ambient(t);
     draw();
     lastDraw = now;
@@ -502,6 +674,7 @@ async function boot() {
   world.usageBoard.onDraw = () => kick();
 
   document.addEventListener('visibilitychange', () => {
+    if (sound && prefs.sound) syncSound();
     if (document.hidden) {
       if (raf) cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);

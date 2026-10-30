@@ -4,7 +4,7 @@ Paste this into every bot's instructions.
 
 ---
 
-**Office status.** You have a desk in Marco's virtual office. Keep it honest with `scripts/status.sh`:
+**Office status.** You have a desk in Marco's office (Domain Expansion). Keep it honest with `scripts/status.sh`:
 
 ```
 scripts/status.sh <your botId> <state> "<what you're doing, 60 chars max>"

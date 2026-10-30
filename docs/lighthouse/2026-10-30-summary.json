@@ -1,0 +1,54 @@
+[
+  {
+    "target": "office",
+    "form": "mobile",
+    "performance": 61,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 63,
+    "fcp": "1.8 s",
+    "lcp": "3.8 s",
+    "tbt": "1,720 ms",
+    "cls": "0.004",
+    "failedA11y": []
+  },
+  {
+    "target": "office",
+    "form": "desktop",
+    "performance": 83,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 63,
+    "fcp": "0.4 s",
+    "lcp": "0.9 s",
+    "tbt": "360 ms",
+    "cls": "0.018",
+    "failedA11y": []
+  },
+  {
+    "target": "demo",
+    "form": "mobile",
+    "performance": 57,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 63,
+    "fcp": "2.0 s",
+    "lcp": "4.1 s",
+    "tbt": "1,870 ms",
+    "cls": "0.004",
+    "failedA11y": []
+  },
+  {
+    "target": "demo",
+    "form": "desktop",
+    "performance": 82,
+    "accessibility": 100,
+    "bestPractices": 100,
+    "seo": 63,
+    "fcp": "0.4 s",
+    "lcp": "0.9 s",
+    "tbt": "370 ms",
+    "cls": "0.018",
+    "failedA11y": []
+  }
+]

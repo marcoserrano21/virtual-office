@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.2.0, Oct 30, 2026 (local only, not deployed yet)
+Round 2. It's called Domain Expansion now. "Step inside. 23 bots, one domain, zero misses." The why behind each piece is in `docs/FEATURES.md`.
+
+### New
+- **Activity feed.** Last few real status changes with Orlando times. Collapsed on phone. Every change is kept for 8 days (max 3,000 rows) in the Durable Object.
+- **Filters.** Working, Waiting, Error, Idle chips with counts. Everyone else fades. No extra draw calls.
+- **Search and shortcuts.** `/` search, arrows and Enter to fly to a bot, Esc closes, `F` filters, `?` help.
+- **Done glow.** Warm glow at the desk for a bit when a bot finishes.
+- **Rugs and zones.** Down to 4 rug colors (oat, clay, sage, stone).
+- **Time of day.** Light follows Orlando time. Settings has Auto, Day and After hours.
+- **Waiting marker and Open chat.** A small bubble over bots waiting on me, a "Waiting on you" box on the card, and an Open chat button that deep links to `grokbot://app/v1/agent?id=<botId>`. No Approve button, because the bots don't read anything back from here (see FEATURES).
+- **Daily summary** on the wall board: today's done, waiting and stuck, by name.
+- **Feed pill.** "Live, last update 6m ago", quiet or offline. Opens the feed.
+- **About panel.** Version, deploy time (stamped by `npm run deploy`), CHANGELOG link.
+- **Accessibility.** AA contrast, labels, a screen-reader bot list, visible focus, a skip link, a Reduce motion toggle.
+- **Lighthouse.** `npm run lighthouse`, scores in `docs/lighthouse/2026-10-30.md`.
+- **Public demo** at `/demo` on sample data, "Sample data. Not live." The real office stays behind the password.
+- **Case study** in `docs/case-study.md`.
+- **About Me card** on my avatar.
+- **"How it's built" footer** on wide screens.
+- **Sound**, off by default. Made in the browser, no audio files.
+- `/robots.txt` says don't index.
+
+### Changed
+- Card text on a 12, 14, 16, 20 type scale and 4 and 8 spacing.
+- HUD lists refresh at most once a second, so a busy feed doesn't cost frames.
+- Art Director's line is unchanged.
+
+### Not done
+- Figma is behind. The Figma connection hit its plan limit again. The list is in `docs/FIGMA.md`.
+- Share preview image, custom domain and guided tour are deferred on purpose.
+
+### Performance vs 1.1.1
+Same harness, same machine, same day. I re-ran 1.1.1 (commit 3269320) next to 1.2.0 so the numbers compare fairly. 4x CPU throttle, 10 seconds per test. Files: `screenshots/perf-v111-rerun.json`, `screenshots/perf-v120.json`, `screenshots/perf-v120-idle-settled.json`.
+
+| | 1.1.1 | 1.2.0 |
+|---|---|---|
+| Draw calls, idle (desktop / phone) | 71 / 71 | 72 / 72 |
+| Draw calls, moving (phone drag / sim) | 54 / 53 | 55 / 54 |
+| Desktop idle | 1.9 fps at 1.71 cores | 2.0 fps at 1.70 cores |
+| Phone idle | 1.4 fps at 1.18 cores | 1.5 fps at 1.21 cores |
+| Idle after it settles (desktop / phone) | 1 fps at 1.27 / 1 fps at 1.07 cores | 0.9 fps at 1.27 / 1 fps at 1.07 cores |
+| Hidden tab | 0 fps at 0.8 cores | 0 fps at 0.8 cores |
+| Desktop drag, 3 runs | 14.5, 15.1, 15.0 fps | 13.3, 14.9, 13.2 fps |
+| Desktop sim, 3 runs | 15.4, 15.8, 15.9 fps | 13.9, 16.3, 13.7 fps |
+| Phone drag | 34.6 fps | 32.7 fps |
+| Phone sim | 36.5 fps | 31.7 fps |
+| Load from Sign in, desktop, 3 runs | 1,059 to 1,162 ms | 1,012 to 1,121 ms |
+| Load from Sign in, phone, 3 runs | 1,019 to 1,109 ms | 970 to 1,075 ms |
+
+The extra draw call is the waiting bubble. The "after it settles" 1.1.1 numbers are from round 1b (`perf-round2-idle-settled.json`). The saved JSON has the first desktop run of each build, the other two runs were desktop only and are in my notes here.
+
+Honest read: idle, hidden tab, draw calls and load held or got a bit better. Drag and the simulation came out a bit slower, roughly 5 to 13% comparing the middle desktop run and the phone runs, and the runs are noisy (one 1.2.0 sim run beat every 1.1.1 run). Hiding the whole HUD didn't change it, so it's not the panels. Worth a look next round.
+
 ## 1.1.1, Oct 29, 2026 (local only, not deployed yet)
 Two fixes from the last round, plus TVs, a real break room crowd, better touch on phones, one line about each bot, and Goji is now Killua.
 

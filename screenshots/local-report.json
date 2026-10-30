@@ -6,31 +6,34 @@
         "tagOverlaps": [],
         "bandViolations": [],
         "botsOnBands": [],
-        "visibleTags": 18,
+        "visibleTags": 19,
         "onBreak": {
-          "Break Room": 7,
-          "Lounge": 15
+          "Lounge": 14,
+          "Break Room": 5
         }
       },
       "idleDiff": {
         "width": 1440,
         "height": 900,
         "total": 1296000,
-        "full": 255,
-        "masked": 16,
-        "maskedTotal": 66272,
+        "full": 252,
+        "masked": 22,
+        "maskedTotal": 64276,
         "maskedNoTv": 0,
-        "maskedNoTvTotal": 65383
+        "maskedNoTvTotal": 62915
       },
       "states": {
-        "idle": 23,
-        "working": 1
+        "idle": 19,
+        "working": 2,
+        "waiting": 1,
+        "done": 1,
+        "error": 1
       },
       "tapTest": {
         "bot": "Killua",
         "via": "tag",
         "x": 574,
-        "y": 212,
+        "y": 189,
         "taps": 1,
         "cardOpen": true,
         "rightBot": true,
@@ -40,20 +43,64 @@
         "tagOverlaps": [],
         "bandViolations": [],
         "botsOnBands": [],
-        "visibleTags": 19,
+        "visibleTags": 18,
         "onBreak": {
-          "Break Room": 7,
-          "Lounge": 15
+          "Lounge": 14,
+          "Break Room": 5
         }
       },
       "loungeChecks": {
         "tagOverlaps": [],
         "bandViolations": [],
         "botsOnBands": [],
-        "visibleTags": 24,
+        "visibleTags": 23,
         "onBreak": {
-          "Break Room": 7,
-          "Lounge": 15
+          "Lounge": 14,
+          "Break Room": 5
+        }
+      },
+      "round2": {
+        "feedItems": 5,
+        "filter": {
+          "callsBefore": 72,
+          "callsAfter": 72,
+          "fadedTags": 22,
+          "pass": true
+        },
+        "filterChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 20,
+          "onBreak": {
+            "Lounge": 14,
+            "Break Room": 5
+          }
+        },
+        "searchResults": 4,
+        "waiting": {
+          "bot": "e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "ask": true,
+          "href": "grokbot://app/v1/agent?id=e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "pass": true
+        },
+        "aboutMe": {
+          "open": true,
+          "chips": 6,
+          "pass": true
+        },
+        "afterHours": {
+          "theme": "night",
+          "checks": {
+            "tagOverlaps": [],
+            "bandViolations": [],
+            "botsOnBands": [],
+            "visibleTags": 18,
+            "onBreak": {
+              "Lounge": 14,
+              "Break Room": 5
+            }
+          }
         }
       },
       "simulationChecks": {
@@ -62,14 +109,27 @@
         "botsOnBands": [],
         "visibleTags": 22,
         "onBreak": {
-          "Lounge": 6,
-          "Break Room": 1
+          "Lounge": 5
         }
       },
       "simStates": {
-        "idle": 8,
+        "idle": 6,
         "done": 4,
-        "working": 12
+        "working": 13,
+        "error": 1
+      },
+      "demo": {
+        "banner": "Sample data. Not live.",
+        "bannerVisible": true,
+        "uuids": 0,
+        "checks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": []
+        },
+        "realOfficeStatus": 302,
+        "apiStatus": 401,
+        "pass": true
       }
     },
     "phone": {
@@ -77,31 +137,35 @@
         "tagOverlaps": [],
         "bandViolations": [],
         "botsOnBands": [],
-        "visibleTags": 10,
+        "visibleTags": 12,
         "onBreak": {
-          "Break Room": 7,
-          "Lounge": 15
+          "Lounge": 14,
+          "Break Room": 5
         }
       },
       "idleDiff": {
         "width": 780,
         "height": 1688,
         "total": 1316640,
-        "full": 58,
-        "masked": 30,
-        "maskedTotal": 56570,
+        "full": 56,
+        "masked": 15,
+        "maskedTotal": 64572,
         "maskedNoTv": 0,
-        "maskedNoTvTotal": 55144
+        "maskedNoTvTotal": 63892
       },
       "states": {
-        "idle": 23,
-        "working": 1
+        "idle": 19,
+        "working": 2,
+        "waiting": 1,
+        "done": 1,
+        "error": 1
       },
       "tapTest": {
-        "bot": "Killua",
+        "bot": "Mamba Mode",
+        "note": "Killua tag hidden by a higher-priority tag",
         "via": "tag",
-        "x": 294,
-        "y": 309,
+        "x": 299,
+        "y": 326,
         "taps": 1,
         "cardOpen": true,
         "rightBot": true,
@@ -130,14 +194,14 @@
           },
           {
             "tx": 9.441,
-            "tz": 6.144,
+            "tz": 6.145,
             "dist": 35.977,
             "min": 35.977,
             "max": 128.49
           },
           {
-            "tx": 1.387,
-            "tz": 4.925,
+            "tx": 1.389,
+            "tz": 4.927,
             "dist": 128.49,
             "min": 35.977,
             "max": 128.49
@@ -158,20 +222,64 @@
         "tagOverlaps": [],
         "bandViolations": [],
         "botsOnBands": [],
-        "visibleTags": 18,
+        "visibleTags": 17,
         "onBreak": {
-          "Break Room": 7,
-          "Lounge": 15
+          "Lounge": 14,
+          "Break Room": 5
         }
       },
       "loungeChecks": {
         "tagOverlaps": [],
         "bandViolations": [],
         "botsOnBands": [],
-        "visibleTags": 17,
+        "visibleTags": 16,
         "onBreak": {
-          "Break Room": 7,
-          "Lounge": 15
+          "Lounge": 14,
+          "Break Room": 5
+        }
+      },
+      "round2": {
+        "feedItems": 5,
+        "filter": {
+          "callsBefore": 72,
+          "callsAfter": 72,
+          "fadedTags": 22,
+          "pass": true
+        },
+        "filterChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 11,
+          "onBreak": {
+            "Lounge": 14,
+            "Break Room": 5
+          }
+        },
+        "searchResults": 4,
+        "waiting": {
+          "bot": "e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "ask": true,
+          "href": "grokbot://app/v1/agent?id=e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "pass": true
+        },
+        "aboutMe": {
+          "open": true,
+          "chips": 6,
+          "pass": true
+        },
+        "afterHours": {
+          "theme": "night",
+          "checks": {
+            "tagOverlaps": [],
+            "bandViolations": [],
+            "botsOnBands": [],
+            "visibleTags": 11,
+            "onBreak": {
+              "Lounge": 14,
+              "Break Room": 5
+            }
+          }
         }
       },
       "simulationChecks": {
@@ -180,14 +288,27 @@
         "botsOnBands": [],
         "visibleTags": 17,
         "onBreak": {
-          "Lounge": 6,
-          "Break Room": 1
+          "Lounge": 5
         }
       },
       "simStates": {
-        "idle": 8,
+        "idle": 6,
         "done": 4,
-        "working": 12
+        "working": 13,
+        "error": 1
+      },
+      "demo": {
+        "banner": "Sample data. Not live.",
+        "bannerVisible": true,
+        "uuids": 0,
+        "checks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": []
+        },
+        "realOfficeStatus": 302,
+        "apiStatus": 401,
+        "pass": true
       }
     }
   }

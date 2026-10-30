@@ -260,6 +260,9 @@ export function formatET(ms: number, withDay = true): string {
   return `${f.format(new Date(ms))} ET`;
 }
 
+/** Today's counts by state, as short bot names. */
+export interface TodayNames { done: string[]; waiting: string[]; error: string[] }
+
 /** Wall-mounted usage board. Redrawn only when the reading changes. */
 export class UsageBoard {
   canvas: HTMLCanvasElement;
@@ -275,8 +278,8 @@ export class UsageBoard {
     this.texture = toTexture(c);
     this.draw(null);
   }
-  draw(u: UsageData | null) {
-    const key = JSON.stringify(u);
+  draw(u: UsageData | null, today: TodayNames | null = null) {
+    const key = JSON.stringify([u, today]);
     if (key === this.key) return;
     this.key = key;
     this.texture.needsUpdate = true;
@@ -293,37 +296,76 @@ export class UsageBoard {
       g.fillStyle = `rgba(255,255,255,${r() * 0.025})`;
       g.fillRect(r() * W, r() * H, 2, 2);
     }
-    g.fillStyle = '#d9cdb6';
-    g.font = `600 46px ${SANS}`;
-    g.textBaseline = 'alphabetic';
-    const title = 'WEEKLY USAGE LEFT';
-    let x = 90;
-    for (const ch of title) { g.fillText(ch, x, 130); x += g.measureText(ch).width + 7; }
+    const label = (text: string, x: number, y: number) => {
+      g.fillStyle = '#d9cdb6';
+      g.font = `600 40px ${SANS}`;
+      g.textBaseline = 'alphabetic';
+      for (const ch of text) { g.fillText(ch, x, y); x += g.measureText(ch).width + 6; }
+    };
+    // left: weekly usage
+    const L = 80, LW = 700;
+    label('WEEKLY USAGE LEFT', L, 120);
     if (!u) {
       g.fillStyle = '#efe6d8';
-      g.font = `600 120px ${SERIF}`;
-      g.fillText('No reading yet', 86, 380);
-      g.fillStyle = '#a8a08f';
-      g.font = `400 42px ${SANS}`;
-      g.fillText('Shows up here after the first usage push.', 92, 470);
+      g.font = `600 92px ${SERIF}`;
+      g.fillText('No reading yet', L - 4, 330);
+      g.fillStyle = '#b3ab9a';
+      g.font = `400 36px ${SANS}`;
+      g.fillText('Shows up after the first usage push.', L, 410);
+    } else {
+      const pct = Math.max(0, Math.min(100, u.percentLeft));
+      g.fillStyle = '#efe6d8';
+      g.font = `600 200px ${SERIF}`;
+      g.fillText(`${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`, L - 8, 350);
+      const bx = L, by = 400, bw = LW - 40, bh = 24;
+      g.fillStyle = 'rgba(239,230,216,0.16)';
+      g.beginPath(); g.roundRect(bx, by, bw, bh, 12); g.fill();
+      g.fillStyle = pct < 15 ? '#c98a6a' : '#b9c4a4';
+      g.beginPath(); g.roundRect(bx, by, Math.max(bh, (bw * pct) / 100), bh, 12); g.fill();
+      g.fillStyle = '#d9cdb6';
+      g.font = `600 40px ${SANS}`;
+      g.fillText(`Resets ${formatET(u.resetsAt)}`, L, 530);
+      g.fillStyle = '#b3ab9a';
+      g.font = `400 36px ${SANS}`;
+      g.fillText(`Read ${formatET(u.readAt)}`, L, 596);
+    }
+    // divider
+    g.fillStyle = 'rgba(239,230,216,0.14)';
+    g.fillRect(800, 80, 3, H - 160);
+    // right: today, from real status history only
+    const R = 860, RW = W - R - 60;
+    label('TODAY', R, 120);
+    const rows: [string, string[]][] = today ? [['Done', today.done], ['Waiting on Marco', today.waiting], ['Hit a problem', today.error]] : [];
+    if (!today || rows.every(([, l]) => !l.length)) {
+      g.fillStyle = '#efe6d8';
+      g.font = `600 64px ${SERIF}`;
+      g.fillText('Nothing logged', R, 260);
+      g.fillText('yet today.', R, 336);
+      g.fillStyle = '#b3ab9a';
+      g.font = `400 34px ${SANS}`;
+      g.fillText('Fills in from real status pushes.', R, 420);
       return;
     }
-    const pct = Math.max(0, Math.min(100, u.percentLeft));
-    g.fillStyle = '#efe6d8';
-    g.font = `600 230px ${SERIF}`;
-    const pctText = `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
-    g.fillText(pctText, 80, 400);
-    // bar
-    const bx = 92, by = 460, bw = W - 184, bh = 26;
-    g.fillStyle = 'rgba(239,230,216,0.16)';
-    g.beginPath(); g.roundRect(bx, by, bw, bh, 13); g.fill();
-    g.fillStyle = pct < 15 ? '#c98a6a' : '#b9c4a4';
-    g.beginPath(); g.roundRect(bx, by, Math.max(bh, (bw * pct) / 100), bh, 13); g.fill();
-    g.fillStyle = '#d9cdb6';
-    g.font = `600 46px ${SANS}`;
-    g.fillText(`Resets ${formatET(u.resetsAt)}`, 92, 590);
-    g.fillStyle = '#a8a08f';
-    g.font = `400 40px ${SANS}`;
-    g.fillText(`Read ${formatET(u.readAt)}`, 92, 660);
+    let y = 220;
+    for (const [name, list] of rows) {
+      g.fillStyle = '#efe6d8';
+      g.font = `600 80px ${SERIF}`;
+      const n = String(list.length);
+      g.fillText(n, R, y + 20);
+      const nw = g.measureText(n).width;
+      g.fillStyle = '#d9cdb6';
+      g.font = `600 38px ${SANS}`;
+      g.fillText(name, R + nw + 26, y - 14);
+      g.fillStyle = '#b3ab9a';
+      g.font = `400 32px ${SANS}`;
+      let names = list.length ? list.join(', ') : 'None';
+      const max = RW - nw - 26;
+      if (g.measureText(names).width > max) {
+        let k = list.length;
+        do { k--; names = `${list.slice(0, k).join(', ')} +${list.length - k}`; } while (k > 0 && g.measureText(names).width > max);
+      }
+      g.fillText(names, R + nw + 26, y + 26);
+      y += 170;
+    }
   }
 }

@@ -19,6 +19,8 @@ export interface World {
   /** Objects that sit on a lettering band. Empty means every label is clear. */
   bandViolations: string[];
   drawables: number;
+  /** Materials the time-of-day lighting tints: the window sky and the lamp shades. */
+  lightMats: { sky: THREE.MeshBasicMaterial; shade: THREE.MeshLambertMaterial };
 }
 
 // ---------- small helpers ----------
@@ -726,7 +728,7 @@ export function buildWorld(): World {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
     const g = c.getContext('2d', CPU_2D)!;
-    g.fillStyle = '#cdbfa6';
+    g.fillStyle = '#ddd0b8';
     g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(110,90,66,0.35)';
     g.lineWidth = 3;
@@ -858,5 +860,5 @@ export function buildWorld(): World {
   tvFeed.frame(0);
   ambient(0);
 
-  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + 2 };
+  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + 2, lightMats: { sky, shade: SHADE_MAT } };
 }

@@ -73,7 +73,7 @@ A cron trigger runs every 5 minutes and writes a heartbeat. The header only warn
 
 ## Deploying
 1. Set `CLOUDFLARE_API_TOKEN` in your shell (never in a file here). Look up the account id with the API and export it as `CLOUDFLARE_ACCOUNT_ID`.
-2. `npx vite build && npx wrangler deploy`
+2. `npm run deploy` (builds the office and `/demo`, stamps the deploy time shown in the About panel, then runs `wrangler deploy`)
 3. Set the secrets by piping, so they never land in a file or your shell history:
    ```
    printf '%s' "$OFFICE_SITE_PASSWORD" | npx wrangler secret put SITE_PASSWORD

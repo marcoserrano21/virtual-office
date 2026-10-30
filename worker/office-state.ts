@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { TEAM, STALE_WORKING_MS, FEED_SILENCE_WARN_MS, type BotState } from '../src/team';
+import { etMidnight } from '../src/time';
 import type { Env } from './env';
 
 export interface UsageReading {
@@ -17,9 +18,30 @@ export interface BotSnapshot {
   stale: boolean;
 }
 
+/** One real status change, as the bot pushed it. */
+export interface HistoryEvent {
+  botId: string;
+  state: BotState;
+  from: BotState | null;
+  line: string;
+  at: number;
+}
+
+/** Today in ET, from the history table only. Lists hold bot ids, oldest first. */
+export interface TodaySummary {
+  since: number;
+  done: string[];
+  waiting: string[];
+  error: string[];
+}
+
 export interface OfficeSnapshot {
   now: number;
   bots: BotSnapshot[];
+  history: HistoryEvent[];
+  today: TodaySummary;
+  /** When the history log started. Changes before this were never recorded. */
+  historySince: number | null;
   usage: UsageReading | null;
   feed: {
     lastPush: number | null;
@@ -32,6 +54,9 @@ export interface OfficeSnapshot {
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILS = 10;
+const FEED_ITEMS = 10;
+const HISTORY_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
+const HISTORY_KEEP_ROWS = 3000;
 
 /**
  * One Durable Object (SQLite-backed) holds the whole office:
@@ -49,11 +74,22 @@ export class OfficeState extends DurableObject<Env> {
       line TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     )`);
+    // Every real state change, newest last. Feeds the activity panel and the daily summary.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bot_id TEXT NOT NULL,
+      state TEXT NOT NULL,
+      from_state TEXT,
+      line TEXT NOT NULL,
+      at INTEGER NOT NULL
+    )`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS history_at ON history (at)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS login_fail (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
     // watchingSince: when this office first came online. Used as the feed
     // baseline so a brand new office is not flagged as silent.
     this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('watchingSince', ?)`, String(Date.now()));
+    this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('historySince', ?)`, String(Date.now()));
   }
 
   private getMeta(key: string): string | null {
@@ -66,6 +102,12 @@ export class OfficeState extends DurableObject<Env> {
   }
 
   async setStatus(botId: string, state: BotState, line: string, now: number): Promise<void> {
+    const prev = this.sql.exec<{ state: string }>(`SELECT state FROM status WHERE bot_id = ?`, botId).toArray()[0];
+    // Only a change of state goes in the log. A new line on the same state just updates the status row.
+    if (!prev || prev.state !== state) {
+      this.sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, ?, ?, ?, ?)`, botId, state, prev ? prev.state : null, line, now);
+      this.sql.exec(`DELETE FROM history WHERE at < ? OR id <= (SELECT MAX(id) FROM history) - ?`, now - HISTORY_KEEP_MS, HISTORY_KEEP_ROWS);
+    }
     this.sql.exec(
       `INSERT INTO status (bot_id, state, line, updated_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(bot_id) DO UPDATE SET state = excluded.state, line = excluded.line, updated_at = excluded.updated_at`,
@@ -106,9 +148,28 @@ export class OfficeState extends DurableObject<Env> {
     const watchingSince = numOrNull(this.getMeta('watchingSince')) ?? now;
     const lastSignal = Math.max(lastPush ?? 0, lastHeartbeat ?? 0, watchingSince);
     const silentForMs = Math.max(0, now - lastSignal);
+    const history = this.sql
+      .exec<{ bot_id: string; state: string; from_state: string | null; line: string; at: number }>(
+        `SELECT bot_id, state, from_state, line, at FROM history ORDER BY id DESC LIMIT ?`, FEED_ITEMS)
+      .toArray()
+      .map((r) => ({ botId: r.bot_id, state: r.state as BotState, from: r.from_state as BotState | null, line: r.line, at: r.at }));
+    const since = etMidnight(now);
+    const today: TodaySummary = { since, done: [], waiting: [], error: [] };
+    const seen = { done: new Set<string>(), error: new Set<string>() };
+    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? ORDER BY id`, since)) {
+      if ((r.state === 'done' || r.state === 'error') && !seen[r.state].has(r.bot_id)) {
+        seen[r.state].add(r.bot_id);
+        today[r.state].push(r.bot_id);
+      }
+    }
+    // Waiting on Marco: bots whose latest real push is "waiting".
+    for (const b of bots) if (b.state === 'waiting') today.waiting.push(b.botId);
     return {
       now,
       bots,
+      history,
+      today,
+      historySince: numOrNull(this.getMeta('historySince')),
       usage: usageRaw ? (JSON.parse(usageRaw) as UsageReading) : null,
       feed: { lastPush, lastHeartbeat, watchingSince, silentForMs, healthy: silentForMs < FEED_SILENCE_WARN_MS },
     };

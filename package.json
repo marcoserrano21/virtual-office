@@ -1,12 +1,16 @@
 {
   "name": "virtual-office",
-  "version": "1.1.1",
-  "description": "Live 3D virtual office for Marco's bot team",
+  "version": "1.2.0",
+  "description": "Domain Expansion: a live 3D office for Marco's bot team",
   "scripts": {
-    "dev": "vite build && wrangler dev --test-scheduled",
-    "build": "vite build",
+    "dev": "npm run build && wrangler dev --test-scheduled",
+    "build": "vite build && vite build --mode demo",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
-    "shots": "node scripts/screenshots.mjs"
+    "shots": "node scripts/screenshots.mjs",
+    "perf": "node scripts/perf.mjs",
+    "lighthouse": "node scripts/lighthouse.mjs",
+    "seed:local": "node scripts/seed-local.mjs",
+    "deploy": "DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ) npm run build && wrangler deploy"
   },
   "type": "module",
   "dependencies": {

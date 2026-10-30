@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { TEAM, COLORS, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { formatET } from './scene/textures';
+import { ABOUT_ME } from './copy';
+
+/** Set by main: the demo has no real chats to open. */
+export const uiFlags = { demo: false };
+export const reduceMotion = () => document.documentElement.dataset.reduceMotion === '1';
 
 const STATE_LABEL: Record<string, string> = {
   working: 'Working', waiting: 'Waiting on Marco', error: 'Hit a problem', done: 'Done', idle: 'Idle',
@@ -15,7 +20,7 @@ export function stateLabel(a: BotAgent) {
   return STATE_LABEL[a.eff.state];
 }
 
-function esc(s: string) {
+export function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -32,7 +37,7 @@ export function relTime(ms: number | null, now = Date.now()) {
 
 // ---------- tags ----------
 
-interface TagEl { el: HTMLDivElement; key: string; st: string; stale: boolean; line: string; x: number; y: number; w: number; h: number; vis: boolean; expanded: boolean }
+interface TagEl { el: HTMLDivElement; key: string; st: string; stale: boolean; line: string; x: number; y: number; w: number; h: number; vis: boolean; expanded: boolean; faded: boolean }
 
 export class Tags {
   private tags = new Map<string, TagEl>();
@@ -44,8 +49,16 @@ export class Tags {
       const el = document.createElement('div');
       el.className = 'tag' + (a.isLead ? ' lead' : '');
       host.appendChild(el);
-      this.tags.set(a.member.botId, { el, key: '', st: '', stale: false, line: '', x: -1, y: -1, w: 0, h: 0, vis: true, expanded: false });
+      this.tags.set(a.member.botId, { el, key: '', st: '', stale: false, line: '', x: -1, y: -1, w: 0, h: 0, vis: true, expanded: false, faded: false });
     }
+  }
+
+  /** Dim the tags of bots that do not match the filter. */
+  setFaded(botId: string, faded: boolean) {
+    const t = this.tags.get(botId);
+    if (!t || t.faded === faded) return;
+    t.faded = faded;
+    t.el.classList.toggle('faded', faded);
   }
 
   private render(a: BotAgent, t: TagEl, expanded: boolean) {
@@ -60,7 +73,7 @@ export class Tags {
     t.el.dataset.stale = a.eff.stale ? '1' : '0';
     t.el.classList.toggle('expanded', expanded);
     const name = expanded ? m.name : m.shortName;
-    let html = `<span class="row"><span class="dot"></span><span>${esc(name)}</span>${a.eff.state === 'waiting' && !expanded ? '<span class="waiting">· waiting on Marco</span>' : ''}</span>`;
+    let html = `<span class="row"><span class="dot"></span><span>${esc(name)}</span>${a.eff.state === 'waiting' && !expanded ? '<span class="waiting">waiting on Marco</span>' : ''}</span>`;
     if (expanded) {
       html += `<span class="more">${esc(m.title)}</span>`;
       html += `<span class="more about">${esc(m.about)}</span>`;
@@ -94,7 +107,7 @@ export class Tags {
       it.x = Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2);
       it.y = Math.round((-this.v.y * 0.5 + 0.5) * height - t.h);
       const id = a.member.botId;
-      it.pri = expanded ? 4 : id === selected ? 3 : a.isLead ? 2.5 : a.eff.state !== 'idle' ? 2 : 1;
+      it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : a.eff.state === 'waiting' ? 2.2 : a.eff.state !== 'idle' ? 2 : 1;
       it.depth = this.v.z;
     }
     items.sort(this.order);
@@ -151,19 +164,22 @@ export class Card {
   botId: string | null = null;
   private typing: ReturnType<typeof setInterval> | null = null;
   private shownKey = '';
+  /** Return true when something on top (a panel) should get Esc first. */
+  escGuard: () => boolean = () => false;
 
   constructor(private el: HTMLElement, private onClose: () => void) {
     el.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('[data-close]')) this.close();
     });
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.botId) this.close(); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.botId && !this.escGuard()) this.close(); });
   }
 
-  open(a: BotAgent) {
+  open(a: BotAgent, focus = false) {
     this.botId = a.member.botId;
     this.shownKey = '';
     this.refresh(a);
     this.el.hidden = false;
+    if (focus) this.el.querySelector<HTMLElement>('[data-close]')?.focus({ preventScroll: true });
   }
 
   close() {
@@ -176,26 +192,38 @@ export class Card {
 
   refresh(a: BotAgent) {
     if (a.member.botId !== this.botId) return;
+    if (a.isLead) { this.aboutMe(); return; }
     const m: TeamMember = a.member;
     const area = a.breakArea;
     const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000), area].join('|');
     if (key === this.shownKey) return;
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
+    this.el.classList.remove('me');
+    this.el.setAttribute('aria-label', `${m.name}, ${stateLabel(a)}`);
     const color = COLORS[m.color];
-    const chat = m.lead ? '' : `<div class="actions"><a class="btn" href="grokbot://app/v1/agent?id=${encodeURIComponent(m.botId)}">Open chat</a></div>`;
+    const waiting = a.eff.state === 'waiting';
+    // A deep link into the Grok Bot app. There is no approve button here on purpose: the
+    // bots never read approvals from this site, so a button would only pretend.
+    const href = `grokbot://app/v1/agent?id=${encodeURIComponent(m.botId)}`;
+    const chat = uiFlags.demo
+      ? `<div class="actions"><span class="btn ghost" aria-disabled="true">Open chat (off in the demo)</span></div>`
+      : `<div class="actions"><a class="btn${waiting ? ' warm' : ''}" href="${href}">Open chat</a></div>`;
+    const ask = waiting ? `<p class="ask"><span class="qmark" aria-hidden="true">?</span>Waiting on you. Open the chat to approve or reply.</p>` : '';
     const updated = a.eff.updatedAt ? `Last updated ${relTime(a.eff.updatedAt)} · ${formatET(a.eff.updatedAt)}` : 'No update yet';
     this.el.innerHTML = `
       <div class="top">
         <div class="portrait" style="background:${color}"></div>
-        <div><h2>${esc(m.name)}</h2><div class="title">${esc(m.title)}</div><p class="about">${esc(m.about)}</p></div>
+        <div><h2>${esc(m.name)}</h2><div class="title">${esc(m.title)}</div></div>
         <button class="close" type="button" data-close aria-label="Close">×</button>
       </div>
+      <p class="about">${esc(m.about)}</p>
       <div class="meta">
         <span class="chip">${esc(m.department)}</span>
         <span class="chip"><span class="dot" style="background:${STATE_COLOR[a.eff.state]}"></span>${esc(stateLabel(a))}</span>
         ${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}
       </div>
+      ${ask}
       <div class="speech${a.eff.line ? '' : ' empty'}" data-speech></div>
       <div class="updated">${esc(updated)}</div>
       ${chat}`;
@@ -204,8 +232,7 @@ export class Card {
     const text = a.eff.line || (a.eff.state === 'idle' ? (area ? `On break in the ${area}.` : 'Heading out for a break.') : 'No note.');
     if (this.typing) clearInterval(this.typing);
     this.typing = null;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!lineChanged || reduce) { sp.textContent = text; return; }
+    if (!lineChanged || reduceMotion()) { sp.textContent = text; return; }
     let i = 0;
     sp.textContent = '';
     this.typing = setInterval(() => {
@@ -213,6 +240,27 @@ export class Card {
       sp.textContent = text.slice(0, i);
       if (i >= text.length && this.typing) { clearInterval(this.typing); this.typing = null; }
     }, 22);
+  }
+
+  /** Marco's own card: a short About Me. All the words live in copy.ts. */
+  private aboutMe() {
+    if (this.shownKey === 'me') return;
+    this.shownKey = 'me';
+    this.el.classList.add('me');
+    this.el.setAttribute('aria-label', `About ${ABOUT_ME.name}`);
+    const chips = ABOUT_ME.projects.map((p) => p.url
+      ? `<a class="chip pj" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}<span aria-hidden="true">↗</span></a>`
+      : `<span class="chip pj">${esc(p.name)}${p.note ? `<em>${esc(p.note)}</em>` : ''}</span>`).join('');
+    this.el.innerHTML = `
+      <div class="top">
+        <div class="portrait" style="background:${COLORS.gold}"></div>
+        <div><div class="eyebrow">About me</div><h2>${esc(ABOUT_ME.name)}</h2></div>
+        <button class="close" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <p class="headline">${esc(ABOUT_ME.headline)}</p>
+      <ul class="lines">${ABOUT_ME.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      <div class="eyebrow">Projects</div>
+      <div class="meta projects">${chips}</div>`;
   }
 }
 

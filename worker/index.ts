@@ -172,9 +172,22 @@ export default {
     }
 
     // Public: fonts used by the login page, and the bot push endpoints (bearer auth).
+    if (path === '/robots.txt') {
+      // Private office, nothing to index. The demo is shared by link, not search.
+      return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'public, max-age=86400' });
+    }
     if (path.startsWith('/fonts/')) {
       const res = await env.ASSETS.fetch(req);
       return withHeaders(res, { 'Cache-Control': 'public, max-age=31536000, immutable' });
+    }
+    // Public sample-data demo. Its bundle has no real bot ids and it never calls the API.
+    if (path === '/demo' || path.startsWith('/demo/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: BASE_HEADERS });
+      const res = await env.ASSETS.fetch(req);
+      return withHeaders(res, {
+        'Content-Security-Policy': APP_CSP,
+        'Cache-Control': path.startsWith('/demo/assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
+      });
     }
     if (path === '/api/status' && req.method === 'POST') return handleStatusPush(req, env);
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);

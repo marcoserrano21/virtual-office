@@ -3,6 +3,8 @@
 If I ever show this to people, here is how I would talk about it. Plain words, no hype.
 
 ## One liner
+Domain Expansion. Step inside. 23 bots, one domain, zero misses.
+
 A tiny 3D office where you can see what your bots are up to.
 
 ## Short version

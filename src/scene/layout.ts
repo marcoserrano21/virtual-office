@@ -28,45 +28,36 @@ export interface Zone {
   band: number;
 }
 
-// Rug palette: one family of muted, earthy tones so the room reads as one design.
-// [pile, lettering ink]
-const R = {
-  linen: ['#e3d7c3', '#a8977b'],
-  terra: ['#c4927a', '#8a5843'],
-  sage: ['#a6ae93', '#66705a'],
-  charcoal: ['#6f6a62', '#e6dccb'],
-  stone: ['#bdb3a4', '#756b5e'],
-  ochre: ['#cfae72', '#85662e'],
-  moss: ['#8f9b80', '#556049'],
-  clay: ['#bf927a', '#7c5641'],
-  olive: ['#a29d7a', '#625d3c'],
-  blush: ['#d3b4a3', '#8f6b5b'],
-  mushroom: ['#b9a993', '#6f604e'],
-  fern: ['#9aa58a', '#5b6650'],
-  oat: ['#d9caae', '#9a8564'],
-  sand: ['#d6c2a0', '#8f7953'],
+// Rug palette: four colors, no more. Zones read by layout, signage and the carpet
+// lettering, not by color. Neighbors never share a color. [pile, lettering ink]
+export const RUG = {
+  oat: ['#ddd0b8', '#8f7a58'],
+  clay: ['#c4927a', '#7e4f3b'],
+  sage: ['#a6ae93', '#5c6650'],
+  stone: ['#bdb3a4', '#6b6154'],
 };
+const R = RUG;
 
 function z(id: string, label: string | null, rect: Rect, c: string[], kind: ZoneKind, row: Zone['row']): Zone {
   return { id, label, rect, rug: c[0], ink: c[1], kind, row, band: row === 'middle' ? 1.05 : 1.1 };
 }
 
 export const ZONES: Zone[] = [
-  z('Corner Office', 'Corner Office', { x0: -14.7, z0: -9.7, x1: -9.8, z1: -4.75 }, R.linen, 'dept', 'back'),
-  z('Product HQ', 'Product HQ', { x0: -9.2, z0: -9.75, x1: -5.6, z1: -4.6 }, R.terra, 'dept', 'back'),
+  z('Corner Office', 'Corner Office', { x0: -14.7, z0: -9.7, x1: -9.8, z1: -4.75 }, R.oat, 'dept', 'back'),
+  z('Product HQ', 'Product HQ', { x0: -9.2, z0: -9.75, x1: -5.6, z1: -4.6 }, R.clay, 'dept', 'back'),
   z('The Big Desk', 'The Big Desk', { x0: -5.2, z0: -9.75, x1: -1.6, z1: -4.6 }, R.sage, 'dept', 'back'),
-  z('Deal Room', 'Deal Room', { x0: -1.2, z0: -9.75, x1: 2.2, z1: -4.6 }, R.charcoal, 'dept', 'back'),
-  z('Ops Deck', 'Ops Deck', { x0: 2.6, z0: -9.75, x1: 5.6, z1: -4.6 }, R.stone, 'dept', 'back'),
-  z('Coin Counting', 'Coin Counting', { x0: 6.0, z0: -9.75, x1: 8.9, z1: -4.6 }, R.ochre, 'dept', 'back'),
-  z('Bot Lab', 'Bot Lab', { x0: 9.3, z0: -9.75, x1: 14.75, z1: -4.6 }, R.moss, 'dept', 'back'),
-  z('Megaphone Row', 'Megaphone Row', { x0: -14.75, z0: -3.4, x1: -7.2, z1: 1.9 }, R.clay, 'dept', 'middle'),
-  z('Gadget Garage', 'Gadget Garage', { x0: -6.3, z0: -3.4, x1: -1.4, z1: 1.9 }, R.olive, 'dept', 'middle'),
-  z('Swatch Studio', 'Swatch Studio', { x0: -1.0, z0: -3.4, x1: 3.9, z1: 1.9 }, R.blush, 'dept', 'middle'),
-  z('Number Nook', 'Number Nook', { x0: 4.3, z0: -3.4, x1: 6.9, z1: 1.9 }, R.mushroom, 'dept', 'middle'),
-  z('Rulebook Room', 'Rulebook Room', { x0: 7.3, z0: -3.4, x1: 10.3, z1: 1.9 }, R.fern, 'dept', 'middle'),
-  z('Far-Look Tower', 'Far-Look Tower', { x0: 11.2, z0: -3.4, x1: 14.75, z1: 1.9 }, R.stone, 'dept', 'middle'),
-  z('Lounge', 'Lounge', { x0: -14.75, z0: 3.1, x1: -5.2, z1: 9.75 }, R.oat, 'lounge', 'front'),
-  z('Break Room', 'Break Room', { x0: -4.8, z0: 3.1, x1: 0.6, z1: 9.75 }, R.sand, 'break', 'front'),
+  z('Deal Room', 'Deal Room', { x0: -1.2, z0: -9.75, x1: 2.2, z1: -4.6 }, R.stone, 'dept', 'back'),
+  z('Ops Deck', 'Ops Deck', { x0: 2.6, z0: -9.75, x1: 5.6, z1: -4.6 }, R.oat, 'dept', 'back'),
+  z('Coin Counting', 'Coin Counting', { x0: 6.0, z0: -9.75, x1: 8.9, z1: -4.6 }, R.sage, 'dept', 'back'),
+  z('Bot Lab', 'Bot Lab', { x0: 9.3, z0: -9.75, x1: 14.75, z1: -4.6 }, R.stone, 'dept', 'back'),
+  z('Megaphone Row', 'Megaphone Row', { x0: -14.75, z0: -3.4, x1: -7.2, z1: 1.9 }, R.sage, 'dept', 'middle'),
+  z('Gadget Garage', 'Gadget Garage', { x0: -6.3, z0: -3.4, x1: -1.4, z1: 1.9 }, R.stone, 'dept', 'middle'),
+  z('Swatch Studio', 'Swatch Studio', { x0: -1.0, z0: -3.4, x1: 3.9, z1: 1.9 }, R.clay, 'dept', 'middle'),
+  z('Number Nook', 'Number Nook', { x0: 4.3, z0: -3.4, x1: 6.9, z1: 1.9 }, R.stone, 'dept', 'middle'),
+  z('Rulebook Room', 'Rulebook Room', { x0: 7.3, z0: -3.4, x1: 10.3, z1: 1.9 }, R.oat, 'dept', 'middle'),
+  z('Far-Look Tower', 'Far-Look Tower', { x0: 11.2, z0: -3.4, x1: 14.75, z1: 1.9 }, R.clay, 'dept', 'middle'),
+  z('Lounge', 'Lounge', { x0: -14.75, z0: 3.1, x1: -5.2, z1: 9.75 }, R.clay, 'lounge', 'front'),
+  z('Break Room', 'Break Room', { x0: -4.8, z0: 3.1, x1: 0.6, z1: 9.75 }, R.oat, 'break', 'front'),
   z('Scoop Station', 'Scoop Station', { x0: 1.0, z0: 3.1, x1: 9.0, z1: 9.75 }, R.sage, 'dept', 'front'),
 ];
 

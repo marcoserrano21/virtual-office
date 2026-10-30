@@ -3,7 +3,7 @@
 ## Desktop, overview
 ```
 +--------------------------------------------------------------------------+
-| [■■■] The Office                                              Sign out   |
+| [■■■] Domain Expansion                                      Sign out   |
 |       23 bots · 3 working · 1 waiting on you · 19 idle                   |
 |                                                                          |
 |            ______________________________________________                |
@@ -23,7 +23,7 @@
 ## Desktop, bot card open
 ```
 +--------------------------------------------------------------------------+
-| [■■■] The Office                                              Sign out   |
+| [■■■] Domain Expansion                                      Sign out   |
 |                                                                          |
 |                 ... office ...                                           |
 |                                                 +----------------------+ |
@@ -46,7 +46,7 @@
 ## Phone, overview
 ```
 +------------------------+
-| [■■■] The Office  Sign |
+| [■■■] Domain Exp. Sign |
 | 23 bots · 2 working    |
 |                        |
 |      /----------/|     |
@@ -78,7 +78,7 @@
 ```
 +------------------------+
 |                        |
-|      The Office        |
+|    Domain Expansion    |
 |   [ password       ]   |
 |   (  Come on in    )   |
 |                        |

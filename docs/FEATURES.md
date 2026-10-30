@@ -1,0 +1,60 @@
+# Features and the why behind them (1.2.0)
+
+Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
+
+## Activity feed
+Bottom left. The last 10 real status changes, newest first, with the time in ET. It comes from a `history` table in the Durable Object. Only a change of state gets logged (working to done, say). A new line on the same state just updates the bot's status. History keeps 8 days, max 3,000 rows. Changes from before the log existed were never recorded, so the empty state says "Logging since ...". On phones it starts collapsed. Tap a row to fly to that bot.
+
+## Filters
+F, or the filter button. Working, waiting, error, idle. Matching bots keep their color, everyone else goes gray and their tags fade. It's an extra number per bot in the same instanced meshes, so it adds zero draw calls (the screenshot script checks the count before and after). Assumption: "done" counts as idle for filters, since a done bot is just chilling.
+
+## Search and shortcuts
+- `/` opens search. Type a name, title or department. Arrow keys move through results, Enter flies the camera to the bot and opens its card. Esc closes.
+- `F` opens filters, `?` opens the help with all the shortcuts.
+- Shortcuts are off while you're typing in a field.
+
+## Done glow
+When a real status flips to done, a warm light fades in at that bot's desk and out again over about 2 seconds. One plane, hidden when not in use. Skipped when reduce motion is on.
+
+## Rugs and zones
+Four rug colors total (oat, clay, sage, stone) and neighbors never match. Zones read by layout and the lettering on the carpet, not by color.
+
+## Time of day and after hours
+The room light follows Orlando time (America/New_York): morning, afternoon, evening, night, blended between. It's checked on the slow once-a-second tick the office already does when idle, so there's no per frame cost. Settings has Auto, Day and After hours. After hours is a dark evening look with warm lamps, and the header, panels and tags switch to a dark theme too. Color and light only, nothing moves. Saved in this browser.
+
+## Waiting on Marco
+A bot that's waiting gets an amber "?" bubble by its head and an amber tag that says "waiting on Marco" (on phones the words show when you tap, to keep tags small). Its card says "Waiting on you" and has an Open chat button that opens `grokbot://app/v1/agent?id=<botId>` in the Grok Bot app.
+
+### Why there's no Approve button
+The bots don't read anything back from this site. They push statuses in, that's it. An Approve button here would store a click that no bot ever sees, so it would look like it did something when it didn't. That's fake, and the whole point of this office is that nothing on it is fake. Approving happens in the chat, so the card sends you to the chat.
+
+## Daily summary on the usage board
+The chalkboard now has a Today side: who finished, who's waiting on me and who hit a problem today (ET), from the history log only. When nothing's logged it says "Nothing logged yet today."
+
+## Feed pill
+Replaces the old red banner. Green dot "Live, last update 6m ago" when bots or the heartbeat checked in within 45 minutes. "Feed quiet since 9:12 PM" when they didn't. "Can't reach the feed" when the API is down. Calmer, same info.
+
+## About panel
+The (i) button. Version, last deploy time and a link to the CHANGELOG on the private repo. The deploy time is stamped by `npm run deploy` at build time. Built locally it says "Not deployed yet".
+
+## Accessibility
+- Text and controls meet WCAG AA contrast (Lighthouse accessibility 100, see `docs/lighthouse/2026-10-30.md`).
+- Every button has a label. Visible focus rings on everything you can tab to. A "Skip to the bot list" link.
+- The bot list button opens a plain list of all 24 people with their status, which is also what a screen reader gets.
+- Settings has Reduce motion. It follows the system "reduce motion" setting until you change it. On: no camera fly, no glow, no typing effect, no CSS animation, no room tone.
+
+## Public demo
+`/demo/` runs a separate build on made-up sample data, with a "Sample data. Not live." badge. No password. Its bundle has none of the real bot ids (the build swaps them for `sample-01` and so on, the screenshot script checks there are zero ids in the page), never calls the API, and Open chat is turned off. The real office still needs the password, and `/api/state` still says 401 without it. Not deployed.
+
+## Sound
+Off by default. Settings has a switch. When on: a very quiet room tone and a soft chime when a bot finishes. Saved in this browser.
+- Muted during quiet hours, 10 PM to 8 AM ET. That's my reading of "quiet" in the brief.
+- Room tone is off when reduce motion is on. Everything stops when the tab is hidden.
+- The sound code only loads after you turn it on.
+- License: there are no audio files. Both sounds are generated in the browser with the Web Audio API (filtered noise and two sine tones), written by me for this project. Nothing to license or credit.
+
+## How it's built footer
+Bottom right on wide screens: stack, $0 budget, measured perf numbers, link to the case study. Hidden under 1100 px wide so it never fights the scene on phones.
+
+## Copy lives in one file
+`src/copy.ts` has the site name, the hook line, the demo badge, the About Me card and the footer text. Edit there.

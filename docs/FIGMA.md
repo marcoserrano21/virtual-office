@@ -1,6 +1,6 @@
 # Figma
 
-Figma file: [Virtual Office](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office)
+Figma file: [Domain Expansion (file still named Virtual Office until Figma is updated)](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office)
 
 It sits in my Figma drafts. Three pages:
 
@@ -13,3 +13,15 @@ The office view in the wireframes is a flat sketch of the 3D room, not a render.
 Not in the file yet: name tags (normal, hovered, waiting).
 
 Out of date in the file as of 1.1.1: the Bot Roster card and the Design System bot card sample still say Goji, not Killua, and the cards don't have the one line about each bot yet. I hit the Figma plan's tool call limit before I could change them. `src/team.ts` has the right names and lines.
+
+## Pending from 1.2.0 (round 2)
+Blocked again on Oct 30, 2026: the Figma connection is on the Starter plan and hits its tool call limit on the first call. The code is right, the file is behind. Still to do in Figma:
+
+- Rename the file and its pages to Domain Expansion, and use the new header with the hook line "Step inside. 23 bots, one domain, zero misses."
+- Goji to Killua on the Bot Roster card and the Design System bot card sample (left over from 1.1.1).
+- The one line about each bot on every roster card. Art Director's line stays as it is for now.
+- Type scale: 12, 14, 16, 20 (`--fs-1` to `--fs-4` in `src/style.css`), and spacing on a 4 and 8 grid (`--sp-1` to `--sp-5`, 4 to 24 px).
+- Rug colors down to 4: oat, clay, sage, stone.
+- New components: activity feed panel, filter chips, search box and results, toolbar, feed pill (live, quiet, offline, sample), waiting marker and the "Waiting on you" box on the card with Open chat, About Me card, help panel, settings panel (lighting, motion, sound), About panel, "How it's built" footer, demo badge.
+- After-hours look and the four times of day as color notes.
+- Name tags (normal, hovered, waiting), still missing from 1.1.1.

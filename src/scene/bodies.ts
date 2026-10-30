@@ -57,15 +57,15 @@ function bodyMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float slot;\nattribute vec3 iSkin;\nattribute vec3 iShirt;\nattribute vec3 iPants;\nattribute vec3 iHair;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = slot < 0.5 ? color : (slot < 1.5 ? iSkin : (slot < 2.5 ? iShirt : (slot < 3.5 ? iPants : iHair)));');
+      .replace('#include <common>', '#include <common>\nattribute float slot;\nattribute vec3 iSkin;\nattribute vec3 iShirt;\nattribute vec3 iPants;\nattribute vec3 iHair;\nattribute float iFade;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = slot < 0.5 ? color : (slot < 1.5 ? iSkin : (slot < 2.5 ? iShirt : (slot < 3.5 ? iPants : iHair)));\n float lum = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));\n vColor.rgb = mix(vec3(lum * 0.45 + 0.45), vColor.rgb, iFade);');
   };
   m.customProgramCacheKey = () => 'bot-body';
   return m;
 }
 
 export class BodyBatch {
-  private meshes: { mesh: THREE.InstancedMesh; joints: THREE.Object3D[] }[] = [];
+  private meshes: { mesh: THREE.InstancedMesh; joints: THREE.Object3D[]; fade: THREE.InstancedBufferAttribute; per: number }[] = [];
   private shadows: THREE.InstancedMesh;
   private shadowMat = new THREE.Matrix4();
   group = new THREE.Group();
@@ -89,7 +89,10 @@ export class BodyBatch {
       geo.setAttribute('iShirt', attr('shirt'));
       geo.setAttribute('iPants', attr('pants'));
       geo.setAttribute('iHair', attr('hair'));
-      this.meshes.push({ mesh, joints });
+      // 1 = full color, 0 = faded out by a filter. Same draw call either way.
+      const fade = new THREE.InstancedBufferAttribute(new Float32Array(joints.length).fill(1), 1);
+      geo.setAttribute('iFade', fade);
+      this.meshes.push({ mesh, joints, fade, per });
       this.group.add(mesh);
     };
     add(TORSO, (a) => [a.hips]);
@@ -117,6 +120,20 @@ export class BodyBatch {
     this.shadows.renderOrder = 1;
     this.group.add(this.shadows);
     this.group.matrixAutoUpdate = false;
+  }
+
+  /** Fade a bot out (0) or back to full color (1). Returns true when anything changed. */
+  setFade(index: number, value: number): boolean {
+    let any = false;
+    for (const { fade, per } of this.meshes) {
+      let changed = false;
+      for (let j = 0; j < per; j++) {
+        const k = index * per + j;
+        if (fade.array[k] !== value) { (fade.array as Float32Array)[k] = value; changed = true; }
+      }
+      if (changed) { fade.needsUpdate = true; any = true; }
+    }
+    return any;
   }
 
   /** Copy joint transforms into the instance buffers. Call after updateMatrixWorld, before render. No allocations. */
