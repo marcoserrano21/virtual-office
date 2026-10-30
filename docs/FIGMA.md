@@ -1,12 +1,13 @@
 # Figma
 
-Placeholder. There is no Figma file yet. The design lives in code: colors in `src/team.ts` and `src/scene/layout.ts`, materials in `src/scene/materials.ts`, and the UI in `src/style.css`.
+Figma file: [Virtual Office](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office)
 
-When I make one, it should have:
-- A color page: floor, walls, every rug color, state colors.
-- A type page: Fraunces for the title, Inter for everything else.
-- Components: name tag (normal, hovered, waiting), bot card (bot and my own card), header, bottom buttons, simulation label.
-- Frames for desktop (1440 x 900) and phone (390 x 844).
+It sits in my Figma drafts. Three pages:
 
-Link goes here once it exists:
-- Figma file: (none yet)
+- **Design System** ([open](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office?node-id=0-1)). Color variables (surface, ink, brand, state, floor wood, rugs, chalkboard), spacing and radius variables, and 9 text styles. Fraunces for titles, Inter for everything else, spaced capitals for carpet labels. Also the components: bot card, primary button, chip, simulation label, usage board.
+- **Wireframes** ([open](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office?node-id=2-2)). Desktop at 1440 x 900 and phone at 390 x 844: login, office overview with the usage chalkboard, bot card open, simulation running. On phone the card stretches across the bottom.
+- **Bot Roster** ([open](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office?node-id=2-3)). One card per teammate, me plus 19 bots, pulled from `src/team.ts`. My card has no chat button.
+
+The office view in the wireframes is a flat sketch of the 3D room, not a render. The real look lives in code: colors in `src/team.ts` and `src/scene/layout.ts`, materials in `src/scene/materials.ts`, UI in `src/style.css`. If I change a color in code, I update the matching variable here too.
+
+Not in the file yet: name tags (normal, hovered, waiting).

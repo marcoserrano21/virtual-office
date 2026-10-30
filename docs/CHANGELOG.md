@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1, Oct 29, 2026
+- Added `docs/BOT-STATUS-RULE.md`, the rule every bot follows for posting status.
+- Made the Figma file (tokens, wireframes, bot roster) and linked it in `docs/FIGMA.md`.
+- Noted in the README which screenshots come from my local test setup.
+
 ## 1.0.0, Oct 29, 2026
 First version.
 

@@ -17,7 +17,9 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 | `scripts/status.sh`, `scripts/status.mjs` | How a bot reports its status. |
 | `scripts/usage.sh` | Post a usage reading to the wall board. |
 | `scripts/screenshots.mjs` | Playwright check: logs in, takes screenshots, does the idle pixel diff. |
-| `docs/` | All the docs. Start with ARCHITECTURE and WORKFLOWS. |
+| Figma | [Virtual Office design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office): tokens, wireframes, bot roster. |
+| `docs/` | All the docs. Start with ARCHITECTURE and WORKFLOWS. Bots follow `docs/BOT-STATUS-RULE.md`. |
+| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). `live-*` come from the real site. |
 
 ## Run it locally
 
