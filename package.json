@@ -1,0 +1,31 @@
+{
+  "name": "virtual-office",
+  "version": "1.0.0",
+  "description": "Live 3D virtual office for Marco's bot team",
+  "scripts": {
+    "dev": "vite build && wrangler dev --test-scheduled",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+    "shots": "node scripts/screenshots.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource/fraunces": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "@types/three": "^0.186.0",
+    "playwright": "^1.64.1",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "wrangler": "^4.86.0"
+  },
+  "allowScripts": {
+    "esbuild@0.27.3": true,
+    "workerd@1.20260426.1": true
+  },
+  "private": true
+}

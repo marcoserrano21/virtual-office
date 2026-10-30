@@ -1,0 +1,211 @@
+import { BOT_IDS, BOT_STATES, LINE_MAX, type BotState } from '../src/team';
+import { SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, signSession, verifySession } from './crypto';
+import type { Env } from './env';
+import { loginPage } from './login-page';
+
+export { OfficeState } from './office-state';
+
+const MAX_BODY = 2048;
+
+const BASE_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
+
+const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+].join('; ');
+
+function withHeaders(res: Response, extra: Record<string, string> = {}): Response {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries({ ...BASE_HEADERS, ...extra })) out.headers.set(k, v);
+  // Browsers ignore HSTS on plain http (local dev), so it is safe to always send.
+  out.headers.set('Strict-Transport-Security', 'max-age=31536000');
+  return out;
+}
+
+function json(data: unknown, status = 200): Response {
+  return withHeaders(
+    new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } }),
+    { 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" },
+  );
+}
+
+function office(env: Env) {
+  return env.OFFICE.get(env.OFFICE.idFromName('office'));
+}
+
+/** Clean a status line: printable text only, no links or emails, max 60 chars. */
+export function cleanLine(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let s = raw
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link]')
+    .replace(/\S+@\S+\.\S+/g, '[email]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length > LINE_MAX) s = s.slice(0, LINE_MAX).trimEnd();
+  return s;
+}
+
+function toMs(v: unknown): number | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return v < 1e12 ? v * 1000 : v; // seconds or ms
+  if (typeof v === 'string' && v.trim()) {
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? t : null;
+  }
+  return null;
+}
+
+async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+  const len = Number(req.headers.get('content-length') ?? '0');
+  if (len > MAX_BODY) return null;
+  const text = await req.text();
+  if (text.length > MAX_BODY) return null;
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function bearerOk(req: Request, env: Env): Promise<boolean> {
+  if (!env.STATUS_TOKEN) return false;
+  const h = req.headers.get('authorization') ?? '';
+  const m = /^Bearer\s+(.+)$/i.exec(h);
+  if (!m) return false;
+  return safeEqual(m[1].trim(), env.STATUS_TOKEN);
+}
+
+function cookieHeader(value: string, maxAge: number, secure: boolean): string {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+}
+
+function safeNext(n: string | null | undefined): string {
+  if (!n || !n.startsWith('/') || n.startsWith('//') || n.startsWith('/\\')) return '/';
+  return n;
+}
+
+function renderLogin(status: number, error?: string, next?: string): Response {
+  const nonce = randomNonce();
+  return withHeaders(new Response(loginPage({ nonce, error, next }), { status, headers: { 'content-type': 'text/html; charset=utf-8' } }), {
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+  });
+}
+
+async function handleLogin(req: Request, env: Env, url: URL): Promise<Response> {
+  if (req.method === 'GET') return renderLogin(200, undefined, safeNext(url.searchParams.get('next')));
+  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  const origin = req.headers.get('origin');
+  if (origin && origin !== url.origin) return renderLogin(403, 'That request came from somewhere else.');
+  const ip = req.headers.get('cf-connecting-ip') ?? 'local';
+  const now = Date.now();
+  const stub = office(env);
+  if (!(await stub.loginAllowed(ip, now))) return renderLogin(429, 'Too many tries. Give it 15 minutes.');
+  const form = await req.formData().catch(() => null);
+  const pw = form?.get('password');
+  const next = safeNext(typeof form?.get('next') === 'string' ? (form!.get('next') as string) : '/');
+  if (typeof pw !== 'string' || !(await safeEqual(pw, env.SITE_PASSWORD!))) {
+    await stub.loginFailed(ip, now);
+    return renderLogin(401, 'Wrong password.', next);
+  }
+  await stub.loginSucceeded(ip);
+  const token = await signSession(env.SESSION_SECRET!, now);
+  return withHeaders(new Response(null, { status: 303, headers: { Location: next, 'Set-Cookie': cookieHeader(token, SESSION_TTL_S, url.protocol === 'https:') } }), {
+    'Cache-Control': 'no-store',
+  });
+}
+
+async function handleStatusPush(req: Request, env: Env): Promise<Response> {
+  if (!(await bearerOk(req, env))) return json({ error: 'unauthorized' }, 401);
+  const body = await readJson(req);
+  if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+  const botId = body.botId;
+  const state = body.state;
+  if (typeof botId !== 'string' || !BOT_IDS.has(botId)) return json({ error: 'unknown botId' }, 400);
+  if (typeof state !== 'string' || !BOT_STATES.includes(state as BotState)) return json({ error: `state must be one of ${BOT_STATES.join(', ')}` }, 400);
+  const line = cleanLine(body.line);
+  const now = Date.now();
+  await office(env).setStatus(botId, state as BotState, line, now);
+  return json({ ok: true, botId, state, line, updatedAt: now });
+}
+
+async function handleUsagePush(req: Request, env: Env): Promise<Response> {
+  if (!(await bearerOk(req, env))) return json({ error: 'unauthorized' }, 401);
+  const body = await readJson(req);
+  if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+  const pct = typeof body.percentLeft === 'number' ? body.percentLeft : Number.NaN;
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return json({ error: 'percentLeft must be a number 0 to 100' }, 400);
+  const resetsAt = toMs(body.resetsAt);
+  if (resetsAt === null) return json({ error: 'resetsAt must be an ISO date or epoch time' }, 400);
+  const now = Date.now();
+  const readAt = body.readAt === undefined ? now : toMs(body.readAt);
+  if (readAt === null) return json({ error: 'readAt must be an ISO date or epoch time' }, 400);
+  const reading = { percentLeft: Math.round(pct * 10) / 10, resetsAt, readAt };
+  await office(env).setUsage(reading, now);
+  return json({ ok: true, ...reading });
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const path = url.pathname;
+
+    // Fail closed if secrets are missing.
+    if (!env.SITE_PASSWORD || !env.SESSION_SECRET) {
+      return new Response('Office not configured yet (missing secrets).', { status: 503, headers: BASE_HEADERS });
+    }
+
+    // Public: fonts used by the login page, and the bot push endpoints (bearer auth).
+    if (path.startsWith('/fonts/')) {
+      const res = await env.ASSETS.fetch(req);
+      return withHeaders(res, { 'Cache-Control': 'public, max-age=31536000, immutable' });
+    }
+    if (path === '/api/status' && req.method === 'POST') return handleStatusPush(req, env);
+    if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
+    if (path === '/login') return handleLogin(req, env, url);
+    if (path === '/logout') {
+      return withHeaders(new Response(null, { status: 303, headers: { Location: '/login', 'Set-Cookie': cookieHeader('', 0, url.protocol === 'https:') } }));
+    }
+
+    // Everything else needs a valid session.
+    const authed = await verifySession(env.SESSION_SECRET, readCookie(req, SESSION_COOKIE), Date.now());
+    if (!authed) {
+      if (path.startsWith('/api/')) return json({ error: 'unauthorized' }, 401);
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Unauthorized', { status: 401 });
+      const next = path === '/' && !url.search ? '' : `?next=${encodeURIComponent(path + url.search)}`;
+      return withHeaders(new Response(null, { status: 302, headers: { Location: `/login${next}` } }), { 'Cache-Control': 'no-store' });
+    }
+
+    if (path === '/api/state' && req.method === 'GET') {
+      return json(await office(env).snapshot(Date.now()));
+    }
+    if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
+
+    const res = await env.ASSETS.fetch(req);
+    const isHashed = path.startsWith('/assets/');
+    return withHeaders(res, {
+      'Content-Security-Policy': APP_CSP,
+      'Cache-Control': isHashed ? 'private, max-age=31536000, immutable' : 'no-store',
+    });
+  },
+
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await office(env).heartbeat(Date.now());
+  },
+} satisfies ExportedHandler<Env>;

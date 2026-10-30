@@ -1,0 +1,43 @@
+# Security
+
+It's a personal dashboard, but it shows what my bots are doing, so it stays private.
+
+## Secrets
+Three secrets, all set with `wrangler secret put`, never in a file in this repo:
+
+| Secret | What it does |
+| --- | --- |
+| `SITE_PASSWORD` | The one password for the site. |
+| `SESSION_SECRET` | Signs the session cookie. Random, from `openssl rand`. |
+| `STATUS_TOKEN` | Bearer token bots use to push status and usage. Random, from `openssl rand`. |
+
+- Local dev uses throwaway values in `.dev.vars`, which is gitignored.
+- On the box, `OFFICE_URL` and `OFFICE_STATUS_TOKEN` live in `~/.config/virtual-office/env` with chmod 600, outside the repo.
+- The scripts send the token to curl on stdin so it never shows in `ps`.
+- If a secret is missing, the Worker refuses to serve anything (503) instead of running open.
+
+## Login
+- Password compare is constant time.
+- Login POSTs must come from the same origin.
+- 10 failed tries from one IP in 15 minutes locks that IP out until the window passes.
+- Session cookie is HMAC signed, HttpOnly, SameSite=Lax, Secure on https, and lasts 7 days.
+- The login page runs only its own inline script, allowed by a per request nonce.
+
+## Everything behind the login
+- The Worker runs before static files, so the JS, CSS, and textures are not reachable without a session. Only the fonts the login page needs are public.
+- API calls without a session get a 401. Pages redirect to `/login`.
+
+## Bot endpoints
+- Need the bearer token. Constant time compare.
+- Only bot ids from `src/team.ts` are accepted.
+- Body must be JSON under 2 KB. Lines are trimmed and capped at 60 characters.
+- Lines are shown as text, never as HTML.
+
+## Headers
+- Strict CSP on the app (self only, no outside scripts).
+- `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`, a locked down `Permissions-Policy`, HSTS.
+- `Referrer-Policy` is `same-origin` and not `no-referrer` on purpose: with `no-referrer`, Chrome sends `Origin: null` on the login form, which broke the same origin check.
+
+## Not covered
+- One shared bot token. Anyone with it can post status for any bot. See RECOMMENDATIONS.
+- No 2FA. It is one password.

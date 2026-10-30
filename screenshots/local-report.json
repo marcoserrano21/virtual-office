@@ -1,0 +1,43 @@
+{
+  "base": "http://127.0.0.1:8787",
+  "results": {
+    "desktop": {
+      "idleDiff": {
+        "width": 1440,
+        "height": 900,
+        "total": 1296000,
+        "full": 687,
+        "masked": 0,
+        "maskedTotal": 28717
+      },
+      "states": {
+        "idle": 20
+      },
+      "cardOpen": true,
+      "simStates": {
+        "idle": 6,
+        "done": 4,
+        "working": 10
+      }
+    },
+    "phone": {
+      "idleDiff": {
+        "width": 780,
+        "height": 1688,
+        "total": 1316640,
+        "full": 121,
+        "masked": 0,
+        "maskedTotal": 26778
+      },
+      "states": {
+        "idle": 20
+      },
+      "cardOpen": true,
+      "simStates": {
+        "idle": 6,
+        "done": 5,
+        "working": 9
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#efe6d8" />
+  <title>The Office</title>
+  <link rel="icon" href="data:," />
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" aria-label="3D view of the office"></canvas>
+    <div id="tags" aria-hidden="true"></div>
+    <header class="hud-top">
+      <div class="brand">
+        <div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>
+          <h1>The Office</h1>
+          <p id="summary" class="summary">Loading the floor…</p>
+        </div>
+      </div>
+      <div class="hud-right">
+        <div id="feed-warning" class="feed-warning" role="status" hidden></div>
+        <a class="signout" href="/logout">Sign out</a>
+      </div>
+    </header>
+    <section id="card" class="card" hidden aria-live="polite"></section>
+    <footer class="hud-bottom">
+      <div id="sim-label" class="sim-label" hidden>Simulation</div>
+      <button id="sim-btn" class="btn" type="button">Simulate work</button>
+    </footer>
+    <div id="loading" class="loading">Setting up the office…</div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

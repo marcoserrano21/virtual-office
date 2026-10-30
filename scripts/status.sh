@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Push a bot status to the office.
+#   status.sh <botId> <working|waiting|error|done|idle> "<short line>"
+# Reads OFFICE_URL and OFFICE_STATUS_TOKEN from the environment. If they are not
+# set, it sources ~/.config/virtual-office/env (or $OFFICE_ENV_FILE) if present.
+# The token goes through a curl config on stdin, so it never shows up in ps.
+set -euo pipefail
+
+if [[ -z "${OFFICE_URL:-}" || -z "${OFFICE_STATUS_TOKEN:-}" ]]; then
+  f="${OFFICE_ENV_FILE:-$HOME/.config/virtual-office/env}"
+  # shellcheck disable=SC1090
+  [[ -r "$f" ]] && set -a && . "$f" && set +a
+fi
+
+if [[ $# -lt 2 ]]; then
+  echo "usage: status.sh <botId> <working|waiting|error|done|idle> \"<short line>\"" >&2
+  exit 2
+fi
+: "${OFFICE_URL:?OFFICE_URL is not set}"
+: "${OFFICE_STATUS_TOKEN:?OFFICE_STATUS_TOKEN is not set}"
+
+bot="$1"; state="$2"; line="${3:-}"
+case "$state" in working|waiting|error|done|idle) ;; *) echo "bad state: $state" >&2; exit 2 ;; esac
+
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"
+  s="${s//$'\n'/ }"; s="${s//$'\r'/ }"; s="${s//$'\t'/ }"
+  printf '%s' "$s"
+}
+
+body=$(printf '{"botId":"%s","state":"%s","line":"%s"}' "$(json_escape "$bot")" "$state" "$(json_escape "$line")")
+
+printf 'header = "Authorization: Bearer %s"\n' "$OFFICE_STATUS_TOKEN" | curl -sS --fail-with-body \
+  --config - \
+  -H 'content-type: application/json' \
+  --data-binary "$body" \
+  --max-time 15 \
+  "${OFFICE_URL%/}/api/status"
+echo
