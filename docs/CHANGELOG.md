@@ -12,6 +12,7 @@ First version.
 - In-browser simulation mode with a clear label and stop button, and `?simulate=1`.
 - `status.sh`, `status.mjs`, `usage.sh`, `screenshots.mjs`.
 - Docs.
+- Deployed to https://virtual-office.marcoserrano.workers.dev with preview URLs turned off.
 
 ### Fixed along the way
 - Login POST got a 403 in Chrome because `Referrer-Policy: no-referrer` made it send `Origin: null`. Switched to `same-origin`.

@@ -26,7 +26,12 @@ Local results from Oct 29, 2026:
 | Desktop | 687 of 1,296,000 px | 0 of 28,717 px |
 | Phone | 121 of 1,316,640 px | 0 of 26,778 px |
 
-Live results are in `screenshots/live-report.json`.
+Live results on https://virtual-office.marcoserrano.workers.dev, Oct 29, 2026 (full numbers in `screenshots/live-report.json`):
+
+| Size | Whole frame changed | Bot and tag boxes changed |
+| --- | --- | --- |
+| Desktop | 678 of 1,296,000 px | 0 of 28,717 px |
+| Phone | 110 of 1,316,640 px | 0 of 26,778 px |
 
 ## Status push test
 1. Set Goji to idle, load the page, see Goji in the lounge.
@@ -34,6 +39,8 @@ Live results are in `screenshots/live-report.json`.
 3. Within one poll (15 seconds), Goji walks to the Product HQ desk.
 
 Result locally: Goji started walking on the next poll and was seated at the desk 15 seconds after the push. Screenshot: `screenshots/local-desktop-6-goji-working.png`.
+
+Live: pushed Goji `idle` / "Office online" with `scripts/status.sh` (reading `~/.config/virtual-office/env`). `/api/state` returned it and Goji's card showed "Office online, last updated just now, Thu, Oct 29, 10:41 PM ET". Screenshot: `screenshots/live-desktop-6-goji-online.png`.
 
 ## Auth checks (curl)
 - `/` without a session: 302 to `/login`.
