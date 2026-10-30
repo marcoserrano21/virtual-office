@@ -63,6 +63,7 @@ export class Tags {
     let html = `<span class="row"><span class="dot"></span><span>${esc(name)}</span>${a.eff.state === 'waiting' && !expanded ? '<span class="waiting">· waiting on Marco</span>' : ''}</span>`;
     if (expanded) {
       html += `<span class="more">${esc(m.title)}</span>`;
+      html += `<span class="more about">${esc(m.about)}</span>`;
       html += `<span class="more">${esc(stateLabel(a))}</span>`;
       if (a.eff.line) html += `<span class="more line">“${esc(a.eff.line)}”</span>`;
     }
@@ -102,20 +103,47 @@ export class Tags {
     for (const it of items) {
       const { t } = it;
       let vis = it.ok;
+      let x = it.x, y = it.y;
       if (vis && it.pri < 4) {
-        for (const r of placed) {
-          if (it.x < r.x + r.w + 2 && it.x + t.w + 2 > r.x && it.y < r.y + r.h + 1 && it.y + t.h + 1 > r.y) { vis = false; break; }
+        // Try the spot right above the head first, then a few small nudges. If every
+        // option still touches a tag that matters more, hide this one (hover or tap
+        // still shows it in full).
+        vis = false;
+        for (let k = 0; k < NUDGES.length; k++) {
+          const cx = it.x + Math.round(NUDGES[k][0] * (t.w + MX)), cy = it.y + Math.round(NUDGES[k][1] * (t.h + MY));
+          if (!this.hits(cx, cy, t.w, t.h)) { x = cx; y = cy; vis = true; break; }
         }
       }
       if (vis !== t.vis) { t.vis = vis; t.el.classList.toggle('hidden', !vis); }
-      if (it.x !== t.x || it.y !== t.y) {
-        t.x = it.x; t.y = it.y;
-        t.el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
+      if (x !== t.x || y !== t.y) {
+        t.x = x; t.y = y;
+        t.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       }
       if (vis) placed.push(t);
     }
   }
+
+  private hits(x: number, y: number, w: number, h: number): boolean {
+    for (const r of this.placed) {
+      if (x < r.x + r.w + MX && x + w + MX > r.x && y < r.y + r.h + MY && y + h + MY > r.y) return true;
+    }
+    return false;
+  }
+
+  /** The bot whose visible tag sits under a screen point (with some slack for fingers). */
+  tagAt(px: number, py: number, slack = 0): string | null {
+    for (const [id, t] of this.tags) {
+      if (!t.vis) continue;
+      if (px >= t.x - slack && px <= t.x + t.w + slack && py >= t.y - slack && py <= t.y + t.h + slack) return id;
+    }
+    return null;
+  }
 }
+
+/** Gap kept between tags, in px. */
+const MX = 6, MY = 3;
+/** Where a tag may move to dodge another one, in tag widths / heights. Small on purpose. */
+const NUDGES: [number, number][] = [[0, 0], [0, -1], [-0.5, 0], [0.5, 0], [-0.5, -1], [0.5, -1]];
 
 // ---------- card ----------
 
@@ -149,7 +177,8 @@ export class Card {
   refresh(a: BotAgent) {
     if (a.member.botId !== this.botId) return;
     const m: TeamMember = a.member;
-    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000)].join('|');
+    const area = a.breakArea;
+    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000), area].join('|');
     if (key === this.shownKey) return;
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
@@ -159,18 +188,20 @@ export class Card {
     this.el.innerHTML = `
       <div class="top">
         <div class="portrait" style="background:${color}"></div>
-        <div><h2>${esc(m.name)}</h2><div class="title">${esc(m.title)}</div></div>
+        <div><h2>${esc(m.name)}</h2><div class="title">${esc(m.title)}</div><p class="about">${esc(m.about)}</p></div>
         <button class="close" type="button" data-close aria-label="Close">×</button>
       </div>
       <div class="meta">
         <span class="chip">${esc(m.department)}</span>
         <span class="chip"><span class="dot" style="background:${STATE_COLOR[a.eff.state]}"></span>${esc(stateLabel(a))}</span>
+        ${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}
       </div>
       <div class="speech${a.eff.line ? '' : ' empty'}" data-speech></div>
       <div class="updated">${esc(updated)}</div>
       ${chat}`;
     const sp = this.el.querySelector<HTMLElement>('[data-speech]')!;
-    const text = a.eff.line || (a.eff.state === 'idle' ? 'Hanging out in the lounge.' : 'No note.');
+    // The note is the bot's real line. Without one, idle bots just say where they are.
+    const text = a.eff.line || (a.eff.state === 'idle' ? (area ? `On break in the ${area}.` : 'Heading out for a break.') : 'No note.');
     if (this.typing) clearInterval(this.typing);
     this.typing = null;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;

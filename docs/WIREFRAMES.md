@@ -27,7 +27,7 @@
 |                                                                          |
 |                 ... office ...                                           |
 |                                                 +----------------------+ |
-|                                                 | ● Goji            ×  | |
+|                                                 | ● Killua            ×  | |
 |                                                 | Point Guard, Product | |
 |                                                 | [Product HQ] Working | |
 |                                                 | "Planning the week"  | |
@@ -65,7 +65,7 @@
 +------------------------+
 |        ... office ...  |
 | +--------------------+ |
-| | ● Goji          ×  | |
+| | ● Killua          ×  | |
 | | Point Guard        | |
 | | "Planning the week"| |
 | | ( Open chat )      | |

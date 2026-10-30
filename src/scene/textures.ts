@@ -10,11 +10,16 @@ export function setTextureQuality(maxAniso: number, rugPpu: number) { MAX_ANISO 
 export const SANS = "'Source Sans 3', system-ui, sans-serif";
 export const SERIF = "'Source Serif 4', Georgia, serif";
 
+// Texture canvases are drawn once (or rarely) and then uploaded to WebGL. Asking for a
+// CPU-backed 2D context keeps all that drawing off the GPU process, so it is done the
+// moment we draw instead of being queued up and stalling the first frame.
+export const CPU_2D: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return { c, g: c.getContext('2d')! };
+  return { c, g: c.getContext('2d', CPU_2D)! };
 }
 
 export function toTexture(c: HTMLCanvasElement, opts: { repeat?: [number, number]; srgb?: boolean } = {}) {
@@ -276,7 +281,7 @@ export class UsageBoard {
     this.key = key;
     this.texture.needsUpdate = true;
     this.onDraw();
-    const g = this.canvas.getContext('2d')!;
+    const g = this.canvas.getContext('2d', CPU_2D)!;
     g.setTransform(UsageBoard.SCALE, 0, 0, UsageBoard.SCALE, 0, 0);
     const W = 1400;
     const H = 760;

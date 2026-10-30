@@ -2,6 +2,7 @@
 // draw calls instead of thousands. Also bakes soft contact shadows and lamp light into
 // one floor overlay, which replaces real-time shadow maps and point lights.
 import * as THREE from 'three';
+import { CPU_2D } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** One shared material for everything that is just "a colored, matte surface". */
@@ -153,7 +154,7 @@ export function floorOverlay(
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', CPU_2D)!;
   const X = (x: number) => (x - bounds.x0) * ppu;
   const Z = (z: number) => (z - bounds.z0) * ppu;
   // window spill first so shadows sit on top

@@ -11,3 +11,5 @@ It sits in my Figma drafts. Three pages:
 The office view in the wireframes is a flat sketch of the 3D room, not a render. The real look lives in code: colors in `src/team.ts` and `src/scene/layout.ts`, materials in `src/scene/materials.ts`, UI in `src/style.css`. If I change a color in code, I update the matching variable here too.
 
 Not in the file yet: name tags (normal, hovered, waiting).
+
+Out of date in the file as of 1.1.1: the Bot Roster card and the Design System bot card sample still say Goji, not Killua, and the cards don't have the one line about each bot yet. I hit the Figma plan's tool call limit before I could change them. `src/team.ts` has the right names and lines.

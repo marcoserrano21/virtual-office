@@ -1,7 +1,7 @@
 // Decorative research screens. Purely ambient: no numbers, no axis labels,
 // nothing that could be mistaken for a real metric.
 import * as THREE from 'three';
-import { toTexture, rng } from './textures';
+import { toTexture, rng, CPU_2D } from './textures';
 
 const BG = '#23211e';
 const GRID = 'rgba(239,230,216,0.06)';
@@ -52,7 +52,7 @@ export class ResearchWall {
     this.canvas = document.createElement('canvas');
     this.canvas.width = ResearchWall.PW * 3;
     this.canvas.height = ResearchWall.PH;
-    this.g = this.canvas.getContext('2d')!;
+    this.g = this.canvas.getContext('2d', CPU_2D)!;
     this.texture = toTexture(this.canvas);
     // Redrawn a few times a second: skip mipmaps so each upload stays cheap.
     this.texture.generateMipmaps = false;
@@ -168,5 +168,87 @@ export class TerminalScreen extends Screen {
       }
     }
     void this.r;
+  }
+}
+
+/**
+ * The three little TVs in the lounge and break room share one small canvas. Each TV
+ * gets a third of it. Redrawn about once a second from the slow ambient tick, never
+ * per frame, and the pictures are just calm moving shapes (no fake numbers or news).
+ */
+export class TvFeed {
+  static readonly PW = 128;
+  static readonly PH = 72;
+  static readonly COUNT = 3;
+  canvas: HTMLCanvasElement;
+  g: CanvasRenderingContext2D;
+  texture: THREE.CanvasTexture;
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = TvFeed.PW * TvFeed.COUNT;
+    this.canvas.height = TvFeed.PH;
+    this.g = this.canvas.getContext('2d', CPU_2D)!;
+    this.texture = toTexture(this.canvas);
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.LinearFilter;
+  }
+  frame(t: number) {
+    const g = this.g, W = TvFeed.PW, H = TvFeed.PH;
+    for (let i = 0; i < TvFeed.COUNT; i++) {
+      g.setTransform(1, 0, 0, 1, i * W, 0);
+      g.save();
+      g.beginPath(); g.rect(0, 0, W, H); g.clip();
+      if (i === 0) this.court(g, t, W, H);
+      else if (i === 1) this.sunset(g, t, W, H);
+      else this.aquarium(g, t, W, H);
+      g.restore();
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    this.texture.needsUpdate = true;
+  }
+  /** a basketball court seen from above, a ball drifting between two players */
+  private court(g: CanvasRenderingContext2D, t: number, W: number, H: number) {
+    g.fillStyle = '#b98a5a'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(245,236,220,0.8)'; g.lineWidth = 1.5;
+    g.strokeRect(6, 6, W - 12, H - 12);
+    g.beginPath(); g.moveTo(W / 2, 6); g.lineTo(W / 2, H - 6); g.stroke();
+    g.beginPath(); g.arc(W / 2, H / 2, 10, 0, Math.PI * 2); g.stroke();
+    const u = (Math.sin(t * 0.9) + 1) / 2;
+    const ax = 22, bx = W - 22;
+    const ay = H / 2 + Math.sin(t * 0.7) * 14, by = H / 2 + Math.cos(t * 0.6) * 14;
+    g.fillStyle = '#55708f'; g.beginPath(); g.arc(ax, ay, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b0523c'; g.beginPath(); g.arc(bx, by, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e07a2e';
+    g.beginPath(); g.arc(ax + (bx - ax) * u, ay + (by - ay) * u - Math.sin(u * Math.PI) * 10, 2.6, 0, Math.PI * 2); g.fill();
+  }
+  /** slow sunset over water */
+  private sunset(g: CanvasRenderingContext2D, t: number, W: number, H: number) {
+    const sky = g.createLinearGradient(0, 0, 0, H * 0.62);
+    sky.addColorStop(0, '#3d4a63'); sky.addColorStop(1, '#d99a6c');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    const sy = H * 0.45 + Math.sin(t * 0.05) * 6;
+    g.fillStyle = '#f2c27b'; g.beginPath(); g.arc(W * 0.62, sy, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2f4256'; g.fillRect(0, H * 0.62, W, H);
+    g.strokeStyle = 'rgba(242,194,123,0.55)'; g.lineWidth = 1.2;
+    for (let k = 0; k < 5; k++) {
+      const y = H * 0.68 + k * 5;
+      const off = Math.sin(t * 0.8 + k) * 6;
+      g.beginPath(); g.moveTo(W * 0.62 - 14 + off, y); g.lineTo(W * 0.62 + 14 + off, y); g.stroke();
+    }
+  }
+  /** a few fish drifting across a tank */
+  private aquarium(g: CanvasRenderingContext2D, t: number, W: number, H: number) {
+    g.fillStyle = '#2f5d63'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#c9b98f'; g.fillRect(0, H - 8, W, 8);
+    const fish = [['#e7a15b', 0.11, 18], ['#d6b04a', 0.07, 34], ['#e7dcc8', 0.15, 48]] as const;
+    fish.forEach(([c, sp, y], k) => {
+      const x = ((t * sp * W + k * 47) % (W + 30)) - 15;
+      const yy = y + Math.sin(t * 0.9 + k) * 3;
+      g.fillStyle = c;
+      g.beginPath(); g.ellipse(x, yy, 6, 3, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(x - 5, yy); g.lineTo(x - 10, yy - 3); g.lineTo(x - 10, yy + 3); g.fill();
+    });
+    g.fillStyle = 'rgba(231,220,200,0.5)';
+    for (let k = 0; k < 4; k++) { const by = H - 10 - ((t * 9 + k * 17) % (H - 12)); g.beginPath(); g.arc(100 + k * 3, by, 1.4, 0, Math.PI * 2); g.fill(); }
   }
 }

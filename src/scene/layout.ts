@@ -202,49 +202,114 @@ export const COFFEE_TABLES = [
   { x: -7.75, z: 5.85 },
 ];
 export const SOFA_H = 0.24;
-export const LOUNGE_SEATS: Seat[] = [];
+export type BreakArea = 'Lounge' | 'Break Room' | 'Reading Nook';
+export interface BreakSpot extends Seat {
+  area: BreakArea;
+  /** stands instead of sitting */
+  stand?: boolean;
+}
+const sofaSeats: BreakSpot[][] = [];
 {
-  // Fill seats in an order that spreads people over all four sofas.
-  const per = 5;
-  for (let i = 0; i < per; i++) {
-    for (const s of SOFAS) {
-      const dir = Math.sin(s.facing); // +1 faces +x
-      const sz = s.z0 + 0.38 + i * ((s.z1 - s.z0 - 0.76) / (per - 1));
-      const sx = s.x + dir * 0.08;
-      const lane = s.x + dir * 0.78;
-      LOUNGE_SEATS.push({ pos: { x: sx, z: sz }, facing: s.facing, seatH: SOFA_H, exit: [{ x: lane, z: sz }, { x: lane, z: AISLE_B }], aisle: 'B' });
+  // Four seats per sofa, roomy enough that name tags don't stack up.
+  const per = 4;
+  for (const s of SOFAS) {
+    const list: BreakSpot[] = [];
+    const dir = Math.sin(s.facing); // +1 faces +x
+    const sx = s.x + dir * 0.08;
+    const lane = s.x + dir * 0.78;
+    for (let i = 0; i < per; i++) {
+      const sz = s.z0 + 0.45 + i * ((s.z1 - s.z0 - 0.9) / (per - 1));
+      list.push({ pos: { x: sx, z: sz }, facing: s.facing, seatH: SOFA_H, exit: [{ x: lane, z: sz }, { x: lane, z: AISLE_B }], aisle: 'B', area: 'Lounge' });
     }
+    sofaSeats.push(list);
   }
 }
 
-// Reading nook armchairs: exit forward, then straight out to aisle B.
+// TVs: two low stands in the lounge (between the sofa pairs, facing the room) and one
+// in the break room on the left wall, facing the table.
+export const TVS: { x: number; z: number; facing: number }[] = [
+  { x: -12.25, z: 3.42, facing: 0 },
+  { x: -7.75, z: 3.42, facing: 0 },
+  { x: -4.45, z: 6.55, facing: Math.PI / 2 },
+];
+
+// Lounge standing spots: behind each coffee table, watching that TV.
+const loungeStand: BreakSpot[] = [
+  { pos: { x: -12.25, z: 7.95 }, facing: Math.PI, seatH: 0, stand: true, area: 'Lounge', exit: [{ x: -11.33, z: 7.95 }, { x: -11.33, z: AISLE_B }], aisle: 'B' },
+  { pos: { x: -7.35, z: 8.05 }, facing: Math.PI, seatH: 0, stand: true, area: 'Lounge', exit: [{ x: -6.83, z: 8.05 }, { x: -6.83, z: AISLE_B }], aisle: 'B' },
+];
+
+// Reading nook armchairs: exit forward, then straight out to aisle B. Only used when
+// the lounge and break room are full.
 export const NOOK_CHAIRS = [
   { x: 11.3, z: 7.4, facing: 2.5 },
   { x: 13.3, z: 7.3, facing: -2.5 },
 ];
-for (const c of NOOK_CHAIRS) {
+const nookSeats: BreakSpot[] = NOOK_CHAIRS.map((c) => {
   const fx = Math.sin(c.facing), fz = Math.cos(c.facing);
   const pos = { x: c.x + fx * 0.08, z: c.z + fz * 0.08 };
   const lane = { x: c.x + fx * 0.7, z: c.z + fz * 0.7 };
-  LOUNGE_SEATS.push({ pos, facing: c.facing, seatH: SOFA_H, exit: [lane, { x: lane.x, z: AISLE_B }], aisle: 'B' });
-}
-// Break room: three stools around the round table.
+  return { pos, facing: c.facing, seatH: SOFA_H, exit: [lane, { x: lane.x, z: AISLE_B }], aisle: 'B', area: 'Reading Nook' };
+});
+
+// Break room: three stools around the round table, plus standing spots at the counter,
+// by the fridge, and around the TV.
 export const BREAK_TABLE = { x: -2.4, z: 6.3 };
 export const STOOL_H = 0.34;
 export const STOOLS: P[] = [0, 1, 2].map((i) => {
   const a = i * 2.1 + 0.5;
   return { x: BREAK_TABLE.x + Math.cos(a) * 0.85, z: BREAK_TABLE.z + Math.sin(a) * 0.85 };
 });
-for (const p of STOOLS) {
+const stoolSeats: BreakSpot[] = STOOLS.map((p) => {
   const facing = Math.atan2(BREAK_TABLE.x - p.x, BREAK_TABLE.z - p.z);
   // step straight back from the table first, then to the walkway by the fridge
   const out = { x: p.x - Math.sin(facing) * 0.45, z: p.z - Math.cos(facing) * 0.45 };
-  LOUNGE_SEATS.push({ pos: p, facing, seatH: STOOL_H, exit: [out, { x: out.x, z: 5.0 }, { x: -0.85, z: 5.0 }, { x: -0.85, z: AISLE_B }], aisle: 'B' });
-}
+  return { pos: p, facing, seatH: STOOL_H, exit: [out, { x: out.x, z: 5.0 }, { x: -0.85, z: 5.0 }, { x: -0.85, z: AISLE_B }], aisle: 'B', area: 'Break Room' };
+});
+const standAt = (x: number, z: number, facing: number, exit: P[]): BreakSpot =>
+  ({ pos: { x, z }, facing, seatH: 0, stand: true, area: 'Break Room', exit, aisle: 'B' });
+const toFridgeLane = (x: number, z: number): P[] => [{ x, z: 5.0 }, { x: -0.85, z: 5.0 }, { x: -0.85, z: AISLE_B }];
+const breakStand: BreakSpot[] = [
+  standAt(-3.95, 4.35, Math.PI, [{ x: -0.85, z: 4.35 }, { x: -0.85, z: AISLE_B }]),
+  standAt(-3.6, 7.75, -2.5, toFridgeLane(-3.6, 7.75)),
+  standAt(-0.75, 6.1, -1.45, [{ x: -0.85, z: 6.1 }, { x: -0.85, z: AISLE_B }]),
+  standAt(-2.75, 4.35, Math.PI, [{ x: -0.85, z: 4.35 }, { x: -0.85, z: AISLE_B }]),
+  standAt(-1.35, 7.85, -1.97, toFridgeLane(-1.35, 7.85)),
+];
 
-export function loungeSeatFor(botId: string): Seat {
-  const idx = TEAM.filter((m) => !m.lead).findIndex((m) => m.botId === botId);
-  return LOUNGE_SEATS[(idx < 0 ? 0 : idx) % LOUNGE_SEATS.length];
+/**
+ * Every spot a bot can take a break in. The order spreads people out: the first few
+ * picks land in different corners of the lounge and the break room, and the reading
+ * nook only fills up last.
+ */
+export const BREAK_SPOTS: BreakSpot[] = [];
+{
+  const groups: BreakSpot[][] = [
+    [sofaSeats[0][1], sofaSeats[0][3], sofaSeats[0][0], sofaSeats[0][2]],
+    [stoolSeats[0], breakStand[0], stoolSeats[2], breakStand[3]],
+    [sofaSeats[3][2], sofaSeats[3][0], sofaSeats[3][3], sofaSeats[3][1]],
+    [breakStand[1], stoolSeats[1], breakStand[2], breakStand[4]],
+    [sofaSeats[1][2], sofaSeats[1][0], sofaSeats[1][3], sofaSeats[1][1]],
+    [loungeStand[0], loungeStand[1]],
+    [sofaSeats[2][1], sofaSeats[2][3], sofaSeats[2][0], sofaSeats[2][2]],
+  ];
+  for (let i = 0; groups.some((g) => i < g.length); i++) for (const g of groups) if (i < g.length) BREAK_SPOTS.push(g[i]);
+  BREAK_SPOTS.push(...nookSeats);
+}
+/** Kept for code that wants every lounge-ish seat (the band check, tests). */
+export const LOUNGE_SEATS: Seat[] = BREAK_SPOTS;
+
+const taken = new Map<BreakSpot, string>();
+/** Claim the best free break spot for a bot (or keep the one it already has). */
+export function claimBreakSpot(botId: string): BreakSpot {
+  for (const [spot, id] of taken) if (id === botId) return spot;
+  const free = BREAK_SPOTS.find((s) => !taken.has(s)) ?? BREAK_SPOTS[TEAM.findIndex((m) => m.botId === botId) % BREAK_SPOTS.length];
+  taken.set(free, botId);
+  return free;
+}
+/** Give a bot's break spot back when it heads to its desk. */
+export function releaseBreakSpot(botId: string): void {
+  for (const [spot, id] of taken) if (id === botId) taken.delete(spot);
 }
 
 /** Path between two seats via the aisles. */

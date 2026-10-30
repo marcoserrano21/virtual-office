@@ -19,7 +19,7 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 | `scripts/screenshots.mjs` | Playwright check: logs in, takes screenshots, does the idle pixel diff. |
 | Figma | [Virtual Office design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office): tokens, wireframes, bot roster. |
 | `docs/` | All the docs. Start with ARCHITECTURE and WORKFLOWS. Bots follow `docs/BOT-STATUS-RULE.md`. |
-| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). `live-*` come from the real site. |
+| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. |
 
 ## Run it locally
 

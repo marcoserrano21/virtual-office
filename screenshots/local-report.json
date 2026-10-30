@@ -2,19 +2,70 @@
   "base": "http://127.0.0.1:8787",
   "results": {
     "desktop": {
+      "overviewChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 18,
+        "onBreak": {
+          "Break Room": 7,
+          "Lounge": 15
+        }
+      },
       "idleDiff": {
         "width": 1440,
         "height": 900,
         "total": 1296000,
-        "full": 184,
-        "masked": 0,
-        "maskedTotal": 40226
+        "full": 255,
+        "masked": 16,
+        "maskedTotal": 66272,
+        "maskedNoTv": 0,
+        "maskedNoTvTotal": 65383
       },
       "states": {
         "idle": 23,
         "working": 1
       },
-      "cardOpen": true,
+      "tapTest": {
+        "bot": "Killua",
+        "via": "tag",
+        "x": 574,
+        "y": 212,
+        "taps": 1,
+        "cardOpen": true,
+        "rightBot": true,
+        "pass": true
+      },
+      "breakroomChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 19,
+        "onBreak": {
+          "Break Room": 7,
+          "Lounge": 15
+        }
+      },
+      "loungeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 24,
+        "onBreak": {
+          "Break Room": 7,
+          "Lounge": 15
+        }
+      },
+      "simulationChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 22,
+        "onBreak": {
+          "Lounge": 6,
+          "Break Room": 1
+        }
+      },
       "simStates": {
         "idle": 8,
         "done": 4,
@@ -22,19 +73,117 @@
       }
     },
     "phone": {
+      "overviewChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 10,
+        "onBreak": {
+          "Break Room": 7,
+          "Lounge": 15
+        }
+      },
       "idleDiff": {
         "width": 780,
         "height": 1688,
         "total": 1316640,
-        "full": 33,
-        "masked": 0,
-        "maskedTotal": 46338
+        "full": 58,
+        "masked": 30,
+        "maskedTotal": 56570,
+        "maskedNoTv": 0,
+        "maskedNoTvTotal": 55144
       },
       "states": {
         "idle": 23,
         "working": 1
       },
-      "cardOpen": true,
+      "tapTest": {
+        "bot": "Killua",
+        "via": "tag",
+        "x": 294,
+        "y": 309,
+        "taps": 1,
+        "cardOpen": true,
+        "rightBot": true,
+        "pass": true
+      },
+      "gestures": {
+        "dragPanned": true,
+        "dragOpenedCard": false,
+        "pinchOutZoomedIn": true,
+        "pinchInZoomedOut": true,
+        "inLimits": true,
+        "views": [
+          {
+            "tx": 0,
+            "tz": 0.6,
+            "dist": 102.792,
+            "min": 35.977,
+            "max": 128.49
+          },
+          {
+            "tx": 6.263,
+            "tz": 6.975,
+            "dist": 102.792,
+            "min": 35.977,
+            "max": 128.49
+          },
+          {
+            "tx": 9.441,
+            "tz": 6.144,
+            "dist": 35.977,
+            "min": 35.977,
+            "max": 128.49
+          },
+          {
+            "tx": 1.387,
+            "tz": 4.925,
+            "dist": 128.49,
+            "min": 35.977,
+            "max": 128.49
+          }
+        ],
+        "pass": true
+      },
+      "bodyTap": {
+        "bot": "Stat Padder",
+        "x": 179,
+        "y": 407,
+        "taps": 1,
+        "cardOpen": true,
+        "rightBot": true,
+        "pass": true
+      },
+      "breakroomChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 18,
+        "onBreak": {
+          "Break Room": 7,
+          "Lounge": 15
+        }
+      },
+      "loungeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 17,
+        "onBreak": {
+          "Break Room": 7,
+          "Lounge": 15
+        }
+      },
+      "simulationChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 17,
+        "onBreak": {
+          "Lounge": 6,
+          "Break Room": 1
+        }
+      },
       "simStates": {
         "idle": 8,
         "done": 4,

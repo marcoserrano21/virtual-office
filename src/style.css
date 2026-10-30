@@ -163,3 +163,5 @@ body { overflow: hidden; overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .card { animation: none; }
 }
+.card .about { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink); }
+.tag.expanded .more.about { color: rgba(248, 242, 232, 0.86); }

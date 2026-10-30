@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { TEAM, STALE_WORKING_MS } from './team';
-import { FLOOR } from './scene/layout';
+import { FLOOR, ZONES, TVS } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
@@ -17,13 +17,17 @@ const PERF_FIXED = params.get('perf') === 'fixed';
 const POLL_MS = 15000;
 const FRESH_DONE_MS = 2 * 60 * 1000;
 
+const mark = (n: string) => { try { performance.mark('vo:' + n); } catch { /* old browsers */ } };
+
 async function boot() {
+  mark('boot');
   // Fonts first so canvas lettering uses the real faces.
   await Promise.all([
     document.fonts.load('400 64px "Source Sans 3"'),
     document.fonts.load('600 64px "Source Sans 3"'),
     document.fonts.load('600 64px "Source Serif 4"'),
   ]).catch(() => undefined);
+  mark('fonts');
 
   // Quality tier: from the hardware, then trimmed by measured frame times.
   let tier = detectTier();
@@ -72,8 +76,10 @@ async function boot() {
   let onScreen = true;
   let prevBusy = false;
 
+  mark('renderer');
   const world = buildWorld();
   scene.add(world.root);
+  mark('world');
 
   const agents = TEAM.map((m) => new BotAgent(m, world.root));
   agents.forEach((a) => world.root.add(a.root));
@@ -81,6 +87,7 @@ async function boot() {
   scene.add(bodies.group);
   const byId = new Map(agents.map((a) => [a.member.botId, a]));
   const hitboxes = agents.map((a) => a.avatar.hitbox);
+  mark('agents');
 
   // camera
   const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
@@ -94,6 +101,14 @@ async function boot() {
   controls.screenSpacePanning = false;
   controls.zoomSpeed = 0.8;
   controls.rotateSpeed = 0.6;
+  // Phones: one finger drags the office around, two fingers pinch to zoom (and pan).
+  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+  // Pinch and wheel zoom toward the fingers / mouse, not the middle of the screen.
+  controls.zoomToCursor = true;
+  // Keep the view over the office. OrbitControls clamps the target inside its own update,
+  // so this stays smooth while damping (the old clamp in 'change' fought it and jittered).
+  controls.cursor.set(0, 0, 0.5);
+  controls.maxTargetRadius = 11;
 
   const isPhone = () => innerWidth < 640;
   function fitCamera() {
@@ -136,19 +151,10 @@ async function boot() {
   fitCamera();
   addEventListener('resize', () => { fitCamera(); kick(); });
 
-  // keep panning on the floor
-  controls.addEventListener('change', () => {
-    const t = controls.target;
-    const cx = THREE.MathUtils.clamp(t.x, -12, 12), cz = THREE.MathUtils.clamp(t.z, -8, 8);
-    if (cx !== t.x || cz !== t.z) {
-      const dx = cx - t.x, dz = cz - t.z;
-      t.x = cx; t.z = cz;
-      camera.position.x += dx; camera.position.z += dz;
-    }
-    t.y = 0;
-    kick();
-  });
+  // Any camera change, including the damped glide after letting go, keeps frames coming.
+  controls.addEventListener('change', () => kick());
   controls.addEventListener('start', () => kick(400));
+  controls.addEventListener('end', () => kick(700));
 
   // UI
   const tags = new Tags(document.getElementById('tags')!, agents);
@@ -164,32 +170,67 @@ async function boot() {
   };
 
   // picking
+  // A tap opens a card. It counts as a tap when one finger (or the mouse) goes down and
+  // up without moving much and without a second finger joining. Tags count too, and on
+  // touch a tap near a bot still finds it.
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const pick = (cx: number, cy: number): string | null => {
+  const headV = new THREE.Vector3();
+  const pick = (cx: number, cy: number, touch: boolean): string | null => {
+    const onTag = tags.tagAt(cx, cy, touch ? 8 : 2);
+    if (onTag) return onTag;
     ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(hitboxes, false)[0];
-    return hit ? (hit.object.userData.botId as string) : null;
+    if (hit) return hit.object.userData.botId as string;
+    if (!touch) return null;
+    // nearest bot to the finger, within a finger's width
+    let best: string | null = null, bestD = 34;
+    for (const a of agents) {
+      headV.set(0, a.avatar.tagHeight * 0.6, 0);
+      a.root.localToWorld(headV);
+      headV.project(camera);
+      if (headV.z > 1) continue;
+      const d = Math.hypot((headV.x * 0.5 + 0.5) * innerWidth - cx, (-headV.y * 0.5 + 0.5) * innerHeight - cy);
+      if (d < bestD) { bestD = d; best = a.member.botId; }
+    }
+    return best;
   };
-  let down: { x: number; y: number } | null = null;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    down = null;
-    if (moved > 6) return;
-    const id = pick(e.clientX, e.clientY);
-    if (id) { card.open(byId.get(id)!); tags.hovered = e.pointerType === 'mouse' ? id : null; }
+  const TAP_MOVE = { touch: 10, mouse: 6 };
+  const TAP_MS = 500;
+  const pointers = new Map<number, { x: number; y: number; t: number }>();
+  let gestureMulti = false;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (pointers.size === 0) gestureMulti = false;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
+    if (pointers.size > 1) gestureMulti = true;
+    kick(400);
+  });
+  const endPointer = (e: PointerEvent, cancelled: boolean) => {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (!p || cancelled || gestureMulti) return;
+    const touch = e.pointerType !== 'mouse';
+    const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+    if (moved > (touch ? TAP_MOVE.touch : TAP_MOVE.mouse)) return;
+    if (touch && performance.now() - p.t > TAP_MS) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const id = pick(e.clientX, e.clientY, touch);
+    if (id) { card.open(byId.get(id)!); tags.hovered = touch ? null : id; }
     else card.close();
     kick();
-  });
+  };
+  canvas.addEventListener('pointerup', (e) => endPointer(e, false));
+  canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || e.buttons) return;
-    const id = pick(e.clientX, e.clientY);
+    // while a finger or button is down, keep drawing so the camera follows every move
+    if (pointers.size) { kick(250); return; }
+    if (e.pointerType !== 'mouse') return;
+    const id = pick(e.clientX, e.clientY, false);
     if (id !== tags.hovered) { tags.hovered = id; kick(); }
     canvas.style.cursor = id ? 'pointer' : '';
   });
+  canvas.addEventListener('wheel', () => kick(400), { passive: true });
   canvas.addEventListener('pointerleave', () => { if (tags.hovered) { tags.hovered = null; kick(); } });
 
   // ---------- state ----------
@@ -247,7 +288,9 @@ async function boot() {
     }
     showWarning();
   };
+  mark('ui');
   await poll();
+  mark('poll');
   setInterval(poll, POLL_MS);
   // Mark working bots as stale locally between polls too.
   setInterval(() => {
@@ -281,7 +324,7 @@ async function boot() {
   simBtn.addEventListener('click', () => (sim.running ? stopSim() : startSim()));
   if (params.get('simulate') === '1') startSim();
 
-  // Test hook for the screenshot script (only with ?perf=fixed). Read-only.
+  // Test hook for the screenshot script (only with ?perf=fixed). Read-only except focus(), which only moves the camera.
   if (PERF_FIXED) {
     const box3 = new THREE.Box3();
     const v = new THREE.Vector3();
@@ -295,8 +338,70 @@ async function boot() {
           const sx = (v.x * 0.5 + 0.5) * innerWidth, sy = (-v.y * 0.5 + 0.5) * innerHeight;
           x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
         }
-        return { botId: a.member.botId, name: a.member.shortName, state: a.eff.state, walking: a.walking, x0, y0, x1, y1 };
+        return { botId: a.member.botId, name: a.member.shortName, state: a.eff.state, walking: a.walking, area: a.breakArea, x0, y0, x1, y1 };
       }),
+      /** Static furniture sitting on a lettering band (should be empty). */
+      bandViolations: () => world.bandViolations.slice(),
+      /** Bots standing or sitting on a lettering band (should be empty). */
+      botsOnBands: () => {
+        const out: string[] = [];
+        for (const a of agents) {
+          if (a.walking) continue;
+          const p = a.root.position;
+          for (const zz of ZONES) {
+            if (!zz.label) continue;
+            const r = zz.rect, z0 = r.z1 - zz.band;
+            if (p.x > r.x0 + 0.25 && p.x < r.x1 - 0.25 && p.z + 0.22 > z0 && p.z < r.z1) out.push(`${a.member.shortName} on ${zz.id}`);
+          }
+        }
+        return out;
+      },
+      /** Pairs of visible name tags whose boxes overlap on screen (should be empty). */
+      tagOverlaps: () => {
+        const els = [...document.querySelectorAll<HTMLElement>('#tags .tag:not(.hidden)')];
+        const rs = els.map((el) => ({ el, r: el.getBoundingClientRect() }))
+          .filter(({ r }) => r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight);
+        const out: { a: string; b: string; area: number }[] = [];
+        for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+          const a = rs[i].r, b = rs[j].r;
+          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (w > 0.5 && h > 0.5) out.push({ a: rs[i].el.textContent ?? '', b: rs[j].el.textContent ?? '', area: Math.round(w * h) });
+        }
+        return out;
+      },
+      visibleTags: () => document.querySelectorAll('#tags .tag:not(.hidden)').length,
+      /** Screen point of a bot's visible tag center, or its body when the tag is hidden. */
+      tapPoint: (botId: string) => {
+        const a = byId.get(botId);
+        if (!a) return null;
+        headV.set(0, a.avatar.tagHeight * 0.55, 0);
+        a.root.localToWorld(headV);
+        headV.project(camera);
+        return { x: (headV.x * 0.5 + 0.5) * innerWidth, y: (-headV.y * 0.5 + 0.5) * innerHeight };
+      },
+      cardFor: () => card.botId,
+      /** Screen boxes of the TV pictures, which change once a second on purpose. */
+      tvRects: () => TVS.map((tv) => {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const c = Math.cos(tv.facing), sn = Math.sin(tv.facing);
+        for (const [lx, ly] of [[-0.46, 0.5], [0.46, 0.5], [-0.46, 1.06], [0.46, 1.06]]) {
+          // same rotation as world.put (about y), screen plane sits at local z 0
+          headV.set(tv.x + lx * c, ly, tv.z - lx * sn).project(camera);
+          const sx = (headV.x * 0.5 + 0.5) * innerWidth, sy = (-headV.y * 0.5 + 0.5) * innerHeight;
+          x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+        }
+        return { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 };
+      }),
+      view: () => ({ tx: +controls.target.x.toFixed(3), tz: +controls.target.z.toFixed(3), dist: +camera.position.distanceTo(controls.target).toFixed(3), min: +controls.minDistance.toFixed(3), max: +controls.maxDistance.toFixed(3) }),
+      /** Test-only camera move for close-up screenshots: look at (x, z), zoomed by frac (0 = closest). */
+      focus: (x: number, z: number, frac: number) => {
+        const dir = camera.position.clone().sub(controls.target).normalize();
+        controls.target.set(x, 0, z);
+        const d = controls.minDistance + frac * (controls.maxDistance - controls.minDistance);
+        camera.position.copy(controls.target).addScaledVector(dir, d);
+        controls.update();
+        kick(600);
+      },
     };
   }
 
@@ -331,9 +436,11 @@ async function boot() {
     updateScreens();
     scene.updateMatrixWorld();
     bodies.sync();
+    if (!shown) mark('preRender');
     renderer.render(scene, camera);
+    if (!shown) mark('render');
     tags.update(camera, innerWidth, innerHeight, card.botId);
-    if (!shown) { shown = true; loading.classList.add('done'); }
+    if (!shown) { shown = true; mark('firstDraw'); loading.classList.add('done'); }
   };
 
   /** Advance the clock. Large gaps (after a pause) are clamped so nobody teleports. */

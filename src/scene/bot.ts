@@ -66,9 +66,9 @@ export class Avatar {
     this.hips.add(this.head);
 
     // Hitbox for clicks. Invisible (no draw call); the raycaster still hits it.
-    this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.55), new THREE.MeshBasicMaterial());
+    this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.45, 0.8), new THREE.MeshBasicMaterial());
     this.hitbox.visible = false;
-    this.hitbox.position.y = 0.58;
+    this.hitbox.position.y = 0.72;
     this.hitbox.userData.botId = member.botId;
     this.root.add(this.hitbox);
 

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { P, mat, glow, box, cyl, at } from './materials';
-import { woodFloor, rugTexture, plasterTexture, fabricTexture, artTexture, rng, UsageBoard, RUG_PPU } from './textures';
-import { ResearchWall } from './screens';
+import { woodFloor, rugTexture, plasterTexture, fabricTexture, artTexture, rng, UsageBoard, RUG_PPU, CPU_2D } from './textures';
+import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, type DeskSpec, type Rect,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, type DeskSpec, type Rect,
 } from './layout';
 
 export interface World {
@@ -297,7 +297,7 @@ function wallRun(len: number, windows: [number, number][], plaster: THREE.Materi
 function skyMaterial() {
   const c = document.createElement('canvas');
   c.width = 8; c.height = 64;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', CPU_2D)!;
   const grad = g.createLinearGradient(0, 0, 0, 64);
   grad.addColorStop(0, '#cfd8d2');
   grad.addColorStop(0.6, '#e6e1d2');
@@ -547,8 +547,8 @@ export function buildWorld(): World {
     put(tallPlant(12, P.stoneware), -14.35, -9.35, 0, 'plant');
     put(bush(13, P.terra, 0.8), -10.05, -9.4, 0, 'plant');
     put(armchair(P.leather), -10.3, -7.9, -Math.PI / 2, 'Marco armchair');
-    put(floorLamp(1.45), -14.35, -5.15, 0, 'lamp');
-    pools.push({ x: -14.2, z: -5.3, r: 1.6, a: 0.2 });
+    put(floorLamp(1.45), -14.3, -6.35, 0, 'lamp'); // kept off the lettering band
+    pools.push({ x: -14.2, z: -6.3, r: 1.6, a: 0.2 });
     root.add(at(frameArt(0.8, 0.6, 77, P.wood), -14.83, 1.7, -9.1, Math.PI / 2));
   }
 
@@ -669,6 +669,29 @@ export function buildWorld(): World {
     pools.push({ x: BREAK_TABLE.x, z: BREAK_TABLE.z, r: 1.5, a: 0.12 });
   }
 
+  // ---- TVs (two in the lounge, one in the break room) ----
+  // A low wood stand with a thin dark set on top. The screens share one material, so all
+  // three merge into a single draw call, and the picture is redrawn on the slow tick.
+  const tvFeed = new TvFeed();
+  {
+    const tvMat = new THREE.MeshBasicMaterial({ map: tvFeed.texture, toneMapped: false, color: '#d8d8d2' });
+    TVS.forEach((tv, i) => {
+      const g = new THREE.Group();
+      g.add(at(rbox(1.0, 0.38, 0.36, P.woodDark, 0.02), 0, 0.19, 0));
+      g.add(at(box(0.12, 0.05, 0.12, METAL), 0, 0.405, -0.02));
+      g.add(at(box(0.04, 0.08, 0.03, METAL), 0, 0.46, -0.03));
+      g.add(at(box(0.96, 0.56, 0.04, P.charcoal), 0, 0.78, -0.03));
+      const geo = new THREE.PlaneGeometry(0.88, 0.495);
+      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / TvFeed.COUNT);
+      const screen = new THREE.Mesh(geo, tvMat);
+      screen.position.set(0, 0.78, 0.0);
+      g.add(screen);
+      put(g, tv.x, tv.z, tv.facing, 'tv');
+    });
+    pools.push({ x: TVS[0].x, z: TVS[0].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' }, { x: TVS[1].x, z: TVS[1].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' });
+  }
+
   // ---- research wall (Scoop Station) ----
   const research = new ResearchWall();
   {
@@ -702,7 +725,7 @@ export function buildWorld(): World {
     const r = { x0: 12.2 - 2.1, z0: 6.4 - 2.1, x1: 12.2 + 2.1, z1: 6.4 + 2.1 };
     const c = document.createElement('canvas');
     c.width = c.height = 256;
-    const g = c.getContext('2d')!;
+    const g = c.getContext('2d', CPU_2D)!;
     g.fillStyle = '#cdbfa6';
     g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(110,90,66,0.35)';
@@ -786,17 +809,27 @@ export function buildWorld(): World {
   }
 
   // ---- bake static geometry, then paint the floor overlay ----
+  performance.mark('vo:built');
   const { drawables } = bakeStatic(root);
+  performance.mark('vo:merged');
   const spills: Spill[] = [[-12.3, 2.4], [-7.0, 1.6], [-3.35, 1.9], [4.1, 1.8], [10.7, 1.6]].map(([c, w]) => ({ x0: c - w / 2, z0: FLOOR.z0, x1: c + w / 2, z1: FLOOR.z0 + 2.6, a: 0.14 }));
   const walls = [{ x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x1, z1: FLOOR.z0 + 0.6 }, { x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x0 + 0.6, z1: FLOOR.z1 }];
   const overlay = floorOverlay(FLOOR, feet, pools, spills, walls, Math.max(14, Math.round(RUG_PPU / 3.5)));
   root.add(overlay);
+  performance.mark('vo:overlay');
 
   // ---- ambient ----
   let lastMinute = -1;
   let lastResearch = -1;
+  let lastTv = -1;
   function ambient(t: number): boolean {
     let changed = false;
+    // TVs: once a second is plenty for a calm picture
+    if (t - lastTv >= 1) {
+      lastTv = t;
+      tvFeed.frame(t);
+      changed = true;
+    }
     // research screens at about 3 updates a second, whatever the caller's rate
     if (t - lastResearch >= 0.33) {
       lastResearch = t;
@@ -822,6 +855,7 @@ export function buildWorld(): World {
     return changed;
   }
   research.frame(0);
+  tvFeed.frame(0);
   ambient(0);
 
   return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + 2 };

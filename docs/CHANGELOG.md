@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.1.1, Oct 29, 2026 (local only, not deployed yet)
+Two fixes from the last round, plus TVs, a real break room crowd, better touch on phones, one line about each bot, and Goji is now Killua.
+
+### Loads faster
+The office took a few seconds to show up after login. I profiled it: almost all of the wait was the browser drawing the 2D canvas textures (floor, rugs, lettering, screens) on the GPU side the first time they were used, one by one. Those canvases now stay on the CPU (`willReadFrequently`), so they go straight up as textures. `scripts/profile-load.mjs` measures it and prints where the time goes.
+
+Measured locally in headless Chrome with software WebGL, no throttle, 3 runs each, from clicking Sign in to the office showing:
+
+| Build | Desktop | Phone |
+|---|---|---|
+| 1.0 (7deda6f) | 10,878 to 13,944 ms | not measured |
+| 1.1.0 (d4b6030) | 3,224 to 3,484 ms | not measured |
+| 1.1.1 | 1,072 to 1,223 ms | 941 to 996 ms |
+
+In 1.1.1 the office is on screen 876 to 1,022 ms (desktop) and 743 to 811 ms (phone) after the page starts loading. A third to a half of that is the very first frame, which is slow here because the test browser draws WebGL in software.
+
+### Name tags don't pile up
+- Lounge seats are spread out, and the break room and reading nook take people too.
+- Tags that would land on top of another tag try a few nearby spots first. If none is free, the tag hides until you hover or tap that bot. The bot you hover or pick always shows its tag.
+- The screenshot script now fails if any two visible tags overlap or anything sits on a room's lettering. Both are zero on desktop and phone, in the overview, the close-ups and during the simulation.
+- Moved a floor lamp in my office off the "Corner Office" lettering. The new check caught it.
+
+### TVs
+Three small TVs: two in the lounge, one in the break room. They are part of the merged furniture, and the pictures (a ball game, a sunset, a fish tank) change on the slow once a second tick, not every frame. No text or numbers on them.
+
+### Break room crowd
+Bots whose real status is idle, or who never sent one, sit on the sofas and stools or stand around the lounge and break room. Everyone gets their own spot, so nobody stacks up. When a bot's status turns working it walks back to its desk. A bot marked working that has gone quiet for 10+ minutes stays at its desk. The card says "On break, Lounge" (or Break Room). Statuses are never made up, only where the bot stands follows them.
+
+### Phones
+- One finger drags the office around, two fingers pinch to zoom toward your fingers. The camera glides a little after you let go and stays inside the zoom limits and over the office.
+- The office keeps drawing during a gesture and while it glides, then goes back to idle.
+- Bigger invisible tap targets on every bot, and tapping a name tag works. A tap close to a bot still finds it.
+- A quick touch that barely moves counts as a tap and opens the card the first time. A drag doesn't.
+
+### One line per bot
+Every card (and the expanded tag) has one plain sentence under the title about what that bot actually does, based on its real role. The Art Director's profile has no written job description yet, so its line says that.
+
+### Killua
+Goji is now Killua: "Marco's lead bot. Runs point on product work, coordinates the team, and brings every plan to Marco for his OK." Same bot, same id. Old screenshots with "goji" in the file name still show the old name.
+
+### Performance check
+Same harness as 1.1.0 (`scripts/perf.mjs`, 4x CPU throttle, 10 seconds per test, numbers in `screenshots/perf-round2.json`):
+
+| Test | 1.1.0 | 1.1.1 |
+|---|---|---|
+| Draw calls per frame, desktop / phone | 70 / 64 | 71 / 54 |
+| Desktop idle, fps and CPU cores | 1.3 at 1.61 | 1.8 at 1.69 |
+| Phone idle, fps and CPU cores | 1.3 at 1.28 | 1.4 at 1.17 |
+| Desktop camera drag, fps (p50 / p95 ms) | 11.1 (83.3 / 216.7) | 14.4 (66.7 / 133.4) |
+| Phone camera drag, fps (p50 / p95 ms) | 26.7 (33.3 / 66.6) | 37.5 (16.8 / 50) |
+| Desktop sim, fps | 13.2 | 15.8 |
+| Phone sim, fps | 27.5 | 39.1 |
+| Hidden tab, fps and CPU cores (desktop / phone) | 0 at 0.8 / 0 at 0.8 | 0 at 0.8 / 0 at 0.8 |
+
+Idle fps reads a bit higher because the page now loads faster, so part of the 10 second idle window lands before the office drops to its once a second redraw. Waiting 12 seconds before measuring (`--settle=12000`, `screenshots/perf-round2-idle-settled.json`): desktop 1 fps at 1.27 cores, phone 1 fps at 1.07 cores.
+
 ## 1.1.0, Oct 29, 2026 (local only, not deployed yet)
 My PC fans were screaming on the live site, so this round is mostly about making the office light enough for cheap laptops and phones. Also a cozier look, a new font pair and four new bots.
 

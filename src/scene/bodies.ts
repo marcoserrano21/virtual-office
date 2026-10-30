@@ -3,6 +3,7 @@
 // Each part's vertices carry a "slot" saying which of the bot's colors it uses
 // (fixed, skin, shirt, pants, hair). The bot's colors ride along per instance.
 import * as THREE from 'three';
+import { CPU_2D } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Avatar } from './bot';
 import { LEG } from './bot';
@@ -100,7 +101,7 @@ export class BodyBatch {
     // Soft round blob under each bot, standing in for a real shadow.
     const c = document.createElement('canvas');
     c.width = c.height = 64;
-    const g = c.getContext('2d')!;
+    const g = c.getContext('2d', CPU_2D)!;
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(50,32,20,0.42)');
     gr.addColorStop(0.6, 'rgba(50,32,20,0.18)');

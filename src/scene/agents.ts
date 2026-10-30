@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { BotState, TeamMember } from '../team';
 import { Avatar } from './bot';
-import { SEATS, MARCO_SEAT, HANDOFF_SPOTS, loungeSeatFor, pathBetween, type Seat, type P } from './layout';
+import { SEATS, MARCO_SEAT, HANDOFF_SPOTS, claimBreakSpot, releaseBreakSpot, pathBetween, type Seat, type BreakSpot, type P } from './layout';
 
 const SPEED = 1.7;
 const TURN = 10;
@@ -37,18 +37,24 @@ export class BotAgent {
   constructor(public member: TeamMember, world: THREE.Object3D) {
     this.avatar = new Avatar(member, world);
     this.isLead = !!member.lead;
-    this.at = this.isLead ? MARCO_SEAT : loungeSeatFor(member.botId);
+    this.at = this.isLead ? MARCO_SEAT : claimBreakSpot(member.botId);
     this.place(this.at);
     if (this.isLead) {
       this.spot = 'desk';
       this.avatar.placeAccessory(MARCO_SEAT.deskItem!);
       this.avatar.setPose('rest', MARCO_SEAT);
     } else {
-      this.avatar.setPose('sit', this.at);
+      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'sit', this.at);
     }
   }
 
   get root() { return this.avatar.root; }
+
+  /** Where the bot is taking its break, or null when it is at its desk or walking. */
+  get breakArea(): string | null {
+    if (this.isLead || this.walking || this.spot !== 'lounge') return null;
+    return (this.at as BreakSpot).area ?? null;
+  }
 
   private place(s: Seat) {
     this.avatar.root.position.set(s.pos.x, 0, s.pos.z);
@@ -64,7 +70,7 @@ export class BotAgent {
       this.avatar.setPose(s === 'working' && !this.eff.stale ? 'type' : 'rest', this.at);
     } else if (this.spot === 'lounge') {
       this.avatar.placeAccessory(null);
-      this.avatar.setPose('sit', this.at);
+      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'sit', this.at);
     } else {
       this.avatar.setPose('present', this.at);
     }
@@ -88,7 +94,8 @@ export class BotAgent {
     if (opts.instant) {
       this.cancel();
       this.spot = want === 'handoff' ? 'lounge' : want;
-      this.at = this.spot === 'desk' ? this.deskSeat() : loungeSeatFor(this.member.botId);
+      if (this.spot === 'desk') releaseBreakSpot(this.member.botId);
+      this.at = this.spot === 'desk' ? this.deskSeat() : claimBreakSpot(this.member.botId);
       this.place(this.at);
       this.seatPose();
       return;
@@ -116,8 +123,10 @@ export class BotAgent {
       return;
     }
     let target: Seat;
+    // Leaving the break area frees the spot for someone else right away.
+    if (want !== 'lounge') releaseBreakSpot(this.member.botId);
     if (want === 'desk') target = this.deskSeat();
-    else if (want === 'lounge') target = loungeSeatFor(this.member.botId);
+    else if (want === 'lounge') target = claimBreakSpot(this.member.botId);
     else {
       let idx = [0, 1, 2].find((i) => !handoffBusy.has(i));
       if (idx === undefined) idx = Math.floor(Math.random() * 3);

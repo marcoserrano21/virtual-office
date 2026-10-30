@@ -21,7 +21,8 @@ const label = pos[1] || 'run';
 const THROTTLE = Number(flag('throttle', '4'));
 const SECONDS = Number(flag('seconds', '10'));
 const ONLY = flag('only', '');
-const SCEN = flag('scenario', ''); // 'hidden' = only the hidden-tab scenario
+const SCEN = flag('scenario', ''); // 'hidden' = only the hidden-tab scenario, 'idle' = only idle
+const SETTLE = Number(flag('settle', '4000')); // ms to wait after load before measuring
 const CLK = 100; // USER_HZ
 
 function password() {
@@ -143,17 +144,22 @@ for (const v of VIEWS) {
   await page.addInitScript(INIT);
   await page.goto(`${base}/login`, { waitUntil: 'load' });
   await page.fill('#pw', password());
+  // loadMsFromClick is the honest number: login click until the office is on screen.
+  // loadMsUnthrottled keeps the old method (timer starts once Playwright sees the load
+  // event) so it stays comparable with earlier runs, but it can miss a slow first frame.
+  const tc0 = Date.now();
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Performance.enable');
   const tl0 = Date.now();
   await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('done'), null, { timeout: 180000 });
   const loadMs = Date.now() - tl0;
+  const loadMsFromClick = Date.now() - tc0;
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
-  await page.waitForTimeout(4000); // settle (tier probe etc.)
+  await page.waitForTimeout(SETTLE); // settle (tier probe etc.)
   const tier = await page.evaluate(() => document.documentElement.dataset.tier || null);
-  const out = { loadMsUnthrottled: loadMs, tier, scenarios: [] };
-  if (!SCEN) out.scenarios.push(await measure(page, cdp, pid, 'idle (real state, nothing moving)'));
+  const out = { loadMsUnthrottled: loadMs, loadMsFromClick, tier, scenarios: [] };
+  if (!SCEN || SCEN === 'idle') out.scenarios.push(await measure(page, cdp, pid, 'idle (real state, nothing moving)'));
   if (!SCEN) {
   // camera orbit drag across the canvas for the whole window
   {
