@@ -129,3 +129,15 @@ New bots, Oct 30, 2026, 1.3.0, local: `npm run seed:local` pushed `working` for 
 Perf: `screenshots/perf-v120.json` and `screenshots/perf-v120-idle-settled.json`, compared with a fresh run of 1.1.1 (commit 3269320) on the same machine the same day, `screenshots/perf-v111-rerun.json`. The table is in the CHANGELOG under 1.2.0.
 
 Lighthouse: `docs/lighthouse/2026-10-30.md`.
+
+### 1.3.1 live check (Oct 30, 2026, about 9:40 AM ET)
+
+Deployed from commit d160fe5, Cloudflare version 39d4ad0c-56ac-42fe-937e-196efbbf5bec. Checked on the live site with a throwaway Playwright script (deleted after).
+
+- Login works. No console errors or page errors on desktop or phone.
+- /api/state lists Marco plus the 25 anime bots. Statuses came through as they were (14 waiting, 11 idle), and the header says the same.
+- About shows Version 1.3.1 and Last deploy Fri, Oct 30, 9:36 AM ET.
+- Phone Settings sits inside the screen (14 to 376 px on a 390 px screen) with no side scroll.
+- Phone turned to 0, 90, 180 and 270: 0 furniture or bots on the lettering bands at every angle, and the walls fold at 90 and 180.
+- A real one finger drag turned the view (0 to 283 degrees) without opening a card. Tapping Senku after that opened the right card. The compass took it back to 0.
+- Screenshots: `screenshots/v131-live-*`.
