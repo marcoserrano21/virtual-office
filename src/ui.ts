@@ -32,7 +32,7 @@ export function relTime(ms: number | null, now = Date.now()) {
 
 // ---------- tags ----------
 
-interface TagEl { el: HTMLDivElement; key: string; x: number; y: number; w: number; h: number; vis: boolean; expanded: boolean }
+interface TagEl { el: HTMLDivElement; key: string; st: string; stale: boolean; line: string; x: number; y: number; w: number; h: number; vis: boolean; expanded: boolean }
 
 export class Tags {
   private tags = new Map<string, TagEl>();
@@ -44,15 +44,17 @@ export class Tags {
       const el = document.createElement('div');
       el.className = 'tag' + (a.isLead ? ' lead' : '');
       host.appendChild(el);
-      this.tags.set(a.member.botId, { el, key: '', x: -1, y: -1, w: 0, h: 0, vis: true, expanded: false });
+      this.tags.set(a.member.botId, { el, key: '', st: '', stale: false, line: '', x: -1, y: -1, w: 0, h: 0, vis: true, expanded: false });
     }
   }
 
   private render(a: BotAgent, t: TagEl, expanded: boolean) {
     const m = a.member;
-    const key = [a.eff.state, a.eff.stale, a.eff.line, expanded].join('|');
-    if (key === t.key) return;
-    t.key = key;
+    // Compare fields directly so an unchanged tag costs no string building.
+    const e = a.eff;
+    if (t.key !== '' && t.st === e.state && t.stale === e.stale && t.line === e.line && t.expanded === expanded) return;
+    t.key = '1';
+    t.st = e.state; t.stale = e.stale; t.line = e.line;
     t.expanded = expanded;
     t.el.dataset.state = a.eff.state;
     t.el.dataset.stale = a.eff.stale ? '1' : '0';
@@ -69,24 +71,34 @@ export class Tags {
     t.h = t.el.offsetHeight;
   }
 
+  // Reused every frame so placing tags never allocates.
+  private items: { a: BotAgent; t: TagEl; x: number; y: number; pri: number; depth: number; ok: boolean }[] = [];
+  private placed: TagEl[] = [];
+  private order = (p: { pri: number; depth: number }, q: { pri: number; depth: number }) => q.pri - p.pri || p.depth - q.depth;
+
   update(camera: THREE.Camera, width: number, height: number, selected: string | null) {
-    const items: { a: BotAgent; t: TagEl; x: number; y: number; pri: number; depth: number; ok: boolean }[] = [];
-    for (const a of this.agents) {
-      const t = this.tags.get(a.member.botId)!;
+    const items = this.items;
+    if (items.length !== this.agents.length) {
+      items.length = 0;
+      for (const a of this.agents) items.push({ a, t: this.tags.get(a.member.botId)!, x: 0, y: 0, pri: 0, depth: 0, ok: false });
+    }
+    for (const it of items) {
+      const { a, t } = it;
       const expanded = this.hovered === a.member.botId;
       this.render(a, t, expanded);
       this.v.set(0, a.avatar.tagHeight + 0.14, 0);
       a.root.localToWorld(this.v);
       this.v.project(camera);
-      const ok = this.v.z < 1 && Math.abs(this.v.x) < 1.2 && Math.abs(this.v.y) < 1.2;
-      const x = Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2);
-      const y = Math.round((-this.v.y * 0.5 + 0.5) * height - t.h);
+      it.ok = this.v.z < 1 && Math.abs(this.v.x) < 1.2 && Math.abs(this.v.y) < 1.2;
+      it.x = Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2);
+      it.y = Math.round((-this.v.y * 0.5 + 0.5) * height - t.h);
       const id = a.member.botId;
-      const pri = expanded ? 4 : id === selected ? 3 : a.isLead ? 2.5 : a.eff.state !== 'idle' ? 2 : 1;
-      items.push({ a, t, x, y, pri, depth: this.v.z, ok });
+      it.pri = expanded ? 4 : id === selected ? 3 : a.isLead ? 2.5 : a.eff.state !== 'idle' ? 2 : 1;
+      it.depth = this.v.z;
     }
-    items.sort((p, q) => q.pri - p.pri || p.depth - q.depth);
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    items.sort(this.order);
+    const placed = this.placed;
+    placed.length = 0;
     for (const it of items) {
       const { t } = it;
       let vis = it.ok;
@@ -95,12 +107,12 @@ export class Tags {
           if (it.x < r.x + r.w + 2 && it.x + t.w + 2 > r.x && it.y < r.y + r.h + 1 && it.y + t.h + 1 > r.y) { vis = false; break; }
         }
       }
-      if (vis) placed.push({ x: it.x, y: it.y, w: t.w, h: t.h });
       if (vis !== t.vis) { t.vis = vis; t.el.classList.toggle('hidden', !vis); }
       if (it.x !== t.x || it.y !== t.y) {
         t.x = it.x; t.y = it.y;
         t.el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)`;
       }
+      if (vis) placed.push(t);
     }
   }
 }

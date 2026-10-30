@@ -16,7 +16,7 @@ The pieces, what they do, and where they live.
 
 | Piece | File | Job |
 | --- | --- | --- |
-| Team list | `src/team.ts` | Single source of truth for the 20 people (me plus 19 bots). Shared by front end and Worker. |
+| Team list | `src/team.ts` | Single source of truth for the 24 people (me plus 23 bots). Shared by front end and Worker. |
 | App | `src/main.ts` | Renderer, lights, camera, controls, polling every 15 seconds, clicks, the simulation button, the perf fallback. |
 | API client | `src/api.ts` | Fetches `/api/state`. A 401 sends you back to the login page. |
 | Room | `src/scene/world.ts` | Floor, walls, zones, furniture, decor, the usage board, the clock. |

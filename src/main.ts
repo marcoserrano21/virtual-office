@@ -3,7 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { TEAM, STALE_WORKING_MS } from './team';
 import { FLOOR } from './scene/layout';
-import { setMaxAniso } from './scene/textures';
+import { setTextureQuality } from './scene/textures';
+import { BodyBatch } from './scene/bodies';
+import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
@@ -18,23 +20,32 @@ const FRESH_DONE_MS = 2 * 60 * 1000;
 async function boot() {
   // Fonts first so canvas lettering uses the real faces.
   await Promise.all([
-    document.fonts.load('600 64px Inter'),
-    document.fonts.load('500 64px Inter'),
-    document.fonts.load('400 64px Inter'),
-    document.fonts.load('600 64px Fraunces'),
+    document.fonts.load('400 64px "Source Sans 3"'),
+    document.fonts.load('600 64px "Source Sans 3"'),
+    document.fonts.load('600 64px "Source Serif 4"'),
   ]).catch(() => undefined);
 
+  // Quality tier: from the hardware, then trimmed by measured frame times.
+  let tier = detectTier();
+  let set = TIERS[tier];
+  const mobile = isMobileDevice();
+  let dprScale = 1;
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, mobile ? Math.min(set.dprCap, 1.25) : set.dprCap) * dprScale;
+  document.documentElement.dataset.tier = tier;
+
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(window.devicePixelRatio); // always native, never lowered
+  // Default power preference: let laptops stay on the integrated GPU (quieter, cooler).
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: set.antialias, powerPreference: 'default', stencil: false });
+  renderer.setPixelRatio(pixelRatio());
+  document.documentElement.dataset.dpr = String(renderer.getPixelRatio());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  setMaxAniso(renderer.capabilities.getMaxAnisotropy());
+  renderer.shadowMap.enabled = false; // contact shadows are painted into the floor instead
+  setTextureQuality(Math.min(4, renderer.capabilities.getMaxAnisotropy()), set.rugPpu);
 
   const scene = new THREE.Scene();
+  scene.matrixWorldAutoUpdate = false; // updated once per drawn frame, by hand
   scene.background = new THREE.Color('#efe6d8');
 
   // lights
@@ -43,23 +54,31 @@ async function boot() {
   const sun = new THREE.DirectionalLight('#fff0dc', 2.0);
   sun.position.set(-8, 20, 10);
   sun.target.position.set(0, 0, 0);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
-  const sc = sun.shadow.camera;
-  sc.left = -21; sc.right = 21; sc.top = 17; sc.bottom = -17; sc.near = 1; sc.far = 60;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.025;
-  sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight('#dfe6ec', 0.35);
   fill.position.set(14, 10, -6);
   scene.add(fill);
+
+  // Render loop state lives up here so early UI events can safely ask for a frame.
+  const loading = document.getElementById('loading')!;
+  let shown = false;
+  let loopReady = false;
+  let t = 0;
+  let lastTick = performance.now();
+  let lastDraw = 0;
+  let busyUntil = 0;
+  let raf = 0;
+  let timer = 0;
+  let onScreen = true;
+  let prevBusy = false;
 
   const world = buildWorld();
   scene.add(world.root);
 
   const agents = TEAM.map((m) => new BotAgent(m, world.root));
   agents.forEach((a) => world.root.add(a.root));
+  const bodies = new BodyBatch(agents.map((a) => a.avatar));
+  scene.add(bodies.group);
   const byId = new Map(agents.map((a) => [a.member.botId, a]));
   const hitboxes = agents.map((a) => a.avatar.hitbox);
 
@@ -115,7 +134,7 @@ async function boot() {
     renderer.setSize(w, h, false);
   }
   fitCamera();
-  addEventListener('resize', fitCamera);
+  addEventListener('resize', () => { fitCamera(); kick(); });
 
   // keep panning on the floor
   controls.addEventListener('change', () => {
@@ -127,7 +146,9 @@ async function boot() {
       camera.position.x += dx; camera.position.z += dz;
     }
     t.y = 0;
+    kick();
   });
+  controls.addEventListener('start', () => kick(400));
 
   // UI
   const tags = new Tags(document.getElementById('tags')!, agents);
@@ -161,14 +182,15 @@ async function boot() {
     const id = pick(e.clientX, e.clientY);
     if (id) { card.open(byId.get(id)!); tags.hovered = e.pointerType === 'mouse' ? id : null; }
     else card.close();
+    kick();
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || e.buttons) return;
     const id = pick(e.clientX, e.clientY);
-    tags.hovered = id;
+    if (id !== tags.hovered) { tags.hovered = id; kick(); }
     canvas.style.cursor = id ? 'pointer' : '';
   });
-  canvas.addEventListener('pointerleave', () => { tags.hovered = null; });
+  canvas.addEventListener('pointerleave', () => { if (tags.hovered) { tags.hovered = null; kick(); } });
 
   // ---------- state ----------
   let real = new Map<string, Effective>();
@@ -208,6 +230,7 @@ async function boot() {
   };
 
   const poll = async () => {
+    if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
       const s = await fetchState();
       feedOk = true;
@@ -228,7 +251,7 @@ async function boot() {
   setInterval(poll, POLL_MS);
   // Mark working bots as stale locally between polls too.
   setInterval(() => {
-    if (sim.running) return;
+    if (sim.running || document.hidden) return;
     const now = Date.now();
     for (const [id, e] of real) {
       if (e.state === 'working' && !e.stale && e.updatedAt && now - e.updatedAt > STALE_WORKING_MS) {
@@ -278,50 +301,121 @@ async function boot() {
   }
 
   // ---------- loop ----------
-  const clock = new THREE.Clock();
-  let t = 0;
-  let slowFrames = 0, frames = 0, shadowsOff = false;
-  const loading = document.getElementById('loading')!;
-  let shown = false;
+  // Render on demand. While something moves (camera, people walking, a hover) we draw on
+  // animation frames. Otherwise a slow timer redraws only what changes on its own (the
+  // research screens, rack lights, the clock). Hidden or offscreen means no drawing at all.
+  const monitor = new FrameMonitor(tier, (next, scale) => {
+    tier = next;
+    set = TIERS[next];
+    dprScale = scale;
+    renderer.setPixelRatio(pixelRatio());
+    renderer.setSize(innerWidth, innerHeight, false);
+    document.documentElement.dataset.tier = tier;
+    document.documentElement.dataset.dpr = String(renderer.getPixelRatio());
+  });
 
-  renderer.setAnimationLoop(() => {
-    // Allow big steps so walks finish on time even on a slow machine.
-    const dt = Math.min(clock.getDelta(), 0.5);
-    t += dt;
-    controls.update();
-    world.tick(t, dt);
+  const paused = () => document.hidden || !onScreen;
+
+  const updateScreens = () => {
+    let changed = false;
     for (const a of agents) {
-      a.update(dt);
-      const sm = world.laptopScreens.get(a.member.botId);
-      if (sm) {
-        const s = a.eff.state;
-        const onDesk = !a.walking && (s === 'working' || s === 'waiting' || s === 'error');
-        const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : 0.0;
-        if (sm.emissiveIntensity !== want || sm.userData.s !== s) {
-          sm.emissive.set(s === 'error' ? '#c98270' : '#cfe0d6');
-          sm.emissiveIntensity = want;
-          sm.userData.s = s;
-        }
-      }
+      const s = a.eff.state;
+      const onDesk = !a.walking && (s === 'working' || s === 'waiting' || s === 'error');
+      const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : 0.0;
+      if (world.setScreen(a.isLead ? 'marco' : a.member.botId, want, s === 'error')) changed = true;
     }
+    return changed;
+  };
+
+  const draw = () => {
+    updateScreens();
+    scene.updateMatrixWorld();
+    bodies.sync();
     renderer.render(scene, camera);
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) { shown = true; loading.classList.add('done'); }
+  };
 
-    // Perf fallback: drop shadows before ever touching resolution.
-    if (!PERF_FIXED && !shadowsOff) {
-      frames++;
-      if (frames > 60) {
-        if (dt > 1 / 28) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
-        if (slowFrames > 90) {
-          shadowsOff = true;
-          renderer.shadowMap.enabled = false;
-          sun.castShadow = false;
-          scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
-        }
-      }
+  /** Advance the clock. Large gaps (after a pause) are clamped so nobody teleports. */
+  const step = (now: number, maxDt: number) => {
+    const dt = Math.min((now - lastTick) / 1000, maxDt);
+    lastTick = now;
+    t += dt;
+    let walking = false;
+    for (const a of agents) if (a.update(dt)) walking = true;
+    return walking;
+  };
+
+  const frame = (now: number) => {
+    raf = 0;
+    if (paused()) return;
+    const moving = controls.update();
+    const walking = step(now, 0.5);
+    const busy = moving || walking || now < busyUntil;
+    // keep the frame cap on low-end devices
+    const minGap = 1000 / set.fpsCap - 2;
+    if (now - lastDraw >= minGap) {
+      if (prevBusy && !PERF_FIXED) monitor.sample(now - lastDraw);
+      world.ambient(t);
+      draw();
+      lastDraw = now;
+    }
+    prevBusy = busy;
+    if (busy) raf = requestAnimationFrame(frame);
+    else scheduleAmbient();
+  };
+
+  const ambientTick = () => {
+    timer = 0;
+    if (paused()) return;
+    const now = performance.now();
+    const walking = step(now, 0.5);
+    if (walking || now < busyUntil) { kick(); return; }
+    world.ambient(t);
+    draw();
+    lastDraw = now;
+    scheduleAmbient();
+  };
+  function scheduleAmbient() {
+    if (timer || raf || paused()) return;
+    const deep = performance.now() - busyUntil > DEEP_IDLE_AFTER_MS;
+    timer = window.setTimeout(ambientTick, deep ? Math.max(DEEP_IDLE_MS, set.ambientMs) : set.ambientMs);
+  }
+  /** Wake the loop up for at least ms of smooth frames. */
+  function kick(ms = 250) {
+    const now = performance.now();
+    busyUntil = Math.max(busyUntil, now + ms);
+    if (!loopReady || paused() || raf) return;
+    if (timer) { clearTimeout(timer); timer = 0; }
+    if (now - lastTick > 100) lastTick = now - 16; // coming back from idle: no big jump
+    prevBusy = false;
+    raf = requestAnimationFrame(frame);
+  }
+  BotAgent.wake = () => kick();
+  world.usageBoard.onDraw = () => kick();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (raf) cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+      raf = 0; timer = 0;
+    } else {
+      poll();
+      kick(500);
     }
   });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      const vis = entries[entries.length - 1].isIntersecting;
+      if (vis === onScreen) return;
+      onScreen = vis;
+      if (vis) kick(500);
+      else { if (raf) cancelAnimationFrame(raf); if (timer) clearTimeout(timer); raf = 0; timer = 0; }
+    }).observe(canvas);
+  }
+  loopReady = true;
+  // first frames: enough to measure the device before settling down
+  kick(PERF_FIXED ? 300 : 1200);
 }
 
 boot().catch((e) => {

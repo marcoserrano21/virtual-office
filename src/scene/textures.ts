@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import type { Zone } from './layout';
 
 export let MAX_ANISO = 1;
-export function setMaxAniso(n: number) { MAX_ANISO = n; }
+/** Pixels per world unit for rug textures. Set from the quality tier before the world is built. */
+export let RUG_PPU = 96;
+export function setTextureQuality(maxAniso: number, rugPpu: number) { MAX_ANISO = maxAniso; RUG_PPU = rugPpu; }
+
+/** Font stacks used when drawing text into canvases. Must match style.css. */
+export const SANS = "'Source Sans 3', system-ui, sans-serif";
+export const SERIF = "'Source Serif 4', Georgia, serif";
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -47,7 +53,7 @@ function shade(hex: string, amt: number): string {
 
 /** Warm oak planks. One tile covers 6x6 world units. */
 export function woodFloor(): THREE.CanvasTexture {
-  const S = 2048;
+  const S = 1024;
   const { c, g } = canvas(S, S);
   const r = rng(7);
   const plankW = S / 28; // ~0.21 units
@@ -60,9 +66,9 @@ export function woodFloor(): THREE.CanvasTexture {
       g.fillStyle = base;
       g.fillRect(x, row * plankW, len, plankW);
       // grain
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 9; i++) {
         g.strokeStyle = `rgba(80,48,24,${0.035 + r() * 0.05})`;
-        g.lineWidth = 0.6 + r() * 1.4;
+        g.lineWidth = 0.5 + r() * 0.9;
         const y = row * plankW + r() * plankW;
         g.beginPath();
         g.moveTo(x, y);
@@ -77,12 +83,12 @@ export function woodFloor(): THREE.CanvasTexture {
       g.fillStyle = grad;
       g.fillRect(x, row * plankW, len, plankW);
       // seams
-      g.fillStyle = 'rgba(70,42,22,0.45)';
-      g.fillRect(x, row * plankW, 2, plankW);
+      g.fillStyle = 'rgba(70,42,22,0.4)';
+      g.fillRect(x, row * plankW, 1, plankW);
       x += len;
     }
-    g.fillStyle = 'rgba(70,42,22,0.4)';
-    g.fillRect(0, row * plankW, S, 2);
+    g.fillStyle = 'rgba(70,42,22,0.35)';
+    g.fillRect(0, row * plankW, S, 1);
   }
   return toTexture(c, { repeat: [5, 10 / 3] });
 }
@@ -91,7 +97,7 @@ export function woodFloor(): THREE.CanvasTexture {
 export function rugTexture(zone: Zone): THREE.CanvasTexture {
   const w = zone.rect.x1 - zone.rect.x0;
   const d = zone.rect.z1 - zone.rect.z0;
-  const ppu = Math.min(256, Math.floor(4096 / Math.max(w, d)));
+  const ppu = Math.min(RUG_PPU, Math.floor(2048 / Math.max(w, d)));
   const W = Math.round(w * ppu);
   const H = Math.round(d * ppu);
   const { c, g } = canvas(W, H);
@@ -141,7 +147,7 @@ export function rugTexture(zone: Zone): THREE.CanvasTexture {
     const maxW = W - inset * 5;
     const tracking = 0.18;
     const measure = () => {
-      g.font = `600 ${size}px Inter, sans-serif`;
+      g.font = `600 ${size}px ${SANS}`;
       return g.measureText(text).width + tracking * size * (text.length - 1);
     };
     while (measure() > maxW && size > 8) size *= 0.95;
@@ -166,21 +172,31 @@ export function rugTexture(zone: Zone): THREE.CanvasTexture {
 }
 
 export function plasterTexture(base: string, seed: number, repeat: [number, number]) {
-  const S = 1024;
+  const S = 512;
   const { c, g } = canvas(S, S);
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
   const r = rng(seed);
-  for (let i = 0; i < 9000; i++) {
-    g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(90,60,40,0.03)';
-    const s = 1 + r() * 4;
+  // soft cloudy lime-wash, then fine grain
+  for (let i = 0; i < 26; i++) {
+    const x = r() * S, y = r() * S, rad = 40 + r() * 120;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    const tone = r() > 0.5 ? '255,250,240' : '150,120,90';
+    gr.addColorStop(0, `rgba(${tone},0.05)`);
+    gr.addColorStop(1, `rgba(${tone},0)`);
+    g.fillStyle = gr;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(90,60,40,0.025)';
+    const s = 1 + r() * 2;
     g.fillRect(r() * S, r() * S, s, s);
   }
   return toTexture(c, { repeat });
 }
 
 export function fabricTexture(base: string, seed: number) {
-  const S = 512;
+  const S = 256;
   const { c, g } = canvas(S, S);
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
@@ -193,17 +209,17 @@ export function fabricTexture(base: string, seed: number) {
     g.fillStyle = `rgba(255,255,255,${0.015 + r() * 0.025})`;
     g.fillRect(x, 0, 1, S);
   }
-  return toTexture(c, { repeat: [2, 2] });
+  return toTexture(c, { repeat: [4, 4] });
 }
 
 /** Abstract framed art: soft shapes in the palette. */
 export function artTexture(seed: number, w = 600, h = 800) {
   const { c, g } = canvas(w, h);
   const r = rng(seed);
-  const pal = ['#c27c5f', '#a3ad8f', '#e6d9c2', '#cfa864', '#8e9ba4', '#d4b2a1', '#6f7b5e', '#2e2723'];
-  g.fillStyle = '#efe5d3';
+  const pal = ['#b9765a', '#9aa688', '#e2d6c1', '#c9a868', '#6f7b5e', '#cfae9b', '#3a3430', '#d8c7a6'];
+  g.fillStyle = '#efe7da';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     g.fillStyle = pal[Math.floor(r() * pal.length)];
     g.globalAlpha = 0.92;
     const kind = r();
@@ -244,8 +260,12 @@ export class UsageBoard {
   canvas: HTMLCanvasElement;
   texture: THREE.CanvasTexture;
   private key = '';
+  /** Called after the board is redrawn, so the render loop can show it. */
+  onDraw: () => void = () => undefined;
+  /** Drawn in a 1400 x 760 layout, stored at 1024 px wide. */
+  static readonly SCALE = 1024 / 1400;
   constructor() {
-    const { c } = canvas(1400, 760);
+    const { c } = canvas(1024, Math.round(760 * UsageBoard.SCALE));
     this.canvas = c;
     this.texture = toTexture(c);
     this.draw(null);
@@ -255,35 +275,37 @@ export class UsageBoard {
     if (key === this.key) return;
     this.key = key;
     this.texture.needsUpdate = true;
+    this.onDraw();
     const g = this.canvas.getContext('2d')!;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    g.setTransform(UsageBoard.SCALE, 0, 0, UsageBoard.SCALE, 0, 0);
+    const W = 1400;
+    const H = 760;
     g.fillStyle = '#2f3a33';
     g.fillRect(0, 0, W, H);
     // chalkboard grain
     const r = rng(3);
-    for (let i = 0; i < 6000; i++) {
+    for (let i = 0; i < 2500; i++) {
       g.fillStyle = `rgba(255,255,255,${r() * 0.025})`;
       g.fillRect(r() * W, r() * H, 2, 2);
     }
     g.fillStyle = '#d9cdb6';
-    g.font = '600 46px Inter, sans-serif';
+    g.font = `600 46px ${SANS}`;
     g.textBaseline = 'alphabetic';
     const title = 'WEEKLY USAGE LEFT';
     let x = 90;
     for (const ch of title) { g.fillText(ch, x, 130); x += g.measureText(ch).width + 7; }
     if (!u) {
       g.fillStyle = '#efe6d8';
-      g.font = '400 128px Fraunces, Georgia, serif';
+      g.font = `600 120px ${SERIF}`;
       g.fillText('No reading yet', 86, 380);
       g.fillStyle = '#a8a08f';
-      g.font = '400 40px Inter, sans-serif';
+      g.font = `400 42px ${SANS}`;
       g.fillText('Shows up here after the first usage push.', 92, 470);
       return;
     }
     const pct = Math.max(0, Math.min(100, u.percentLeft));
     g.fillStyle = '#efe6d8';
-    g.font = '400 230px Fraunces, Georgia, serif';
+    g.font = `600 230px ${SERIF}`;
     const pctText = `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
     g.fillText(pctText, 80, 400);
     // bar
@@ -293,10 +315,10 @@ export class UsageBoard {
     g.fillStyle = pct < 15 ? '#c98a6a' : '#b9c4a4';
     g.beginPath(); g.roundRect(bx, by, Math.max(bh, (bw * pct) / 100), bh, 13); g.fill();
     g.fillStyle = '#d9cdb6';
-    g.font = '500 44px Inter, sans-serif';
+    g.font = `600 46px ${SANS}`;
     g.fillText(`Resets ${formatET(u.resetsAt)}`, 92, 590);
     g.fillStyle = '#a8a08f';
-    g.font = '400 36px Inter, sans-serif';
+    g.font = `400 40px ${SANS}`;
     g.fillText(`Read ${formatET(u.readAt)}`, 92, 660);
   }
 }

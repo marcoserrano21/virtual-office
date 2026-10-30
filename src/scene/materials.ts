@@ -1,50 +1,61 @@
 import * as THREE from 'three';
 
-// Everything is matte: roughness 1, metalness 0, no environment map.
-const cache = new Map<string, THREE.MeshStandardMaterial>();
-export function mat(color: string, opts: { map?: THREE.Texture; key?: string } = {}): THREE.MeshStandardMaterial {
+// Everything is matte. Lambert shading is a fraction of the cost of the physically based
+// material and looks the same on surfaces that are fully rough and non-metal anyway.
+const cache = new Map<string, THREE.MeshLambertMaterial>();
+export function mat(color: string, opts: { map?: THREE.Texture; key?: string } = {}): THREE.MeshLambertMaterial {
   const key = opts.key ?? color + (opts.map ? ':' + opts.map.uuid : '');
   let m = cache.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, map: opts.map ?? null });
+    m = new THREE.MeshLambertMaterial({ color, map: opts.map ?? null });
     cache.set(key, m);
   }
   return m;
 }
 
+/** A material that glows a little (lamp shades, screens). Never cached: callers own it. */
+export function glow(color: string, emissive: string, intensity: number, extra: THREE.MeshLambertMaterialParameters = {}) {
+  return new THREE.MeshLambertMaterial({ color, emissive, emissiveIntensity: intensity, ...extra });
+}
+
+/**
+ * Studio palette. Warm oak, lime plaster, oatmeal linen, black metal, aged brass and a
+ * couple of muted greens. Every color in the room comes from this list.
+ */
 export const P = {
-  wood: '#a8794f',
-  woodDark: '#7a5537',
-  woodLight: '#c9a27a',
+  wood: '#a77a52', // oak
+  woodDark: '#6e4d34', // smoked oak
+  woodLight: '#c9a47c', // white oak
   cream: '#efe6d8',
-  wall: '#ece2d2',
-  wallShade: '#e2d5c2',
-  terra: '#b8664a',
-  sage: '#8a9a7b',
-  sageDark: '#6b7a5e',
+  linen: '#e2d6c3',
+  oat: '#cdbb9f',
+  wall: '#ebe1d1', // lime plaster
+  wallShade: '#e0d3bf',
+  terra: '#b06a4f',
+  clay: '#c08f73',
+  sage: '#8f9c80',
+  sageDark: '#66735a',
+  olive: '#7c7f5c',
   ink: '#2e2723',
-  charcoal: '#3a3430',
+  charcoal: '#34302c', // black metal
   steel: '#6d6862',
   paper: '#f4ede1',
   folder: '#d9b77a',
-  leaf: '#6f8a5a',
-  leafDark: '#566f45',
+  leaf: '#6c8459',
+  leafDark: '#526a43',
+  leafLight: '#8a9d6c',
   pot: '#c98a6a',
+  stoneware: '#d9cfc0',
   brass: '#b8955a',
+  leather: '#8a5a3c',
 };
 
-export function box(w: number, h: number, d: number, color: string | THREE.Material, opts: { cast?: boolean; receive?: boolean } = {}) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'string' ? mat(color) : color);
-  m.castShadow = opts.cast ?? true;
-  m.receiveShadow = opts.receive ?? true;
-  return m;
+export function box(w: number, h: number, d: number, color: string | THREE.Material) {
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'string' ? mat(color) : color);
 }
 
-export function cyl(rt: number, rb: number, h: number, color: string | THREE.Material, seg = 16) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), typeof color === 'string' ? mat(color) : color);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
+export function cyl(rt: number, rb: number, h: number, color: string | THREE.Material, seg = 12) {
+  return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), typeof color === 'string' ? mat(color) : color);
 }
 
 export function at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry = 0): T {

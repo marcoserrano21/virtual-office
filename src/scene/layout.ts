@@ -28,22 +28,23 @@ export interface Zone {
   band: number;
 }
 
-// Rug palette: muted terracotta, cream, sage and friends.
+// Rug palette: one family of muted, earthy tones so the room reads as one design.
+// [pile, lettering ink]
 const R = {
-  terra: ['#c89279', '#9d634b'],
-  sage: ['#a3ad8f', '#6f7b5e'],
-  cream: ['#e6d9c2', '#b3a185'],
-  rose: ['#c9a092', '#94685a'],
-  ochre: ['#cfa864', '#8f6e33'],
-  slate: ['#8e9ba4', '#5c6a73'],
-  olive: ['#9c9670', '#68633f'],
-  clay: ['#b98d72', '#7f5a44'],
-  oat: ['#d8c8aa', '#a08b68'],
-  moss: ['#8c9a7c', '#5a6650'],
-  blush: ['#d4b2a1', '#9a7564'],
-  sand: ['#d6bf98', '#97805a'],
-  stone: ['#b3aa9c', '#7a7064'],
-  plum: ['#a58a8e', '#6e5559'],
+  linen: ['#e3d7c3', '#a8977b'],
+  terra: ['#c4927a', '#8a5843'],
+  sage: ['#a6ae93', '#66705a'],
+  charcoal: ['#6f6a62', '#e6dccb'],
+  stone: ['#bdb3a4', '#756b5e'],
+  ochre: ['#cfae72', '#85662e'],
+  moss: ['#8f9b80', '#556049'],
+  clay: ['#bf927a', '#7c5641'],
+  olive: ['#a29d7a', '#625d3c'],
+  blush: ['#d3b4a3', '#8f6b5b'],
+  mushroom: ['#b9a993', '#6f604e'],
+  fern: ['#9aa58a', '#5b6650'],
+  oat: ['#d9caae', '#9a8564'],
+  sand: ['#d6c2a0', '#8f7953'],
 };
 
 function z(id: string, label: string | null, rect: Rect, c: string[], kind: ZoneKind, row: Zone['row']): Zone {
@@ -51,21 +52,22 @@ function z(id: string, label: string | null, rect: Rect, c: string[], kind: Zone
 }
 
 export const ZONES: Zone[] = [
-  z('Corner Office', 'Corner Office', { x0: -14.7, z0: -9.7, x1: -9.8, z1: -4.75 }, R.oat, 'dept', 'back'),
+  z('Corner Office', 'Corner Office', { x0: -14.7, z0: -9.7, x1: -9.8, z1: -4.75 }, R.linen, 'dept', 'back'),
   z('Product HQ', 'Product HQ', { x0: -9.2, z0: -9.75, x1: -5.6, z1: -4.6 }, R.terra, 'dept', 'back'),
-  z('The Big Desk', 'The Big Desk', { x0: -5.2, z0: -9.75, x1: -1.3, z1: -4.6 }, R.sage, 'dept', 'back'),
-  z('Coin Counting', 'Coin Counting', { x0: -0.9, z0: -9.75, x1: 2.9, z1: -4.6 }, R.ochre, 'dept', 'back'),
-  z('Ops Deck', 'Ops Deck', { x0: 3.3, z0: -9.75, x1: 6.9, z1: -4.6 }, R.slate, 'dept', 'back'),
-  z('Bot Lab', 'Bot Lab', { x0: 7.3, z0: -9.75, x1: 14.75, z1: -4.6 }, R.stone, 'dept', 'back'),
-  z('Megaphone Row', 'Megaphone Row', { x0: -14.75, z0: -3.4, x1: -7.2, z1: 1.9 }, R.rose, 'dept', 'middle'),
-  z('Gadget Garage', 'Gadget Garage', { x0: -6.3, z0: -3.4, x1: -0.9, z1: 1.9 }, R.olive, 'dept', 'middle'),
-  z('Swatch Studio', 'Swatch Studio', { x0: -0.5, z0: -3.4, x1: 3.5, z1: 1.9 }, R.blush, 'dept', 'middle'),
-  z('Number Nook', 'Number Nook', { x0: 3.9, z0: -3.4, x1: 6.9, z1: 1.9 }, R.clay, 'dept', 'middle'),
-  z('Rulebook Room', 'Rulebook Room', { x0: 7.3, z0: -3.4, x1: 10.3, z1: 1.9 }, R.moss, 'dept', 'middle'),
-  z('Far-Look Tower', 'Far-Look Tower', { x0: 11.2, z0: -3.4, x1: 14.75, z1: 1.9 }, R.plum, 'dept', 'middle'),
-  z('Lounge', 'Lounge', { x0: -14.75, z0: 3.1, x1: -5.2, z1: 9.75 }, R.cream, 'lounge', 'front'),
+  z('The Big Desk', 'The Big Desk', { x0: -5.2, z0: -9.75, x1: -1.6, z1: -4.6 }, R.sage, 'dept', 'back'),
+  z('Deal Room', 'Deal Room', { x0: -1.2, z0: -9.75, x1: 2.2, z1: -4.6 }, R.charcoal, 'dept', 'back'),
+  z('Ops Deck', 'Ops Deck', { x0: 2.6, z0: -9.75, x1: 5.6, z1: -4.6 }, R.stone, 'dept', 'back'),
+  z('Coin Counting', 'Coin Counting', { x0: 6.0, z0: -9.75, x1: 8.9, z1: -4.6 }, R.ochre, 'dept', 'back'),
+  z('Bot Lab', 'Bot Lab', { x0: 9.3, z0: -9.75, x1: 14.75, z1: -4.6 }, R.moss, 'dept', 'back'),
+  z('Megaphone Row', 'Megaphone Row', { x0: -14.75, z0: -3.4, x1: -7.2, z1: 1.9 }, R.clay, 'dept', 'middle'),
+  z('Gadget Garage', 'Gadget Garage', { x0: -6.3, z0: -3.4, x1: -1.4, z1: 1.9 }, R.olive, 'dept', 'middle'),
+  z('Swatch Studio', 'Swatch Studio', { x0: -1.0, z0: -3.4, x1: 3.9, z1: 1.9 }, R.blush, 'dept', 'middle'),
+  z('Number Nook', 'Number Nook', { x0: 4.3, z0: -3.4, x1: 6.9, z1: 1.9 }, R.mushroom, 'dept', 'middle'),
+  z('Rulebook Room', 'Rulebook Room', { x0: 7.3, z0: -3.4, x1: 10.3, z1: 1.9 }, R.fern, 'dept', 'middle'),
+  z('Far-Look Tower', 'Far-Look Tower', { x0: 11.2, z0: -3.4, x1: 14.75, z1: 1.9 }, R.stone, 'dept', 'middle'),
+  z('Lounge', 'Lounge', { x0: -14.75, z0: 3.1, x1: -5.2, z1: 9.75 }, R.oat, 'lounge', 'front'),
   z('Break Room', 'Break Room', { x0: -4.8, z0: 3.1, x1: 0.6, z1: 9.75 }, R.sand, 'break', 'front'),
-  z('Scoop Station', 'Scoop Station', { x0: 1.0, z0: 3.1, x1: 9.0, z1: 9.75 }, R.terra, 'dept', 'front'),
+  z('Scoop Station', 'Scoop Station', { x0: 1.0, z0: 3.1, x1: 9.0, z1: 9.75 }, R.sage, 'dept', 'front'),
 ];
 
 export const zoneById = (id: string) => ZONES.find((zz) => zz.id === id)!;
@@ -109,15 +111,16 @@ function spread(x0: number, x1: number, n: number): number[] {
 }
 
 export const DEPT_DESK_X: Partial<Record<Department, number[]>> = {
-  'Product HQ': [-7.4],
-  'The Big Desk': [-3.25],
-  'Coin Counting': [1.0],
-  'Ops Deck': [5.1],
-  'Bot Lab': [8.6, 10.4],
-  'Megaphone Row': spread(-14.75, -7.2, 4),
-  'Gadget Garage': spread(-6.3, -0.9, 3),
-  'Swatch Studio': spread(-0.5, 3.5, 2),
-  'Number Nook': [5.4],
+  'Product HQ': [-8.3, -6.5],
+  'The Big Desk': [-3.4],
+  'Deal Room': [0.5],
+  'Ops Deck': [4.1],
+  'Coin Counting': [7.45],
+  'Bot Lab': [9.9, 11.7],
+  'Megaphone Row': spread(-14.75, -7.2, 5),
+  'Gadget Garage': spread(-6.3, -1.4, 3),
+  'Swatch Studio': spread(-1.0, 3.9, 3),
+  'Number Nook': [5.6],
   'Rulebook Room': [8.8],
   'Far-Look Tower': [12.6],
   'Scoop Station': [7.3],
@@ -212,6 +215,31 @@ export const LOUNGE_SEATS: Seat[] = [];
       LOUNGE_SEATS.push({ pos: { x: sx, z: sz }, facing: s.facing, seatH: SOFA_H, exit: [{ x: lane, z: sz }, { x: lane, z: AISLE_B }], aisle: 'B' });
     }
   }
+}
+
+// Reading nook armchairs: exit forward, then straight out to aisle B.
+export const NOOK_CHAIRS = [
+  { x: 11.3, z: 7.4, facing: 2.5 },
+  { x: 13.3, z: 7.3, facing: -2.5 },
+];
+for (const c of NOOK_CHAIRS) {
+  const fx = Math.sin(c.facing), fz = Math.cos(c.facing);
+  const pos = { x: c.x + fx * 0.08, z: c.z + fz * 0.08 };
+  const lane = { x: c.x + fx * 0.7, z: c.z + fz * 0.7 };
+  LOUNGE_SEATS.push({ pos, facing: c.facing, seatH: SOFA_H, exit: [lane, { x: lane.x, z: AISLE_B }], aisle: 'B' });
+}
+// Break room: three stools around the round table.
+export const BREAK_TABLE = { x: -2.4, z: 6.3 };
+export const STOOL_H = 0.34;
+export const STOOLS: P[] = [0, 1, 2].map((i) => {
+  const a = i * 2.1 + 0.5;
+  return { x: BREAK_TABLE.x + Math.cos(a) * 0.85, z: BREAK_TABLE.z + Math.sin(a) * 0.85 };
+});
+for (const p of STOOLS) {
+  const facing = Math.atan2(BREAK_TABLE.x - p.x, BREAK_TABLE.z - p.z);
+  // step straight back from the table first, then to the walkway by the fridge
+  const out = { x: p.x - Math.sin(facing) * 0.45, z: p.z - Math.cos(facing) * 0.45 };
+  LOUNGE_SEATS.push({ pos: p, facing, seatH: STOOL_H, exit: [out, { x: out.x, z: 5.0 }, { x: -0.85, z: 5.0 }, { x: -0.85, z: AISLE_B }], aisle: 'B' });
 }
 
 export function loungeSeatFor(botId: string): Seat {

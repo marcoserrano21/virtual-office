@@ -16,6 +16,7 @@ const LINES: Record<Department, string[]> = {
   'Far-Look Tower': ['Mapping long-term options', 'Scouting what is next'],
   'Bot Lab': ['Tuning a prompt', 'Interviewing a new bot'],
   'Scoop Station': ['Digging through sources', 'Summarizing a thread'],
+  'Deal Room': ['Prepping a client call', 'Following up on a proposal'],
 };
 
 const WAIT_LINES = ['Needs a quick yes or no', 'Waiting on a decision', 'Ready for review'];

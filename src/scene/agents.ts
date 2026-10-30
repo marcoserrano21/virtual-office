@@ -20,6 +20,8 @@ const handoffBusy = new Set<number>();
 
 /** Drives one bot: where it should be for its state, walking there, and its pose. */
 export class BotAgent {
+  /** Called whenever something starts moving, so the render loop can wake up. */
+  static wake: () => void = () => undefined;
   avatar: Avatar;
   eff: Effective = { state: 'idle', line: '', updatedAt: null, stale: false };
   private at: Seat;
@@ -72,6 +74,7 @@ export class BotAgent {
   apply(next: Effective, opts: { instant?: boolean; fresh?: boolean } = {}) {
     const prev = this.eff;
     this.eff = next;
+    if (prev.state !== next.state || prev.stale !== next.stale || prev.line !== next.line) BotAgent.wake();
     if (this.isLead) {
       this.avatar.setPose(next.state === 'working' && !next.stale ? 'type' : 'rest', MARCO_SEAT);
       return;
@@ -136,6 +139,7 @@ export class BotAgent {
       if (want === 'handoff') {
         this.avatar.setPose('present', target);
         this.timer = setTimeout(() => {
+          BotAgent.wake();
           this.avatar.carryFolder(false);
           handoffBusy.delete(this.handoffIdx);
           this.handoffIdx = -1;
@@ -155,7 +159,8 @@ export class BotAgent {
     };
   }
 
-  update(dt: number) {
+  /** Advance one step. Returns true while the bot is walking (needs smooth frames). */
+  update(dt: number): boolean {
     if (this.walking && this.path.length) {
       const pos = this.avatar.root.position;
       let budget = SPEED * dt;
@@ -184,5 +189,6 @@ export class BotAgent {
       }
     }
     this.avatar.update(dt);
+    return this.walking;
   }
 }

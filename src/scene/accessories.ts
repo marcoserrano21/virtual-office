@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Accessory } from '../team';
 import { box, cyl, mat, P, at } from './materials';
+import { mergeGroup } from './bake';
 
 export type Mount = 'hand' | 'head' | 'shoulder';
 
@@ -10,7 +11,7 @@ export const MOUNT: Record<Accessory, Mount> = {
   megaphone: 'hand', 'bird on shoulder': 'shoulder', 'potted sprout': 'hand', 'magnifying glass': 'hand',
   wrench: 'hand', stylus: 'hand', 'bookmark flag': 'hand', 'paint palette': 'hand', checklist: 'hand',
   'bar-chart tablet': 'hand', rulebook: 'hand', telescope: 'hand', 'antenna headband': 'head',
-  binoculars: 'hand', notepad: 'hand',
+  binoculars: 'hand', notepad: 'hand', 'swatch fan': 'hand', headset: 'head', notebook: 'hand', 'small trophy': 'hand',
 };
 
 function g(...parts: THREE.Object3D[]) {
@@ -19,8 +20,18 @@ function g(...parts: THREE.Object3D[]) {
   return grp;
 }
 
-/** Builds an accessory. Origin is the grip point (or the base when resting on a desk). */
+/**
+ * Builds an accessory as a single merged mesh (one draw call) inside a group.
+ * Origin is the grip point (or the base when resting on a desk).
+ */
 export function buildAccessory(a: Accessory): THREE.Group {
+  const src = parts(a);
+  const merged = mergeGroup(src);
+  src.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  return g(merged);
+}
+
+function parts(a: Accessory): THREE.Group {
   switch (a) {
     case 'crown mug': {
       const mug = at(cyl(0.05, 0.045, 0.1, P.cream), 0, 0.05, 0);
@@ -51,11 +62,13 @@ export function buildAccessory(a: Accessory): THREE.Group {
       return g(body, face, at(cyl(0.008, 0.008, 0.02, P.steel, 8), 0, 0.03, -0.055).rotateX(Math.PI / 2) as THREE.Object3D);
     }
     case 'megaphone': {
-      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.18, 14, 1, true), new THREE.MeshStandardMaterial({ color: P.terra, roughness: 1, metalness: 0, side: THREE.DoubleSide }));
+      // closed cone, so it reads from every side without double-sided rendering
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.18, 12, 1, false), mat(P.terra));
       cone.rotation.x = Math.PI / 2;
       cone.position.set(0, 0.05, 0.06);
-      cone.castShadow = true;
-      return g(cone, at(box(0.025, 0.06, 0.03, P.charcoal), 0, 0.02, -0.02));
+      const bell = at(cyl(0.07, 0.07, 0.006, P.ink, 12), 0, 0.05, 0.151);
+      bell.rotation.x = Math.PI / 2;
+      return g(cone, bell, at(box(0.025, 0.06, 0.03, P.charcoal), 0, 0.02, -0.02));
     }
     case 'bird on shoulder': {
       const body = at(box(0.07, 0.06, 0.1, '#8fa3b5'), 0, 0.03, 0);
@@ -132,6 +145,40 @@ export function buildAccessory(a: Accessory): THREE.Group {
     }
     case 'notepad':
       return g(at(box(0.1, 0.014, 0.14, '#d9c78f'), 0, 0.007, 0), at(box(0.1, 0.006, 0.015, P.terra), 0, 0.017, -0.063), at(cyl(0.005, 0.005, 0.12, P.charcoal, 6), 0.065, 0.012, 0).rotateX(Math.PI / 2) as THREE.Object3D);
+    case 'swatch fan': {
+      // a fan of paint chips pinned at one end with a brass rivet
+      const chips = ['#b06a4f', '#c9a36b', '#8f9c80', '#66735a', '#d3b4a3', '#55708f'].map((c, i) => {
+        const chip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.004, 0.16).translate(0, 0, 0.07), mat(c));
+        chip.position.set(0, 0.004 + i * 0.0045, -0.05);
+        chip.rotation.y = -0.55 + i * 0.22;
+        return chip;
+      });
+      return g(...chips, at(cyl(0.01, 0.01, 0.036, P.brass, 8), 0, 0.016, -0.05));
+    }
+    case 'headset': {
+      const band = at(box(0.32, 0.024, 0.045, P.charcoal), 0, 0.07, 0);
+      const posts = [-0.158, 0.158].map((x) => at(box(0.022, 0.14, 0.04, P.charcoal), x, 0.0, 0));
+      const cups = [-0.165, 0.165].map((x) => at(box(0.045, 0.085, 0.085, P.leather), x, -0.08, 0));
+      const boom = at(box(0.012, 0.012, 0.13, P.charcoal), -0.17, -0.11, 0.07);
+      boom.rotation.y = 0.35;
+      const mic = at(box(0.026, 0.022, 0.03, P.ink), -0.14, -0.11, 0.135);
+      return g(band, ...posts, ...cups, boom, mic);
+    }
+    case 'notebook': {
+      const cover = at(box(0.11, 0.018, 0.15, P.sageDark), 0, 0.009, 0);
+      const pages = at(box(0.104, 0.012, 0.145, P.paper), 0.004, 0.009, 0);
+      const strap = at(box(0.008, 0.02, 0.152, P.ink), 0.04, 0.0095, 0);
+      const pencil = at(cyl(0.005, 0.005, 0.13, P.folder, 6), -0.068, 0.006, 0);
+      pencil.rotation.x = Math.PI / 2;
+      return g(cover, pages, strap, pencil);
+    }
+    case 'small trophy': {
+      const base = at(box(0.07, 0.03, 0.07, P.woodDark), 0, 0.015, 0);
+      const stem = at(cyl(0.008, 0.012, 0.04, P.brass, 8), 0, 0.05, 0);
+      const cup = at(cyl(0.035, 0.016, 0.05, P.brass, 12), 0, 0.095, 0);
+      const handles = [-0.04, 0.04].map((x) => at(box(0.012, 0.03, 0.008, P.brass), x, 0.1, 0));
+      return g(base, stem, cup, ...handles);
+    }
   }
 }
 
@@ -140,5 +187,5 @@ export function buildFolder(): THREE.Group {
   f.add(at(box(0.2, 0.15, 0.018, P.folder), 0, 0, 0));
   f.add(at(box(0.07, 0.025, 0.018, P.folder), -0.05, 0.085, 0));
   f.add(at(box(0.17, 0.12, 0.004, P.paper), 0, 0, 0.011));
-  return f;
+  return g(mergeGroup(f));
 }

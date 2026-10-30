@@ -6,18 +6,19 @@
         "width": 1440,
         "height": 900,
         "total": 1296000,
-        "full": 687,
+        "full": 184,
         "masked": 0,
-        "maskedTotal": 28717
+        "maskedTotal": 40226
       },
       "states": {
-        "idle": 20
+        "idle": 23,
+        "working": 1
       },
       "cardOpen": true,
       "simStates": {
-        "idle": 6,
+        "idle": 8,
         "done": 4,
-        "working": 10
+        "working": 12
       }
     },
     "phone": {
@@ -25,18 +26,19 @@
         "width": 780,
         "height": 1688,
         "total": 1316640,
-        "full": 121,
+        "full": 33,
         "masked": 0,
-        "maskedTotal": 26778
+        "maskedTotal": 46338
       },
       "states": {
-        "idle": 20
+        "idle": 23,
+        "working": 1
       },
       "cardOpen": true,
       "simStates": {
-        "idle": 6,
-        "done": 5,
-        "working": 9
+        "idle": 8,
+        "done": 4,
+        "working": 12
       }
     }
   }

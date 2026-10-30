@@ -42,5 +42,6 @@ Only known bot ids from `src/team.ts` are accepted. Unknown ids get a 400.
 ## Front end
 - Three.js scene, built by Vite into `dist/`, served as Worker assets.
 - Polls `/api/state` every 15 seconds.
-- Renders at the device's full pixel ratio. Textures use max anisotropy.
-- If frames get slow, it turns shadows off first. It never lowers resolution.
+- Picks a quality level (`src/perf.ts`) from cores, memory, and a quick frame check. Sharpness is capped at 1.5x on desktop and 1.25x on phones. It only ever steps down.
+- Draws on demand: smooth frames only while the camera moves or a bot walks, slow redraws for screens and lights otherwise, nothing when the tab is hidden or offscreen.
+- No real time shadows. Static furniture is merged into a few meshes when the page loads (`src/scene/bake.ts`), with soft shadows painted into the floor. Bots are drawn with instanced meshes (`src/scene/bodies.ts`).

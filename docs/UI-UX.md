@@ -1,7 +1,7 @@
 # UI and UX
 
 ## Header
-- Title, a small three color mark, and a one line summary like "19 bots · 3 working · 1 waiting on you · 15 idle".
+- Title, a small three color mark, and a one line summary like "23 bots · 3 working · 1 waiting on you · 19 idle".
 - The feed warning shows up here only when something is actually wrong (see ARCHITECTURE).
 - Sign out on the right.
 

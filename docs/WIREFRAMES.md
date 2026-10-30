@@ -4,7 +4,7 @@
 ```
 +--------------------------------------------------------------------------+
 | [■■■] The Office                                              Sign out   |
-|       19 bots · 3 working · 1 waiting on you · 15 idle                   |
+|       23 bots · 3 working · 1 waiting on you · 19 idle                   |
 |                                                                          |
 |            ______________________________________________                |
 |           /  [Marco]  |  zones with desks  |   [racks]  /|               |
@@ -47,7 +47,7 @@
 ```
 +------------------------+
 | [■■■] The Office  Sign |
-| 19 bots · 2 working    |
+| 23 bots · 2 working    |
 |                        |
 |      /----------/|     |
 |     / office | |  |    |

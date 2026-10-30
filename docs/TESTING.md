@@ -50,5 +50,5 @@ Live: pushed Goji `idle` / "Office online" with `scripts/status.sh` (reading `~/
 - Correct login: 303 with a session cookie, then `/api/state` is 200.
 
 ## Notes
-- `?perf=fixed` turns off the automatic shadow drop and exposes a small test hook (`window.__office`) so screenshots are repeatable.
+- `?perf=fixed` turns off the automatic quality step down and exposes a small test hook (`window.__office`) so screenshots are repeatable.
 - Headless Chrome here renders with a software GPU, so it is slow. Animations step with real time, so bots still arrive on time.

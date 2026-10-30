@@ -37,25 +37,44 @@ const LINES = [
   'handing it off',
 ];
 
-abstract class Screen {
+/**
+ * All three research screens share one small canvas (an atlas), so they cost one texture
+ * upload and one draw call. Each panel is laid out at 640 x 400 and stored at half size.
+ */
+export class ResearchWall {
+  static readonly PW = 320;
+  static readonly PH = 200;
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
-  constructor(w = 640, h = 400) {
+  panels: Screen[] = [new ChartScreen(), new MapScreen(), new TerminalScreen()];
+  constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = w;
-    this.canvas.height = h;
+    this.canvas.width = ResearchWall.PW * 3;
+    this.canvas.height = ResearchWall.PH;
     this.g = this.canvas.getContext('2d')!;
     this.texture = toTexture(this.canvas);
+    // Redrawn a few times a second: skip mipmaps so each upload stays cheap.
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.LinearFilter;
   }
   frame(t: number) {
-    const { g } = this;
-    const W = this.canvas.width, H = this.canvas.height;
-    g.fillStyle = BG;
-    g.fillRect(0, 0, W, H);
-    this.draw(t, W, H);
+    const g = this.g;
+    const s = ResearchWall.PW / 640;
+    for (let i = 0; i < 3; i++) {
+      g.setTransform(s, 0, 0, s, i * ResearchWall.PW, 0);
+      g.fillStyle = BG;
+      g.fillRect(0, 0, 640, 400);
+      this.panels[i].g = g;
+      this.panels[i].draw(t, 640, 400);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
     this.texture.needsUpdate = true;
   }
+}
+
+abstract class Screen {
+  g!: CanvasRenderingContext2D;
   abstract draw(t: number, W: number, H: number): void;
 }
 
@@ -130,7 +149,7 @@ export class TerminalScreen extends Screen {
     let tt = t % cycle;
     let idx = 0;
     while (tt > lineSecs[idx]) { tt -= lineSecs[idx]; idx++; }
-    g.font = '500 30px ui-monospace, Menlo, monospace';
+    g.font = '600 30px ui-monospace, Menlo, monospace';
     g.textBaseline = 'top';
     const shown = 7;
     const start = Math.max(0, idx - shown + 1);
