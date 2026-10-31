@@ -1,10 +1,20 @@
 # Changelog
 
-## 1.4.0, Oct 30, 2026 (local preview, not deployed)
-A new interior. The office is a calm, warm studio after hours now, with a few playful corners, original abstract art, plants and living walls. Killua gets his own corner office, and idle bots take their breaks in real shared rooms. This is a preview for Marco to review. It is not deployed and not pushed.
+## 1.4.1, Oct 30, 2026 (shipped)
+Names and titles, shipped together with 1.4.0.
+
+### Changed
+- **Serrano Studio.** The studio is named in the office now: About Me line 2 reads "Runs Serrano Studio, a product design and dev studio with a 25-bot team. Welcome to his Domain Expansion." and my card reads "Founder, Serrano Studio · Final say on every bot". The office itself is still called Domain Expansion.
+- **Killua's formal title.** His card and his office rug read "Lead Bot and Workforce Coordinator". His card says he coordinates the bot team, routes each request to the bot that owns it, and brings every plan to Marco for his OK. The rug lettering can take two lines, so the full title fits the band without shrinking to an unreadable size.
+- **Izuku is the Build Consistency Coach.** He reports to Erwin (COO) in Operations and is no longer an X or growth bot. His card describes the new lane: small steps Marco can see working, check-ins on what shipped, and a flag when planning runs ahead of building. His desk moved from the Marketing pod to a second desk in the Product pod (there is no Operations pod), so Kurapika's desk shifted 0.7 m left. His status is still whatever he really pushes.
+- Nobara stays X Strategy and Growth Lead and covers X on her own.
+- The screenshot run also captures every tab of Killua's and Izuku's cards.
+
+## 1.4.0, Oct 30, 2026 (shipped)
+A new interior. The office is a calm, warm studio after hours now, with a few playful corners, original abstract art, plants and living walls. Killua gets his own corner office, and idle bots take their breaks in real shared rooms.
 
 ### New
-- **Killua's corner office.** Killua is "Point Guard, Product" now and sits in his own walled corner office at the far right of the back row. It has a lake blue rug and armchair, his feature painting, a living wall, a tall plant and two lamps. It is a step above a C-suite office (4.0 m wide vs 2.65 m) and a step below the founder office (5.5 m), which stays the most prominent space. Click or tap him there to open his card. When his real status is idle he sits in his own armchair.
+- **Killua's corner office.** Killua (Lead Bot and Workforce Coordinator, see 1.4.1) sits in his own walled corner office at the far right of the back row. It has a lake blue rug and armchair, his feature painting, a living wall, a tall plant and two lamps. It is a step above a C-suite office (4.0 m wide vs 2.65 m) and a step below the founder office (5.5 m), which stays the most prominent space. Click or tap him there to open his card. When his real status is idle he sits in his own armchair.
 - **New palette, backed by research.** White oak, warm plaster, linen, a deep clay accent, sage and lake blue. Every hex, its reason and its source are in `docs/DESIGN.md` and `docs/decisions/0001-palette-and-layout-140.md`.
 - **Warm studio lighting.** The evening and night light is warmer but the fill stays up, so it never goes muddy.
 - **Original abstract art.** 16 series motifs plus a feature piece for Killua and a founder piece, all original compositions made from shapes and colors that hint at each series' mood, hung in a lounge gallery and around the offices. No official artwork, logos, symbols or character images. All of it is one 1024 px texture and one draw call.
@@ -17,7 +27,7 @@ A new interior. The office is a calm, warm studio after hours now, with a few pl
 ### Changed
 - **Kurapika is the Product Lead.** The Product Lead bot (same bot id) is Kurapika, from Hunter x Hunter, everywhere: roster, cards, search, the demo and the docs. Shikamaru and the Naruto painting are gone, so the gallery has 16 series motifs.
 - **Formal titles on cards.** C-suite cards show the formal title that matches each bot, such as Chief Design Officer. Tags and the roster keep the short form (CDO), and search finds both.
-- **Nobara and Izuku.** Nobara's title is X Strategy and Growth Lead. Izuku stays on the roster with no lane yet; his card says so, and his status is whatever he really pushes. The demo's sample "Drafting a post" line moved from Izuku to Nobara.
+- **Nobara and Izuku.** Nobara's title is X Strategy and Growth Lead. Izuku stays on the roster (his new lane is in 1.4.1), and his status is whatever he really pushes. The demo's sample "Drafting a post" line moved from Izuku to Nobara.
 - Break Room is now the **Cafe**. The Meeting Room and the Library swapped places so the quiet room sits at the far end.
 - My card reads "Founder office · Final say on every bot".
 - UI colors are updated to match the new palette. Every text pair is AA or better, the lowest is 5.44:1 (see `docs/UI-UX.md`). A new contrast check enforces it.

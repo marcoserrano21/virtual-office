@@ -29,11 +29,11 @@ Working bots type at their desks and waiting bots do a small look-busy loop ther
 |   [lamp] [desk]  Killua        |           |
 |                  (tag)   [lamp] (armchair) |
 |  plant     ~~~ lake blue rug ~~~            |
-|  ======== POINT GUARD (lettering) ======== |
+|  == LEAD BOT AND / WORKFORCE COORDINATOR == |
 |  [door]  glass front .....................  |
 +---------------------------------------------+
 ```
-Click or tap Killua to open his card (title: Point Guard, Product).
+Click or tap Killua to open his card (title: Lead Bot and Workforce Coordinator).
 
 ## Meeting Room with the reserved Yor spot (1.4.0)
 ```

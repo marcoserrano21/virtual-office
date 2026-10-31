@@ -31,7 +31,7 @@ Floor plan, seen from above. Back wall at the top, the open side faces you. This
 | Space | Size (floor units) | What makes it stand out |
 |---|---|---|
 | Founder office (Marco) | 5.5 wide | Most prominent: usage board, largest living wall, founder painting, leather armchair, warmest lamp. |
-| Point Guard office (Killua) | 4.0 wide | One step below: feature painting, living wall, lake blue rug and armchair, two lamps. |
+| Killua's corner office | 4.0 wide | One step below: feature painting, living wall, lake blue rug and armchair, two lamps. |
 | C-suite offices | 2.65 wide each (3.05 in 1.3.1) | One painting, walnut desk, lamp, low shelf. |
 
 Changes from 1.3.1: Break Room is now the Cafe. The Meeting Room took the old library corner and the Library took the old reading nook. The Yor spot (`YOR_CHAT_SPOT` in `src/scene/layout.ts`) is two chairs at a small round table in the Meeting Room, reserved, nothing built.

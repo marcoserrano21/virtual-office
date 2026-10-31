@@ -325,19 +325,19 @@ export const TEAM: TeamMember[] = [
   // ---------- Killua's corner office (1.4.0) ----------
   {
     botId: '7ddeb788-b1b2-4903-8730-18960736eaa5', key: 'killua', name: 'Killua', shortName: 'Killua', from: 'Hunter x Hunter',
-    title: 'Point Guard, Product', pronouns: 'he', color: 'black', department: 'Product', desk: 'Killua Office', accessory: 'clipboard',
+    title: 'Lead Bot and Workforce Coordinator', pronouns: 'he', color: 'black', department: 'Product', desk: 'Killua Office', accessory: 'clipboard',
     look: { hair: '#e9e7ee', pieces: ['short', 'spiky'] },
     reportsTo: 'marco', worksWith: [],
-    about: "Marco's lead bot. Runs point on product work, coordinates the team, and brings every plan to Marco for his OK.",
-    role: "Marco's lead bot. Runs point on product work and coordinates the team.",
+    about: "Marco's lead bot. Coordinates the bot team, routes each request to the bot that owns it, and brings every plan to Marco for his OK.",
+    role: "Lead Bot and Workforce Coordinator. Coordinates the bot team and routes each request to the bot that owns it.",
     responsibilities: [
-      'Runs point on product work',
-      'Coordinates the team',
+      'Coordinates the bot team',
+      'Routes each request to the bot that owns it',
       'Brings every plan to Marco for his OK',
     ],
     skills: [
       { name: 'Coordination', usedFor: 'Keeping the team pointed the same way' },
-      { name: 'Product work', usedFor: 'Running point day to day' },
+      { name: 'Routing', usedFor: 'Getting each request to the bot that owns it' },
     ],
   },
   // ---------- open floor ----------
@@ -450,18 +450,20 @@ export const TEAM: TeamMember[] = [
   },
   {
     botId: '6de33074-cad5-47b9-8f9a-e0d50d8f4ef0', key: 'izuku', name: 'Izuku Midoriya', shortName: 'Izuku', from: 'My Hero Academia',
-    title: 'X Growth Coach', subtitle: 'No lane yet', pronouns: 'he', color: 'green', department: 'Marketing', desk: 'Marketing', accessory: 'potted sprout',
+    title: 'Build Consistency Coach', pronouns: 'he', color: 'green', department: 'Operations', desk: 'Product', accessory: 'potted sprout',
     look: { hair: '#2e4a35', pieces: ['short', 'spiky'] },
-    reportsTo: 'denji', worksWith: [],
-    about: 'On the roster with no lane yet. Nobara covers X strategy and growth for now.',
-    role: 'No lane yet. Marco decides on a new lane for Izuku after Nobara has covered X on her own for a while.',
+    reportsTo: 'erwin', worksWith: [],
+    about: 'Helps Marco build on a steady rhythm, with small steps he can see working instead of plans that sit.',
+    role: "Build Consistency Coach under Erwin. Keeps Marco's build habit steady with small, visible steps and regular check-ins.",
     responsibilities: [
-      'No lane assigned yet',
+      'Turns plans into small steps Marco can see working',
+      'Checks in on what actually shipped',
+      'Flags when planning runs ahead of building',
     ],
     skills: [
-      { name: 'Growth plans', usedFor: 'Small steps that add up' },
-      { name: 'Analytics reading', usedFor: 'Learning from real numbers' },
-      { name: 'Coaching', usedFor: 'Keeping Marco posting with purpose' },
+      { name: 'Coaching', usedFor: 'Keeping Marco shipping, not just planning' },
+      { name: 'Small steps', usedFor: 'Something visible every session' },
+      { name: 'Check-ins', usedFor: 'A steady build rhythm' },
     ],
   },
   {

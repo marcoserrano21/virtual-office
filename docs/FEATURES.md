@@ -1,14 +1,14 @@
-# Features and the why behind them (1.4.0)
+# Features and the why behind them (1.4.1)
 
 Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
 
-## New in 1.4.0 (local preview, not deployed)
+## New in 1.4.0 and 1.4.1 (shipped Oct 30, 2026)
 
 ### A new interior: warm studio after hours
 A calm base of white oak, warm plaster, linen and glass with a few playful corners, a new palette chosen from research (the hex list, the reasoning and the sources are in `docs/DESIGN.md`), warm light in the evening that never turns muddy, plants and three living walls. Furniture is simpler, the art stayed.
 
 ### Killua's corner office
-Killua is "Point Guard, Product" now and has his own walled corner office at the far right of the back row: lake blue rug and armchair, his feature painting, a living wall, a tall plant and two lamps. It stands out a little more than a C-suite office and less than my founder office. Click or tap him there to open his card. When he's idle he relaxes in his armchair instead of walking to the lounge. Its outer wall folds down when you turn the camera past it, like the other walls.
+Killua, the Lead Bot and Workforce Coordinator, has his own walled corner office at the far right of the back row: lake blue rug and armchair, his feature painting, a living wall, a tall plant and two lamps. It stands out a little more than a C-suite office and less than my founder office. Click or tap him there to open his card. When he's idle he relaxes in his armchair instead of walking to the lounge. Its outer wall folds down when you turn the camera past it, like the other walls.
 
 ### Founder office
 My office is still the biggest and most prominent space: the usage board, the largest living wall, a founder painting with one small swatch per series, a leather armchair and the warmest lamp. My card reads "Founder office · Final say on every bot".

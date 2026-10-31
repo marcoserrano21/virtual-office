@@ -12,8 +12,8 @@
 - Waiting bots get "· waiting on Marco" on their tag.
 
 ## Bot card
-- Killua's card says "Point Guard, Product". Click or tap him in his corner office to open it.
-- My card says "Founder office · Final say on every bot".
+- Killua's card says "Lead Bot and Workforce Coordinator", and so does his office rug, on two lines. Click or tap him in his corner office to open it.
+- My card says "Founder, Serrano Studio · Final say on every bot".
 - The card always shows the bot's real pushed status, even when the bot is relaxing in the lounge or looking busy at a desk (see "Ambient motion, not status" below).
 - Click a bot. A card shows name, the formal title (Chief Design Officer rather than CDO; tags keep the short form), department, state, the line (typed out), and when it last changed in Eastern time.
 - "Open chat" opens the bot in the Grok Bot app.
@@ -40,8 +40,8 @@
 - Fetch failing: the header warning shows, the office keeps the last known state.
 
 ## Rooms (1.4.0)
-- Every room is named in its rug: Founder, the ten C-suite offices, Point Guard, the six pods, Lounge, Cafe, Scoop Station, Meeting Room and Library.
-- The Founder office is the most prominent space, Killua's Point Guard office the next, then the C-suite offices.
+- Every room is named in its rug: Founder, the ten C-suite offices, Killua's office (his formal title), the six pods, Lounge, Cafe, Scoop Station, Meeting Room and Library.
+- The Founder office is the most prominent space, Killua's corner office the next, then the C-suite offices.
 - Two chairs at a small table in the Meeting Room are reserved for a future web chat with Yor. Nothing is built there yet.
 
 ## Ambient motion, not status (1.4.0)

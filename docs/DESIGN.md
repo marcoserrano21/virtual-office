@@ -49,7 +49,7 @@ UI colors (`src/style.css`) follow the same family: paper #f1ebe1 (day) and #272
 
 ## Rooms (1.4.0)
 - **Founder office (Marco).** The most prominent space: the widest office, the usage board, the largest living wall, the founder artwork (one small swatch per series in a quiet grid), a leather armchair and the warmest lamp.
-- **Point Guard office (Killua).** A walled corner office at the far right of the back row, one step above the C-suite and below the founder office: wider than a C-suite office, a lake blue rug and armchair, his feature painting, a living wall, a tall plant, a desk lamp, a floor lamp and a window. He relaxes in his own armchair when his status is idle.
+- **Killua's corner office.** A walled corner office at the far right of the back row, one step above the C-suite and below the founder office: wider than a C-suite office, a lake blue rug and armchair, his feature painting, a living wall, a tall plant, a desk lamp, a floor lamp and a window. He relaxes in his own armchair when his status is idle.
 - **C-suite.** Ten walled offices with glass fronts. Walnut desk, lamp, low shelf, one painting each.
 - **Open floor.** Pods by department, unchanged in plan.
 - **Lounge.** Simple slab sofas around oak coffee tables, two floor lamps, plants, and a gallery wall with one small framed motif per series, hung in two rows between the left wall windows.

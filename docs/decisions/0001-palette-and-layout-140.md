@@ -1,6 +1,6 @@
 # 0001: Palette, layout and ambient motion for 1.4.0
 
-Status: proposed (local preview, not deployed). Date: Oct 30, 2026.
+Status: accepted (shipped in 1.4.0, Oct 30, 2026). Date: Oct 30, 2026.
 
 ## Context
 Round 4 asked for a calmer, warmer interior: "warm studio after hours". A calm Apple Park style base (white oak, glass, soft neutrals) with a few playful corners, a new palette backed by research, plants and living walls, art inspired by each bot's anime without copying anything, and four shared rooms: a lounge, a cafe with a coffee bar, a meeting room with a whiteboard wall and a library with a quiet nook. Killua (lead bot) gets his own walled corner office. Everything has to fit the phone budget (under 100 draw calls, load under 3 s) and nothing may fake status.

@@ -71,7 +71,7 @@ const OFFICE_RUGS = [R.clay, R.sage, R.stone, R.oat];
 export const ZONES: Zone[] = [
   z('Corner Office', 'Founder', { x0: -17.7, z0: -11.75, x1: -12.8, z1: -7.15 }, R.oat, 'dept', 'back'),
   ...OFFICES.map((o, i) => z(o.id, o.id.replace(' Office', ''), { x0: o.x0 + 0.22, z0: -11.6, x1: o.x1 - 0.22, z1: -7.15 }, OFFICE_RUGS[i % 4], 'office', 'back')),
-  z('Killua Office', 'Point Guard', { x0: KILLUA_OFFICE.x0 + 0.22, z0: -11.7, x1: KILLUA_OFFICE.x1 - 0.22, z1: -7.15 }, R.lake, 'office', 'back'),
+  z('Killua Office', 'Lead Bot and\nWorkforce Coordinator', { x0: KILLUA_OFFICE.x0 + 0.22, z0: -11.7, x1: KILLUA_OFFICE.x1 - 0.22, z1: -7.15 }, R.lake, 'office', 'back'),
   z('Marketing', 'Marketing', { x0: -17.75, z0: -5.5, x1: -10.6, z1: 1.9 }, R.sage, 'dept', 'middle'),
   z('Product', 'Product', { x0: -9.6, z0: -5.5, x1: -5.6, z1: 1.9 }, R.clay, 'dept', 'middle'),
   z('Clients', 'Clients', { x0: -5.2, z0: -5.5, x1: -2.4, z1: 1.9 }, R.oat, 'dept', 'middle'),
@@ -128,7 +128,7 @@ function spread(x0: number, x1: number, n: number): number[] {
 
 export const POD_DESK_X: Partial<Record<DeskZone, number[]>> = {
   Marketing: spread(-17.75, -10.6, 4),
-  Product: [-7.6],
+  Product: [-8.3, -6.9],
   Clients: [-4.5, -3.1],
   Engineering: [-0.9, 1.3],
   Design: spread(2.8, 8.6, 3),

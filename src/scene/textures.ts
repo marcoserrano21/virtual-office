@@ -152,24 +152,29 @@ function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number,
     g.lineTo(W - inset * 2.4, bandTop + 0.08 * ppu);
     g.stroke();
     g.globalAlpha = 1;
-    const text = zone.label.toUpperCase();
-    let size = 0.34 * ppu;
+    // A label may hold one line break (Killua's formal title); two lines share one size.
+    const lines = zone.label.toUpperCase().split('\n');
+    let size = (lines.length > 1 ? 0.26 : 0.34) * ppu;
     const maxW = W - inset * 5;
     const tracking = 0.18;
-    const measure = () => {
+    const measure = (text: string) => {
       g.font = `600 ${size}px ${SANS}`;
       return g.measureText(text).width + tracking * size * (text.length - 1);
     };
-    while (measure() > maxW && size > 8) size *= 0.95;
-    const total = measure();
+    const widest = () => Math.max(...lines.map(measure));
+    while (widest() > maxW && size > 8) size *= 0.95;
     g.fillStyle = zone.ink;
     g.globalAlpha = 0.82;
     g.textBaseline = 'middle';
-    let x = (W - total) / 2;
-    for (const ch of text) {
-      g.fillText(ch, x, bandMid);
-      x += g.measureText(ch).width + tracking * size;
-    }
+    lines.forEach((text, li) => {
+      const total = measure(text);
+      const y = bandMid + (li - (lines.length - 1) / 2) * size * 1.3;
+      let x = (W - total) / 2;
+      for (const ch of text) {
+        g.fillText(ch, x, y);
+        x += g.measureText(ch).width + tracking * size;
+      }
+    });
     // fibers over the letters so they read as woven, not printed
     g.globalAlpha = 1;
     g.fillStyle = pile;

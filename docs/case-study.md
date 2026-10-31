@@ -3,7 +3,7 @@
 Step inside. 25 bots, one domain, zero misses.
 
 ## The problem
-I run a product design and dev studio with a team of 25 bots. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
+I run Serrano Studio, a product design and dev studio, with a team of 25 bots. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
 
 So I built an office. Every bot has a desk. When one's working it sits at its desk, when it needs me it gets a "waiting on Marco" tag, when it's done it walks a folder to my corner office and goes to chill in the lounge. One look and I know what's up.
 

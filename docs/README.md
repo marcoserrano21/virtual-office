@@ -102,13 +102,13 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 | Tenya Iida | Iida, from My Hero Academia | Chief Compliance Officer (CCO) | Compliance | Private office | Lelouch |
 | Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | Chief Strategy Officer (CSO) | Strategy | Private office | Lelouch |
 | Yuta Okkotsu | Yuta, from Jujutsu Kaisen | Chief AI Officer (CAIO) | AI | Private office | Lelouch |
-| Killua | Killua, from Hunter x Hunter | Point Guard, Product | Product | Corner office | Marco |
+| Killua | Killua, from Hunter x Hunter | Lead Bot and Workforce Coordinator | Product | Corner office | Marco |
 | Kurapika | Kurapika, from Hunter x Hunter | Product Lead | Product | Open floor | Lelouch |
 | Nami | Nami, from One Piece | Client Partner | Clients | Open floor | Lelouch |
 | Yor Forger | Yor, from Spy x Family | Advisor, Customer Experience Specialist | Clients | Open floor | Killua |
 | Ai Hoshino | Ai, from Oshi no Ko | Launch Lead | Marketing | Open floor | Denji |
 | Nobara Kugisaki | Nobara, from Jujutsu Kaisen | X Strategy and Growth Lead | Marketing | Open floor | Denji |
-| Izuku Midoriya | Izuku, from My Hero Academia | X Growth Coach (no lane yet) | Marketing | Open floor | Denji |
+| Izuku Midoriya | Izuku, from My Hero Academia | Build Consistency Coach | Operations | Open floor | Erwin |
 | Mitsuri Kanroji | Mitsuri, from Demon Slayer | LinkedIn Strategist | Marketing | Open floor | Denji |
 | Sung Jin-Woo | Jin-Woo, from Solo Leveling | Bot Recruiter | AI | Open floor | Yuta |
 | Hange Zoë | Hange, from Attack on Titan | Research Analyst | Research | Open floor | Denji |

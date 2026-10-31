@@ -23,7 +23,7 @@ export const ABOUT_ME = {
   headline: 'Clean UI, no cap.',
   lines: [
     'Filipino product designer and developer. Orlando, from 805 to the world.',
-    `Runs a product design and dev studio with a ${BOT_COUNT}-bot team. Welcome to his Domain Expansion.`,
+    `Runs Serrano Studio, a product design and dev studio with a ${BOT_COUNT}-bot team. Welcome to his Domain Expansion.`,
     'Full Sail University, Digital Marketing, class of 2027.',
     'Minimalist, award-level UI or nothing. AI slop gets left on read.',
   ],

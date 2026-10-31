@@ -388,7 +388,7 @@ for (const v of VIEWS) {
   await page.waitForTimeout(900);
   // every tab of the card for these bots, plus Marco's own card
   r3.cards = {};
-  for (const n of ['lelouch', 'gojo', 'rohan', 'yor', 'marco']) {
+  for (const n of ['lelouch', 'gojo', 'rohan', 'yor', 'killua', 'izuku', 'marco']) {
     const id = n === 'marco' ? 'marco' : (await byName(n)).botId;
     await page.evaluate((id) => window.__office.openCard(id), id);
     await page.waitForTimeout(1300);
