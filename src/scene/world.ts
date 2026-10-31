@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { P, mat, glow, box, cyl, at } from './materials';
-import { woodFloor, rugAtlas, plasterTexture, fabricTexture, artTexture, rng, UsageBoard, RUG_PPU, CPU_2D, type RugItem } from './textures';
+import { woodFloor, rugAtlas, plasterTexture, fabricTexture, artAtlas, motifKey, MOTIFS, rng, UsageBoard, RUG_PPU, CPU_2D, type RugItem } from './textures';
+import { TEAM } from '../team';
 import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, type DeskSpec, type Rect,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE,
+  type DeskSpec, type Rect,
 } from './layout';
 
 export interface World {
@@ -188,15 +190,13 @@ function fabricMat(color: string) {
 function sofa(len: number, color: string) {
   const fab = fabricMat(color);
   const fabDark = fabricMat(tint(color, 0.88));
+  // 1.4.0: simplified to five soft blocks (one seat slab, no legs, no split cushions).
   const g = new THREE.Group();
-  g.add(at(rbox(len, 0.16, 0.8, fabDark, 0.05), 0, 0.12, 0));
-  const cushions = Math.max(1, Math.round(len / 1.25));
-  const cw = (len - 0.3) / cushions;
-  for (let i = 0; i < cushions; i++) g.add(at(rbox(cw - 0.03, 0.09, 0.62, fab, 0.04), -len / 2 + 0.15 + cw * (i + 0.5), SOFA_H - 0.04, 0.06));
+  g.add(at(rbox(len, 0.18, 0.8, fabDark, 0.05), 0, 0.09, 0));
+  g.add(at(rbox(len - 0.3, 0.08, 0.62, fab, 0.04), 0, SOFA_H - 0.04, 0.06));
   g.add(at(rbox(len, 0.4, 0.2, fab, 0.07), 0, 0.39, -0.31));
-  g.add(at(rbox(0.16, 0.28, 0.8, fabDark, 0.06), -len / 2 + 0.06, 0.28, 0));
-  g.add(at(rbox(0.16, 0.28, 0.8, fabDark, 0.06), len / 2 - 0.06, 0.28, 0));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(box(0.03, 0.05, 0.03, METAL), sx * (len / 2 - 0.08), 0.025, sz * 0.32));
+  g.add(at(rbox(0.16, 0.3, 0.8, fabDark, 0.06), -len / 2 + 0.06, 0.27, 0));
+  g.add(at(rbox(0.16, 0.3, 0.8, fabDark, 0.06), len / 2 - 0.06, 0.27, 0));
   return g;
 }
 
@@ -263,16 +263,50 @@ function tableLamp() {
   return g;
 }
 
+/**
+ * Every piece of art and every living-wall panel samples one atlas through one material,
+ * so all of it bakes into a single draw call (see docs/perf-budget.md).
+ */
+let ART_MAT: THREE.Material | null = null;
+function artPlane(w: number, h: number, key: string) {
+  const atlas = artAtlas();
+  ART_MAT ??= mat('#ffffff', { map: atlas.texture, key: 'art-atlas' });
+  const geo = new THREE.PlaneGeometry(w, h);
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  const q = atlas.cell(key);
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, q.u0 + uv.getX(k) * (q.u1 - q.u0), q.v0 + uv.getY(k) * (q.v1 - q.v0));
+  return new THREE.Mesh(geo, ART_MAT);
+}
+
 /** Framed art: thin black or oak frame with a linen mat. Wall mounted, faces +z. */
-function frameArt(w: number, h: number, seed: number, frame: string = METAL) {
+function frameArt(w: number, h: number, key: string, frame: string = METAL) {
   const g = new THREE.Group();
   g.add(at(box(w, h, 0.03, frame), 0, 0, 0));
   g.add(at(box(w - 0.04, h - 0.04, 0.01, P.paper), 0, 0, 0.012));
-  const pic = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.7, h * 0.7), mat('#ffffff', { map: artTexture(seed, 240, Math.round((240 * h) / w)), key: 'art' + seed }));
+  const pic = artPlane(w * 0.74, h * 0.74, key);
   pic.position.z = 0.019;
   g.add(pic);
   return g;
 }
+
+/** Living wall: a planted panel in a slim oak frame with a planter trough. Faces +z. */
+function livingWall(w: number, h: number) {
+  const g = new THREE.Group();
+  g.add(at(box(w + 0.06, h + 0.06, 0.04, P.wood), 0, 0, 0));
+  const face = artPlane(w, h, 'living');
+  face.position.z = 0.025;
+  g.add(face);
+  g.add(at(box(w + 0.06, 0.12, 0.16, P.woodDark), 0, -h / 2 - 0.06, 0.06));
+  for (let i = 0; i < Math.round(w / 0.3); i++) g.add(at(leafBall(0.09, LEAVES[i % 3]), -w / 2 + 0.15 + i * 0.3, -h / 2 + 0.02, 0.1));
+  return g;
+}
+
+/** Series for the bot whose desk is in this zone (blank when none). */
+const motifFor = (deskZone: string) => {
+  const m = TEAM.find((t) => t.desk === deskZone && t.from);
+  const k = m ? motifKey(m.from) : '';
+  return k in MOTIFS ? k : 'living';
+};
 
 /** A wall run with black steel framed windows. Along local x, inner face at z = +0.15. */
 function wallRun(len: number, windows: [number, number][], plaster: THREE.Material, sky: THREE.Material) {
@@ -480,9 +514,6 @@ export const pause = (): Promise<void> => new Promise((resolve) => {
   else setTimeout(resolve, 0);
 });
 
-/** Art reuses a few seeds so pieces share textures and merge into fewer draw calls. */
-const ART_SEEDS = [77, 41, 52, 9];
-
 /** Felt acoustic panels: three soft slabs on a wall. */
 function acoustic(color: string) {
   const g = new THREE.Group();
@@ -532,7 +563,7 @@ export async function buildWorld(): Promise<World> {
 
   // Every rug, including the round one in the reading nook, comes from one atlas and
   // one material, so they all bake into a single draw call.
-  const NOOK = { x: 15.2, z: 6.4, r: 2.1 };
+  const NOOK = { x: 15.3, z: 6.9, r: 1.45 };
   {
     const items: RugItem[] = ZONES.map((zone) => ({ zone, w: zone.rect.x1 - zone.rect.x0, d: zone.rect.z1 - zone.rect.z0 }));
     items.push({ round: true, w: NOOK.r * 2, d: NOOK.r * 2 });
@@ -546,7 +577,7 @@ export async function buildWorld(): Promise<World> {
       const rug = new THREE.Mesh(geo, rugMat);
       rug.rotation.x = -Math.PI / 2;
       if (it.zone) rug.position.set((it.zone.rect.x0 + it.zone.rect.x1) / 2, 0.006, (it.zone.rect.z0 + it.zone.rect.z1) / 2);
-      else rug.position.set(NOOK.x, 0.006, NOOK.z);
+      else rug.position.set(NOOK.x, 0.009, NOOK.z);
       root.add(rug);
     });
   }
@@ -555,25 +586,36 @@ export async function buildWorld(): Promise<World> {
   // walls: one window per private office, one in Marco's office
   const plaster = mat('#ffffff', { map: plasterTexture(P.wall, 5, [6, 1]), key: 'plaster' });
   const sky = skyMaterial();
-  const backWins: [number, number][] = [[-16.6, 1.4], ...OFFICES.map((o) => [o.cx, 1.4] as [number, number])];
+  // 1.4.0: narrower C-suite windows (the offices are narrower), a wider one for Killua
+  const backWins: [number, number][] = [[-16.6, 1.4], ...OFFICES.map((o) => [o.cx, 1.0] as [number, number]), [KILLUA_OFFICE.x1 - 1.0, 1.2]];
   const back = wallRun(W + 0.3, backWins, plaster, sky);
   back.position.set(CX, 0, FLOOR.z0 - 0.15);
   // Each outer wall lives in its own group with everything hung on it, so the cutaway can
   // fold the whole wall down in one go (see docs/DESIGN.md, "Walls in the 360 view").
-  const backWall = new THREE.Group(), leftWall = new THREE.Group(), suite = new THREE.Group();
-  for (const g of [backWall, leftWall, suite]) { g.userData.dynamic = true; g.userData.keep = true; root.add(g); }
+  const backWall = new THREE.Group(), leftWall = new THREE.Group(), rightWall = new THREE.Group(), suite = new THREE.Group();
+  for (const g of [backWall, leftWall, rightWall, suite]) { g.userData.dynamic = true; g.userData.keep = true; root.add(g); }
   backWall.add(back);
   // left wall runs along z; local x maps to world z = CZ - x
   const left = wallRun(D, [[CZ - 7.0, 2.2], [CZ + 1.8, 2.0], [CZ + 9.6, 1.8]], plaster, sky);
   left.rotation.y = Math.PI / 2;
   left.position.set(FLOOR.x0 - 0.15, 0, CZ);
   leftWall.add(left);
+  // 1.4.0: a short right wall closes Killua's corner office (back to the glass front only).
+  // Local x maps to world z here (rotation -90 degrees), inner face toward the room.
+  const RW_LEN = GLASS.z - FLOOR.z0 + 0.3, RW_Z = (FLOOR.z0 - 0.3 + GLASS.z) / 2;
+  const RIGHT_WIN = { z: -8.7, w: 1.3 };
+  const right = wallRun(RW_LEN, [[RIGHT_WIN.z - RW_Z, RIGHT_WIN.w]], plaster, sky);
+  right.rotation.y = -Math.PI / 2;
+  right.position.set(FLOOR.x1 + 0.15, 0, RW_Z);
+  rightWall.add(right);
   // Curbs stay put when a wall folds down, so the room still has an edge. They sit inside
   // the wall, so they never show while the wall is up.
   root.add(at(box(W + 0.26, 0.3, 0.27, plaster), CX, 0.15, FLOOR.z0 - 0.15));
   root.add(at(box(W + 0.26, 0.03, 0.28, P.wallShade), CX, 0.31, FLOOR.z0 - 0.15));
   root.add(at(box(0.27, 0.3, D - 0.04, plaster), FLOOR.x0 - 0.15, 0.15, CZ));
   root.add(at(box(0.28, 0.03, D - 0.04, P.wallShade), FLOOR.x0 - 0.15, 0.31, CZ));
+  root.add(at(box(0.27, 0.3, RW_LEN - 0.04, plaster), FLOOR.x1 + 0.15, 0.15, RW_Z));
+  root.add(at(box(0.28, 0.03, RW_LEN - 0.04, P.wallShade), FLOOR.x1 + 0.15, 0.31, RW_Z));
 
   // glass: Marco's corner office plus the ten office fronts, black steel frames.
   // One shared glass material, so every pane bakes into one transparent draw call.
@@ -604,7 +646,7 @@ export async function buildWorld(): Promise<World> {
     };
     frame(GLASS.x, FLOOR.z0, GLASS.x, GLASS.z);
     frame(FLOOR.x0, GLASS.z, GLASS.x, GLASS.z, [GLASS.doorX0 - FLOOR.x0, GLASS.doorX1 - FLOOR.x0]);
-    for (const o of OFFICES) frame(o.x0, GLASS.z, o.x1, GLASS.z, [o.doorX0 - o.x0, o.doorX1 - o.x0]);
+    for (const o of [...OFFICES, KILLUA_OFFICE]) frame(o.x0, GLASS.z, o.x1, GLASS.z, [o.doorX0 - o.x0, o.doorX1 - o.x0]);
     suite.add(g);
   }
 
@@ -613,7 +655,8 @@ export async function buildWorld(): Promise<World> {
   {
     const len = GLASS.z - FLOOR.z0;
     const PH = 1.05;
-    for (const x of [...OFFICES.slice(0, -1).map((o) => o.x1), FLOOR.x1 - 0.06]) {
+    // the last one (x = 14) is the shared wall with Killua's office
+    for (const x of OFFICES.map((o) => o.x1)) {
       const wall = group(at(box(0.1, PH, len, P.wall), 0, PH / 2, 0), at(box(0.15, 0.045, len + 0.04, P.wood), 0, PH + 0.02, 0));
       suite.add(at(wall, x, 0, FLOOR.z0 + len / 2));
     }
@@ -630,12 +673,14 @@ export async function buildWorld(): Promise<World> {
     pools.push({ x: MARCO_DESK.x - 0.8, z: MARCO_DESK.z, r: 1.3, a: 0.16 });
     root.add(at(books(91, 3), MARCO_DESK.x + 0.55, DESK_H, MARCO_DESK.z - 0.2, 0.2));
     put(shelving(1.6, 1.9, 4), -17.78, -9.4, Math.PI / 2, 'Marco shelf');
-    put(tallPlant(12, P.stoneware), -17.4, -11.55, 0, 'plant');
     put(bush(13, P.terra, 0.8), -12.95, -11.55, 0, 'plant');
     put(armchair(P.leather), -13.3, -9.9, -Math.PI / 2, 'Marco armchair');
     put(floorLamp(1.45), -17.35, -8.6, 0, 'lamp');
     pools.push({ x: -17.25, z: -8.55, r: 1.6, a: 0.2 });
-    leftWall.add(at(frameArt(0.8, 0.6, ART_SEEDS[0], P.wood), FLOOR.x0 + 0.02, 1.7, -11.3, Math.PI / 2));
+    // Founder emphasis (1.4.0): the largest living wall, the founder art piece and two warm
+    // lamp pools. Marco's office stays the most prominent space; Killua's is a step below.
+    leftWall.add(at(livingWall(1.25, 1.55), FLOOR.x0 + 0.03, 1.45, -11.0, Math.PI / 2));
+    put(frameArt(1.5, 0.95, 'founder', P.wood), -12.62, -9.4, -Math.PI / 2, '', 1.55);
     // low smoked-oak credenza under the usage board
     put(credenza(2.2), -14.25, -11.62, 0, 'credenza');
     root.add(at(tableLamp(), -15.05, 0.55, -11.62));
@@ -674,26 +719,38 @@ export async function buildWorld(): Promise<World> {
   const clock = clockFace();
   OFFICES.forEach((o, i) => {
     put(shelving(1.2, 0.9, 100 + i, 0.3), o.x0 + 0.24, -10.9, Math.PI / 2, 'office shelf');
-    put(i % 2 ? snakePlant(110 + i, P.stoneware) : bush(110 + i, P.terra, 0.75), o.x1 - 0.32, -11.6, 0, 'plant');
-    root.add(at(deskLamp(), o.cx - 0.85, DESK_H, OFFICE_DESK_Z - 0.16));
-    pools.push({ x: o.cx - 0.85, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
-    // back wall: a print on one side of the window, felt panels on the other
-    if (o.id === 'COO Office') backWall.add(at(clock.g, o.cx - 1.1, 1.75, wallZ + 0.02));
-    else if (i % 2 === 0) backWall.add(at(frameArt(0.5, 0.65, ART_SEEDS[i % ART_SEEDS.length]), o.cx - 1.1, 1.6, wallZ));
-    else {
-      const panels = acoustic(i % 4 === 1 ? P.sage : P.oat);
-      panels.scale.x = 0.62;
-      backWall.add(at(panels, o.cx - 1.08, 1.55, wallZ + 0.03));
-    }
+    const prop = o.id === 'CSO Office' || o.id === 'CDO Office';
+    if (!prop) put(i % 2 ? snakePlant(110 + i, P.stoneware) : bush(110 + i, P.terra, 0.75), o.x1 - 0.3, -11.6, 0, 'plant');
+    root.add(at(deskLamp(), o.cx - 0.8, DESK_H, OFFICE_DESK_Z - 0.16));
+    pools.push({ x: o.cx - 0.8, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
+    // back wall: the occupant's abstract series motif beside the window (1.4.0)
+    backWall.add(at(frameArt(0.42, 0.56, motifFor(o.id)), o.cx - 0.85, 1.65, wallZ));
+    if (o.id === 'COO Office') backWall.add(at(clock.g, o.cx + 0.88, 1.75, wallZ + 0.02));
     root.add(at(books(120 + i, 2), o.x0 + 0.24, 0.94, -10.6, Math.PI / 2));
   });
   {
     const cso = OFFICES.find((o) => o.id === 'CSO Office')!;
-    put(telescope(), cso.cx + 1.0, -11.25, -0.6, 'telescope');
+    put(telescope(), cso.cx + 0.85, -11.1, -0.6, 'telescope');
     const ceo = OFFICES.find((o) => o.id === 'CEO Office')!;
-    root.add(at(trophy(), ceo.cx + 0.25, DESK_H, OFFICE_DESK_Z - 0.15));
+    root.add(at(trophy(), ceo.cx + 0.2, DESK_H, OFFICE_DESK_Z - 0.15));
     const cdo = OFFICES.find((o) => o.id === 'CDO Office')!;
-    put(easel(), cdo.cx + 1.0, -11.2, -0.4, 'easel');
+    put(easel(), cdo.cx + 0.85, -11.1, -0.4, 'easel');
+  }
+
+  // ---- Killua's corner office (1.4.0): warm and simple, a step below the founder office ----
+  // Lake-blue rug and armchair, his feature motif on the back wall, a living wall on the
+  // right wall, one tall plant and a reading lamp. No usage board, no second art piece.
+  {
+    const K = KILLUA_OFFICE;
+    backWall.add(at(frameArt(1.1, 0.8, 'feature:' + motifFor('Killua Office'), P.wood), K.x0 + 1.15, 1.65, wallZ));
+    rightWall.add(at(livingWall(1.15, 1.25), FLOOR.x1 - 0.03, 1.5, -11.05, -Math.PI / 2));
+    put(tallPlant(170, P.stoneware, 1.45), K.x0 + 0.42, -11.5, 0, 'plant');
+    put(armchair(P.lake), KILLUA_CHAIR.x, KILLUA_CHAIR.z, KILLUA_CHAIR.facing, 'Killua armchair');
+    put(floorLamp(1.4), FLOOR.x1 - 0.42, -9.85, 0, 'lamp');
+    pools.push({ x: FLOOR.x1 - 0.6, z: -9.5, r: 1.5, a: 0.18 });
+    root.add(at(deskLamp(), K.cx - 0.6, DESK_H, OFFICE_DESK_Z - 0.16));
+    pools.push({ x: K.cx - 0.6, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
+    root.add(at(books(171, 3), K.cx + 0.25, DESK_H, OFFICE_DESK_Z - 0.2, 0.25));
   }
   await pause();
 
@@ -715,7 +772,7 @@ export async function buildWorld(): Promise<World> {
   put(bush(24, P.stoneware, 0.85), 17.2, -4.8, 0, 'plant');
   // soft dividers between pods, ending well before the lettering band
   for (const [i, x] of [-5.4, -2.2, 2.6].entries()) put(planter(4.6, 140 + i), x, -2.4, 0, 'planter');
-  leftWall.add(at(frameArt(0.7, 0.9, ART_SEEDS[2]), FLOOR.x0 + 0.02, 1.55, -2.2, Math.PI / 2));
+  leftWall.add(at(frameArt(0.62, 0.82, motifFor('Marketing')), FLOOR.x0 + 0.02, 1.55, -3.35, Math.PI / 2));
   leftWall.add(at(acoustic(P.sage), FLOOR.x0 + 0.03, 1.5, -4.4, Math.PI / 2));
   await pause();
 
@@ -736,23 +793,41 @@ export async function buildWorld(): Promise<World> {
   put(tallPlant(25, P.stoneware, 1.7), -16.85, 8.3, 0, 'plant');
   put(bush(26, P.terra, 0.9), -8.1, 3.45, 0, 'plant');
   put(tallPlant(27, P.charcoal, 1.0), -17.4, 2.55, 0, 'plant');
-  leftWall.add(at(frameArt(1.2, 0.8, ART_SEEDS[3], P.wood), FLOOR.x0 + 0.02, 1.6, 3.0, Math.PI / 2));
-  leftWall.add(at(acoustic(P.oat), FLOOR.x0 + 0.03, 1.5, 5.6, Math.PI / 2));
+  // Gallery wall (1.4.0): one small framed motif per series, hung salon style in two rows
+  // between the left-wall windows. All original abstract compositions, one draw call.
+  {
+    const keys = Object.keys(MOTIFS);
+    // Wall clear between the window at z -2.8..-0.8 and the one at z 5.9..8.1 (frames are 0.4 wide).
+    const cols = Math.ceil(keys.length / 2), z0 = 0.0, z1 = 5.6, step = (z1 - z0) / (cols - 0.5);
+    keys.forEach((k, i) => {
+      const col = i % cols, row = Math.floor(i / cols);
+      const h = 0.5 + ((i * 7) % 3) * 0.06;
+      leftWall.add(at(frameArt(0.4, h, k, row ? P.wood : METAL), FLOOR.x0 + 0.02, row ? 1.4 : 2.06, z0 + col * step + (row ? step / 2 : 0), Math.PI / 2));
+    });
+  }
 
-  // ---- break room ----
+  // ---- cafe: a coffee bar (oak top, sage front), stools at a round table ----
   {
     const counter = new THREE.Group();
     counter.add(at(box(3.2, 0.62, 0.62, P.sageDark), 0, 0.31, 0));
-    counter.add(at(box(3.24, 0.04, 0.66, P.stoneware), 0, 0.64, 0));
-    for (let i = 0; i < 4; i++) counter.add(at(box(0.012, 0.5, 0.005, tint(P.sageDark, 0.85)), -1.2 + i * 0.8, 0.31, 0.312));
-    put(counter, -5.5, 3.55, Math.PI, 'counter');
+    counter.add(at(box(3.24, 0.04, 0.66, P.woodLight), 0, 0.64, 0));
+    counter.add(at(box(3.2, 0.06, 0.02, P.brass), 0, 0.08, 0.32));
+    put(counter, -5.5, 3.55, Math.PI, 'coffee bar');
     const machine = new THREE.Group();
-    machine.add(at(rbox(0.3, 0.36, 0.3, METAL, 0.03), 0, 0.18, 0));
-    machine.add(at(cyl(0.05, 0.05, 0.03, P.brass, 8), 0, 0.37, 0));
-    root.add(at(machine, -6.5, 0.66, 3.5));
-    root.add(at(mug(P.cream), -6.1, 0.66, 3.45));
-    root.add(at(mug(P.terra), -5.95, 0.66, 3.55));
-    root.add(at(bush(40, P.stoneware, 0.35), -4.5, 0.66, 3.55));
+    machine.add(at(rbox(0.42, 0.34, 0.3, P.cream, 0.04, 2), 0, 0.17, 0));
+    machine.add(at(box(0.36, 0.04, 0.2, METAL), 0, 0.02, 0.06));
+    machine.add(at(cyl(0.03, 0.03, 0.08, P.brass, 8), -0.08, 0.3, 0.12));
+    machine.add(at(cyl(0.03, 0.03, 0.08, P.brass, 8), 0.08, 0.3, 0.12));
+    root.add(at(machine, -6.55, 0.66, 3.5));
+    const grinder = group(at(cyl(0.07, 0.08, 0.2, METAL, 10), 0, 0.1, 0), at(cyl(0.06, 0.03, 0.12, P.woodDark, 10), 0, 0.26, 0));
+    root.add(at(grinder, -6.05, 0.66, 3.45));
+    for (const [i, c] of [P.cream, P.terra, P.lake].entries()) root.add(at(mug(c), -5.6 + i * 0.13, 0.66, 3.55));
+    const dome = group(at(cyl(0.16, 0.16, 0.02, P.woodLight, 14), 0, 0.01, 0), at(new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(P.cream)), 0, 0.02, 0));
+    root.add(at(dome, -5.05, 0.66, 3.5));
+    root.add(at(bush(40, P.stoneware, 0.35), -4.4, 0.66, 3.55));
+    root.add(at(bush(44, P.terra, 0.3), -3.95, 0.66, 3.5));
+    root.add(at(deskLamp(), -4.75, 0.66, 3.4));
+    pools.push({ x: -5.5, z: 4.1, r: 1.5, a: 0.14 });
     const fridge = group(at(rbox(0.72, 1.6, 0.68, P.cream, 0.04), 0, 0.8, 0), at(box(0.03, 0.4, 0.03, P.brass), 0.28, 1.1, 0.35));
     put(fridge, -2.38, 4.7, -Math.PI / 2, 'fridge');
     const table = new THREE.Group();
@@ -774,7 +849,7 @@ export async function buildWorld(): Promise<World> {
     pools.push({ x: BREAK_TABLE.x, z: BREAK_TABLE.z, r: 1.5, a: 0.12 });
   }
 
-  // ---- TVs (two in the lounge, one in the break room) ----
+  // ---- TVs (two in the lounge, one in the cafe) ----
   // A low wood stand with a thin dark set on top. The screens share one material, so all
   // three merge into a single draw call, and the picture is redrawn on the slow tick.
   const tvFeed = new TvFeed();
@@ -826,30 +901,59 @@ export async function buildWorld(): Promise<World> {
     root.add(at(books(43, 3), 4.9, DESK_H, 5.25, -0.2));
   }
 
-  // ---- library corner: low shelves (nothing tall near the aisle), a bench, a lamp ----
+  // ---- meeting room (1.4.0): whiteboard wall, a six-seat table, the reserved Yor spot ----
   {
-    put(shelving(1.8, 0.9, 150, 0.3), 8.9, 4.75, 0, 'library shelf');
-    put(shelving(1.8, 0.9, 151, 0.3), 11.3, 4.75, 0, 'library shelf');
-    const bench = group(at(rbox(1.6, 0.06, 0.42, P.wood, 0.02), 0, 0.3, 0), at(rbox(1.5, 0.08, 0.36, P.linen, 0.03), 0, 0.37, 0));
-    for (const sx of [-1, 1]) bench.add(at(box(0.04, 0.28, 0.36, METAL), sx * 0.7, 0.14, 0));
-    put(bench, 10.1, 6.6, 0, 'library bench');
-    put(floorLamp(1.5), 8.1, 8.7, 0, 'lamp');
-    pools.push({ x: 8.2, z: 8.5, r: 1.7, a: 0.2 });
-    put(tallPlant(152, P.terra, 1.5), 12.2, 8.9, 0, 'plant');
-    put(smallPlant(153), 7.9, 6.3, 0, 'plant');
+    // Freestanding whiteboard wall, kept low (1.3 m) so it never hides the Bot Lab lettering.
+    const wb = new THREE.Group();
+    const WB_W = 4.2, WB_H = 1.3;
+    wb.add(at(box(WB_W, WB_H, 0.1, P.wallShade), 0, WB_H / 2, 0));
+    wb.add(at(box(WB_W + 0.04, 0.04, 0.14, P.wood), 0, WB_H + 0.02, 0));
+    wb.add(at(box(2.7, 0.78, 0.02, P.whiteboard), -0.55, 0.82, 0.06));
+    wb.add(at(box(2.7, 0.025, 0.05, P.charcoal), -0.55, 0.42, 0.08));
+    // marker sketches: plain strokes and boxes, no words
+    for (const [x, y, w, c] of [[-1.5, 1.0, 0.6, P.ink], [-1.5, 0.9, 0.42, P.ink], [-0.65, 1.02, 0.5, P.lake], [0.15, 0.92, 0.6, P.terra], [-0.9, 0.72, 1.2, P.sageDark]] as const)
+      wb.add(at(box(w, 0.016, 0.004, c), x, y, 0.072));
+    for (const x of [-1.65, -0.95, -0.25]) wb.add(at(box(0.32, 0.2, 0.004, P.lake), x, 0.62, 0.071).translateZ(0));
+    wb.add(at(livingWall(1.15, 0.95), 1.47, 0.72, 0.06));
+    put(wb, 10.1, 3.6, 0, 'whiteboard wall');
+    const t = MEETING_TABLE;
+    const table = group(at(rbox(t.w, 0.045, t.d, P.woodLight, 0.02), 0, DESK_H - 0.02, 0));
+    for (const sx of [-1, 1]) table.add(at(box(0.05, DESK_H - 0.04, t.d - 0.2, METAL), sx * (t.w / 2 - 0.2), (DESK_H - 0.04) / 2, 0));
+    table.add(at(vase(), 0.0, DESK_H, 0));
+    put(table, t.x, t.z, 0, 'meeting table');
+    for (const dx of [-0.7, 0, 0.7]) {
+      put(chair(P.oat), t.x + dx, t.z - 0.7, 0, 'meeting chair');
+      put(chair(P.oat), t.x + dx, t.z + 0.7, Math.PI, 'meeting chair');
+    }
+    pools.push({ x: t.x, z: t.z, r: 1.9, a: 0.14 });
+    // Reserved for the future web chat with Yor: two lake-blue chairs at a small round table.
+    const y = YOR_CHAT_SPOT;
+    const small = group(at(cyl(0.32, 0.32, 0.035, P.woodLight, 20), 0, 0.46, 0), at(cyl(0.03, 0.03, 0.44, METAL, 6), 0, 0.22, 0), at(cyl(0.18, 0.18, 0.02, METAL, 12), 0, 0.01, 0));
+    small.add(at(mug(P.cream), 0.08, 0.48, 0.05));
+    put(small, y.x, y.z, 0, 'yor chat table');
+    put(chair(P.lake), y.x - 0.6, y.z, Math.PI / 2, 'yor chat chair');
+    put(chair(P.lake), y.x + 0.6, y.z, -Math.PI / 2, 'yor chat chair');
+    put(floorLamp(1.45), 7.85, 8.35, 0, 'lamp');
+    pools.push({ x: y.x, z: y.z, r: 1.4, a: 0.18 });
+    put(bush(160, P.terra, 0.8), 12.2, 8.25, 0, 'plant');
   }
 
-  // ---- reading nook ----
+  // ---- library: low shelves with lanes for the nook, a tall bookcase, the quiet nook ----
   {
+    put(shelving(1.1, 0.9, 150, 0.3), 13.85, 3.55, 0, 'library shelf');
+    put(shelving(1.25, 0.9, 151, 0.3), 16.95, 3.55, 0, 'library shelf');
+    put(shelving(1.6, 1.75, 152, 0.34), 17.55, 5.6, -Math.PI / 2, 'library bookcase');
+    root.add(at(smallPlant(153), 13.6, 0.96, 3.55));
+    root.add(at(vase(), 17.1, 0.96, 3.55));
     NOOK_CHAIRS.forEach((ch, i) => put(armchair(i ? P.sage : P.clay), ch.x, ch.z, ch.facing, 'nook chair'));
     const side = group(at(cyl(0.28, 0.28, 0.04, P.wood, 16), 0, 0.42, 0), at(cyl(0.025, 0.025, 0.4, METAL, 6), 0, 0.2, 0), at(cyl(0.18, 0.18, 0.02, METAL, 12), 0, 0.01, 0));
     side.add(at(books(80, 2), 0, 0.44, 0, 0.5));
-    put(side, NOOK.x + 0.1, NOOK.z - 0.1, 0, 'side table');
-    put(floorLamp(1.5), 17.3, 8.6, 0, 'lamp');
-    pools.push({ x: 17.0, z: 8.3, r: 1.8, a: 0.2 });
-    put(tallPlant(81, P.stoneware, 1.6), 17.4, 4.0, 0, 'plant');
-    put(bush(82, P.terra), 13.4, 9.4, 0, 'plant');
-    put(snakePlant(83, P.stoneware), 13.3, 3.6, 0, 'plant');
+    put(side, NOOK.x, NOOK.z + 0.55, 0, 'side table');
+    // the nook is a refuge: one low lamp, a softer pool than the lounge
+    put(floorLamp(1.35), 17.3, 8.25, 0, 'lamp');
+    pools.push({ x: 15.6, z: 7.6, r: 1.9, a: 0.15 });
+    put(tallPlant(81, P.stoneware, 1.6), 13.45, 8.2, 0, 'plant');
+    put(snakePlant(83, P.stoneware), 17.45, 7.1, 0, 'plant');
   }
   await pause();
 
@@ -917,11 +1021,16 @@ export async function buildWorld(): Promise<World> {
   performance.mark('vo:built');
   // The cut groups bake on their own (a few extra draw calls), the rest of the room as before.
   let cutDraws = 0;
-  for (const g of [backWall, leftWall, suite]) cutDraws += (await bakeStatic(g, pause)).drawables;
+  for (const g of [backWall, leftWall, rightWall, suite]) cutDraws += (await bakeStatic(g, pause)).drawables;
   const { drawables } = await bakeStatic(root, pause);
   performance.mark('vo:merged');
   const spills: Spill[] = backWins.map(([c, w]) => ({ x0: c - w / 2, z0: FLOOR.z0, x1: c + w / 2, z1: FLOOR.z0 + 2.6, a: 0.14 }));
-  const walls = [{ x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x1, z1: FLOOR.z0 + 0.6 }, { x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x0 + 0.6, z1: FLOOR.z1 }];
+  spills.push({ x0: FLOOR.x1 - 2.4, z0: RIGHT_WIN.z - RIGHT_WIN.w / 2, x1: FLOOR.x1, z1: RIGHT_WIN.z + RIGHT_WIN.w / 2, a: 0.12 });
+  const walls = [
+    { x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x1, z1: FLOOR.z0 + 0.6 },
+    { x0: FLOOR.x0, z0: FLOOR.z0, x1: FLOOR.x0 + 0.6, z1: FLOOR.z1 },
+    { x0: FLOOR.x1 - 0.6, z0: FLOOR.z0, x1: FLOOR.x1, z1: GLASS.z },
+  ];
   const overlay = floorOverlay(FLOOR, feet, pools, spills, walls, Math.max(14, Math.round(RUG_PPU / 3.5)));
   root.add(overlay);
   performance.mark('vo:overlay');
@@ -975,7 +1084,8 @@ export async function buildWorld(): Promise<World> {
   const cuts = [
     { name: 'backWall', g: backWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < FLOOR.z0 + (was ? 1.5 : 0.5), low: 0 },
     { name: 'leftWall', g: leftWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.x < FLOOR.x0 + (was ? 1.5 : 0.5), low: 0 },
-    { name: 'suite', g: suite, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < GLASS.z + (was ? 2 : 1) || c.x < FLOOR.x0 + (was ? 1 : 0), low: SUITE_LOW },
+    { name: 'rightWall', g: rightWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.x > FLOOR.x1 - (was ? 1.5 : 0.5), low: 0 },
+    { name: 'suite', g: suite, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < GLASS.z + (was ? 2 : 1) || c.x < FLOOR.x0 + (was ? 1 : 0) || c.x > FLOOR.x1 - (was ? 1 : 0), low: SUITE_LOW },
   ];
   let lastCut = 0;
   function cutaway(cam: THREE.Vector3, now: number, instant: boolean): boolean {

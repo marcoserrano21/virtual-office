@@ -4,7 +4,8 @@ import type { Zone } from './layout';
 export let MAX_ANISO = 1;
 /** Pixels per world unit for rug textures. Set from the quality tier before the world is built. */
 export let RUG_PPU = 96;
-export function setTextureQuality(maxAniso: number, rugPpu: number) { MAX_ANISO = maxAniso; RUG_PPU = rugPpu; }
+let ART_PX = 1024;
+export function setTextureQuality(maxAniso: number, rugPpu: number, artPx = 1024) { MAX_ANISO = maxAniso; RUG_PPU = rugPpu; ART_PX = artPx; }
 
 /** Font stacks used when drawing text into canvases. Must match style.css. */
 export const SANS = "'Source Sans 3', system-ui, sans-serif";
@@ -62,7 +63,8 @@ export function woodFloor(): THREE.CanvasTexture {
   const { c, g } = canvas(S, S);
   const r = rng(7);
   const plankW = S / 28; // ~0.21 units
-  const tones = ['#c8a17c', '#cfa983', '#c19a75', '#d2ae89', '#bc9470', '#caa47f'];
+  // 1.4.0: lighter, less orange white oak (DESIGN.md, "Materials")
+  const tones = ['#d3b38f', '#d9bb98', '#cdac87', '#dcc09e', '#c8a682', '#d6b793'];
   for (let row = 0; row < 28; row++) {
     let x = -r() * S * 0.3;
     while (x < S) {
@@ -176,10 +178,10 @@ function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number,
   g.restore();
 }
 
-/** Round reading-nook rug. */
+/** Round reading-nook rug: soft sage, so the nook reads as its own calm island. */
 function paintRound(g: CanvasRenderingContext2D, W: number) {
   const R = W / 2;
-  g.fillStyle = '#ddd0b8';
+  g.fillStyle = '#c9cfba';
   g.beginPath(); g.arc(R, R, R - 2, 0, Math.PI * 2); g.fill();
   g.strokeStyle = 'rgba(110,90,66,0.35)';
   g.lineWidth = Math.max(2, W / 85);
@@ -272,31 +274,240 @@ export function fabricTexture(base: string, seed: number) {
   return toTexture(c, { repeat: [4, 4] });
 }
 
-/** Abstract framed art: soft shapes in the palette. */
-export function artTexture(seed: number, w = 600, h = 800) {
-  const { c, g } = canvas(w, h);
-  const r = rng(seed);
-  const pal = ['#b9765a', '#9aa688', '#e2d6c1', '#c9a868', '#6f7b5e', '#cfae9b', '#3a3430', '#d8c7a6'];
-  g.fillStyle = '#efe7da';
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 3; i++) {
-    g.fillStyle = pal[Math.floor(r() * pal.length)];
-    g.globalAlpha = 0.92;
-    const kind = r();
-    if (kind < 0.4) {
+/**
+ * Art atlas (1.4.0). Every framed piece and every living-wall panel in the room samples
+ * this one texture, so all art bakes into a single draw call.
+ *
+ * The motifs are ORIGINAL abstract compositions: a color pair and a simple geometric idea
+ * loosely inspired by the mood of each bot's series. No official artwork, logos, symbols,
+ * emblems or character images are copied or traced. See docs/DESIGN.md, "Art".
+ */
+type Painter = (g: CanvasRenderingContext2D, w: number, h: number, r: () => number) => void;
+
+const circle = (g: CanvasRenderingContext2D, x: number, y: number, rad: number, fill: string) => {
+  g.fillStyle = fill; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+};
+
+/** Series name (before any colon) to an abstract motif. */
+export const MOTIFS: Record<string, Painter> = {
+  // quick zigzag stripes, pale lilac on charcoal: speed and electricity in general
+  'Hunter x Hunter': (g, w, h) => {
+    g.fillStyle = '#2f2e36'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#c9c2e6'; g.lineWidth = w * 0.035; g.lineJoin = 'miter';
+    for (let k = 0; k < 3; k++) {
+      g.globalAlpha = 1 - k * 0.3;
       g.beginPath();
-      g.arc(r() * w, r() * h, (0.15 + r() * 0.25) * w, 0, Math.PI * 2);
-      g.fill();
-    } else if (kind < 0.7) {
-      g.fillRect(r() * w * 0.6, r() * h * 0.6, (0.2 + r() * 0.4) * w, (0.1 + r() * 0.3) * h);
-    } else {
+      const y0 = h * (0.3 + k * 0.2);
+      for (let i = 0; i <= 8; i++) g.lineTo((w * i) / 8, y0 + (i % 2 ? -1 : 1) * h * 0.05);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  },
+  // one deep red circle on warm black with fine vertical lines: quiet elegance
+  'Spy x Family': (g, w, h) => {
+    g.fillStyle = '#2a2424'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(240,228,214,0.25)';
+    for (let x = w * 0.12; x < w; x += w * 0.09) g.fillRect(x, h * 0.1, 1.5, h * 0.8);
+    circle(g, w * 0.5, h * 0.45, w * 0.24, '#a8333a');
+  },
+  // offset grid of violet and ochre squares: strategy
+  'Code Geass': (g, w, h) => {
+    g.fillStyle = '#ece4d6'; g.fillRect(0, 0, w, h);
+    const n = 5, s = (w * 0.8) / n;
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+      if ((i + k) % 2) continue;
+      g.fillStyle = (i * 3 + k) % 4 === 0 ? '#c79a3a' : '#5b3f7a';
+      g.fillRect(w * 0.1 + i * s, h * 0.2 + k * s, s * 0.92, s * 0.92);
+    }
+  },
+  // branching green lines on stone grey: growth from simple rules
+  'Dr. Stone': (g, w, h, r) => {
+    g.fillStyle = '#d6d2c8'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4f7f52'; g.lineCap = 'round';
+    const branch = (x: number, y: number, a: number, len: number, d: number) => {
+      if (d === 0 || len < 4) return;
+      const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+      g.lineWidth = d * 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+      branch(x2, y2, a - 0.45 - r() * 0.2, len * 0.72, d - 1);
+      branch(x2, y2, a + 0.4 + r() * 0.2, len * 0.72, d - 1);
+    };
+    branch(w * 0.5, h * 0.92, -Math.PI / 2, h * 0.26, 6);
+  },
+  // three nested rings in sand and olive: shelter in layers
+  'Attack on Titan': (g, w, h) => {
+    g.fillStyle = '#e7dcc6'; g.fillRect(0, 0, w, h);
+    const cols = ['#8a7a55', '#b9a77d', '#5f5a44'];
+    for (let i = 0; i < 3; i++) {
+      g.strokeStyle = cols[i]; g.lineWidth = w * 0.05;
+      g.beginPath(); g.arc(w / 2, h / 2, w * (0.38 - i * 0.11), 0, Math.PI * 2); g.stroke();
+    }
+  },
+  // a band of saw teeth in safety orange on charcoal: raw energy
+  'Chainsaw Man': (g, w, h) => {
+    g.fillStyle = '#2d2a28'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e07a2e';
+    g.beginPath(); g.moveTo(0, h * 0.62);
+    const n = 7;
+    for (let i = 0; i <= n; i++) { g.lineTo((w * (i + 0.5)) / n, h * 0.48); g.lineTo((w * (i + 1)) / n, h * 0.62); }
+    g.lineTo(w, h * 0.7); g.lineTo(0, h * 0.7); g.fill();
+  },
+  // a blue disc and a coral disc overlapping into violet: two forces meeting
+  'Jujutsu Kaisen': (g, w, h) => {
+    g.fillStyle = '#1f2338'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'screen';
+    circle(g, w * 0.4, h * 0.46, w * 0.25, '#3a6fd1');
+    circle(g, w * 0.6, h * 0.54, w * 0.25, '#c8504a');
+    g.globalCompositeOperation = 'source-over';
+  },
+  // bold rising diagonals in green and off-white: momentum
+  'My Hero Academia': (g, w, h) => {
+    g.fillStyle = '#eee7da'; g.fillRect(0, 0, w, h);
+    g.save(); g.translate(w / 2, h / 2); g.rotate(-0.5);
+    const cols = ['#2f7a5a', '#4f9a72', '#c8473d'];
+    for (let i = 0; i < 3; i++) { g.fillStyle = cols[i]; g.fillRect(-w, -h * 0.22 + i * h * 0.16, w * 2, i === 2 ? h * 0.04 : h * 0.1); }
+    g.restore();
+  },
+  // a soft pink to green gradient wave: gentle strength
+  'Demon Slayer': (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#f1c6cf'); gr.addColorStop(1, '#9cc49a');
+    g.fillStyle = '#f4ece2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(0, h * 0.35);
+    for (let i = 0; i <= 20; i++) g.lineTo((w * i) / 20, h * 0.45 + Math.sin(i * 0.7) * h * 0.08);
+    g.lineTo(w, h); g.lineTo(0, h); g.fill();
+  },
+  // scattered points of light on deep navy: a stage at night
+  'Oshi no Ko': (g, w, h, r) => {
+    g.fillStyle = '#20223f'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) circle(g, r() * w, r() * h, 1 + r() * 3, r() > 0.6 ? '#f3a6c8' : '#f4ead8');
+  },
+  // a field of tiny white blossoms on sage: patience, a long walk
+  Frieren: (g, w, h, r) => {
+    g.fillStyle = '#a9b99e'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      const x = r() * w, y = h * 0.35 + r() * h * 0.6;
+      for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; circle(g, x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, 1.8, '#f6f2ea'); }
+      circle(g, x, y, 1.2, '#e2c46b');
+    }
+  },
+  // dense pen hatching in teal with a gold block: a working drawing table
+  "JoJo's Bizarre Adventure": (g, w, h) => {
+    g.fillStyle = '#efe6d2'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#1f6f6a'; g.lineWidth = 1.6;
+    for (let i = -h; i < w; i += 7) { g.beginPath(); g.moveTo(i, h * 0.85); g.lineTo(i + h * 0.5, h * 0.15); g.stroke(); }
+    g.fillStyle = '#d4a637'; g.fillRect(w * 0.55, h * 0.18, w * 0.3, h * 0.24);
+  },
+  // a calm grid of grey squares with exactly one off: something hidden in plain sight
+  'Classroom of the Elite': (g, w, h) => {
+    g.fillStyle = '#ece8e2'; g.fillRect(0, 0, w, h);
+    const n = 4, s = (w * 0.7) / n;
+    for (let i = 0; i < n; i++) for (let k = 0; k < 5; k++) {
+      g.fillStyle = i === 2 && k === 3 ? '#a8323a' : '#9a9a9e';
+      g.fillRect(w * 0.15 + i * s, h * 0.1 + k * s, s * 0.8, s * 0.8);
+    }
+  },
+  // rising steps lit in violet on black: level by level
+  'Solo Leveling': (g, w, h) => {
+    g.fillStyle = '#17161d'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = `rgba(122, 104, 230, ${0.35 + i * 0.12})`;
+      g.fillRect(w * 0.1 + i * w * 0.13, h * (0.8 - i * 0.11), w * 0.12, h * (0.12 + i * 0.11));
+    }
+  },
+  // rolling sea-blue waves under a tangerine sun: open water
+  'One Piece': (g, w, h) => {
+    g.fillStyle = '#f2e6d0'; g.fillRect(0, 0, w, h);
+    circle(g, w * 0.68, h * 0.3, w * 0.15, '#e88a3a');
+    for (let k = 0; k < 3; k++) {
+      g.fillStyle = ['#3f7fa3', '#2f6688', '#21506d'][k];
+      g.beginPath(); g.moveTo(0, h * (0.55 + k * 0.12));
+      for (let i = 0; i <= 16; i++) g.lineTo((w * i) / 16, h * (0.55 + k * 0.12) + Math.sin(i * 1.1 + k) * h * 0.025);
+      g.lineTo(w, h); g.lineTo(0, h); g.fill();
+    }
+  },
+  // big hexagon cells in teal on dark slate: armor plates
+  'Kaiju No. 8': (g, w, h) => {
+    g.fillStyle = '#26302f'; g.fillRect(0, 0, w, h);
+    const R = w * 0.14;
+    for (let row = 0; row < 6; row++) for (let col = 0; col < 4; col++) {
+      const cx = w * 0.12 + col * R * 1.75 + (row % 2) * R * 0.87, cy = h * 0.1 + row * R * 1.5;
+      g.fillStyle = (row + col) % 3 ? '#2f7f78' : '#5fae9a';
       g.beginPath();
-      g.arc(w / 2, h * (0.4 + r() * 0.4), w * (0.3 + r() * 0.15), Math.PI, 0);
+      for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * Math.PI) / 3; g.lineTo(cx + Math.cos(a) * R * 0.86, cy + Math.sin(a) * R * 0.86); }
       g.fill();
     }
+  },
+};
+
+/** Key for a series name: "Frieren: Beyond Journey's End" and "Frieren" share one motif. */
+export const motifKey = (from: string) => from.split(':')[0].trim();
+
+function paintLiving(g: CanvasRenderingContext2D, w: number, h: number, r: () => number) {
+  g.fillStyle = '#2c4029'; g.fillRect(0, 0, w, h);
+  const greens = ['#45603b', '#5f7d4f', '#88a06a', '#6f8f5a', '#3b5535', '#93a386'];
+  for (let i = 0; i < 520; i++) {
+    g.fillStyle = greens[Math.floor(r() * greens.length)];
+    g.save(); g.translate(r() * w, r() * h); g.rotate(r() * Math.PI);
+    g.beginPath(); g.ellipse(0, 0, 5 + r() * 9, 2.5 + r() * 4, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
   }
-  g.globalAlpha = 1;
-  return toTexture(c);
+  // a few tiny flowers in the accent colors
+  for (let i = 0; i < 14; i++) circle(g, r() * w, r() * h, 2.2, r() > 0.5 ? '#e7c9a0' : '#c4917a');
+}
+
+/** Founder piece for Marco's office: a quiet grid of small swatches, one per series, the team at a glance. */
+function paintTeam(g: CanvasRenderingContext2D, w: number, h: number, r: () => number) {
+  g.fillStyle = '#f3eee6'; g.fillRect(0, 0, w, h);
+  const keys = Object.keys(MOTIFS);
+  const cols = 6, rows = Math.ceil(keys.length / cols);
+  const cw = (w * 0.86) / cols, ch = (h * 0.8) / rows;
+  keys.forEach((k, i) => {
+    const x = w * 0.07 + (i % cols) * cw, y = h * 0.1 + Math.floor(i / cols) * ch;
+    g.save(); g.beginPath(); g.rect(x + 3, y + 3, cw - 6, ch - 6); g.clip();
+    g.translate(x + 3, y + 3); MOTIFS[k](g, cw - 6, ch - 6, r); g.restore();
+  });
+}
+
+export interface ArtAtlas { texture: THREE.CanvasTexture; cell(key: string): { u0: number; v0: number; u1: number; v1: number } }
+
+let artAtlasCache: ArtAtlas | null = null;
+/**
+ * One 1024 x 1024 canvas: 18 portrait cells (6 x 3) for the motifs, then a bottom row with
+ * three landscape cells: Killua's feature piece, Marco's founder piece and the living wall.
+ * Laid out in 1024 units; the low tier stores it at 512 px (lower-detail art, same UVs).
+ */
+export function artAtlas(): ArtAtlas {
+  if (artAtlasCache) return artAtlasCache;
+  const S = 1024;
+  const { c, g } = canvas(ART_PX, ART_PX);
+  g.scale(ART_PX / S, ART_PX / S);
+  const cells = new Map<string, { x: number; y: number; w: number; h: number }>();
+  const pw = Math.floor(S / 6), ph = 256;
+  Object.keys(MOTIFS).forEach((k, i) => cells.set(k, { x: (i % 6) * pw, y: Math.floor(i / 6) * ph, w: pw, h: ph }));
+  const lw = Math.floor(S / 3), ly = 3 * ph;
+  cells.set('feature:Hunter x Hunter', { x: 0, y: ly, w: lw, h: S - ly });
+  cells.set('founder', { x: lw, y: ly, w: lw, h: S - ly });
+  cells.set('living', { x: 2 * lw, y: ly, w: S - 2 * lw, h: S - ly });
+  let seed = 1;
+  for (const [k, b] of cells) {
+    const r = rng(1000 + seed++);
+    g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.translate(b.x, b.y);
+    if (k === 'living') paintLiving(g, b.w, b.h, r);
+    else if (k === 'founder') paintTeam(g, b.w, b.h, r);
+    else MOTIFS[k.replace('feature:', '')](g, b.w, b.h, r);
+    g.restore();
+  }
+  const texture = toTexture(c);
+  artAtlasCache = {
+    texture,
+    cell(key: string) {
+      const b = cells.get(key) ?? cells.get('living')!;
+      const inset = 3;
+      return { u0: (b.x + inset) / S, u1: (b.x + b.w - inset) / S, v0: 1 - (b.y + b.h - inset) / S, v1: 1 - (b.y + inset) / S };
+    },
+  };
+  return artAtlasCache;
 }
 
 const ET = 'America/New_York';

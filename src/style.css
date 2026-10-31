@@ -4,15 +4,18 @@
 
 
 :root {
-  --paper: #efe6d8;
-  --paper-2: #f8f2e8;
+  /* 1.4.0 "oak and evening" palette, see docs/DESIGN.md. Text pairs are checked by scripts/contrast.mjs */
+  --paper: #f1ebe1;
+  --paper-2: #f9f5ee;
   --paper-3: #fffdf9;
-  --ink: #2e2723;
-  --ink-2: #54483f;
-  --muted: #6b5f55;
-  --line: rgba(46, 39, 35, 0.14);
-  --terra: #b8664a;
-  --sage: #8a9a7b;
+  --ink: #2b2622;
+  --ink-2: #4f453d;
+  --muted: #655a50;
+  --line: rgba(43, 38, 34, 0.14);
+  --terra: #b8654a;
+  --accent-ink: #94492f;
+  --sage: #8f9f82;
+  --lake: #5f8294;
   --gold: #c9a227;
   --amber-bg: #f3e3b0;
   --amber-ink: #5a4410;
@@ -20,10 +23,10 @@
   --s-working: #6f8f5f;
   --s-waiting: #c9a227;
   --s-error: #b0523c;
-  --s-done: #55708f;
+  --s-done: #5f8294;
   --s-idle: #a99d90;
   --s-lead: #c9a227;
-  --tag-bg: rgba(46, 39, 35, 0.78);
+  --tag-bg: rgba(43, 38, 34, 0.78);
   --focus: #8a5a12;
   --radius: 14px;
   --shadow: 0 10px 30px rgba(60, 40, 25, 0.14), 0 2px 6px rgba(60, 40, 25, 0.08);
@@ -36,13 +39,14 @@
 }
 /* After hours: the HUD follows the room lights. */
 html[data-theme="night"] {
-  --paper: #23252f;
-  --paper-2: #2d303b;
-  --paper-3: #343846;
-  --ink: #f1eadf;
-  --ink-2: #d2c8ba;
-  --muted: #b3a999;
-  --line: rgba(241, 234, 223, 0.16);
+  --paper: #27241f;
+  --paper-2: #312d28;
+  --paper-3: #3a3530;
+  --ink: #f3ece1;
+  --ink-2: #d6cbbd;
+  --muted: #b8ac9c;
+  --line: rgba(243, 236, 225, 0.16);
+  --accent-ink: #f0a58e;
   --amber-bg: #4a3d1c;
   --amber-ink: #f3dc96;
   --warn: #f0a58e;
@@ -84,7 +88,7 @@ body { overflow: hidden; overscroll-behavior: none; }
 .tag[data-state="error"] .dot { background: #e48a72; }
 .tag[data-state="done"] .dot { background: #93b0d2; }
 .tag[data-stale="1"] .dot { background: transparent; box-shadow: inset 0 0 0 1.5px #9cc08a; }
-.tag.lead { background: rgba(46, 39, 35, 0.86); }
+.tag.lead { background: rgba(43, 38, 34, 0.86); }
 .tag.lead .dot { background: var(--gold); }
 .tag.hidden { opacity: 0; }
 .tag.faded { opacity: 0.32; }
@@ -98,7 +102,7 @@ body { overflow: hidden; overscroll-behavior: none; }
 .tag .more { display: none; }
 .tag.expanded {
   flex-direction: column; align-items: flex-start; gap: 3px;
-  border-radius: 10px; padding: 8px 10px; background: rgba(46, 39, 35, 0.92); color: #fbf7f0;
+  border-radius: 10px; padding: 8px 10px; background: rgba(43, 38, 34, 0.92); color: #fbf7f0;
   z-index: 5; opacity: 1 !important; max-width: 240px; white-space: normal;
 }
 .tag.expanded .more { display: block; font-weight: 400; color: rgba(251, 247, 240, 0.82); line-height: 1.35; }
@@ -353,7 +357,7 @@ html[data-theme="night"] .chip { background: rgba(241, 234, 223, 0.09); }
 .card .facts dt { color: var(--muted); } .card .facts dd { margin: 0; color: var(--ink-2); }
 .card .resp { margin: 0; padding: 0; list-style: none; counter-reset: r; display: grid; gap: var(--sp-2); }
 .card .resp li { counter-increment: r; position: relative; padding: var(--sp-2) var(--sp-3) var(--sp-2) 40px; border-radius: 10px; font-size: var(--fs-2); line-height: var(--lh-body); color: var(--ink); }
-.card .resp li::before { content: counter(r, decimal-leading-zero); position: absolute; left: var(--sp-3); top: 9px; font: 600 var(--fs-1)/1.4 var(--font-ui); color: var(--terra); }
+.card .resp li::before { content: counter(r, decimal-leading-zero); position: absolute; left: var(--sp-3); top: 9px; font: 600 var(--fs-1)/1.4 var(--font-ui); color: var(--accent-ink); }
 .card .people { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); }
 .card .person { width: 100%; display: grid; grid-template-columns: 10px auto 1fr; align-items: center; gap: var(--sp-2); text-align: left; background: none; border: 0; padding: var(--sp-2) var(--sp-3); border-radius: 10px; cursor: pointer; font: inherit; color: var(--ink); min-height: 40px; }
 .card .person:hover, .card [data-item]:focus-visible { background: rgba(46, 39, 35, 0.06); }

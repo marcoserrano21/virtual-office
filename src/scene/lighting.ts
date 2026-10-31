@@ -14,10 +14,12 @@ interface Look {
 }
 
 const LOOKS: Record<Phase, Look> = {
-  morning: { sky: '#fff1df', ground: '#b39a80', hemi: 1.1, sun: '#ffe6c8', sunI: 1.9, fill: '#dfe8f0', fillI: 0.4, bg: '#efe6d8', window: '#e4dccb', shade: 0.55, exposure: 1.0 },
-  afternoon: { sky: '#fff4e4', ground: '#b59a7e', hemi: 1.15, sun: '#fff0dc', sunI: 2.0, fill: '#dfe6ec', fillI: 0.35, bg: '#efe6d8', window: '#dcd7cb', shade: 0.55, exposure: 1.0 },
-  evening: { sky: '#f4d9bf', ground: '#8f6f58', hemi: 0.9, sun: '#ffc796', sunI: 1.25, fill: '#c9c6d8', fillI: 0.3, bg: '#dcc9b4', window: '#d9a98a', shade: 0.95, exposure: 1.0 },
-  night: { sky: '#aeb6d4', ground: '#4a3a30', hemi: 0.62, sun: '#b9c4e8', sunI: 0.42, fill: '#ffcf9a', fillI: 0.3, bg: '#23252f', window: '#3a4466', shade: 1.6, exposure: 1.05 },
+  morning: { sky: '#fff1df', ground: '#b39a80', hemi: 1.1, sun: '#ffe6c8', sunI: 1.9, fill: '#e3e8ec', fillI: 0.4, bg: '#f1ebe1', window: '#e4dccb', shade: 0.55, exposure: 1.0 },
+  afternoon: { sky: '#fff4e4', ground: '#b59a7e', hemi: 1.15, sun: '#fff0dc', sunI: 2.0, fill: '#e3e6e8', fillI: 0.35, bg: '#f1ebe1', window: '#dcd7cb', shade: 0.55, exposure: 1.0 },
+  // 1.4.0: evening and night keep one warm color temperature indoors (no blue fill), and the
+  // night ambient is lifted so the room reads as lamp-lit, never muddy. See docs/DESIGN.md.
+  evening: { sky: '#f4d9bf', ground: '#8f6f58', hemi: 0.95, sun: '#ffc796', sunI: 1.25, fill: '#d9cbbf', fillI: 0.3, bg: '#dcc9b4', window: '#d9a98a', shade: 0.95, exposure: 1.0 },
+  night: { sky: '#c3bccb', ground: '#54423a', hemi: 0.74, sun: '#bcc4e0', sunI: 0.4, fill: '#ffcf9a', fillI: 0.38, bg: '#27241f', window: '#3a4466', shade: 1.6, exposure: 1.05 },
 };
 
 /** Phase keyframes by ET hour. Between two keys the look blends smoothly. */

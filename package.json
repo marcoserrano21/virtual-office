@@ -1,6 +1,6 @@
 {
   "name": "virtual-office",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Domain Expansion: a live 3D office for Marco's bot team",
   "scripts": {
     "dev": "npm run build && wrangler dev --test-scheduled",
@@ -13,7 +13,8 @@
     "deploy": "DEPLOYED_AT=$(node -e \"process.stdout.write(String(Date.now()))\") npm run build && wrangler deploy",
     "test:unit": "node scripts/test-deployed.mjs",
     "test:budget": "node scripts/budget.mjs",
-    "test": "npm run test:unit && npm run test:budget && node scripts/screenshots.mjs"
+    "test:contrast": "node scripts/contrast.mjs",
+    "test": "npm run test:unit && npm run test:contrast && npm run test:budget && node scripts/screenshots.mjs"
   },
   "type": "module",
   "dependencies": {

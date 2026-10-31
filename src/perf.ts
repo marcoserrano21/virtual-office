@@ -13,12 +13,16 @@ export interface TierSettings {
   fpsCap: number;
   /** Rug texture pixels per world unit. */
   rugPpu: number;
+  /** Ambient motion loops (look busy, relax). Off on weak devices; status is unaffected. */
+  ambientLoops: boolean;
+  /** Art atlas size in pixels (one texture for every artwork and living wall). */
+  artPx: number;
 }
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { dprCap: 1.5, antialias: true, ambientMs: 333, fpsCap: 60, rugPpu: 112 },
-  medium: { dprCap: 1.25, antialias: true, ambientMs: 500, fpsCap: 60, rugPpu: 88 },
-  low: { dprCap: 1.0, antialias: false, ambientMs: 1000, fpsCap: 30, rugPpu: 64 },
+  high: { dprCap: 1.5, antialias: true, ambientMs: 333, fpsCap: 60, rugPpu: 112, ambientLoops: true, artPx: 1024 },
+  medium: { dprCap: 1.25, antialias: true, ambientMs: 500, fpsCap: 60, rugPpu: 88, ambientLoops: true, artPx: 1024 },
+  low: { dprCap: 1.0, antialias: false, ambientMs: 1000, fpsCap: 30, rugPpu: 64, ambientLoops: false, artPx: 512 },
 };
 
 /** After this long with no interaction, ambient redraws slow to once a second. */

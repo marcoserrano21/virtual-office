@@ -172,7 +172,7 @@ export class TerminalScreen extends Screen {
 }
 
 /**
- * The three little TVs in the lounge and break room share one small canvas. Each TV
+ * The three little TVs in the lounge and cafe share one small canvas. Each TV
  * gets a third of it. Redrawn about once a second from the slow ambient tick, never
  * per frame, and the pictures are just calm moving shapes (no fake numbers or news).
  */

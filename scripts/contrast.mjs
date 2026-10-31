@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// WCAG 2.2 contrast check for the UI text colors in src/style.css, day and night.
+//   node scripts/contrast.mjs
+// Formula from W3C "Understanding SC 1.4.3 Contrast (Minimum)": (L1 + 0.05) / (L2 + 0.05)
+// with sRGB relative luminance. Every pair below is a real text/background pair in the UI.
+// AA for normal text is 4.5:1. All UI text here is 16px or smaller, so 4.5 applies to all.
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const css = readFileSync(join(root, 'src/style.css'), 'utf8');
+
+function block(selector) {
+  const i = css.indexOf(selector + ' {');
+  if (i < 0) throw new Error('missing block ' + selector);
+  const body = css.slice(i, css.indexOf('}', i));
+  const vars = {};
+  for (const m of body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
+  return vars;
+}
+const day = block(':root');
+const night = { ...day, ...block('html[data-theme="night"]') };
+
+function parse(c, vars) {
+  c = c.trim();
+  const v = c.match(/^var\(--([a-z0-9-]+)\)$/);
+  if (v) return parse(vars[v[1]], vars);
+  let m = c.match(/^#([0-9a-f]{6})$/i);
+  if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).concat(1);
+  m = c.match(/^rgba?\(([^)]+)\)$/);
+  if (m) { const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p[3] ?? 1]; }
+  throw new Error('cannot parse color ' + c);
+}
+const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat(1);
+const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const L = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+const ratio = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+// [label, text color, background, what sits under a translucent background]
+const PAIRS = [
+  ['body text', 'var(--ink)', 'var(--paper)'],
+  ['panel text', 'var(--ink)', 'var(--paper-2)'],
+  ['field text', 'var(--ink)', 'var(--paper-3)'],
+  ['secondary text', 'var(--ink-2)', 'var(--paper-2)'],
+  ['secondary on base', 'var(--ink-2)', 'var(--paper)'],
+  ['muted on panel', 'var(--muted)', 'var(--paper-2)'],
+  ['muted on base', 'var(--muted)', 'var(--paper)'],
+  ['muted on field', 'var(--muted)', 'var(--paper-3)'],
+  ['button text', 'var(--paper-2)', 'var(--ink)'],
+  ['accent text on panel', 'var(--accent-ink)', 'var(--paper-2)'],
+  ['accent text on field', 'var(--accent-ink)', 'var(--paper-3)'],
+  ['warning text', 'var(--warn)', 'var(--paper-2)'],
+  ['ask chip', 'var(--amber-ink)', 'var(--amber-bg)'],
+  // name tags float over the 3D room: test them over the lightest and darkest scene colors
+  ['name tag over plaster', '#fbf7f0', 'var(--tag-bg)', '#ffffff'],
+  ['name tag over shadow', '#fbf7f0', 'var(--tag-bg)', '#000000'],
+  ['waiting tag', '#2e2723', '#e6c45c'],
+];
+
+let fail = 0;
+for (const [theme, vars] of [['day', day], ['night', night]]) {
+  for (const [label, fgC, bgC, under] of PAIRS) {
+    let bg = parse(bgC, vars);
+    if (bg[3] < 1) bg = over(bg, parse(under ?? 'var(--paper)', vars));
+    const fg = over(parse(fgC, vars), bg);
+    const r = ratio(fg, bg);
+    const ok = r >= 4.5;
+    if (!ok) fail++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(5)} ${label.padEnd(24)} ${r.toFixed(2)}:1`);
+  }
+}
+if (fail) { console.error(`${fail} pair(s) below WCAG AA 4.5:1`); process.exit(1); }
+console.log('all UI text pairs meet WCAG AA (4.5:1)');

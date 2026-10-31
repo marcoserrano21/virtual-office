@@ -5,6 +5,7 @@ import { TEAM, STALE_WORKING_MS } from './team';
 import { FLOOR, ZONES, TVS, SEATS } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
+import { Avatar } from './scene/bot';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
@@ -69,11 +70,12 @@ async function boot() {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = false; // contact shadows are painted into the floor instead
-  setTextureQuality(Math.min(4, renderer.capabilities.getMaxAnisotropy()), set.rugPpu);
+  setTextureQuality(Math.min(4, renderer.capabilities.getMaxAnisotropy()), set.rugPpu, set.artPx);
+  Avatar.ambientOn = set.ambientLoops;
 
   const scene = new THREE.Scene();
   scene.matrixWorldAutoUpdate = false; // updated once per drawn frame, by hand
-  scene.background = new THREE.Color('#efe6d8');
+  scene.background = new THREE.Color('#f1ebe1');
 
   // lights
   const hemi = new THREE.HemisphereLight('#fff4e4', '#b59a7e', 1.15);
@@ -109,7 +111,7 @@ async function boot() {
   const themeMeta = document.querySelector('meta[name=theme-color]');
   lighting.onTheme = (night) => {
     document.documentElement.dataset.theme = night ? 'night' : 'day';
-    themeMeta?.setAttribute('content', night ? '#23252f' : '#efe6d8');
+    themeMeta?.setAttribute('content', night ? '#27241f' : '#f1ebe1');
   };
   const forcedLight = params.get('light');
   const startMode: LightMode = forcedLight === 'night' || forcedLight === 'day' || forcedLight === 'auto' ? forcedLight : PERF_FIXED ? 'day' : prefs.light;
@@ -325,11 +327,14 @@ async function boot() {
 
   const setReduce = (on: boolean) => {
     reduce = on;
+    Avatar.calm = on;
     document.documentElement.dataset.reduceMotion = on ? '1' : '0';
     controls.enableDamping = !on;
+    kick();
     if (sound && prefs.sound) syncSound();
   };
   controls.enableDamping = !reduce;
+  Avatar.calm = reduce;
 
   const lightNote = () => {
     const m = lighting.mode;
@@ -632,6 +637,7 @@ async function boot() {
   const monitor = new FrameMonitor(tier, (next, scale) => {
     tier = next;
     set = TIERS[next];
+    Avatar.ambientOn = set.ambientLoops;
     dprScale = scale;
     renderer.setPixelRatio(pixelRatio());
     renderer.setSize(innerWidth, innerHeight, false);
@@ -684,6 +690,7 @@ async function boot() {
     const dt = Math.min((now - lastTick) / 1000, maxDt);
     lastTick = now;
     t += dt;
+    Avatar.advance(dt);
     let walking = false;
     for (const a of agents) if (a.update(dt)) walking = true;
     return walking;

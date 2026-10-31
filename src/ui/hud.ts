@@ -188,7 +188,7 @@ export class Hud {
   // ---------- search ----------
   private search(q: string) {
     const s = q.trim().toLowerCase();
-    const list = TEAM.filter((m) => !s || [m.name, m.shortName, m.title, m.department].some((x) => x.toLowerCase().includes(s)));
+    const list = TEAM.filter((m) => !s || [m.name, m.shortName, m.title, m.formal ?? '', m.department].some((x) => x.toLowerCase().includes(s)));
     // names that start with the query first
     list.sort((a, b) => Number(!a.name.toLowerCase().startsWith(s)) - Number(!b.name.toLowerCase().startsWith(s)));
     this.results = list.slice(0, 8);

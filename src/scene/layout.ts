@@ -1,7 +1,9 @@
 // Floor plan. Units are roughly "a person is 1 unit tall".
 // Floor spans x -18..18 and z -12..10. Back wall at z=-12, left wall at x=-18.
-// Back row: Marco's glass corner office plus ten private C-suite offices with glass
-// fronts at z=-6.9. Two walking aisles: A at z=-6.2 (back) and B at z=2.5 (front),
+// Back row: Marco's glass corner office (the founder office, the biggest room), ten
+// private C-suite offices with glass fronts at z=-6.9, and Killua's corner office at the
+// far right end (1.4.0), a step below Marco's and a step above the C-suite.
+// Two walking aisles: A at z=-6.2 (back) and B at z=2.5 (front),
 // linked by two gaps through the open-plan pods at x=-10.1 and x=9.1.
 
 import { TEAM, type DeskZone } from '../team';
@@ -31,10 +33,12 @@ export interface Zone {
 // Rug palette: four colors, no more. Zones read by layout, signage and the carpet
 // lettering, not by color. Neighbors never share a color. [pile, lettering ink]
 export const RUG = {
-  oat: ['#ddd0b8', '#8f7a58'],
+  oat: ['#dccfb6', '#7f6a4a'],
   clay: ['#c4927a', '#7e4f3b'],
   sage: ['#a6ae93', '#5c6650'],
   stone: ['#bdb3a4', '#6b6154'],
+  /** Killua's office only: a muted lake blue, the one cool accent on the floor */
+  lake: ['#a9b7ba', '#4f6268'],
 };
 const R = RUG;
 
@@ -45,20 +49,29 @@ function z(id: string, label: string | null, rect: Rect, c: string[], kind: Zone
 // Marco's corner office: glass on the right (x=-12.5) and the front (z=-6.9).
 export const GLASS = { x: -12.5, z: -6.9, doorX0: -14.1, doorX1: -13.0 };
 
-// The ten C-suite offices, left to right. Each is 3.05 wide with a glass front, low
-// side partitions, and a door gap on the right of the glass.
-export const OFFICE_W = 3.05;
+// The ten C-suite offices, left to right. Each is 2.65 wide (3.05 before 1.4.0, narrowed
+// to make room for Killua's corner office) with a glass front, low side partitions, and a
+// door gap on the right of the glass.
+export const OFFICE_W = 2.65;
 export const OFFICE_X0 = GLASS.x;
 export const OFFICE_ORDER: DeskZone[] = ['CEO Office', 'CMO Office', 'COO Office', 'CFO Office', 'CTO Office', 'CDO Office', 'CSO Office', 'CAIO Office', 'CAO Office', 'CCO Office'];
 export const OFFICES = OFFICE_ORDER.map((id, i) => {
   const cx = OFFICE_X0 + OFFICE_W * (i + 0.5);
-  return { id, cx, x0: cx - OFFICE_W / 2, x1: cx + OFFICE_W / 2, doorX0: cx + 0.55, doorX1: cx + 1.35 };
+  return { id, cx, x0: cx - OFFICE_W / 2, x1: cx + OFFICE_W / 2, doorX0: cx + 0.42, doorX1: cx + 1.17 };
 });
+/** Killua's corner office: from the last C-suite office to the right edge. Door on the left of the glass. */
+export const KILLUA_OFFICE = (() => {
+  const x0 = OFFICE_X0 + OFFICE_W * OFFICE_ORDER.length, x1 = FLOOR.x1;
+  return { id: 'Killua Office' as DeskZone, cx: (x0 + x1) / 2, x0, x1, doorX0: x0 + 0.35, doorX1: x0 + 1.15 };
+})();
+/** Every walled office with a glass front, for seats and doors. */
+export const ALL_OFFICES = [...OFFICES, KILLUA_OFFICE];
 const OFFICE_RUGS = [R.clay, R.sage, R.stone, R.oat];
 
 export const ZONES: Zone[] = [
-  z('Corner Office', 'Corner Office', { x0: -17.7, z0: -11.75, x1: -12.8, z1: -7.15 }, R.oat, 'dept', 'back'),
+  z('Corner Office', 'Founder', { x0: -17.7, z0: -11.75, x1: -12.8, z1: -7.15 }, R.oat, 'dept', 'back'),
   ...OFFICES.map((o, i) => z(o.id, o.id.replace(' Office', ''), { x0: o.x0 + 0.22, z0: -11.6, x1: o.x1 - 0.22, z1: -7.15 }, OFFICE_RUGS[i % 4], 'office', 'back')),
+  z('Killua Office', 'Point Guard', { x0: KILLUA_OFFICE.x0 + 0.22, z0: -11.7, x1: KILLUA_OFFICE.x1 - 0.22, z1: -7.15 }, R.lake, 'office', 'back'),
   z('Marketing', 'Marketing', { x0: -17.75, z0: -5.5, x1: -10.6, z1: 1.9 }, R.sage, 'dept', 'middle'),
   z('Product', 'Product', { x0: -9.6, z0: -5.5, x1: -5.6, z1: 1.9 }, R.clay, 'dept', 'middle'),
   z('Clients', 'Clients', { x0: -5.2, z0: -5.5, x1: -2.4, z1: 1.9 }, R.oat, 'dept', 'middle'),
@@ -66,10 +79,11 @@ export const ZONES: Zone[] = [
   z('Design', 'Design', { x0: 2.8, z0: -5.5, x1: 8.6, z1: 1.9 }, R.clay, 'dept', 'middle'),
   z('Bot Lab', 'Bot Lab', { x0: 9.6, z0: -5.5, x1: 17.75, z1: 1.9 }, R.sage, 'dept', 'middle'),
   z('Lounge', 'Lounge', { x0: -17.25, z0: 3.1, x1: -7.7, z1: 9.75 }, R.clay, 'lounge', 'front'),
-  z('Break Room', 'Break Room', { x0: -7.3, z0: 3.1, x1: -1.9, z1: 9.75 }, R.oat, 'break', 'front'),
+  z('Cafe', 'Cafe', { x0: -7.3, z0: 3.1, x1: -1.9, z1: 9.75 }, R.oat, 'break', 'front'),
   z('Scoop Station', 'Scoop Station', { x0: -1.0, z0: 3.1, x1: 7.0, z1: 9.75 }, R.sage, 'dept', 'front'),
-  // unlabeled library corner between the Scoop Station and the reading nook
-  z('Library', null, { x0: 7.6, z0: 4.4, x1: 12.6, z1: 9.4 }, R.stone, 'decor', 'front'),
+  // 1.4.0: the meeting room takes the old library corner, the library takes the old nook
+  z('Meeting Room', 'Meeting Room', { x0: 7.5, z0: 3.1, x1: 12.6, z1: 9.75 }, R.stone, 'decor', 'front'),
+  z('Library', 'Library', { x0: 13.1, z0: 3.1, x1: 17.75, z1: 9.75 }, R.clay, 'decor', 'front'),
 ];
 
 export const zoneById = (id: string) => ZONES.find((zz) => zz.id === id)!;
@@ -114,7 +128,7 @@ function spread(x0: number, x1: number, n: number): number[] {
 
 export const POD_DESK_X: Partial<Record<DeskZone, number[]>> = {
   Marketing: spread(-17.75, -10.6, 4),
-  Product: [-8.6, -6.6],
+  Product: [-7.6],
   Clients: [-4.5, -3.1],
   Engineering: [-0.9, 1.3],
   Design: spread(2.8, 8.6, 3),
@@ -130,7 +144,7 @@ function deskSeat(zoneId: DeskZone, x: number, w: number): { desk: DeskSpec; sea
   let deskZ: number;
   let seat: Seat;
   if (zone.kind === 'office') {
-    const o = OFFICES.find((oo) => oo.id === zoneId)!;
+    const o = ALL_OFFICES.find((oo) => oo.id === zoneId)!;
     deskZ = OFFICE_DESK_Z;
     const sz = deskZ - CHAIR_OFF;
     const door = (o.doorX0 + o.doorX1) / 2;
@@ -146,6 +160,7 @@ function deskSeat(zoneId: DeskZone, x: number, w: number): { desk: DeskSpec; sea
     seat = { pos: { x, z: sz }, facing: 0, seatH: CHAIR_H, exit: [{ x, z: AISLE_B }], aisle: 'B' };
   }
   seat.deskItem = { x: x - w / 2 + 0.2, y: DESK_H + 0.02, z: deskZ + 0.05, rot: 0.4 };
+  if (zoneId === KILLUA_OFFICE.id) seat.deskItem.x = x + w / 2 - 0.25;
   const desk: DeskSpec = { x, z: deskZ, w, big: zone.kind === 'office', zone: zoneId };
   return { desk, seat };
 }
@@ -157,10 +172,11 @@ function deskSeat(zoneId: DeskZone, x: number, w: number): { desk: DeskSpec; sea
     byZone.set(m.desk, [...(byZone.get(m.desk) ?? []), m.botId]);
   }
   for (const [zoneId, ids] of byZone) {
-    const office = OFFICES.find((o) => o.id === zoneId);
-    const xs = office ? [office.cx - 0.3] : POD_DESK_X[zoneId] ?? [0];
+    const office = ALL_OFFICES.find((o) => o.id === zoneId);
+    const killua = zoneId === KILLUA_OFFICE.id;
+    const xs = killua ? [KILLUA_OFFICE.cx + 0.25] : office ? [office.cx - 0.3] : POD_DESK_X[zoneId] ?? [0];
     ids.forEach((id, i) => {
-      const { desk, seat } = deskSeat(zoneId, xs[i % xs.length], office ? 1.35 : 1.2);
+      const { desk, seat } = deskSeat(zoneId, xs[i % xs.length], killua ? 1.55 : office ? 1.3 : 1.2);
       DESKS.push(desk);
       SEATS.set(id, seat);
     });
@@ -198,7 +214,7 @@ export const COFFEE_TABLES = [
   { x: -10.25, z: 5.85 },
 ];
 export const SOFA_H = 0.24;
-export type BreakArea = 'Lounge' | 'Break Room' | 'Reading Nook';
+export type BreakArea = 'Lounge' | 'Cafe' | 'Library' | 'Killua Office';
 export interface BreakSpot extends Seat {
   area: BreakArea;
   /** stands instead of sitting */
@@ -222,7 +238,7 @@ const sofaSeats: BreakSpot[][] = [];
 }
 
 // TVs: two low stands in the lounge (between the sofa pairs, facing the room) and one
-// in the break room on the left wall, facing the table.
+// in the cafe on the left side, facing the table.
 export const TVS: { x: number; z: number; facing: number }[] = [
   { x: -14.75, z: 3.42, facing: 0 },
   { x: -10.25, z: 3.42, facing: 0 },
@@ -235,8 +251,8 @@ const loungeStand: BreakSpot[] = [
   { pos: { x: -9.85, z: 8.05 }, facing: Math.PI, seatH: 0, stand: true, area: 'Lounge', exit: [{ x: -9.33, z: 8.05 }, { x: -9.33, z: AISLE_B }], aisle: 'B' },
 ];
 
-// Reading nook armchairs: exit forward, then straight out to aisle B. Only used when
-// the lounge and break room are full.
+// Library quiet nook armchairs: exit forward, then straight out to aisle B. Only used
+// when the lounge and cafe are full.
 export const NOOK_CHAIRS = [
   { x: 14.3, z: 7.4, facing: 2.5 },
   { x: 16.3, z: 7.3, facing: -2.5 },
@@ -245,13 +261,13 @@ const nookSeats: BreakSpot[] = NOOK_CHAIRS.map((c) => {
   const fx = Math.sin(c.facing), fz = Math.cos(c.facing);
   const pos = { x: c.x + fx * 0.08, z: c.z + fz * 0.08 };
   const lane = { x: c.x + fx * 0.7, z: c.z + fz * 0.7 };
-  return { pos, facing: c.facing, seatH: SOFA_H, exit: [lane, { x: lane.x, z: AISLE_B }], aisle: 'B', area: 'Reading Nook' };
+  return { pos, facing: c.facing, seatH: SOFA_H, exit: [lane, { x: lane.x, z: AISLE_B }], aisle: 'B', area: 'Library' };
 });
 
-// Break room: three stools around the round table, plus standing spots at the counter,
+// Cafe: three stools around the round table, plus standing spots at the coffee bar,
 // by the fridge, and around the TV.
 export const BREAK_TABLE = { x: -4.9, z: 6.3 };
-/** walkway on the right side of the break room, by the fridge */
+/** walkway on the right side of the cafe, by the fridge */
 const BREAK_LANE = -3.35;
 export const STOOL_H = 0.34;
 export const STOOLS: P[] = [0, 1, 2].map((i) => {
@@ -262,10 +278,10 @@ const stoolSeats: BreakSpot[] = STOOLS.map((p) => {
   const facing = Math.atan2(BREAK_TABLE.x - p.x, BREAK_TABLE.z - p.z);
   // step straight back from the table first, then to the walkway by the fridge
   const out = { x: p.x - Math.sin(facing) * 0.45, z: p.z - Math.cos(facing) * 0.45 };
-  return { pos: p, facing, seatH: STOOL_H, exit: [out, { x: out.x, z: 5.0 }, { x: BREAK_LANE, z: 5.0 }, { x: BREAK_LANE, z: AISLE_B }], aisle: 'B', area: 'Break Room' };
+  return { pos: p, facing, seatH: STOOL_H, exit: [out, { x: out.x, z: 5.0 }, { x: BREAK_LANE, z: 5.0 }, { x: BREAK_LANE, z: AISLE_B }], aisle: 'B', area: 'Cafe' };
 });
 const standAt = (x: number, z: number, facing: number, exit: P[]): BreakSpot =>
-  ({ pos: { x, z }, facing, seatH: 0, stand: true, area: 'Break Room', exit, aisle: 'B' });
+  ({ pos: { x, z }, facing, seatH: 0, stand: true, area: 'Cafe', exit, aisle: 'B' });
 const toFridgeLane = (x: number, z: number): P[] => [{ x, z: 5.0 }, { x: BREAK_LANE, z: 5.0 }, { x: BREAK_LANE, z: AISLE_B }];
 const breakStand: BreakSpot[] = [
   standAt(-6.45, 4.35, Math.PI, [{ x: BREAK_LANE, z: 4.35 }, { x: BREAK_LANE, z: AISLE_B }]),
@@ -277,7 +293,7 @@ const breakStand: BreakSpot[] = [
 
 /**
  * Every spot a bot can take a break in. The order spreads people out: the first few
- * picks land in different corners of the lounge and the break room, and the reading
+ * picks land in different corners of the lounge and the cafe, and the reading
  * nook only fills up last.
  */
 export const BREAK_SPOTS: BreakSpot[] = [];
@@ -294,12 +310,37 @@ export const BREAK_SPOTS: BreakSpot[] = [];
   for (let i = 0; groups.some((g) => i < g.length); i++) for (const g of groups) if (i < g.length) BREAK_SPOTS.push(g[i]);
   BREAK_SPOTS.push(...nookSeats);
 }
+/**
+ * Killua's own armchair, in his corner office. He takes his breaks there instead of the
+ * lounge, so his avatar is always in his office unless he is walking a handoff to Marco.
+ */
+export const KILLUA_ID = '7ddeb788-b1b2-4903-8730-18960736eaa5';
+export const KILLUA_CHAIR = { x: FLOOR.x1 - 0.75, z: -8.85, facing: -Math.PI / 2 };
+const killuaDoor = (KILLUA_OFFICE.doorX0 + KILLUA_OFFICE.doorX1) / 2;
+export const KILLUA_SPOT: BreakSpot = {
+  pos: { x: KILLUA_CHAIR.x - 0.08, z: KILLUA_CHAIR.z }, facing: KILLUA_CHAIR.facing, seatH: SOFA_H, area: 'Killua Office', aisle: 'A',
+  exit: [{ x: KILLUA_CHAIR.x - 0.75, z: KILLUA_CHAIR.z }, { x: killuaDoor, z: KILLUA_CHAIR.z }, { x: killuaDoor, z: AISLE_A }],
+};
+/** Bots with a break spot of their own. */
+const HOME_SPOTS = new Map<string, BreakSpot>([[KILLUA_ID, KILLUA_SPOT]]);
+
+/**
+ * Reserved for the future web chat with Yor (1.4.0): a small two-seat table in the corner
+ * of the meeting room, by the whiteboard wall. Only furniture today; no chat is built and
+ * nothing here reads or shows messages. See docs/decisions/0001-palette-and-layout-140.md.
+ */
+export const YOR_CHAT_SPOT = { x: 8.4, z: 7.55 };
+/** The meeting table (six chairs) in the meeting room. */
+export const MEETING_TABLE = { x: 10.45, z: 5.9, w: 2.2, d: 0.9 };
+
 /** Kept for code that wants every lounge-ish seat (the band check, tests). */
-export const LOUNGE_SEATS: Seat[] = BREAK_SPOTS;
+export const LOUNGE_SEATS: Seat[] = [...BREAK_SPOTS, KILLUA_SPOT];
 
 const taken = new Map<BreakSpot, string>();
 /** Claim the best free break spot for a bot (or keep the one it already has). */
 export function claimBreakSpot(botId: string): BreakSpot {
+  const home = HOME_SPOTS.get(botId);
+  if (home) return home;
   for (const [spot, id] of taken) if (id === botId) return spot;
   const free = BREAK_SPOTS.find((s) => !taken.has(s)) ?? BREAK_SPOTS[TEAM.findIndex((m) => m.botId === botId) % BREAK_SPOTS.length];
   taken.set(free, botId);

@@ -8,11 +8,11 @@ import { etMidnight } from './time';
 const PLAN: [string, BotState, string, number][] = [
   // shortName, state, line, minutes ago
   ['Killua', 'working', 'Lining up the sprint plan', 3],
-  ['Shikamaru', 'waiting', 'Needs a yes on the spec', 6],
+  ['Kurapika', 'waiting', 'Needs a yes on the spec', 6],
   ['Lelouch', 'done', 'Quarter themes drafted', 9],
   ['Nami', 'working', 'Prepping a client call', 4],
   ['Erwin', 'working', 'Clearing the ops queue', 2],
-  ['Izuku', 'working', 'Drafting a post', 5],
+  ['Nobara', 'working', 'Drafting a post', 5],
   ['Denji', 'waiting', 'Ready for review', 12],
   ['Hange', 'done', 'Thread summarized', 18],
   ['Nanami', 'error', 'Login expired', 7],

@@ -18,6 +18,18 @@ type Spot = 'desk' | 'lounge' | 'handoff';
 
 const handoffBusy = new Set<number>();
 
+/**
+ * Desk pose for a real status. working: typing (with small glances and sips). waiting: the
+ * look-busy desk loop. error or stale: hands still on the desk. These only move joints and
+ * never touch the tag, the status dot or the card (ambient motion, not status). Idle bots
+ * are not at their desks at all; they take a break in the lounge, cafe or library.
+ */
+export function deskPose(e: Effective): 'type' | 'rest' | 'busy' {
+  if (e.state === 'working' && !e.stale) return 'type';
+  if (e.state === 'waiting' && !e.stale) return 'busy';
+  return 'rest';
+}
+
 /** Drives one bot: where it should be for its state, walking there, and its pose. */
 export class BotAgent {
   /** Called whenever something starts moving, so the render loop can wake up. */
@@ -44,7 +56,7 @@ export class BotAgent {
       this.avatar.placeAccessory(MARCO_SEAT.deskItem!);
       this.avatar.setPose('rest', MARCO_SEAT);
     } else {
-      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'sit', this.at);
+      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'relax', this.at);
     }
   }
 
@@ -67,10 +79,10 @@ export class BotAgent {
     const s = this.eff.state;
     if (this.spot === 'desk') {
       this.avatar.placeAccessory(this.at.deskItem ?? null);
-      this.avatar.setPose(s === 'working' && !this.eff.stale ? 'type' : 'rest', this.at);
+      this.avatar.setPose(deskPose(this.eff), this.at);
     } else if (this.spot === 'lounge') {
       this.avatar.placeAccessory(null);
-      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'sit', this.at);
+      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'relax', this.at);
     } else {
       this.avatar.setPose('present', this.at);
     }
@@ -82,9 +94,11 @@ export class BotAgent {
     this.eff = next;
     if (prev.state !== next.state || prev.stale !== next.stale || prev.line !== next.line) BotAgent.wake();
     if (this.isLead) {
-      this.avatar.setPose(next.state === 'working' && !next.stale ? 'type' : 'rest', MARCO_SEAT);
+      this.avatar.setPose(deskPose(next), MARCO_SEAT);
       return;
     }
+    // Real work keeps a bot at its desk; idle (or no status yet) means a break. Only a fresh
+    // done sends a bot on a handoff and then on a break.
     const want: Spot = next.state === 'working' || next.state === 'waiting' || next.state === 'error'
       ? 'desk'
       : next.state === 'done' && opts.fresh && !opts.instant && prev.state !== 'done'

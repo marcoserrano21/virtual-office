@@ -382,7 +382,7 @@ export class Card {
       ${portrait(m, '#' + c.skin.getHexString(), '#' + c.hair.getHexString(), '#' + c.hair2.getHexString())}
       <h2 id="card-name">${esc(m.name)}</h2>
       <div class="from">${esc(m.shortName)}, from ${esc(m.from)}</div>
-      <div class="title">${esc(m.title)}</div>
+      <div class="title">${esc(m.formal ?? m.title)}</div>
       <div class="sub">${esc(sub)}</div>
       <p class="about">${esc(m.about)}</p>
       <div class="meta" data-status></div>
@@ -416,7 +416,7 @@ export class Card {
       <div class="eyebrow">About me</div>
       <h2 id="card-name">${esc(ABOUT_ME.name)}</h2>
       <div class="title">${esc(m.title)}</div>
-      <div class="sub">Corner Office · Final say on every bot</div>
+      <div class="sub">Founder office · Final say on every bot</div>
       <p class="headline">${esc(ABOUT_ME.headline)}</p>
       <div class="meta"><span class="chip status"><span class="dot" style="background:var(--s-lead)"></span>In charge</span></div>`;
     const panels = {

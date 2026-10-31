@@ -19,35 +19,40 @@ export function glow(color: string, emissive: string, intensity: number, extra: 
 }
 
 /**
- * Studio palette. Warm oak, lime plaster, oatmeal linen, black metal, aged brass and a
- * couple of muted greens. Every color in the room comes from this list.
+ * 1.4.0 "oak and evening" palette. A calm base (warm plaster, white oak, linen), greens
+ * for plants and living walls, and two small accents: terracotta and a muted lake blue.
+ * Light, low-saturation colors cover the big surfaces; saturated colors stay small.
+ * Reasoning and sources: docs/DESIGN.md and docs/decisions/0001-palette-and-layout-140.md.
+ * Every color in the room comes from this list (art motifs have their own small list).
  */
 export const P = {
-  wood: '#a77a52', // oak
-  woodDark: '#6e4d34', // smoked oak
-  woodLight: '#c9a47c', // white oak
-  cream: '#efe6d8',
-  linen: '#e2d6c3',
-  oat: '#cdbb9f',
-  wall: '#ebe1d1', // lime plaster
-  wallShade: '#e0d3bf',
-  terra: '#b06a4f',
-  clay: '#c08f73',
-  sage: '#8f9c80',
-  sageDark: '#66735a',
-  olive: '#7c7f5c',
-  ink: '#2e2723',
-  charcoal: '#34302c', // black metal
+  wood: '#a98159', // oak
+  woodDark: '#5f4632', // smoked walnut
+  woodLight: '#cfae86', // white oak
+  cream: '#f3eee6',
+  linen: '#e6dccb',
+  oat: '#d3c4a8',
+  wall: '#efe9df', // warm plaster
+  wallShade: '#e3dacb',
+  terra: '#b8654a', // accent 1, small areas only
+  lake: '#5f8294', // accent 2, small areas only
+  clay: '#c4917a',
+  sage: '#93a386',
+  sageDark: '#5f6f55',
+  olive: '#7a7d58',
+  ink: '#2b2622',
+  charcoal: '#33302c', // black metal
   steel: '#6d6862',
-  paper: '#f4ede1',
+  paper: '#f7f2ea',
   folder: '#d9b77a',
-  leaf: '#6c8459',
-  leafDark: '#526a43',
-  leafLight: '#8a9d6c',
+  leaf: '#5f7d4f',
+  leafDark: '#45603b',
+  leafLight: '#88a06a',
   pot: '#c98a6a',
-  stoneware: '#d9cfc0',
-  brass: '#b8955a',
+  stoneware: '#ddd4c6',
+  brass: '#bf9a5c',
   leather: '#8a5a3c',
+  whiteboard: '#fbfaf6',
 };
 
 export function box(w: number, h: number, d: number, color: string | THREE.Material) {

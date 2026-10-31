@@ -90,24 +90,68 @@ for (const v of VIEWS) {
   }));
   const overviewChecks = await checks();
 
-  // idle pair, 1 s apart
+  // Idle pair, 1 s apart (1.4.0). Bots now play ambient loops on purpose: working and
+  // waiting bots look busy at their desks, idle bots relax on their break. What must never
+  // move is status: every name tag's text and state has to be identical (and its position,
+  // when it shows in both frames; tag turns may swap which tags show), and the tag pixels,
+  // with every bot body and the TV pictures cut out, must not change at all.
+  const tagState = () => page.evaluate(() => [...document.querySelectorAll('#tags .tag')].map((e) => {
+    const r = e.getBoundingClientRect();
+    return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top) };
+  }));
+  const tagsA = await tagState();
   const a = await page.screenshot();
   await page.waitForTimeout(1000);
   const b = await page.screenshot();
+  const tagsB = await tagState();
   writeFileSync(join(outDir, `${prefix}-${v.name}-5a-idle.png`), a);
   writeFileSync(join(outDir, `${prefix}-${v.name}-5b-idle.png`), b);
   const dpr = v.deviceScaleFactor;
+  const scale = (r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr });
   const bots = await page.evaluate(() => window.__office.botRects());
   const tagRects = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
-  const rects = [...bots.filter((r) => r.state === 'idle'), ...tagRects].map((r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr }));
-  const tvs = (await page.evaluate(() => window.__office.tvRects())).map((r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr }));
-  // Working bots type and fidget on purpose. Where one sits behind a see-through tag, its
-  // motion shows inside the tag box, so those boxes are cut out like the TVs (round 3).
-  const movers = bots.filter((r) => r.state !== 'idle').map((r) => ({ x0: r.x0 * dpr, y0: r.y0 * dpr, x1: r.x1 * dpr, y1: r.y1 * dpr }));
-  const d = diff(a, b, rects, [...tvs, ...movers]);
-  if (d.maskedNoTv) process.exitCode = 1;
-  report.results[v.name] = { overviewChecks, idleDiff: d, states: bots.reduce((m, r) => ((m[r.state] = (m[r.state] || 0) + 1), m), {}) };
-  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), bot+tag regions ${d.masked}/${d.maskedTotal} px, same without the TV pictures and working bots ${d.maskedNoTv}/${d.maskedNoTvTotal} px`);
+  const tvs = (await page.evaluate(() => window.__office.tvRects())).map(scale);
+  const d = diff(a, b, tagRects.map(scale), [...tvs, ...bots.map(scale)]);
+  const tagsSame = tagsA.length === tagsB.length && tagsA.every((t, i) => {
+    const u = tagsB[i];
+    return t.text === u.text && t.cls === u.cls && (!t.shown || !u.shown || (t.x === u.x && t.y === u.y));
+  });
+  // where bots are has to follow the real status: idle bots are on a break, never at a desk
+  const idleAtDesk = bots.filter((r) => r.name !== 'Marco' && r.state === 'idle' && !r.area).map((r) => r.name);
+  // and the ambient loops have to actually run: some bot's pixels change over 2.5 s
+  const ambientBots = bots.filter((r) => r.name !== 'Marco' && (r.area || r.state === 'waiting')).map(scale);
+  await page.waitForTimeout(1500);
+  const c2 = await page.screenshot();
+  const amb = diff(a, c2, ambientBots, [...tvs, ...tagRects.map(scale)]);
+  const ambient = { bots: ambientBots.length, changedPx: amb.maskedNoTv, pass: !ambientBots.length || amb.maskedNoTv > 0 };
+  if (d.maskedNoTv || !tagsSame || idleAtDesk.length || !ambient.pass) process.exitCode = 1;
+  report.results[v.name] = { overviewChecks, idleDiff: d, tagsSame, idleAtDesk, ambient, states: bots.reduce((m, r) => ((m[r.state] = (m[r.state] || 0) + 1), m), {}) };
+  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), tag pixels (bots and TVs cut out) ${d.maskedNoTv}/${d.maskedNoTvTotal} px changed, tag text/state/position identical: ${tagsSame}, idle bots at a desk: ${idleAtDesk.length}, ambient motion on ${ambient.bots} bots: ${ambient.changedPx} px`);
+
+  // Strict still check with Reduce motion on (the pre-1.4.0 rule): idle bots and every tag
+  // must be pixel-still. Only the TV pictures and working bots may change.
+  {
+    await page.click('button[data-panel="settings"]');
+    await page.check('#opt-motion');
+    await page.click('button[data-panel="settings"]');
+    await page.waitForTimeout(1500);
+    const ra = await page.screenshot();
+    await page.waitForTimeout(1000);
+    const rb = await page.screenshot();
+    const rbots = await page.evaluate(() => window.__office.botRects());
+    const rtags = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
+    const rtvs = (await page.evaluate(() => window.__office.tvRects())).map(scale);
+    const movers = rbots.filter((r) => r.state !== 'idle').map(scale);
+    const rd = diff(ra, rb, [...rbots.filter((r) => r.state === 'idle'), ...rtags].map(scale), [...rtvs, ...movers]);
+    report.results[v.name].reduceMotionIdleDiff = rd;
+    console.log(`[${v.name}] reduce motion idle diff: idle bot + tag regions without TVs and working bots ${rd.maskedNoTv}/${rd.maskedNoTvTotal} px`);
+    if (rd.maskedNoTv) process.exitCode = 1;
+    await page.click('button[data-panel="settings"]');
+    await page.uncheck('#opt-motion');
+    await page.evaluate(() => localStorage.removeItem('de.reduceMotion'));
+    await page.click('button[data-panel="settings"]');
+    await page.waitForTimeout(800);
+  }
 
   // Tag turns (round 3): a crowded-out tag must not stay hidden for good. Watch the idle
   // overview for 40 s; every bot's tag has to show at least once, and no two may overlap.
@@ -306,11 +350,17 @@ for (const v of VIEWS) {
     }
   }
 
-  // break room close-up (camera only), then back to the overview
+  // cafe close-up (camera only), then the other 1.4.0 rooms, then back to the overview
   await page.evaluate(() => window.__office.focus(-4.6, 6.4, 0.02));
   await page.waitForTimeout(1500);
-  await shot(page, `${v.name}-6-breakroom`);
-  report.results[v.name].breakroomChecks = await checks();
+  await shot(page, `${v.name}-6-cafe`);
+  report.results[v.name].cafeChecks = await checks();
+  for (const [name, x, z, zoom] of [['meeting', 10.1, 6.4, 0.02], ['library', 15.4, 6.4, 0.02], ['killua-office', 16.0, -9.4, 0.02]]) {
+    await page.evaluate(([x, z, k]) => window.__office.focus(x, z, k), [x, z, zoom]);
+    await page.waitForTimeout(1500);
+    await shot(page, `${v.name}-6-${name}`);
+    report.results[v.name][`${name}Checks`] = await checks();
+  }
   await page.evaluate(() => window.__office.focus(-12.4, 6.4, 0.08));
   await page.waitForTimeout(1500);
   await shot(page, `${v.name}-7-lounge`);
@@ -418,7 +468,7 @@ for (const v of VIEWS) {
   await page.keyboard.press('ArrowUp');
   r2.searchResults = await page.locator('#search-results li[role=option]').count();
   await shot(page, `${v.name}-10-search`);
-  await page.fill('#search-input', 'shikamaru');
+  await page.fill('#search-input', 'kurapika');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1400);
   const waitingCard = await page.evaluate(() => ({
@@ -578,7 +628,7 @@ for (const v of VIEWS) {
 }
 await browser.close();
 for (const [name, r] of Object.entries(report.results)) {
-  for (const k of ['overviewChecks', 'breakroomChecks', 'loungeChecks', 'simulationChecks', 'filterChecks', 'afterHoursChecks', 'csuiteChecks', 'floorChecks']) {
+  for (const k of ['overviewChecks', 'cafeChecks', 'meetingChecks', 'libraryChecks', 'killua-officeChecks', 'loungeChecks', 'simulationChecks', 'filterChecks', 'afterHoursChecks', 'csuiteChecks', 'floorChecks']) {
     const c = k === 'filterChecks' ? r.round2?.filterChecks : k === 'afterHoursChecks' ? r.round2?.afterHours?.checks : k === 'csuiteChecks' || k === 'floorChecks' ? r.round3?.[k] : r[k];
     if (!c) continue;
     const bad = c.tagOverlaps.length + c.bandViolations.length + c.botsOnBands.length;

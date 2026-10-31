@@ -65,6 +65,12 @@ for (let run = 0; run < RUNS; run++) {
       await page.evaluate(() => window.__office.focus(0, -2.5, 0.25)); out.draws.openFloor = await sample();
       await page.evaluate(() => window.__office.focus(-6, -9.2, 0.05)); out.draws.csuite = await sample();
       await page.evaluate(() => window.__office.focus(-12.4, 6.4, 0.08)); out.draws.lounge = await sample();
+      // 1.4.0 rooms: Killua's office, the meeting room (Yor spot) and the library nook
+      await page.evaluate(() => window.__office.focus(16, -9.4, 0.02)); out.draws.killuaOffice = await sample();
+      await page.evaluate(() => window.__office.focus(10.1, 6.4, 0.02)); out.draws.meeting = await sample();
+      await page.evaluate(() => window.__office.focus(15.4, 6.4, 0.02)); out.draws.library = await sample();
+      await page.evaluate(() => window.__office.orbit(180)); out.draws.orbit180 = await sample();
+      await page.evaluate(() => window.__office.orbit(0));
       await page.evaluate(() => window.__office.focus(0, 0, 1));
       await page.click('#sim-btn');
       let simMax = 0;
