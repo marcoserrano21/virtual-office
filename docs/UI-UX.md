@@ -12,7 +12,10 @@
 - Waiting bots get "· waiting on Marco" on their tag.
 
 ## Bot card
-- Click a bot. A card shows name, title, department, state, the line (typed out), and when it last changed in Eastern time.
+- Killua's card says "Point Guard, Product". Click or tap him in his corner office to open it.
+- My card says "Founder office · Final say on every bot".
+- The card always shows the bot's real pushed status, even when the bot is relaxing in the lounge or looking busy at a desk (see "Ambient motion, not status" below).
+- Click a bot. A card shows name, the formal title (Chief Design Officer rather than CDO; tags keep the short form), department, state, the line (typed out), and when it last changed in Eastern time.
 - "Open chat" opens the bot in the Grok Bot app.
 - My own card has no chat button. I do not need to chat with myself.
 - Close with the X, Escape, or clicking empty floor.
@@ -35,3 +38,17 @@
 - No usage reading: "No reading yet".
 - Session expired: back to the login page.
 - Fetch failing: the header warning shows, the office keeps the last known state.
+
+## Rooms (1.4.0)
+- Every room is named in its rug: Founder, the ten C-suite offices, Point Guard, the six pods, Lounge, Cafe, Scoop Station, Meeting Room and Library.
+- The Founder office is the most prominent space, Killua's Point Guard office the next, then the C-suite offices.
+- Two chairs at a small table in the Meeting Room are reserved for a future web chat with Yor. Nothing is built there yet.
+
+## Ambient motion, not status (1.4.0)
+- Working bots type at their desks, waiting bots do a small look-busy loop at their desks, and idle bots relax in the lounge, the cafe or the library nook.
+- The motion is only there so the office feels alive. It never changes a tag, a status dot, a count, the feed or the usage board, and the card shows the true status.
+- Reduce motion turns it off (bots sit still), and weak devices on the low quality tier skip it too.
+
+## Color and contrast (1.4.0)
+- New warm palette for the header, panels, tags and cards (`docs/DESIGN.md`). Every text pair passes WCAG AA, checked by `npm run test:contrast` on every `npm test`. The lowest pairs are 5.66:1 (day) and 5.44:1 (night).
+- Status colors keep their meaning: green working, amber waiting, red error, blue done, grey idle, and the card and the bot list always spell the status out in words.

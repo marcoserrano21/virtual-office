@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.4.0, Oct 30, 2026 (local preview, not deployed)
+A new interior. The office is a calm, warm studio after hours now, with a few playful corners, original abstract art, plants and living walls. Killua gets his own corner office, and idle bots take their breaks in real shared rooms. This is a preview for Marco to review. It is not deployed and not pushed.
+
+### New
+- **Killua's corner office.** Killua is "Point Guard, Product" now and sits in his own walled corner office at the far right of the back row. It has a lake blue rug and armchair, his feature painting, a living wall, a tall plant and two lamps. It is a step above a C-suite office (4.0 m wide vs 2.65 m) and a step below the founder office (5.5 m), which stays the most prominent space. Click or tap him there to open his card. When his real status is idle he sits in his own armchair.
+- **New palette, backed by research.** White oak, warm plaster, linen, a deep clay accent, sage and lake blue. Every hex, its reason and its source are in `docs/DESIGN.md` and `docs/decisions/0001-palette-and-layout-140.md`.
+- **Warm studio lighting.** The evening and night light is warmer but the fill stays up, so it never goes muddy.
+- **Original abstract art.** 16 series motifs plus a feature piece for Killua and a founder piece, all original compositions made from shapes and colors that hint at each series' mood, hung in a lounge gallery and around the offices. No official artwork, logos, symbols or character images. All of it is one 1024 px texture and one draw call.
+- **Plants and three living walls** (founder office, Killua's office, Meeting Room), on the same one texture.
+- **Shared rooms.** Lounge with simpler sofas and a gallery wall, a Cafe with a coffee bar, a Meeting Room with a whiteboard wall, and a Library with a quiet reading nook.
+- **Ambient motion, not status.** Bots whose real pushed status is working type at their desks. Bots whose real status is waiting do a small look-busy loop there (mouse, a glance, a sip, a few keys, lean back). Bots whose real status is idle go to the lounge, the cafe or the library nook and relax on the sofas or at the coffee bar. The card, tag, dot, header counts, feed and usage board always show the true pushed status; the motion never changes any of them. No new draw calls, still render on demand. Reduce motion stops the loops, and so does the low quality tier.
+- **A spot for Yor.** Two lake blue chairs at a small round table with a lamp, in the corner of the Meeting Room, reserved for a future web chat with Yor. Nothing is built behind it.
+- **The right wall folds.** Killua's office has an outer wall on the right, and it folds down like the back and left walls when you turn the camera past it.
+
+### Changed
+- **Kurapika is the Product Lead.** The Product Lead bot (same bot id) is Kurapika, from Hunter x Hunter, everywhere: roster, cards, search, the demo and the docs. Shikamaru and the Naruto painting are gone, so the gallery has 16 series motifs.
+- **Formal titles on cards.** C-suite cards show the formal title that matches each bot, such as Chief Design Officer. Tags and the roster keep the short form (CDO), and search finds both.
+- **Nobara and Izuku.** Nobara's title is X Strategy and Growth Lead. Izuku stays on the roster with no lane yet; his card says so, and his status is whatever he really pushes. The demo's sample "Drafting a post" line moved from Izuku to Nobara.
+- Break Room is now the **Cafe**. The Meeting Room and the Library swapped places so the quiet room sits at the far end.
+- My card reads "Founder office · Final say on every bot".
+- UI colors are updated to match the new palette. Every text pair is AA or better, the lowest is 5.44:1 (see `docs/UI-UX.md`). A new contrast check enforces it.
+- The footer says "Under 70 draw calls a frame".
+
+### Cut to stay inside the budget
+- Sofas are one simple slab with no legs.
+- The tall plant in my office, the plants in the CSO and CDO offices, one acoustic panel, the library bench and the extra library shelves came out.
+- Low tier: a 512 px art texture instead of 1024, and no ambient loops.
+
+### Fixed during the build
+- The first 1.4.0 build dropped phone drag from about 21 fps to 13 fps. A CPU profile showed why: the relax and look-busy poses were being recomputed for every bot on every animation frame while the camera moved (39% of all samples were in one rotation function). The ambient poses now update at most 10 times a second, which matches how they are drawn when nothing else moves. Phone drag is back to 21.1 fps.
+
+### Tests
+- `npm test` now also runs `test:contrast`, which checks every UI text color pair for AA in day and night themes.
+- Idle checks are stricter, not looser: idle tags must keep their text, state and position; no bot whose real status is idle may sit at a desk; bots in the look-busy or relax loops must actually move; with Reduce motion on the bot and tag boxes must not change at all.
+- New close-ups: `6-cafe` (was `6-breakroom`), `6-meeting`, `6-library`, `6-killua-office`, each with the tag overlap and lettering checks.
+- The budget check samples more views: the overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
+- The status push test now expects Killua to walk to his desk in his own office.
+
+### Performance vs 1.3.1
+Same harness, 4x CPU throttle, 10 seconds per test, run back to back on this machine. Files: `screenshots/perf-base131.json` and `screenshots/perf-v140c.json` (after the fix). The pre-fix run is kept as `perf-v140.json` and `perf-v140b.json`.
+
+| | 1.3.1 | 1.4.0 |
+|---|---|---|
+| Most draw calls in a phone view (budget) | 66 | 64 |
+| Draw calls, start view (desktop / phone) | 66 / 66 | 68 / 64 |
+| Draw calls, phone turned 90 / 180 / 270 | 54 / 52 / 63 | 58 / 57 / 68 |
+| Office load, phone, 4x CPU, 3 runs (budget) | 2,935 / 2,100 / 2,005 ms | 2,479 / 2,129 / 2,091 ms |
+| Demo load, phone, 4x CPU, 3 runs (budget) | 2,567 / 1,733 / 1,783 ms | 2,269 / 2,204 / 2,323 ms |
+| Idle | 2.0 fps desktop, 1.5 phone | 1.9 desktop, 1.5 phone |
+| Hidden tab | 0 fps | 0 fps |
+| Desktop drag | 12.9 fps | 11.6 fps |
+| Phone drag | 23.3 fps | 21.1 fps |
+| Desktop sim | 13.8 fps | 13.0 fps |
+| Phone sim | 29.3 fps | 28.5 fps |
+
+Honest read: draw calls and load are inside the budget. The slowest load run is faster than 1.3.1's slowest, but the typical demo load is about 400 to 500 ms slower, and runs on this machine swing by several hundred ms (an earlier 1.4.0 run today had a slowest office load of 2,808 ms, still under 3,000). Drag is about 10% slower than the 1.3.1 rerun (and inside the 20.5 to 21.1 fps range of the earlier 1.3.1 runs on phone). The rest of the per frame cost is the bigger scene (about 46,400 triangles vs 44,200) and the extra folding wall. The simulation is about even.
+
 ## 1.3.1, Oct 30, 2026 (live)
 You can turn the office all the way around now, on a phone too, and the Settings panel on phones is fixed. This one went live along with everything from 1.3.0.
 
@@ -267,7 +324,7 @@ Software WebGL runs the GPU work on the CPU, so the CPU numbers above include it
 - Figma text styles updated to match.
 
 ### Team
-- New bots: Art Director (swatch fan), Client Partner (headset), Product Lead (notebook), Launch Lead (small trophy). Their names back then were swept out in 1.3.0; today they are Rohan, Nami, Shikamaru and Ai. All neutral shirts. Now it's me plus 23 bots.
+- New bots: Art Director (swatch fan), Client Partner (headset), Product Lead (notebook), Launch Lead (small trophy). Their names back then were swept out in 1.3.0; today they are Rohan, Nami, Kurapika (Shikamaru until 1.4.0) and Ai. All neutral shirts. Now it's me plus 23 bots.
 - Added to the docs and the Figma roster.
 
 ### Fixed

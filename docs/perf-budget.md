@@ -36,7 +36,46 @@ The machine was slower today than when I measured 1.3.0 above, so I ran 1.3.0 (f
 
 Both pass. 1.3.1 costs 9 draw calls for the folding walls and its office load is a bit slower (details in the CHANGELOG). That's the next thing to pay back.
 
+## Where 1.4.0 stands (measured Oct 30, 2026, local preview)
+| | Rule | 1.3.1, same machine today | 1.4.0 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 66 | 64 (overview 64, open floor 56, C-suite 33, lounge 45, Killua's office 39, Meeting Room 42, Library 41, turned 180 degrees 57, simulation 64) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,935 / 2,100 / 2,005 ms | 2,479 / 2,129 / 2,091 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,567 / 1,733 / 1,783 ms | 2,269 / 2,204 / 2,323 ms |
+
+Both pass. The new interior (Killua's office, the new rooms, 16 series paintings plus two feature pieces, three living walls) was paid for by merging all the art and living walls into one texture and one draw call, simpler sofas, and fewer small props (the full list of cuts is in the CHANGELOG). The budget check now samples nine views instead of five: overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
+
+## Accessibility first, then speed
+When accessibility and performance pull in different directions, accessibility wins. In practice:
+- Every UI text color pair is AA or better in day and night (lowest 5.44:1), and `npm run test:contrast` fails the run if one drops below 4.5:1.
+- Reduce motion turns off all ambient loops and camera glides even though leaving them on would cost nothing extra.
+- Name tags stay real page elements with a label that includes the true status, not text baked into the 3D scene, so screen readers and browser zoom work with them.
+
+Performance still has to stay above average and work on weak devices, so none of that is allowed to break the two rules above.
+
+## Low-end devices
+The office picks a quality tier when it loads (`src/perf.ts`): a phone with 4 cores or fewer, or 4 GB of memory or less, starts on **low**, and so does any device with 2 cores or 2 GB or less. You can force a tier with `?tier=low` to see it.
+
+What the low tier does differently:
+
+| | high | medium | low |
+|---|---|---|---|
+| Pixel ratio cap | 1.5 | 1.25 | 1.0 |
+| Antialiasing | on | on | off |
+| Frame cap while moving | 60 fps | 60 fps | 30 fps |
+| Slow idle tick | 333 ms | 500 ms | 1,000 ms |
+| Ambient loops (look-busy at desks, relaxing on breaks) | on | on | **off**, bots hold a still pose |
+| Art and living wall texture | 1024 px | 1024 px | **512 px** |
+| Rug texture detail | 112 px per m | 88 | 64 |
+
+Bots on the low tier still go to the right place for their real status (desk when working or waiting, lounge, cafe or library nook when idle), they just do not fidget. Nothing about status changes between tiers.
+
+At runtime the frame monitor watches busy frames. If they average slower than about 30 fps it steps down one tier (which also turns the ambient loops off), and on the low tier it can drop the pixel ratio to 0.75 of the cap. The art texture is chosen at load, so a runtime step down keeps the texture it already has.
+
+Ambient poses are recomputed at most 10 times a second, and only drawn on the slow idle tick when nothing else moves, so they never keep the page drawing on their own. When the tab is hidden nothing is drawn at all.
+
 ## How to stay inside it
 - New furniture gets merged into the big shared meshes, not added as its own object.
 - New bots go into the instanced meshes, so 25 bots cost the same draw calls as 1.
+- New art and living walls go onto the one art texture (`artAtlas` in `src/scene/textures.ts`), not their own material.
 - If something needs its own draw call, run `npm run test:budget` before and after and write the change in the CHANGELOG.

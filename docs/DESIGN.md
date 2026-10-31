@@ -1,34 +1,78 @@
 # Design
 
-## The vibe
-A cozy, warm little studio. Think a nice architect's model of an office. Soft light, wood floor, muted rugs, lots of plants. Nothing shiny, nothing neon.
+## The vibe (1.4.0)
+Warm studio after hours. A calm base in the spirit of Apple Park (white oak, warm plaster, glass, soft linen, lots of air) with a few playful corners in the spirit of a Google office (a lake blue reading chair, a coffee bar with an espresso machine, a whiteboard wall full of marks, a gallery of small abstract paintings). Nothing shiny, nothing neon, no clutter. The decision record is `docs/decisions/0001-palette-and-layout-140.md`.
+
+## Palette (1.4.0)
+The rule behind it: the largest surfaces are light and low in saturation, the second tier is medium, and strong color only shows up as small accents. That's the NASA guidance Kwallek describes in "Color in Office Environments" (largest area light and dull, second largest medium, trim and accents saturated). Kwallek also reports that monochromatic white felt stark and that workers were less productive in a white office than in any other color in a prior study, so the base is a warm plaster, not white.
+
+Room colors (`src/scene/materials.ts`, `P`):
+
+| Name | Hex | Where and why |
+|---|---|---|
+| wall | #efe9df | Warm plaster on every wall: the largest area, light and low saturation, not stark white. |
+| wallShade | #e3dacb | Inner wall faces and trims, one step down so walls have form without dark corners. |
+| cream | #f3eee6 | Cabinets, sofa cushions and the founder art ground: the calm Apple style base. |
+| linen | #e6dccb | Sofas and chair seats: soft second tier, medium value, low saturation. |
+| oat | #d3c4a8 | Rugs and upholstery: warm neutral that keeps wood the star. |
+| woodLight | #cfae86 | White oak floor and open floor desks: wood at a moderate ratio, not everywhere. |
+| wood | #a98159 | Oak shelves, sills and coffee tables: the mid tone wood. |
+| woodDark | #5f4632 | Smoked walnut desks in the C-suite and founder office: a quiet sign of rank. |
+| sage | #93a386 | Rugs and one nook chair: green in the room, for creative work. |
+| sageDark | #5f6f55 | Living wall frames and planters: deeper green that reads on plaster. |
+| leaf | #5f7d4f | Plant leaves and living walls (with leafDark #45603b and leafLight #88a06a for depth). |
+| olive | #7a7d58 | A muted green for the Library and small details. |
+| clay | #c4917a | One lounge sofa, a nook chair and pots: warm, soft, sociable. |
+| terra | #b8654a | Accent 1, small areas only (mugs, a few planters, whiteboard marks): warmth and focus near detail work. |
+| lake | #5f8294 | Accent 2, small areas only (Killua's rug and chair, the reserved Yor chairs, whiteboard notes): calm blue for creative rooms. |
+| brass | #bf9a5c | Lamps, frames and the coffee bar rail: the warm metal that says evening. |
+| leather | #8a5a3c | Marco's armchair: the founder's one rich material. |
+| ink | #2b2622 | Text, the whiteboard marks and fine lines: warm near black, never pure black. |
+
+UI colors (`src/style.css`) follow the same family: paper #f1ebe1 (day) and #27241f (night) backgrounds, ink #2b2622, muted text #655a50 (day) and #b8ac9c (night), accent text #94492f (day) and #f0a58e (night), lake #5f8294. State colors stay small and quiet: working #6f8f5f, waiting #c9a227, error #b0523c, done #5f8294, idle #a99d90. Every UI text pair is checked by `npm run test:contrast` against WCAG AA (4.5:1 for body text, per W3C "Understanding SC 1.4.3"). The lowest pairs are muted text on the base at 5.66:1 (day) and muted text on a field at 5.44:1 (night).
+
+### What the research says, and how it is used
+- **Wood, in moderation.** Browning, Ryan and Clancy (*14 Patterns of Biophilic Design*, 2014) summarize Tsunetsugu, Miyazaki and Sato (2007): a room with a moderate wood ratio (about 45% coverage) felt comfortable and lowered diastolic blood pressure, while about 90% coverage lowered brain activity, which they say could be restorative in a spa but counterproductive where high cognitive function is expected. So: oak floor, desks and shelves, plaster walls, not wood everywhere.
+- **Green helps creative work.** Browning et al. quote Lichtenfeld et al. (2012): seeing green before a task "facilitates creativity performance, but has no influence on analytical performance". Browning et al. add that this is mostly lab work and should be treated as experimental, so green is used where it's natural anyway: plants, living walls and two rugs.
+- **Plants.** Nieuwenhuis et al. (2014) compared lean offices with offices enriched with plants in field experiments and found the green offices did better on outcomes like workplace satisfaction and perceived concentration. Hence living walls in the founder office, Killua's office and on the Meeting Room whiteboard wall, and plants in every shared room.
+- **Red and blue have jobs.** Mehta and Zhu (2009) found red improved performance on detail oriented tasks and blue on creative tasks. Terracotta stays in small doses (mugs, planters, a few marks), lake blue goes to Killua's office and the Meeting Room.
+- **Strong color stays small.** Kwallek's office studies (InformeDesign Implications Vol. 05 Issue 01; Kwallek et al. 1996 and 1997 in *Color Research and Application*) found workers in a red office reported more negative mood than in a blue-green one, and that people differ in how sensitive they are to their surroundings. That's another reason the big areas stay calm and the accents stay small.
 
 ## Materials
-- Oak for desks, shelves, sills, and coffee tables.
-- Warm plaster walls with black metal window frames.
-- Linen and wool on the sofas and chairs, in oat, sage, linen, and clay.
-- Black metal for legs and frames, a little brass on the lamps.
-- Muted greens in the plants, rugs, and the break room counter.
+- White oak floor (lighter and less orange than 1.3.1) and oak for shelves, sills and coffee tables.
+- Smoked walnut desks in the private offices.
+- Warm lime-washed plaster walls with black metal window frames.
+- Linen and wool on the sofas and chairs, in linen, oat, sage, clay and one lake blue reading chair.
+- Black metal for legs and frames, brushed brass on lamps and the coffee bar rail.
+- Glass fronts on the offices, drawn on both sides.
+- Living walls: a framed panel of layered leaves, painted into the art atlas, in three greens.
+
+## Rooms (1.4.0)
+- **Founder office (Marco).** The most prominent space: the widest office, the usage board, the largest living wall, the founder artwork (one small swatch per series in a quiet grid), a leather armchair and the warmest lamp.
+- **Point Guard office (Killua).** A walled corner office at the far right of the back row, one step above the C-suite and below the founder office: wider than a C-suite office, a lake blue rug and armchair, his feature painting, a living wall, a tall plant, a desk lamp, a floor lamp and a window. He relaxes in his own armchair when his status is idle.
+- **C-suite.** Ten walled offices with glass fronts. Walnut desk, lamp, low shelf, one painting each.
+- **Open floor.** Pods by department, unchanged in plan.
+- **Lounge.** Simple slab sofas around oak coffee tables, two floor lamps, plants, and a gallery wall with one small framed motif per series, hung in two rows between the left wall windows.
+- **Cafe** (was Break Room). A coffee bar with an oak top, a sage front and a brass rail, an espresso machine, mugs, a fridge, and stools at a round table.
+- **Meeting Room.** A six seat table and a freestanding whiteboard wall (kept low so it never hides lettering) with plain marker sketches, no words, and a small living wall. Two lake blue chairs at a small round table with a floor lamp are reserved for a future Yor web chat; it is furniture only, nothing is built behind it.
+- **Library.** Low shelves, a tall bookcase, plants, and a quiet nook with a clay and a sage reading chair, a side table and one low lamp with a softer light pool than the lounge.
+
+## Art
+- Every painting is an **original abstract composition**: a color pair and one simple geometric idea loosely inspired by the mood of a bot's series (quick pale lilac zigzags for Hunter x Hunter, a field of tiny white blossoms on sage for Frieren, rolling waves under a tangerine sun for One Piece, and so on). No official artwork, logos, symbols, emblems, names or character images are copied, traced or hinted at directly.
+- 16 motifs, all painted by code into one 1024 px atlas texture, along with the living wall faces. The whole collection is one material and one draw call. On the low quality tier the atlas is 512 px, same layout.
+- The art stays; furniture got simpler instead (see the CHANGELOG for what was cut).
 
 ## Zoning
-- Every zone sits on its own rug, with walkways of bare wood between them.
+- Every zone sits on its own rug, with walkways of bare oak between them.
 - Each zone gets one or two things that say what it does, plus a plant or a lamp. No more than that, so there is room to breathe.
-- The C-suite sit in ten small private offices along the back wall, with glass fronts and low shared side walls. Dark wood desks, a lamp, a low shelf, a plant and one thing on the wall. Cozy and minimal.
-- Everyone else sits on the open floor in pods by department, on light oak desks, split by low planters.
+- The C-suite and Killua sit in walled private offices along the back wall; Marco's founder office is the far left corner. Everyone else sits on the open floor in pods by department, split by low planters.
 
-## Color
-- Floor: light warm wood.
-- Walls: warm off white.
-- Rugs: four muted colors (oat, clay, sage, stone), one per zone.
-- Background: soft cream, so the room looks like it is floating on paper.
-- State colors are small and quiet: green dot for working, amber for waiting, a small red marker for error.
-
-## Light
-- One warm sun from the upper left, plus soft sky and ground light.
-- No real time shadows. Soft shadows under furniture and warm pools under lamps and windows are painted into the floor once when the page loads. That looks calm and costs nothing per frame.
-- Each bot has a soft round shadow under it.
-- Lamp shades glow a little warm. There are no real lamp lights.
-- Screens and LEDs glow a little, never enough to bloom or hurt.
+## Light (1.4.0: warm studio after hours)
+- One warm sun from the upper left, plus soft sky and ground light. In the evening and at night the light goes warm and stays warm.
+- **One warm color temperature indoors after dark.** 1.3.1 used a cool blue fill in the evening. Chellappa et al. (2011) found that blue enriched 6500 K light in the evening raised alertness and suppressed melatonin compared with 3000 K light. A dashboard people check after hours should feel like a warm lamp, so the evening fill is now a warm neutral (#d9cbbf) and the night fill is warm (#ffcf9a). The WELL v2 light features guide (USGBC) asks that equivalent fixtures in a room keep a consistent color temperature (within 200 K); all the lamps here use one warm color.
+- **Never muddy.** The same WELL guide asks that luminance contrast between adjacent zones not exceed 10. We can't measure real luminance in a browser scene, but the night ambient is lifted (hemisphere 0.74 vs 0.62, warm fill 0.38 vs 0.30) so no zone falls to black and walls still read.
+- No real time shadows. Soft shadows under furniture and warm pools under lamps and windows are painted into the floor once when the page loads.
+- Lamp shades glow warm. There are no real lamp lights. Screens and LEDs glow a little, never enough to bloom.
 - Neutral tone mapping so colors stay true.
 
 ## Type
@@ -44,15 +88,25 @@ A cozy, warm little studio. Think a nice architect's model of an office. Soft li
 - Hair and build follow each bot's pronouns. The she bots mostly have longer hair and a narrower torso, the he bots shorter hair and the full width, and Hange (they) sits in between.
 - A few get a quiet nod to their character, never a logo: Gojo's white spiky hair and blindfold band, Frieren's silver twin tails, Denji's blond hair, Mitsuri's pink hair with green tips, Nami's long orange hair, Yor's single red rose.
 - Name tags are small and low contrast.
-- Idle means still. No idle bobbing, no breathing animation. That is on purpose so the idle view is calm and the pixel diff stays clean.
+- Name tags, status dots, cards, header counts and the usage board only show what bots actually push and real usage readings.
+
+## Ambient motion, not status (1.4.0)
+The office should feel alive without lying. So bots move a little, but the motion never says anything about status.
+- **Working** (real pushed status): the bot types at its desk, with an occasional mouse nudge and a sip of coffee.
+- **Waiting** (real pushed status): a look-busy desk loop: mouse, a glance around, a sip, a short burst of typing, a lean back.
+- **Idle** (real pushed status): the bot is not at its desk. It takes a break in the lounge, the cafe or the library nook and relaxes there: sits back, looks around slowly, sips. Killua relaxes in his own office armchair.
+- The card always shows the true status. Nothing about the motion changes a tag, a dot, a count or a reading.
+- It runs on the existing slow ambient tick (3 times a second on high, 2 on medium, once a second on low and after 8 s of quiet), only moves joints of the instanced bots, and adds no draw calls. Render on demand stays.
+- **Off** with Reduce motion (bots sit or stand still, tested pixel for pixel) and on the low quality tier.
 
 ## Keeping it light
-Speed wins over looks when they fight. The page should be quiet on a cheap laptop or an old phone.
+Accessibility wins over performance when they conflict (contrast, Reduce motion, readable tags). Performance still has to stay above average and work on a cheap laptop or an old phone, and it still wins over looks.
 - The page picks a quality level when it opens (high, medium, or low) from the number of CPU cores and the memory the browser reports, then checks the real frame speed in the first second and steps down if it is slow.
 - Sharpness is capped: 1.5x on desktop, 1.25x on phones and medium, 1x on low.
 - It only draws when something changes. Moving the camera or a bot walking gets smooth frames. Otherwise it redraws a few times a second for the research screens and rack lights, then once a second after 8 seconds of quiet.
 - Nothing is drawn when the tab is hidden or the office is scrolled out of view.
 - All the furniture that never moves is merged into a handful of meshes, and all the bots share a few instanced meshes.
+- On the low tier: no ambient loops, a 512 px art atlas, sharpness 1x and a 30 fps cap. See perf-budget.md.
 
 ## Walls in the 360 view (decision, 1.3.1)
 Since 1.3.1 you can turn the office all the way around. The catch is that the room has two tall outer walls (back and left) plus the C-suite glass and the shared walls between offices, and from behind they'd block the whole floor. I looked at three ways to handle that:
@@ -61,11 +115,13 @@ Since 1.3.1 you can turn the office all the way around. The catch is that the ro
 - **Fold a wall down when the camera goes past it.** This is the one I picked.
 
 How it works:
-- The back wall, the left wall and the C-suite (glass fronts, frames, the shared side walls and the low partitions) are each baked into their own small group instead of the one big merged room mesh. Everything hung on a wall (the usage board, the clock, art, felt panels) lives in that wall's group so it folds with it.
-- Each frame the camera position is checked against a straight line for each wall. That's three comparisons, nothing else. When the camera is behind the back wall line it folds down, same for the left wall. The C-suite drops to about 40 percent height when the camera is behind the glass line or past the left edge, so you still see the offices and the people in them.
+- The back wall, the left wall, the right wall (new in 1.4.0, the outer wall of Killua's office) and the C-suite (glass fronts, frames, the shared side walls and the low partitions) are each baked into their own small group instead of the one big merged room mesh. Everything hung on a wall (the usage board, the clock, art, felt panels) lives in that wall's group so it folds with it.
+- Each frame the camera position is checked against a straight line for each wall. That's four comparisons, nothing else. When the camera is behind the back wall line it folds down, same for the left wall, and the right wall folds when the camera is past the right edge of the floor. The C-suite drops to about 40 percent height when the camera is behind the glass line or past the left edge, so you still see the offices and the people in them.
 - There's a little dead zone (about a meter) so a wall doesn't flicker when you stop right on its line.
 - Folding takes about a quarter second. With Reduce motion on it's instant.
 - A short curb stays on the floor where each tall wall was, so the room still has an edge from every side.
 - No new materials and nothing see-through. The cost is a few extra draw calls because the three groups aren't merged into the room: 66 a frame in the starting view instead of 57, and fewer (52 to 63) when a wall is folded away, since folded walls aren't drawn at all. Still well under the 100 budget.
 - The glass is drawn on both sides now so it looks right from inside the offices too.
 - Nothing ever goes underneath the floor: the camera still can't tilt below the same limit as before, so the dropped furniture undersides stay hidden.
+
+1.4.0 adds the right wall group and moves Killua's office into the C-suite group, so his walls fold with the rest. The start view is 64 draw calls on a phone (66 in 1.3.1).

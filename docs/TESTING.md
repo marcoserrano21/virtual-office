@@ -1,9 +1,9 @@
 # Testing
 
 ## What I run
-`npm test` runs `test:unit`, `test:budget` and the screenshot script in a row and stops at the first failure.
+`npm test` runs `test:unit`, `test:contrast`, `test:budget` and the screenshot script in a row and stops at the first failure.
 
-0. `npm run test:unit`: the deploy stamp test. `npm run test:budget`: the perf budget check, see `docs/perf-budget.md`.
+0. `npm run test:unit`: the deploy stamp test. `npm run test:contrast` (1.4.0): every UI text color pair in `src/style.css`, day and night, must be 4.5:1 or better (WCAG AA, formula from W3C Understanding SC 1.4.3). `npm run test:budget`: the perf budget check, see `docs/perf-budget.md`. Since 1.4.0 it samples nine views: overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
 1. `npm run typecheck`: front end and Worker.
 2. `npm run build`: Vite build of the office and of `/demo`.
    Before the screenshots on a fresh local setup: `npm run seed:local` pushes a few test statuses (working, waiting, error, done) into the local dev office so the feed and the waiting marker have something real to show. Local only, it refuses any other host.
@@ -17,7 +17,7 @@
    - `3-card`: a bot card open.
    - `4-simulation`: the simulation running.
    - `5a-idle` and `5b-idle`: two shots one second apart with everyone idle.
-   - `6-breakroom` and `7-lounge`: close-ups of the break room and the lounge.
+   - `6-cafe`, `6-meeting`, `6-library`, `6-killua-office` and `7-lounge`: close-ups of the shared rooms and Killua's office (1.4.0; `6-cafe` was `6-breakroom`). Each runs the tag overlap and lettering checks.
    - `8-feed`, `9-filters`, `10-search`, `11-waiting`, `12-aboutme`, `13-afterhours`: the round 2 features.
    - `14-demo`: the public demo.
    - `15` to `18`: the round 3 shots (C-suite office, open floor, Gojo, Yor, every card tab).
@@ -53,6 +53,37 @@ The compass brings the view back to 0 on both, and `R` does on desktop.
 Local results from Oct 30, 2026, 1.3.0 (`screenshots/v130-report.json`): all pass on desktop and phone, 0 tag overlaps, nothing on the lettering, one tap opens the right card, card keys pass, no ratings. Tag turns: desktop had 3 tags hidden at the start (Erwin, Armin, Iida), phone 13, and on both every tag showed within 40 seconds with 0 overlapping samples.
 
 Local results from Oct 30, 2026, 1.2.0 (`screenshots/local-report.json`): all pass, including round 2 and the demo checks, on desktop and phone, with 0 tag overlaps and nothing on the lettering.
+
+## The idle checks (1.4.0)
+Since 1.4.0 bots move on purpose even when nothing happens: working bots type, waiting bots do the look-busy loop at their desks, and idle bots relax in the lounge, the cafe or the library nook. That is ambient motion, not status. So the old "idle bots must be pixel-still" rule moved behind Reduce motion, and new checks make sure status never moves. Together they are stricter than before:
+
+- **Tags hold still.** Two snapshots 1 s apart: every name tag must have the same text, the same state classes, and the same position when it shows in both. The tag pixels, with bot bodies and TV pictures cut out, must not change at all (0 px).
+- **Place follows the real status.** No bot whose real pushed status is idle may be at a desk. Each idle bot must be on a break (lounge, cafe, library nook, or Killua in his own armchair).
+- **The loops must actually run.** Over 2.5 s, the pixels of the bots on a break and the waiting bots have to change. If nothing moved, the check fails.
+- **Reduce motion is strict.** With Reduce motion on, idle bots and every tag must be pixel-still (0 px), with only the TV pictures and working bots cut out. This is the pre-1.4.0 rule, now on the setting that promises it.
+
+Local results from Oct 30, 2026, 1.4.0 (`screenshots/v140-report.json`):
+
+| Check | Desktop 1440 x 900 | Phone 390 x 844 |
+|---|---|---|
+| Tag pixels changed, bots and TVs cut out | 0 of 15,650 | 0 of 37,394 |
+| Tag text, state and position identical | yes | yes |
+| Idle bots at a desk | 0 | 0 |
+| Ambient loops moving (20 bots) | 1,761 px changed | 931 px changed |
+| Reduce motion, idle bot and tag boxes | 0 of 48,581 | 0 of 56,719 |
+| Whole frame (TVs, screens, loops included) | 1,309 of 1,296,000 (0.10%) | 893 of 1,316,640 (0.07%) |
+| Tags hidden at start / never shown in 40 s / overlap samples | 4 / 0 / 0 | 11 / 0 / 0 |
+
+Real statuses in that run: 19 idle, 4 working, 1 waiting, 1 done, 1 error. Of the idle bots, 14 were in the lounge and 5 in the cafe.
+
+Turning the office all the way around, every 90 degrees, had 0 tag overlaps and nothing on the lettering at every stop. Draw calls per stop:
+
+| Turned | 0 | 90 | 180 | 270 |
+|---|---|---|---|---|
+| Desktop | 68 | 57 | 61 | 64 |
+| Phone | 64 | 58 | 57 | 68 |
+
+Everything else in `npm test` passed too: the unit checks, the contrast check (lowest 5.44:1), the budget (64 draws, slowest phone load 2,479 ms), tag and body taps (including Killua in his office), phone gestures, the Settings and card fit at 320, 360, 390 and 430 px wide (15 panels each, 0 problems), round 2 and round 3 keyboard checks, and the demo checks.
 
 ## The idle diff
 The point: when everyone is idle, nothing should move. The script compares the two idle shots pixel by pixel. It reports the whole frame and, separately, the boxes around every bot and tag. The rest of the frame is allowed small changes from things that are supposed to move (research screens, TVs, server LEDs, the clock).
@@ -106,7 +137,7 @@ Live results on https://virtual-office.marcoserrano.workers.dev, Oct 29, 2026 (f
 ## Status push test
 1. Set Killua to idle, load the page, see Killua in the lounge.
 2. `scripts/status.sh 7ddeb788-b1b2-4903-8730-18960736eaa5 working "Testing the status push"`
-3. Within one poll (15 seconds), Killua walks to his desk in the Product pod.
+3. Within one poll (15 seconds), Killua walks to his desk. Since 1.4.0 that desk is in his own corner office at the far right of the back row, not the Product pod.
 
 Result locally: Killua started walking on the next poll and was seated at the desk 15 seconds after the push. Screenshot: `screenshots/local-desktop-6-goji-working.png`.
 

@@ -1,6 +1,32 @@
-# Features and the why behind them (1.3.1)
+# Features and the why behind them (1.4.0)
 
 Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
+
+## New in 1.4.0 (local preview, not deployed)
+
+### A new interior: warm studio after hours
+A calm base of white oak, warm plaster, linen and glass with a few playful corners, a new palette chosen from research (the hex list, the reasoning and the sources are in `docs/DESIGN.md`), warm light in the evening that never turns muddy, plants and three living walls. Furniture is simpler, the art stayed.
+
+### Killua's corner office
+Killua is "Point Guard, Product" now and has his own walled corner office at the far right of the back row: lake blue rug and armchair, his feature painting, a living wall, a tall plant and two lamps. It stands out a little more than a C-suite office and less than my founder office. Click or tap him there to open his card. When he's idle he relaxes in his armchair instead of walking to the lounge. Its outer wall folds down when you turn the camera past it, like the other walls.
+
+### Founder office
+My office is still the biggest and most prominent space: the usage board, the largest living wall, a founder painting with one small swatch per series, a leather armchair and the warmest lamp. My card reads "Founder office · Final say on every bot".
+
+### Shared rooms
+- **Lounge:** simpler sofas and a gallery wall with one small abstract painting per series.
+- **Cafe** (was Break Room): a coffee bar with an espresso machine, mugs, a fridge and stools at a round table.
+- **Meeting Room:** a six seat table and a whiteboard wall with plain sketches and a small living wall.
+- **Library:** shelves, a tall bookcase and a quiet reading nook with two chairs and a low lamp.
+
+### Original art only
+Every painting is an original abstract piece made from shapes and colors that hint at a series' mood. No official artwork, logos, symbols or character images. All of it is one texture and one draw call.
+
+### Ambient motion, not status
+Bots that really are working type at their desks, and bots that really are waiting do a small look-busy loop there (mouse, glance, a sip, a few keys, lean back). Bots whose real status is idle go to the lounge, the cafe or the library nook and relax. The card, the tag, the dot, the header counts and the usage board always show the true pushed status, the motion never changes any of them. No new draw calls, still render on demand. Reduce motion turns it off, and so does the low quality tier on weak devices.
+
+### A spot for Yor
+Two lake blue chairs at a small round table with a lamp, in the corner of the Meeting Room, are reserved for a future web chat with Yor. Nothing is built behind it: no chat, nothing reads or shows messages.
 
 ## New in 1.3.1
 
@@ -19,7 +45,7 @@ The Lighting switch had its label stuck inside the gray track and "After hours" 
 Ten C-suite bots get their own small office along the back wall, glass front, shared walls between neighbors. Everyone else sits on the open floor in pods by department (Marketing, Product, Clients, Engineering, Design, Bot Lab). My glass corner office, the Lounge with its 2 TVs, the Break Room TV, Scoop Station and the racks all stayed. Full map in `docs/BLUEPRINT.md`.
 
 ### Profile card (preview)
-Click or tap a bot, or pick one in search, and its card opens. Left side: portrait, name, "Short, from Anime", title, department and who it reports to, a one-liner, status with the last update, and Open chat. Tabs: Role, Responsibilities, Team (names you can click to jump to that bot) and Skills (what each skill is used for, no ratings). Keys: left and right switch tabs, up and down move through items, Esc closes. On phones it's a full-height sheet, the tabs share the width and the close button sits at the bottom where your thumb is. My own card uses the same layout with About me, Projects and Team. It's a preview: the words come from each bot's profile, nothing on it writes anywhere.
+Click or tap a bot, or pick one in search, and its card opens. Left side: portrait, name, "Short, from Anime", title (C-suite cards spell it out, such as Chief Design Officer), department and who it reports to, a one-liner, status with the last update, and Open chat. Tabs: Role, Responsibilities, Team (names you can click to jump to that bot) and Skills (what each skill is used for, no ratings). Keys: left and right switch tabs, up and down move through items, Esc closes. On phones it's a full-height sheet, the tabs share the width and the close button sits at the bottom where your thumb is. My own card uses the same layout with About me, Projects and Team. It's a preview: the words come from each bot's profile, nothing on it writes anywhere.
 
 ### Hair and build
 The voxel people show gender through hair and build, going by each bot's pronouns. A few have a small nod to their character (Gojo's white spiky hair and blindfold band, Frieren's silver twin tails, Denji's blond hair, Mitsuri's pink hair with green tips, Nami's long orange hair, Yor's red rose). No logos.
@@ -40,7 +66,7 @@ Bottom left. The last 10 real status changes, newest first, with the time in ET.
 F, or the filter button. Working, waiting, error, idle. Matching bots keep their color, everyone else goes gray and their tags fade. It's an extra number per bot in the same instanced meshes, so it adds zero draw calls (the screenshot script checks the count before and after). Assumption: "done" counts as idle for filters, since a done bot is just chilling.
 
 ## Search and shortcuts
-- `/` opens search. Type a name, title or department. Arrow keys move through results, Enter flies the camera to the bot and opens its card. Esc closes.
+- `/` opens search. Type a name, title (short or formal, so "CDO" and "chief design" both work) or department. Arrow keys move through results, Enter flies the camera to the bot and opens its card. Esc closes.
 - `F` opens filters, `?` opens the help with all the shortcuts.
 - Shortcuts are off while you're typing in a field.
 

@@ -1,22 +1,49 @@
 # Wireframes
 
-## Desktop, overview
+## Desktop, overview (1.4.0)
 ```
 +--------------------------------------------------------------------------+
 | [■■■] Domain Expansion                                      Sign out   |
 |       25 bots · 3 working · 1 waiting on you · 21 idle                   |
 |                                                                          |
-|        ________________________________________________________          |
-|       / [Marco] |CEO|CFO|COO|CMO|CTO|CDO|CAO|CCO|CSO|CAIO|      /|         |
-|      /  glass   | private offices, glass fronts, low walls |    / |         |
-|     /-----------+------------------------------------------+---/  |         |
-|    /  open floor: pods by department   o o  o o  o o  [racks]/   |         |
-|   /---------------------------------------------------------/    |         |
-|  / lounge (2 TVs) | break (TV) | research screens | library | nook/          |
-| /_________________________________________________________ /    /           |
-| |_________________________________________________________|/              |
+|        __________________________________________________________        |
+|       / [Founder] |CEO|CMO|COO|CFO|CTO|CDO|CSO|CAIO|CAO|CCO|[Point  /|      |
+|      /  Marco,    | ten C-suite offices, glass fronts      | Guard] / |      |
+|     /   usage bd  |                                        | Killua/  |      |
+|    /-------------+----------------------------------------+------/   |      |
+|   /  open floor: pods by department   o o  o o  o o  [racks]    /    |      |
+|  /-----------------------------------------------------------/     |      |
+| / lounge, gallery | cafe, coffee bar | research | meeting | library /       |
+|/___________________________________________________________ /     /        |
+||___________________________________________________________|/              |
 |                         ( Simulate work )                                |
 +--------------------------------------------------------------------------+
+```
+Working bots type at their desks and waiting bots do a small look-busy loop there. Idle bots sit in the lounge, cafe or library nook. That's ambient motion, not status: the tags, dots and counts are always the real pushed status.
+
+## Killua's office close-up (1.4.0)
+```
++---------------------------------------------+
+|  [ feature painting ]          | living    |
+|                                | wall      |
+|   [lamp] [desk]  Killua        |           |
+|                  (tag)   [lamp] (armchair) |
+|  plant     ~~~ lake blue rug ~~~            |
+|  ======== POINT GUARD (lettering) ======== |
+|  [door]  glass front .....................  |
++---------------------------------------------+
+```
+Click or tap Killua to open his card (title: Point Guard, Product).
+
+## Meeting Room with the reserved Yor spot (1.4.0)
+```
++-----------------------------------------+
+| [ whiteboard wall: sketches | living ] |
+|                                         |
+|   [ six seat table ]       (o)[  ](o)   |  <- reserved for a future Yor
+|                            lamp         |     web chat, furniture only
+|  ======= MEETING ROOM (lettering) ===== |
++-----------------------------------------+
 ```
 
 ## Desktop, profile card open (preview)
@@ -57,7 +84,7 @@ Team tab: Reports to, Works with, Direct reports. Each name is a button that fli
 |     / office | |  |    |
 |    / desks   | |  |    |
 |   / desks    | | /     |
-|  / lounge... |  /      |
+|  / lounge cafe|  /      |
 | /___________|/         |
 |                        |
 |   ( Simulate work )    |

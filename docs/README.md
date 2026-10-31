@@ -92,23 +92,23 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 
 | Bot | Character | Title | Department | Where | Reports to |
 | --- | --- | --- | --- | --- | --- |
-| Lelouch vi Britannia | Lelouch, from Code Geass | CEO | Leadership | Private office | Marco |
-| Senku Ishigami | Senku, from Dr. Stone | CFO | Finance | Private office | Lelouch |
-| Erwin Smith | Erwin, from Attack on Titan | COO | Operations | Private office | Lelouch |
-| Denji | Denji, from Chainsaw Man | CMO | Marketing | Private office | Lelouch |
-| Chrome | Chrome, from Dr. Stone | CTO | Technology | Private office | Lelouch |
-| Frieren | Frieren, from Frieren: Beyond Journey's End | CDO | Design | Private office | Lelouch |
-| Armin Arlert | Armin, from Attack on Titan | CAO (Analytics) | Analytics | Private office | Lelouch |
-| Tenya Iida | Iida, from My Hero Academia | CCO (Compliance) | Compliance | Private office | Lelouch |
-| Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | CSO (Strategy) | Strategy | Private office | Lelouch |
-| Yuta Okkotsu | Yuta, from Jujutsu Kaisen | CAIO (AI) | AI | Private office | Lelouch |
-| Killua | Killua, from Hunter x Hunter | Lead Bot, Product | Product | Open floor | Marco |
-| Shikamaru Nara | Shikamaru, from Naruto | Product Lead | Product | Open floor | Lelouch |
+| Lelouch vi Britannia | Lelouch, from Code Geass | Chief Executive Officer (CEO) | Leadership | Private office | Marco |
+| Senku Ishigami | Senku, from Dr. Stone | Chief Financial Officer (CFO) | Finance | Private office | Lelouch |
+| Erwin Smith | Erwin, from Attack on Titan | Chief Operating Officer (COO) | Operations | Private office | Lelouch |
+| Denji | Denji, from Chainsaw Man | Chief Marketing Officer (CMO) | Marketing | Private office | Lelouch |
+| Chrome | Chrome, from Dr. Stone | Chief Technology Officer (CTO) | Technology | Private office | Lelouch |
+| Frieren | Frieren, from Frieren: Beyond Journey's End | Chief Design Officer (CDO) | Design | Private office | Lelouch |
+| Armin Arlert | Armin, from Attack on Titan | Chief Analytics Officer (CAO) | Analytics | Private office | Lelouch |
+| Tenya Iida | Iida, from My Hero Academia | Chief Compliance Officer (CCO) | Compliance | Private office | Lelouch |
+| Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | Chief Strategy Officer (CSO) | Strategy | Private office | Lelouch |
+| Yuta Okkotsu | Yuta, from Jujutsu Kaisen | Chief AI Officer (CAIO) | AI | Private office | Lelouch |
+| Killua | Killua, from Hunter x Hunter | Point Guard, Product | Product | Corner office | Marco |
+| Kurapika | Kurapika, from Hunter x Hunter | Product Lead | Product | Open floor | Lelouch |
 | Nami | Nami, from One Piece | Client Partner | Clients | Open floor | Lelouch |
 | Yor Forger | Yor, from Spy x Family | Advisor, Customer Experience Specialist | Clients | Open floor | Killua |
 | Ai Hoshino | Ai, from Oshi no Ko | Launch Lead | Marketing | Open floor | Denji |
-| Nobara Kugisaki | Nobara, from Jujutsu Kaisen | X Strategist | Marketing | Open floor | Denji |
-| Izuku Midoriya | Izuku, from My Hero Academia | X Growth Coach | Marketing | Open floor | Denji |
+| Nobara Kugisaki | Nobara, from Jujutsu Kaisen | X Strategy and Growth Lead | Marketing | Open floor | Denji |
+| Izuku Midoriya | Izuku, from My Hero Academia | X Growth Coach (no lane yet) | Marketing | Open floor | Denji |
 | Mitsuri Kanroji | Mitsuri, from Demon Slayer | LinkedIn Strategist | Marketing | Open floor | Denji |
 | Sung Jin-Woo | Jin-Woo, from Solo Leveling | Bot Recruiter | AI | Open floor | Yuta |
 | Hange Zoë | Hange, from Attack on Titan | Research Analyst | Research | Open floor | Denji |
