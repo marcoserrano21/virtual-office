@@ -66,7 +66,9 @@ body { overflow: hidden; overscroll-behavior: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* name tags */
-#tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; transition: opacity 0.6s ease; }
+/* 1.5.0 arrival: name tags wait until the camera is up over the office */
+[data-intro='1'] #tags { opacity: 0; }
 .tag {
   position: absolute; left: 0; top: 0;
   transform: translate3d(-9999px, -9999px, 0);

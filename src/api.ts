@@ -1,6 +1,7 @@
+import type { With } from './with';
 import type { BotState } from './team';
 
-export interface BotSnap { botId: string; state: BotState; line: string; updatedAt: number | null; stale: boolean }
+export interface BotSnap { botId: string; state: BotState; line: string; updatedAt: number | null; stale: boolean; with?: With | null }
 export interface UsageSnap { percentLeft: number; resetsAt: number; readAt: number; receivedAt?: number }
 export interface HistoryEvent { botId: string; state: BotState; from: BotState | null; line: string; at: number }
 export interface TodaySummary { since: number; done: string[]; waiting: string[]; error: string[] }

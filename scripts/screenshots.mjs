@@ -388,7 +388,7 @@ for (const v of VIEWS) {
   await page.waitForTimeout(900);
   // every tab of the card for these bots, plus Marco's own card
   r3.cards = {};
-  for (const n of ['lelouch', 'gojo', 'rohan', 'yor', 'killua', 'izuku', 'marco']) {
+  for (const n of ['lelouch', 'gojo', 'will', 'momo', 'yor', 'killua', 'izuku', 'marco']) {
     const id = n === 'marco' ? 'marco' : (await byName(n)).botId;
     await page.evaluate((id) => window.__office.openCard(id), id);
     await page.waitForTimeout(1300);
@@ -508,6 +508,40 @@ for (const v of VIEWS) {
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
 
+  // ---- 1.5.0: the lobby and main door, then the ten C-suite offices up close ----
+  const r5 = { offices: {} };
+  await page.evaluate(() => window.__office.focus(3, 11.4, 0.05));
+  await page.waitForTimeout(1300);
+  await shot(page, `${v.name}-20-lobby`);
+  r5.lobbyDraws = await page.evaluate(() => window.__office.drawCalls());
+  await page.evaluate(() => window.__office.closeUp(3, 1.0, 11.6, 7.5, 1.22, -8));
+  await page.waitForTimeout(1300);
+  await shot(page, `${v.name}-21-door`);
+  r5.doorDraws = await page.evaluate(() => window.__office.drawCalls());
+  const offices = await page.evaluate(() => window.__office.offices());
+  for (const [i, o] of offices.entries()) {
+    await page.evaluate(([x, d]) => window.__office.closeUp(x, 0.7, -10.2, d, 0.95, 0), [o.cx, v.isMobile ? 9 : 6.5]);
+    await page.waitForTimeout(1200);
+    const name = o.id.replace(' Office', '').toLowerCase();
+    await shot(page, `${v.name}-22-office-${String(i + 1).padStart(2, '0')}-${name}`);
+    r5.offices[name] = await page.evaluate(() => window.__office.drawCalls());
+  }
+  await page.evaluate(() => window.__office.fitView());
+  await page.waitForTimeout(900);
+  report.results[v.name].lobbyAndOffices = r5;
+  console.log(`[${v.name}] 1.5.0 lobby/offices draws:`, JSON.stringify(r5));
+
+  // ---- 1.5.0: the arrival, held on its first frame (the real one plays once per session) ----
+  await page.goto(`${base}/?perf=fixed&intro=hold`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
+  await page.waitForTimeout(1500);
+  await shot(page, `${v.name}-19-intro-start`);
+  const introHeld = await page.evaluate(() => window.__office.intro());
+  await page.evaluate(() => window.__office.skipIntro());
+  await page.waitForTimeout(900);
+  report.results[v.name].intro = { held: introHeld, afterSkip: await page.evaluate(() => window.__office.intro()), view: await page.evaluate(() => window.__office.view()) };
+  console.log(`[${v.name}] intro:`, JSON.stringify(report.results[v.name].intro));
+
   // simulation
   await page.click('#sim-btn');
   await page.waitForTimeout(14000);
@@ -515,6 +549,44 @@ for (const v of VIEWS) {
   report.results[v.name].simulationChecks = await checks();
   const simStates = await page.evaluate(() => window.__office.botRects().map((r) => r.state));
   report.results[v.name].simStates = simStates.reduce((m, s) => ((m[s] = (m[s] || 0) + 1), m), {});
+
+  // ---- 1.5.0: the with field in Simulate work: a meeting, then a handoff walk ----
+  const r6 = {};
+  await page.evaluate(() => window.__office.simMeet('lelouch'));
+  let seated = 0;
+  for (let i = 0; i < 24 && seated < 4; i++) {
+    await page.waitForTimeout(1500);
+    seated = (await page.evaluate(() => window.__office.gathering())).filter((g) => g.kind === 'meeting' && !g.walking).length;
+  }
+  r6.meeting = await page.evaluate(() => window.__office.gathering());
+  await page.evaluate(() => window.__office.focus(10.1, 6.4, 0.02));
+  await page.waitForTimeout(1300);
+  await shot(page, `${v.name}-23-sim-meeting`);
+  r6.meetingDraws = await page.evaluate(() => window.__office.drawCalls());
+  // Yor reports to Killua, who is not in Lelouch's meeting (a bot never visits a host who is in a meeting).
+  await page.evaluate(() => window.__office.simHandoff('yor'));
+  await page.waitForTimeout(1200);
+  const walker = (await page.evaluate(() => window.__office.gathering())).find((g) => g.kind === 'visit');
+  if (walker) {
+    await page.evaluate(([x, z]) => window.__office.focus(x, z, 0.08), [walker.x, walker.z]);
+    await page.waitForTimeout(700);
+    await shot(page, `${v.name}-24-handoff-walk`);
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(1500);
+      const g = (await page.evaluate(() => window.__office.gathering())).find((g) => g.kind === 'visit');
+      if (!g || !g.walking) { r6.handoffArrived = g || null; break; }
+    }
+    if (r6.handoffArrived) {
+      await page.evaluate(([x, z]) => window.__office.focus(x, z, 0.02), [r6.handoffArrived.x, r6.handoffArrived.z]);
+      await page.waitForTimeout(1200);
+      await shot(page, `${v.name}-25-handoff-at-desk`);
+    }
+  }
+  r6.walker = walker || null;
+  r6.pass = seated >= 4 && !!walker && !!r6.handoffArrived;
+  if (!r6.pass) process.exitCode = 1;
+  report.results[v.name].withField = r6;
+  console.log(`[${v.name}] with field:`, JSON.stringify({ seated: r6.meeting.filter((g) => !g.walking).length, meetingDraws: r6.meetingDraws, walker: !!walker, arrived: !!r6.handoffArrived, pass: r6.pass }));
   await page.click('#sim-btn');
   await ctx.close();
 }

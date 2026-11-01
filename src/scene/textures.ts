@@ -382,10 +382,19 @@ export const MOTIFS: Record<string, Painter> = {
     for (let i = 0; i <= 20; i++) g.lineTo((w * i) / 20, h * 0.45 + Math.sin(i * 0.7) * h * 0.08);
     g.lineTo(w, h); g.lineTo(0, h); g.fill();
   },
-  // scattered points of light on deep navy: a stage at night
-  'Oshi no Ko': (g, w, h, r) => {
-    g.fillStyle = '#20223f'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) circle(g, r() * w, r() * h, 1 + r() * 3, r() > 0.6 ? '#f3a6c8' : '#f4ead8');
+  // two overlapping spirals, hot pink and acid green, on near-black: strange energy colliding
+  'Dan Da Dan': (g, w, h) => {
+    g.fillStyle = '#16141a'; g.fillRect(0, 0, w, h);
+    const spiral = (cx: number, cy: number, col: string, dir: number) => {
+      g.strokeStyle = col; g.lineWidth = w * 0.03; g.lineCap = 'round';
+      g.beginPath();
+      for (let i = 0; i <= 120; i++) { const t = i / 120, a = dir * t * Math.PI * 5; g.lineTo(cx + Math.cos(a) * t * w * 0.3, cy + Math.sin(a) * t * w * 0.3); }
+      g.stroke();
+    };
+    g.globalCompositeOperation = 'screen';
+    spiral(w * 0.42, h * 0.42, '#ef4f9a', 1);
+    spiral(w * 0.58, h * 0.6, '#b4e33d', -1);
+    g.globalCompositeOperation = 'source-over';
   },
   // a field of tiny white blossoms on sage: patience, a long walk
   Frieren: (g, w, h, r) => {
@@ -396,12 +405,16 @@ export const MOTIFS: Record<string, Painter> = {
       circle(g, x, y, 1.2, '#e2c46b');
     }
   },
-  // dense pen hatching in teal with a gold block: a working drawing table
-  "JoJo's Bizarre Adventure": (g, w, h) => {
-    g.fillStyle = '#efe6d2'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#1f6f6a'; g.lineWidth = 1.6;
-    for (let i = -h; i < w; i += 7) { g.beginPath(); g.moveTo(i, h * 0.85); g.lineTo(i + h * 0.5, h * 0.15); g.stroke(); }
-    g.fillStyle = '#d4a637'; g.fillRect(w * 0.55, h * 0.18, w * 0.3, h * 0.24);
+  // one silver vertical bar over pale blue arcs on deep navy: a blade crossing spell circles
+  Wistoria: (g, w, h) => {
+    g.fillStyle = '#1b2440'; g.fillRect(0, 0, w, h);
+    g.lineWidth = w * 0.022;
+    for (let i = 0; i < 4; i++) {
+      g.strokeStyle = `rgba(166, 196, 232, ${0.85 - i * 0.17})`;
+      g.beginPath(); g.arc(w / 2, h * 0.62, w * (0.16 + i * 0.1), Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+    }
+    g.fillStyle = '#d9dde4'; g.fillRect(w * 0.47, h * 0.12, w * 0.06, h * 0.74);
+    g.fillRect(w * 0.38, h * 0.7, w * 0.24, h * 0.025);
   },
   // a calm grid of grey squares with exactly one off: something hidden in plain sight
   'Classroom of the Elite': (g, w, h) => {
@@ -478,14 +491,15 @@ export interface ArtAtlas { texture: THREE.CanvasTexture; cell(key: string): { u
 
 let artAtlasCache: ArtAtlas | null = null;
 /**
- * One 1024 x 1024 canvas: 18 portrait cells (6 x 3) for the motifs, then a bottom row with
- * three landscape cells: Killua's feature piece, Marco's founder piece and the living wall.
- * Laid out in 1024 units; the low tier stores it at 512 px (lower-detail art, same UVs).
+ * One 1024 x 1536 canvas (1.5.0, was 1024 square): 18 portrait cells (6 x 3) for the motifs,
+ * a row with three landscape cells (Killua's feature piece, Marco's founder piece, the living
+ * wall), then the lobby sign strip and five C-suite wall pieces (chalkboard, wall map, sea
+ * chart, poster, rules plaque). Laid out in 1024 units; the low tier stores it at half size.
  */
 export function artAtlas(): ArtAtlas {
   if (artAtlasCache) return artAtlasCache;
-  const S = 1024;
-  const { c, g } = canvas(ART_PX, ART_PX);
+  const S = 1024, H = 1536;
+  const { c, g } = canvas(ART_PX, Math.round((ART_PX * H) / S));
   g.scale(ART_PX / S, ART_PX / S);
   const cells = new Map<string, { x: number; y: number; w: number; h: number }>();
   const pw = Math.floor(S / 6), ph = 256;
@@ -494,12 +508,18 @@ export function artAtlas(): ArtAtlas {
   cells.set('feature:Hunter x Hunter', { x: 0, y: ly, w: lw, h: S - ly });
   cells.set('founder', { x: lw, y: ly, w: lw, h: S - ly });
   cells.set('living', { x: 2 * lw, y: ly, w: S - 2 * lw, h: S - ly });
+  const sy = S, sh = 170;
+  cells.set('sign', { x: 0, y: sy, w: S, h: sh });
+  const extra = ['chalkboard', 'wallmap', 'seachart', 'poster', 'plaque'];
+  const ew = Math.floor(S / extra.length);
+  extra.forEach((k, i) => cells.set(k, { x: i * ew, y: sy + sh, w: ew, h: H - sy - sh }));
   let seed = 1;
   for (const [k, b] of cells) {
     const r = rng(1000 + seed++);
     g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.translate(b.x, b.y);
     if (k === 'living') paintLiving(g, b.w, b.h, r);
     else if (k === 'founder') paintTeam(g, b.w, b.h, r);
+    else if (EXTRA[k]) EXTRA[k](g, b.w, b.h, r);
     else MOTIFS[k.replace('feature:', '')](g, b.w, b.h, r);
     g.restore();
   }
@@ -509,11 +529,70 @@ export function artAtlas(): ArtAtlas {
     cell(key: string) {
       const b = cells.get(key) ?? cells.get('living')!;
       const inset = 3;
-      return { u0: (b.x + inset) / S, u1: (b.x + b.w - inset) / S, v0: 1 - (b.y + b.h - inset) / S, v1: 1 - (b.y + inset) / S };
+      return { u0: (b.x + inset) / S, u1: (b.x + b.w - inset) / S, v0: 1 - (b.y + b.h - inset) / H, v1: 1 - (b.y + inset) / H };
     },
   };
   return artAtlasCache;
 }
+
+/** Non-motif atlas pieces (1.5.0). All original: lettering in the house serif, simple shapes. */
+const EXTRA: Record<string, Painter> = {
+  // "Serrano Studio" in brass on a deep walnut fascia (contrast about 7:1)
+  sign: (g, w, h) => {
+    g.fillStyle = '#2b211b'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#8c6d45'; g.lineWidth = 3; g.strokeRect(10, 10, w - 20, h - 20);
+    g.fillStyle = '#e6c98f'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `500 ${Math.round(h * 0.5)}px "Source Serif 4", Georgia, serif`;
+    if ('letterSpacing' in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '6px';
+    g.fillText('Serrano Studio', w / 2, h * 0.53);
+  },
+  // generic chalk formulas and a little flask sketch on slate green
+  chalkboard: (g, w, h, r) => {
+    g.fillStyle = '#2f3d36'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(236,236,226,0.85)'; g.font = `${Math.round(w * 0.085)}px Georgia, serif`; g.textBaseline = 'top';
+    const lines = ['CaCO3 + heat', '  -> CaO + CO2', 'E = mc^2', 'pH 7.0', 'v = d / t', 'H2O x 2', 'n = PV / RT'];
+    lines.forEach((t, i) => g.fillText(t, w * 0.08, h * 0.06 + i * h * 0.1));
+    g.strokeStyle = 'rgba(236,236,226,0.7)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(w * 0.62, h * 0.8); g.lineTo(w * 0.62, h * 0.86); g.lineTo(w * 0.54, h * 0.96); g.lineTo(w * 0.86, h * 0.96); g.lineTo(w * 0.78, h * 0.86); g.lineTo(w * 0.78, h * 0.8); g.stroke();
+    for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(230,230,220,${0.05 + r() * 0.08})`; g.fillRect(r() * w, r() * h, 6 + r() * 30, 2); }
+  },
+  // an invented terrain map: parchment, contour rings, a dashed route
+  wallmap: (g, w, h, r) => {
+    g.fillStyle = '#d9c9a3'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(110,86,52,0.55)'; g.lineWidth = 1.5;
+    for (const [cx, cy] of [[0.3, 0.3], [0.7, 0.62], [0.35, 0.78]]) for (let k = 1; k < 5; k++) { g.beginPath(); g.ellipse(w * cx, h * cy, w * 0.05 * k, h * 0.035 * k, r(), 0, Math.PI * 2); g.stroke(); }
+    g.strokeStyle = '#6a3b2a'; g.lineWidth = 2.5; g.setLineDash([6, 5]);
+    g.beginPath(); g.moveTo(w * 0.1, h * 0.92); g.bezierCurveTo(w * 0.4, h * 0.6, w * 0.2, h * 0.35, w * 0.85, h * 0.12); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = '#4a3a28'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+  },
+  // an invented sea chart: blue water, islands, a compass rose of plain lines
+  seachart: (g, w, h, r) => {
+    g.fillStyle = '#9cc3d5'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(40,80,110,0.35)'; g.lineWidth = 1;
+    for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(0, (h * i) / 6); g.lineTo(w, (h * i) / 6); g.stroke(); g.beginPath(); g.moveTo((w * i) / 6, 0); g.lineTo((w * i) / 6, h); g.stroke(); }
+    for (let i = 0; i < 5; i++) { g.fillStyle = '#e4d6b0'; g.beginPath(); g.ellipse(r() * w, r() * h * 0.8 + h * 0.1, 8 + r() * 18, 6 + r() * 10, r() * 3, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#21506d'; g.lineWidth = 2;
+    const cx = w * 0.75, cy = h * 0.8, R = w * 0.12;
+    for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R * (k % 2 ? 0.6 : 1), cy + Math.sin(a) * R * (k % 2 ? 0.6 : 1)); g.stroke(); }
+  },
+  // a loud orange poster: a big black circle and saw-tooth stripe, no words
+  poster: (g, w, h) => {
+    g.fillStyle = '#e8742a'; g.fillRect(0, 0, w, h);
+    circle(g, w * 0.5, h * 0.38, w * 0.3, '#1d1a18');
+    g.fillStyle = '#1d1a18'; g.beginPath(); g.moveTo(0, h * 0.86);
+    for (let i = 0; i <= 6; i++) { g.lineTo((w * (i + 0.5)) / 6, h * 0.76); g.lineTo((w * (i + 1)) / 6, h * 0.86); }
+    g.lineTo(w, h); g.lineTo(0, h); g.fill();
+  },
+  // a brushed-steel plaque with five numbered rules (generic office rules)
+  plaque: (g, w, h) => {
+    g.fillStyle = '#d7dadf'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3d4a63'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = '#1f2a3f'; g.textBaseline = 'top'; g.textAlign = 'center';
+    g.font = `600 ${Math.round(w * 0.1)}px Georgia, serif`; g.fillText('RULES', w / 2, h * 0.07);
+    g.textAlign = 'left'; g.font = `${Math.round(w * 0.075)}px Georgia, serif`;
+    ['1. Be on time', '2. Cite sources', '3. Label files', '4. Ask early', '5. Tidy desk'].forEach((t, i) => g.fillText(t, w * 0.1, h * 0.25 + i * h * 0.14));
+  },
+};
 
 const ET = 'America/New_York';
 

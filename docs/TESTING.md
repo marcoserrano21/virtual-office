@@ -3,7 +3,7 @@
 ## What I run
 `npm test` runs `test:unit`, `test:contrast`, `test:budget` and the screenshot script in a row and stops at the first failure.
 
-0. `npm run test:unit`: the deploy stamp test. `npm run test:contrast` (1.4.0): every UI text color pair in `src/style.css`, day and night, must be 4.5:1 or better (WCAG AA, formula from W3C Understanding SC 1.4.3). `npm run test:budget`: the perf budget check, see `docs/perf-budget.md`. Since 1.4.0 it samples nine views: overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
+0. `npm run test:unit`: the deploy stamp test, then (1.5.0) `scripts/test-with.mjs`, which checks the `with` parser and the gathering planner in `src/with.ts`: good and bad meeting and handoff values, the handoff chain rule, the 6 meeting seats, mutual naming, whole groups only and 3 visit slots per desk. `npm run test:contrast` (1.4.0): every UI text color pair in `src/style.css`, day and night, must be 4.5:1 or better (WCAG AA, formula from W3C Understanding SC 1.4.3). `npm run test:budget`: the perf budget check, see `docs/perf-budget.md`. Since 1.4.0 it samples nine views: overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
 1. `npm run typecheck`: front end and Worker.
 2. `npm run build`: Vite build of the office and of `/demo`.
    Before the screenshots on a fresh local setup: `npm run seed:local` pushes a few test statuses (working, waiting, error, done) into the local dev office so the feed and the waiting marker have something real to show. Local only, it refuses any other host.
@@ -21,6 +21,10 @@
    - `8-feed`, `9-filters`, `10-search`, `11-waiting`, `12-aboutme`, `13-afterhours`: the round 2 features.
    - `14-demo`: the public demo.
    - `15` to `18`: the round 3 shots (C-suite office, open floor, Gojo, Yor, every card tab).
+   - `19-intro-start` (1.5.0): the first frame of the arrival, held with `?intro=hold`.
+   - `20-lobby` and `21-door` (1.5.0): the lobby and the main door up close.
+   - `22-office-NN-<role>` (1.5.0): each of the ten C-suite offices up close, with its draw calls.
+   - `23-sim-meeting`, `24-handoff-walk` and `25-handoff-at-desk` (1.5.0): a simulated meeting in the Meeting Room, and a handoff walk to the manager's desk and the bot standing there.
 
    It also writes `<prefix>-report.json` with the idle pixel diff and the checks below, and exits with an error if any of them fail.
 4. `node scripts/perf.mjs [baseUrl] [label]`: frame rate, draw calls and CPU with 4x CPU throttle. `--settle=12000` waits longer before measuring, `--scenario=idle` runs only idle and hidden.
@@ -37,7 +41,20 @@
 - The full turn (1.3.1), desktop and phone: turn to 0, 90, 180 and 270 degrees from the starting view. At each angle no tag overlaps, nothing sits on a room's lettering, no tag covers a bot, and one tap on a showing tag opens that bot's card. Then the compass button (and R on desktop) has to bring the view back to 0.
 - Panel fit (1.3.1): at 320, 360, 390 and 430 wide it opens search, filters, settings, help, about, the bot list, the activity feed and every tab of a bot's card and my card. It fails if any visible element pokes past its panel or the screen, or if text is wider than its own box.
 - Tag turns (1.3.0): the idle overview is watched for 40 seconds, sampled every half second. Every bot's tag has to show at least once, and no two tags may overlap in any sample.
-- Round 3: shots of a C-suite office (`15-csuite`), the open floor (`16-openfloor`), Gojo and Yor up close (`17-gojo`, `17-yor`), and every tab of the card for Lelouch, Gojo, Rohan, Yor and me (`18-card-<name>-<n>-<tab>`). The card's keys are checked (right arrow moves tabs, down moves through items, Tab stays inside the card, a Team name jumps to that bot, Esc closes) and Skills must have no ratings.
+- Round 3: shots of a C-suite office (`15-csuite`), the open floor (`16-openfloor`), Gojo and Yor up close (`17-gojo`, `17-yor`), and every tab of the card for Lelouch, Gojo, Will (Rohan before 1.5.0), Momo, Yor, Killua, Izuku and me (`18-card-<name>-<n>-<tab>`). The card's keys are checked (right arrow moves tabs, down moves through items, Tab stays inside the card, a Team name jumps to that bot, Esc closes) and Skills must have no ratings.
+
+- 1.5.0: the lobby, the main door and each of the ten offices are shot up close and their draw calls go in the report. The arrival has to hold its first frame with `?intro=hold` and end on the normal overview after a skip. With field: the script stages a meeting (Lelouch and three of his reports name each other), and four bots have to be seated at the Meeting Room table. Then it stages a handoff from Yor to Killua: she has to walk and then arrive at his desk. It uses Yor because her manager isn't in the meeting, and a bot never visits a host who is in a meeting. Any of these missing fails the run.
+
+Local results from Nov 1, 2026, 1.5.0 (`screenshots/v150-report.json`, local `wrangler dev`, not deployed): the run exits 0, and everything passes on desktop and phone. Unit tests: deploy stamp pass, `with` parser and planner 32 of 32. Contrast: every pair AA. Idle: 0 tag pixels changed (desktop and phone), and with Reduce motion 0 pixels changed. Tag turns: desktop 4 hidden at the start, phone 10, every tag showed within 40 seconds, 0 overlapping samples. Full turn draw calls: desktop 65 / 54 / 58 / 61, phone 61 / 55 / 54 / 65. Every turn has 0 tag overlaps, nothing on the lettering, and its tap passes. The compass and `R` pass. Phone gestures, the glide stopping under Reduce motion, and the body tap pass. Close-ups:
+
+| | Desktop draw calls | Phone draw calls |
+| --- | --- | --- |
+| Lobby | 44 | 47 |
+| Main door | 39 | 38 |
+| Offices (CEO, CMO, COO, CFO, CTO, CDO, CSO, CAIO, CAO, CCO) | 31, 29, 23, 23, 23, 23, 23, 23, 23, 26 | 32, 32, 32, 30, 30, 27, 27, 27, 27, 27 |
+| Meeting with 4 seated | 44 | 45 |
+
+The handoff walk and arrival pass on both. The arrival holds and skips, and the panels fit (15 panels at 320, 360, 390 and 430 wide, 0 with problems). The demo passes. The cards for Will and Momo pass, with no ratings. The first run of the day showed the meeting but no handoff walk, because the handoff used Nami, whose manager was in the meeting. The script didn't check for the walk back then, so the missing walk didn't fail the run. That run also froze for minutes in the CAO and CCO close-ups. The freeze was the render loop doubling (see `docs/CHANGELOG.md`, 1.5.0, Fixed). Both are fixed, and this run is after the fixes.
 
 Local results from Oct 30, 2026, 1.3.1 (`screenshots/v131-report.json`): the run exits 0, everything passes on desktop and phone. Tag turns are the same as 1.3.0 (desktop 3 hidden at the start, phone 13, every tag showed within 40 seconds, 0 overlapping samples). Phone gestures: one finger turned the view 61 degrees and kept the target, two fingers slid it, no card opened. Fit check: 15 panels at each of 320, 360, 390 and 430 wide, 0 with problems. Full turn:
 

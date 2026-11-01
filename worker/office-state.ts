@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { TEAM, STALE_WORKING_MS, FEED_SILENCE_WARN_MS, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
+import type { With } from '../src/with';
 import type { Env } from './env';
 
 export interface UsageReading {
@@ -16,6 +17,8 @@ export interface BotSnapshot {
   line: string;
   updatedAt: number | null;
   stale: boolean;
+  /** 1.5.0: who the bot named in its latest push (a meeting or a handoff), or null */
+  with: With | null;
 }
 
 /** One real status change, as the bot pushed it. */
@@ -84,6 +87,8 @@ export class OfficeState extends DurableObject<Env> {
       at INTEGER NOT NULL
     )`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS history_at ON history (at)`);
+    // 1.5.0: the optional `with` field, stored already parsed (mode:id,id), never free text.
+    try { this.sql.exec(`ALTER TABLE status ADD COLUMN with_ TEXT`); } catch { /* column already there */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS login_fail (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
     // watchingSince: when this office first came online. Used as the feed
@@ -101,7 +106,8 @@ export class OfficeState extends DurableObject<Env> {
     this.sql.exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value);
   }
 
-  async setStatus(botId: string, state: BotState, line: string, now: number): Promise<void> {
+  /** Every push replaces `with`: a push without it clears any meeting or handoff. */
+  async setStatus(botId: string, state: BotState, line: string, now: number, w: With | null = null): Promise<void> {
     const prev = this.sql.exec<{ state: string }>(`SELECT state FROM status WHERE bot_id = ?`, botId).toArray()[0];
     // Only a change of state goes in the log. A new line on the same state just updates the status row.
     if (!prev || prev.state !== state) {
@@ -109,9 +115,9 @@ export class OfficeState extends DurableObject<Env> {
       this.sql.exec(`DELETE FROM history WHERE at < ? OR id <= (SELECT MAX(id) FROM history) - ?`, now - HISTORY_KEEP_MS, HISTORY_KEEP_ROWS);
     }
     this.sql.exec(
-      `INSERT INTO status (bot_id, state, line, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(bot_id) DO UPDATE SET state = excluded.state, line = excluded.line, updated_at = excluded.updated_at`,
-      botId, state, line, now,
+      `INSERT INTO status (bot_id, state, line, updated_at, with_) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(bot_id) DO UPDATE SET state = excluded.state, line = excluded.line, updated_at = excluded.updated_at, with_ = excluded.with_`,
+      botId, state, line, now, w ? JSON.stringify(w) : null,
     );
     this.setMeta('lastPush', String(now));
   }
@@ -127,12 +133,12 @@ export class OfficeState extends DurableObject<Env> {
 
   async snapshot(now: number): Promise<OfficeSnapshot> {
     const rows = this.sql
-      .exec<{ bot_id: string; state: string; line: string; updated_at: number }>(`SELECT bot_id, state, line, updated_at FROM status`)
+      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null }>(`SELECT bot_id, state, line, updated_at, with_ FROM status`)
       .toArray();
     const byId = new Map(rows.map((r) => [r.bot_id, r]));
     const bots: BotSnapshot[] = TEAM.map((m) => {
       const r = byId.get(m.botId);
-      if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false };
+      if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false, with: null };
       const state = r.state as BotState;
       return {
         botId: m.botId,
@@ -140,6 +146,7 @@ export class OfficeState extends DurableObject<Env> {
         line: r.line,
         updatedAt: r.updated_at,
         stale: state === 'working' && now - r.updated_at > STALE_WORKING_MS,
+        with: readWith(r.with_),
       };
     });
     const usageRaw = this.getMeta('usage');
@@ -188,6 +195,17 @@ export class OfficeState extends DurableObject<Env> {
 
   async loginSucceeded(ip: string): Promise<void> {
     this.sql.exec(`DELETE FROM login_fail WHERE ip = ?`, ip);
+  }
+}
+
+/** Stored `with` back to an object. Only ever written by setStatus after validation. */
+function readWith(v: string | null): With | null {
+  if (!v) return null;
+  try {
+    const o = JSON.parse(v) as With;
+    return (o.mode === 'meeting' || o.mode === 'handoff') && Array.isArray(o.ids) ? { mode: o.mode, ids: o.ids.filter((x) => typeof x === 'string') } : null;
+  } catch {
+    return null;
   }
 }
 

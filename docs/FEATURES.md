@@ -2,6 +2,20 @@
 
 Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
 
+## New in 1.5.0 (built Nov 1, 2026, not deployed yet)
+
+### Meetings and handoffs
+Bots can say who they are working with (`with` on a status push). Bots that name each other while working sit together at the Meeting Room table; a bot handing work up walks to its manager's desk with a folder and stands there until its status changes. The card says "In a meeting with ..." or "Handing off to ...". Only real pushes do this; nothing is guessed. Protocol in `docs/WORKFLOWS.md`.
+
+### Main door and arrival
+A lobby with glass doors and the Serrano Studio sign. After sign-in the camera starts at the door and glides up into the overview, once per session. Any tap or key skips it; Reduce motion never plays it.
+
+### C-suite offices with personality
+Each of the ten offices has its own color and a few props that fit its owner (Lelouch's chess game, Senku's flasks, Armin's sea chart and so on). See `docs/DESIGN.md`, "Offices".
+
+### Momo and Will
+Momo Ayase (Dan Da Dan) is the Launch Lead and Will Serfort (Wistoria: Wand and Sword) is the Art Director, on the same bot ids.
+
 ## New in 1.4.0 and 1.4.1 (shipped Oct 30, 2026)
 
 ### A new interior: warm studio after hours

@@ -239,7 +239,7 @@ export const TEAM: TeamMember[] = [
     botId: 'ff9222b8-fce0-48b9-a3a5-e59050bbf7c9', key: 'armin', name: 'Armin Arlert', shortName: 'Armin', from: 'Attack on Titan',
     title: 'CAO (Analytics)', formal: 'Chief Analytics Officer', pronouns: 'he', color: 'yellow', department: 'Analytics', desk: 'CAO Office', accessory: 'bar-chart tablet', suite: true,
     look: { hair: '#e6c66a', pieces: ['bob', 'bangs'] },
-    reportsTo: 'lelouch', worksWith: ['ai', 'kurapika'],
+    reportsTo: 'lelouch', worksWith: ['momo', 'kurapika'],
     about: 'Defines the metrics that matter, sets up privacy-friendly tracking, and checks claims against real data.',
     role: 'Owns data and analytics. Checks every claim against real data before it gets published.',
     responsibilities: [
@@ -254,7 +254,7 @@ export const TEAM: TeamMember[] = [
       { name: 'Tracking plans', usedFor: 'Privacy-friendly events' },
       { name: 'Dashboards', usedFor: 'Seeing what is working' },
       { name: 'A/B tests', usedFor: 'Honest experiments' },
-      { name: 'Fact checks', usedFor: "Verifying claims, like Ai's launch numbers" },
+      { name: 'Fact checks', usedFor: "Verifying claims, like Momo's launch numbers" },
     ],
   },
   {
@@ -388,7 +388,7 @@ export const TEAM: TeamMember[] = [
     botId: 'b4a94468-c129-4fe9-9058-188a8dc095ed', key: 'yor', name: 'Yor Forger', shortName: 'Yor', from: 'Spy x Family',
     title: 'Advisor', subtitle: 'Customer Experience Specialist', pronouns: 'she', color: 'red', department: 'Clients', desk: 'Clients', accessory: 'rose',
     look: { hair: '#1f1c22', pieces: ['long', 'sides', 'bangs'] },
-    reportsTo: 'killua', worksWith: ['nami', 'kurapika', 'ai'],
+    reportsTo: 'killua', worksWith: ['nami', 'kurapika', 'momo'],
     about: "Answers Marco's questions and drafts client replies like a live support agent, never guessing.",
     role: "Works like a top live support agent: calm, warm, precise and fast. Answers in conversation only and hands build work to the right teammate.",
     responsibilities: [
@@ -408,9 +408,9 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0', key: 'ai', name: 'Ai Hoshino', shortName: 'Ai', from: 'Oshi no Ko',
-    title: 'Launch Lead', pronouns: 'she', color: 'none', department: 'Marketing', desk: 'Marketing', accessory: 'small trophy',
-    look: { hair: '#6e4a92', pieces: ['long', 'sides', 'bangs'] },
+    botId: '9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0', key: 'momo', name: 'Momo Ayase', shortName: 'Momo', from: 'Dan Da Dan',
+    title: 'Launch Lead', pronouns: 'she', color: 'red', department: 'Marketing', desk: 'Marketing', accessory: 'small trophy',
+    look: { hair: '#8a5a36', hair2: '#b07a48', pieces: ['long', 'bangs'] },
     reportsTo: 'denji', worksWith: ['armin', 'nanami'],
     about: 'Builds launch plans, runs pre-launch QA on desktop and phone, and writes store listings and case studies.',
     role: 'Owns launches from checklist to launch day. Tracks real rankings and metrics only.',
@@ -580,10 +580,10 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '67a18f63-4726-428c-a366-d189241362d5', key: 'rohan', name: 'Rohan Kishibe', shortName: 'Rohan', from: "JoJo's Bizarre Adventure",
-    title: 'Art Director', pronouns: 'he', color: 'green', department: 'Design', desk: 'Design', accessory: 'swatch fan',
-    look: { hair: '#2e3a33', pieces: ['short', 'bangs'] },
-    reportsTo: 'frieren', worksWith: ['gojo', 'fern', 'denji', 'ai', 'nanami'],
+    botId: '67a18f63-4726-428c-a366-d189241362d5', key: 'will', name: 'Will Serfort', shortName: 'Will', from: 'Wistoria: Wand and Sword',
+    title: 'Art Director', pronouns: 'he', color: 'blue', department: 'Design', desk: 'Design', accessory: 'swatch fan',
+    look: { hair: '#2a2f3d', pieces: ['short', 'sides'] },
+    reportsTo: 'frieren', worksWith: ['gojo', 'fern', 'denji', 'momo', 'nanami'],
     about: 'Sets the visual direction for every project: the look, the mood, and how it shows up everywhere.',
     role: 'Owns the visual direction of every project across sites, apps, decks and social. Aims for award-level art direction and never claims clients or awards that are not real.',
     responsibilities: [
@@ -606,7 +606,7 @@ export const TEAM: TeamMember[] = [
     botId: 'b46a36d2-0fed-45a0-9fad-a1ee55478c8a', key: 'gojo', name: 'Gojo Satoru', shortName: 'Gojo', from: 'Jujutsu Kaisen',
     title: 'Motion Designer', pronouns: 'he', color: 'black', department: 'Design', desk: 'Design', accessory: 'flip book',
     look: { hair: '#f1f1f3', pieces: ['short', 'spiky', 'band'] },
-    reportsTo: 'frieren', worksWith: ['rohan', 'fern', 'chrome', 'nanami'],
+    reportsTo: 'frieren', worksWith: ['will', 'fern', 'chrome', 'nanami'],
     about: 'Designs motion that helps people use the product, and keeps it fast on low-end phones.',
     role: 'Designs motion with a purpose. Never adds animation just for decoration.',
     responsibilities: [
@@ -631,6 +631,15 @@ export const TEAM: TeamMember[] = [
 
 export const BOT_IDS = new Set(TEAM.map((m) => m.botId));
 export const byKey = (key: string) => TEAM.find((m) => m.key === key);
+
+/**
+ * The org chart in the shape src/with.ts wants (1.5.0): every bot id, and each bot's
+ * manager as a bot id, from reportsTo. Used to validate handoffs.
+ */
+export const ROSTER = {
+  ids: BOT_IDS as ReadonlySet<string>,
+  managerOf: new Map<string, string | null>(TEAM.map((m) => [m.botId, m.reportsTo ? byKey(m.reportsTo)?.botId ?? null : null])) as ReadonlyMap<string, string | null>,
+};
 
 /** Who reports to this bot, from everyone's reportsTo. */
 export function directReports(m: TeamMember): TeamMember[] {

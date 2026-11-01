@@ -306,14 +306,15 @@ export class Card {
     const m: TeamMember = a.member;
     if (this.builtFor !== m.botId) this.build(a);
     const area = a.breakArea;
-    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000), area].join('|');
+    const withChip = gatherChip(a);
+    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000), area, withChip].join('|');
     if (key === this.shownKey) return;
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
     this.el.setAttribute('aria-label', `${m.name}, ${stateLabel(a)}`);
     const waiting = a.eff.state === 'waiting';
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
-    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot" style="background:${STATE_COLOR[a.eff.state]}"></span>${esc(stateLabel(a))}</span>${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}`;
+    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot" style="background:${STATE_COLOR[a.eff.state]}"></span>${esc(stateLabel(a))}</span>${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     q('[data-updated]').textContent = a.eff.updatedAt ? `Last update ${relTime(a.eff.updatedAt)}, ${formatET(a.eff.updatedAt)}` : 'No update yet';
     q('[data-ask]').innerHTML = waiting ? `<p class="ask"><span class="qmark" aria-hidden="true">?</span>Waiting on you. Open the chat to approve or reply.</p>` : '';
     this.el.querySelector('a.btn')?.classList.toggle('warm', waiting);
@@ -441,4 +442,14 @@ export function summaryText(agents: BotAgent[]) {
   if (c.done) parts.push(`${c.done} just finished`);
   if (c.idle) parts.push(`${c.idle} idle`);
   return `${TEAM.length - 1} bots · ` + parts.join(' · ');
+}
+
+/** 1.5.0: a chip for a meeting or handoff the bot really pushed (via the `with` field). */
+function gatherChip(a: BotAgent): string {
+  const g = a.gatherPlan;
+  const w = a.eff.with;
+  if (!g || !w) return '';
+  const name = (id: string) => TEAM.find((m) => m.botId === id)?.shortName ?? 'a teammate';
+  if (g.kind === 'meeting') return `In a meeting with ${w.ids.map(name).join(', ')}`;
+  return `Handing off to ${name(g.host)}`;
 }

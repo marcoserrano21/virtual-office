@@ -50,16 +50,33 @@ UI colors (`src/style.css`) follow the same family: paper #f1ebe1 (day) and #272
 ## Rooms (1.4.0)
 - **Founder office (Marco).** The most prominent space: the widest office, the usage board, the largest living wall, the founder artwork (one small swatch per series in a quiet grid), a leather armchair and the warmest lamp.
 - **Killua's corner office.** A walled corner office at the far right of the back row, one step above the C-suite and below the founder office: wider than a C-suite office, a lake blue rug and armchair, his feature painting, a living wall, a tall plant, a desk lamp, a floor lamp and a window. He relaxes in his own armchair when his status is idle.
-- **C-suite.** Ten walled offices with glass fronts. Walnut desk, lamp, low shelf, one painting each.
+- **C-suite.** Ten walled offices with glass fronts. Walnut desk, lamp, low shelf, one painting each. Since 1.5.0 each one also has a personality, see "Offices" below.
+- **Lobby and main door (1.5.0).** A small stone lobby on the front edge, in front of the Scoop Station: glass double doors with brass pulls, "Serrano Studio" in brass on a walnut fascia (about 7:1 contrast), a reception desk with a lamp, a door mat, a bench and two plants. The side walls stay low and the fascia tops out at 2.55 m so the lobby reads as a room without hiding the Scoop Station lettering from the default camera.
 - **Open floor.** Pods by department, unchanged in plan.
 - **Lounge.** Simple slab sofas around oak coffee tables, two floor lamps, plants, and a gallery wall with one small framed motif per series, hung in two rows between the left wall windows.
 - **Cafe** (was Break Room). A coffee bar with an oak top, a sage front and a brass rail, an espresso machine, mugs, a fridge, and stools at a round table.
 - **Meeting Room.** A six seat table and a freestanding whiteboard wall (kept low so it never hides lettering) with plain marker sketches, no words, and a small living wall. Two lake blue chairs at a small round table with a floor lamp are reserved for a future Yor web chat; it is furniture only, nothing is built behind it.
 - **Library.** Low shelves, a tall bookcase, plants, and a quiet nook with a clay and a sage reading chair, a side table and one low lamp with a softer light pool than the lounge.
 
+## Offices (1.5.0)
+Same plan in all ten (walnut desk, lamp, low shelf, glass front, one painting). What changes is a wainscot panel under the window in the office's own color, with an oak cap, and two to four props that say who works there. Rules: every prop is plain Lambert geometry so it bakes into existing draw calls; props stay out of the visitor band in front of the desk (z -9.4 to -7), off the owner's path to the door, and below the window sill (0.85 m). Posters, maps, plaques and chalkboards are original drawings with no words or symbols from any show.
+
+| Office | Bot | Color | Props |
+| --- | --- | --- | --- |
+| CEO | Lelouch | deep violet `#3b2f4a`, near black trim | a tall chair back, a chess game in progress, one captured piece beside the board |
+| CMO | Denji | burnt orange `#c9773f`, charcoal trim | a messy desk of papers, toast and jam, papers on the floor, an orange poster (a black circle and a saw-tooth stripe, no words) |
+| COO | Erwin | olive drab `#5f6b4c`, dark wood trim | a pinned terrain map (invented), a folding camp table, a coat rack with a green cloak |
+| CFO | Senku | sage gray `#8f9a84`, charcoal trim | flasks on the shelf, a chalkboard of generic formulas and a flask sketch, a stone bust |
+| CTO | Chrome | earthy brown `#8a6e52`, dark wood trim | a workbench with tools, rocks on the shelf, wires along the floor |
+| CDO | Frieren | pale blue gray `#c9d4dd`, oak trim | grimoires with brass bands, a bed of small blue flowers under the window, the easel |
+| CSO | Ayanokoji | near white `#e4e4e6`, gray trim | almost empty: a window seat with one book |
+| CAIO | Yuta | dark blue `#25304a` | a sword stand, a ring in a small dish |
+| CAO | Armin | ocean blue `#4f7f9a`, oak trim | an ocean blue rug, piles of books, an invented sea chart |
+| CCO | Tenya | navy `#33405e`, brass trim | a desk organizer, labeled binders, a brushed steel plaque of five generic office rules, a clock |
+
 ## Art
 - Every painting is an **original abstract composition**: a color pair and one simple geometric idea loosely inspired by the mood of a bot's series (quick pale lilac zigzags for Hunter x Hunter, a field of tiny white blossoms on sage for Frieren, rolling waves under a tangerine sun for One Piece, and so on). No official artwork, logos, symbols, emblems, names or character images are copied, traced or hinted at directly.
-- 16 motifs, all painted by code into one 1024 px atlas texture, along with the living wall faces. The whole collection is one material and one draw call. On the low quality tier the atlas is 512 px, same layout.
+- 16 motifs, all painted by code into one atlas texture (1024 x 1536 since 1.5.0, to fit the lobby sign, chalkboard, maps, poster and plaque), along with the living wall faces. In 1.5.0 Dan Da Dan (Momo: two overlapping spirals, hot pink and acid green, on near black) replaced Oshi no Ko, and Wistoria (Will: a silver vertical bar over pale blue arcs on deep navy) replaced JoJo's Bizarre Adventure. The whole collection is one material and one draw call. On the low quality tier the atlas is 512 px, same layout.
 - The art stays; furniture got simpler instead (see the CHANGELOG for what was cut).
 
 ## Zoning

@@ -7,7 +7,7 @@ import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY,
   type DeskSpec, type Rect,
 } from './layout';
 
@@ -53,6 +53,21 @@ function tint(color: string, k: number) {
 }
 
 const METAL = P.charcoal;
+
+/** 1.5.0: per-office palette and props (docs/DESIGN.md, "Offices"). */
+interface OfficeStyle { wall: string; trim: string; chair: string; shelf: boolean; plant: boolean; books: boolean; wallPiece?: string }
+const OFFICE_STYLE: Record<string, OfficeStyle> = {
+  'CEO Office': { wall: '#3b2f4a', trim: '#241d2b', chair: '#2a2230', shelf: true, plant: false, books: true },
+  'CMO Office': { wall: '#c9773f', trim: P.charcoal, chair: '#3a3330', shelf: true, plant: true, books: true, wallPiece: 'poster' },
+  'COO Office': { wall: '#5f6b4c', trim: P.woodDark, chair: '#6a4e34', shelf: true, plant: false, books: true, wallPiece: 'wallmap' },
+  'CFO Office': { wall: '#8f9a84', trim: P.charcoal, chair: '#5a5f55', shelf: true, plant: true, books: false, wallPiece: 'chalkboard' },
+  'CTO Office': { wall: '#8a6e52', trim: P.woodDark, chair: '#6b5a48', shelf: true, plant: false, books: false },
+  'CDO Office': { wall: '#c9d4dd', trim: P.wood, chair: '#e3dfd6', shelf: true, plant: false, books: false },
+  'CSO Office': { wall: '#e4e4e6', trim: '#9a9a9e', chair: '#8a8a8e', shelf: false, plant: false, books: false },
+  'CAIO Office': { wall: '#25304a', trim: '#1a1f2c', chair: '#1f2433', shelf: true, plant: true, books: true },
+  'CAO Office': { wall: '#4f7f9a', trim: P.wood, chair: '#d6c8a8', shelf: true, plant: true, books: true, wallPiece: 'seachart' },
+  'CCO Office': { wall: '#33405e', trim: P.brass, chair: '#2b3346', shelf: true, plant: true, books: false, wallPiece: 'plaque' },
+};
 const SHADE_MAT = glow('#f2e4c8', '#ffd9a0', 0.55);
 const SCREEN_MARK = new THREE.MeshBasicMaterial({ color: '#000000' });
 
@@ -359,7 +374,12 @@ function skyMaterial() {
 
 // ---------- flavor props ----------
 
-function rack(seed: number, leds: THREE.Material[]) {
+/**
+ * Server rack. The LEDs are marker planes (1.5.0): they join the shared screens mesh and
+ * blink by vertex color, so all six LED groups cost no draw calls of their own.
+ */
+let ledSerial = 0;
+function rack(seed: number, ledGroups: number) {
   const g = new THREE.Group();
   g.add(at(box(0.6, 1.7, 0.75, '#3a3632'), 0, 0.85, 0));
   g.add(at(box(0.52, 1.56, 0.01, '#2b2825'), 0, 0.86, 0.38));
@@ -368,7 +388,9 @@ function rack(seed: number, leds: THREE.Material[]) {
     const y = 0.22 + i * 0.16;
     g.add(at(box(0.5, 0.11, 0.012, '#45403b'), 0, y, 0.39));
     for (let k = 0; k < 3; k++) {
-      const led = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.018), leds[Math.floor(r() * leds.length)]);
+      const led = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.018), SCREEN_MARK);
+      led.userData.screenId = `led:${ledSerial++}`;
+      led.userData.ledGroup = Math.floor(r() * ledGroups);
       led.position.set(0.16 + k * 0.03, y, 0.397);
       g.add(led);
     }
@@ -706,7 +728,7 @@ export async function buildWorld(): Promise<World> {
   let ci = 0;
   for (const [botId, seat] of SEATS) {
     const zone = ZONES.find((zz) => seat.pos.x >= zz.rect.x0 && seat.pos.x <= zz.rect.x1 && seat.pos.z >= zz.rect.z0 - 0.3 && seat.pos.z <= zz.rect.z1);
-    put(chair(zone?.kind === 'office' ? P.leather : CHAIR_BY_ZONE[zone?.id ?? ''] ?? P.oat), seat.pos.x, seat.pos.z, 0, 'chair ' + botId);
+    put(chair(zone?.kind === 'office' ? OFFICE_STYLE[zone.id]?.chair ?? P.leather : CHAIR_BY_ZONE[zone?.id ?? ''] ?? P.oat), seat.pos.x, seat.pos.z, 0, 'chair ' + botId);
     root.add(at(laptop(botId), seat.pos.x + 0.08, DESK_H, seat.pos.z + 0.55));
     if (ci % 3 === 0) root.add(at(mug(ci % 2 ? P.terra : P.cream), seat.pos.x + 0.45, DESK_H, seat.pos.z + 0.6));
     else if (ci % 3 === 1) root.add(at(smallPlant(ci), seat.pos.x - 0.4, DESK_H, seat.pos.z + 0.72));
@@ -715,26 +737,179 @@ export async function buildWorld(): Promise<World> {
   }
   await pause();
 
-  // ---- C-suite offices: cozy and minimal ----
+  // ---- C-suite offices (1.5.0): one personality per office, see docs/DESIGN.md "Offices" ----
+  // Every prop is plain Lambert geometry, so it bakes into the existing draw calls. Props stay
+  // out of the visitor band (z -9.4 to -7), off the owner's path to the door (x cx+0.4 to
+  // cx+1.2, z above -10.85) and below the windows (sill at 0.85).
   const clock = clockFace();
+  const add = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => root.add(at(o, x, y, z, ry));
+  const B = (w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0) => add(box(w, h, d, c), x, y, z, ry);
   OFFICES.forEach((o, i) => {
-    put(shelving(1.2, 0.9, 100 + i, 0.3), o.x0 + 0.24, -10.9, Math.PI / 2, 'office shelf');
-    const prop = o.id === 'CSO Office' || o.id === 'CDO Office';
-    if (!prop) put(i % 2 ? snakePlant(110 + i, P.stoneware) : bush(110 + i, P.terra, 0.75), o.x1 - 0.3, -11.6, 0, 'plant');
+    const st = OFFICE_STYLE[o.id];
+    // wainscot panel under the window in the office color, with an oak cap
+    backWall.add(at(box(OFFICE_W - 0.14, 0.78, 0.03, st.wall), o.cx, 0.39, wallZ + 0.03));
+    backWall.add(at(box(OFFICE_W - 0.12, 0.03, 0.05, st.trim), o.cx, 0.79, wallZ + 0.035));
+    if (st.shelf) put(shelving(1.2, 0.9, 100 + i, 0.3), o.x0 + 0.24, -10.9, Math.PI / 2, 'office shelf');
+    if (st.plant) put(i % 2 ? snakePlant(110 + i, P.stoneware) : bush(110 + i, P.terra, 0.75), o.x1 - 0.3, -11.6, 0, 'plant');
     root.add(at(deskLamp(), o.cx - 0.8, DESK_H, OFFICE_DESK_Z - 0.16));
     pools.push({ x: o.cx - 0.8, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
     // back wall: the occupant's abstract series motif beside the window (1.4.0)
     backWall.add(at(frameArt(0.42, 0.56, motifFor(o.id)), o.cx - 0.85, 1.65, wallZ));
-    if (o.id === 'COO Office') backWall.add(at(clock.g, o.cx + 0.88, 1.75, wallZ + 0.02));
-    root.add(at(books(120 + i, 2), o.x0 + 0.24, 0.94, -10.6, Math.PI / 2));
+    if (st.wallPiece) backWall.add(at(frameArt(0.46, 0.6, st.wallPiece, st.trim), o.cx + 0.92, 1.45, wallZ));
+    if (st.shelf && st.books) root.add(at(books(120 + i, 2), o.x0 + 0.24, 0.94, -10.6, Math.PI / 2));
   });
+  const office = (id: string) => OFFICES.find((o) => o.id === id)!;
+  const SHELF_TOP = 0.92;
   {
-    const cso = OFFICES.find((o) => o.id === 'CSO Office')!;
-    put(telescope(), cso.cx + 0.85, -11.1, -0.6, 'telescope');
-    const ceo = OFFICES.find((o) => o.id === 'CEO Office')!;
-    root.add(at(trophy(), ceo.cx + 0.2, DESK_H, OFFICE_DESK_Z - 0.15));
-    const cdo = OFFICES.find((o) => o.id === 'CDO Office')!;
-    put(easel(), cdo.cx + 0.85, -11.1, -0.4, 'easel');
+    // CEO, Lelouch: violet and black, a tall chair back, a chess game in progress
+    const o = office('CEO Office'), x = o.cx + 0.8, z = -11.4;
+    add(trophy(), o.cx + 0.2, DESK_H, OFFICE_DESK_Z - 0.15);
+    B(0.4, 0.38, 0.05, '#241d2b', o.cx - 0.3, CHAIR_H + 0.55, -10.47 - 0.21);
+    add(cyl(0.2, 0.2, 0.025, '#241d2b', 16), x, 0.5, z);
+    add(cyl(0.025, 0.025, 0.49, P.charcoal, 6), x, 0.245, z);
+    add(cyl(0.13, 0.15, 0.02, P.charcoal, 12), x, 0.01, z);
+    B(0.3, 0.02, 0.3, '#2a2230', x, 0.523, z);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) B(0.064, 0.004, 0.064, '#d9cfe8', x - 0.105 + c * 0.07, 0.535, z - 0.105 + r * 0.07);
+    const pieces: [number, number, string][] = [[-0.1, -0.1, '#efe6d2'], [0.03, -0.06, '#efe6d2'], [0.1, 0.04, '#efe6d2'], [-0.05, 0.08, '#6b4a8f'], [0.07, 0.1, '#6b4a8f'], [-0.11, 0.02, '#6b4a8f']];
+    pieces.forEach(([dx, dz, c], k) => add(cyl(0.012, 0.016, 0.04 + (k % 3) * 0.015, c, 6), x + dx, 0.555 + (k % 3) * 0.0075, z + dz));
+    B(0.03, 0.02, 0.03, '#6b4a8f', x + 0.17, 0.51, z + 0.12); // a captured piece beside the board
+  }
+  {
+    // CMO, Denji: a messy desk, toast and jam, a loud orange poster
+    const o = office('CMO Office');
+    const r = rng(77);
+    for (let k = 0; k < 6; k++) B(0.15, 0.003, 0.2, k % 3 ? P.paper : '#f1e2c4', o.cx - 0.35 + r() * 0.6, DESK_H + 0.002 + k * 0.001, OFFICE_DESK_Z - 0.2 + r() * 0.35, r() * 2);
+    for (let k = 0; k < 4; k++) B(0.15, 0.003, 0.2, P.paper, o.x0 + 0.5 + r() * 0.5, 0.004 + k * 0.001, -10.9 - r() * 0.7, r() * 3);
+    add(cyl(0.09, 0.07, 0.012, P.paper, 14), o.cx + 0.22, DESK_H + 0.006, OFFICE_DESK_Z + 0.02);
+    B(0.09, 0.015, 0.09, '#d9a35f', o.cx + 0.2, DESK_H + 0.02, OFFICE_DESK_Z + 0.02, 0.3);
+    B(0.07, 0.004, 0.06, '#a8333a', o.cx + 0.2, DESK_H + 0.029, OFFICE_DESK_Z + 0.02, 0.3);
+    B(0.07, 0.015, 0.07, '#d9a35f', o.cx + 0.26, DESK_H + 0.02, OFFICE_DESK_Z - 0.03, -0.4);
+  }
+  {
+    // COO, Erwin: a pinned wall map, a field camp table, a coat rack with a green cloak
+    const o = office('COO Office');
+    const pins: [number, number, string][] = [[-0.1, 0.1, '#a8333a'], [0.08, -0.05, '#a8333a'], [0.02, 0.17, P.charcoal], [-0.12, -0.15, '#2f6688']];
+    for (const [dx, dy, c] of pins) backWall.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), mat(c)), o.cx + 0.92 + dx, 1.45 + dy, wallZ + 0.04));
+    const x = o.cx + 0.82, z = -11.45;
+    B(0.62, 0.02, 0.36, '#6f6a48', x, 0.46, z);
+    for (const sx of [-1, 1]) { const l = box(0.02, 0.5, 0.02, P.wood); l.position.set(x + sx * 0.22, 0.23, z); l.rotation.x = 0.5; root.add(l); const l2 = box(0.02, 0.5, 0.02, P.wood); l2.position.set(x + sx * 0.22, 0.23, z); l2.rotation.x = -0.5; root.add(l2); }
+    B(0.2, 0.003, 0.15, '#e7dcc6', x - 0.1, 0.472, z, 0.2);
+    add(cyl(0.025, 0.025, 0.05, P.brass, 8), x + 0.16, 0.495, z + 0.05);
+    const rx = o.x0 + 0.22, rz = -9.85;
+    add(cyl(0.12, 0.13, 0.02, P.charcoal, 10), rx, 0.01, rz);
+    add(cyl(0.015, 0.015, 1.05, P.woodDark, 6), rx, 0.53, rz);
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; const h = box(0.1, 0.012, 0.012, P.woodDark); h.position.set(rx + Math.cos(a) * 0.05, 1.0, rz + Math.sin(a) * 0.05); h.rotation.y = -a; root.add(h); }
+    add(cyl(0.05, 0.14, 0.62, '#3f5a3a', 10), rx, 0.67, rz + 0.02);
+    B(0.16, 0.06, 0.12, '#3f5a3a', rx, 0.98, rz + 0.02);
+  }
+  {
+    // CFO, Senku: flasks on the shelf, a chalkboard of formulas, a stone bust
+    const o = office('CFO Office');
+    const fx = o.x0 + 0.24;
+    const flask = (z: number, h: number, c: string) => {
+      add(cyl(0.012, 0.045, h * 0.7, '#dfe7e2', 8), fx, SHELF_TOP + h * 0.35, z);
+      add(cyl(0.012, 0.012, h * 0.35, '#dfe7e2', 6), fx, SHELF_TOP + h * 0.85, z);
+      add(cyl(0.02, 0.043, h * 0.28, c, 8), fx, SHELF_TOP + h * 0.14, z);
+    };
+    flask(-11.35, 0.2, '#7fbf6a'); flask(-11.15, 0.16, '#e0b84a'); flask(-10.95, 0.22, '#5f9fcf'); flask(-10.75, 0.15, '#c8504a');
+    const x = o.cx + 0.85, z = -11.45;
+    B(0.26, 0.62, 0.26, '#b9b4aa', x, 0.31, z);
+    B(0.3, 0.03, 0.3, '#cfcac0', x, 0.635, z);
+    add(cyl(0.11, 0.13, 0.12, '#a9a59c', 10), x, 0.71, z);
+    add(cyl(0.035, 0.04, 0.06, '#a9a59c', 8), x, 0.79, z);
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), mat('#a9a59c')), x, 0.88, z);
+  }
+  {
+    // CTO, Chrome: a workbench with tools, rocks on the shelf, wires along the floor
+    const o = office('CTO Office');
+    const x = o.cx + 0.78, z = -11.55;
+    B(0.7, 0.04, 0.34, P.wood, x, 0.46, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(0.035, 0.44, 0.035, P.charcoal, x + sx * 0.31, 0.22, z + sz * 0.13);
+    B(0.66, 0.02, 0.3, P.woodDark, x, 0.12, z);
+    B(0.16, 0.025, 0.04, P.steel, x - 0.2, 0.495, z + 0.05, 0.4);
+    B(0.04, 0.05, 0.04, P.charcoal, x - 0.13, 0.505, z + 0.08, 0.4);
+    B(0.2, 0.012, 0.03, P.steel, x + 0.05, 0.488, z - 0.04, -0.3);
+    add(cyl(0.05, 0.06, 0.08, '#c98a3a', 10), x + 0.22, 0.52, z);
+    const rr = rng(31);
+    for (let k = 0; k < 6; k++) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.035 + rr() * 0.025, 0), mat(['#8a8178', '#6f665c', '#a39a8c', '#b5835a'][k % 4]));
+      rock.rotation.set(rr() * 3, rr() * 3, 0);
+      add(rock, o.x0 + 0.24, SHELF_TOP + 0.04, -11.4 + k * 0.17);
+    }
+    for (const [dz, c] of [[0, '#c8504a'], [0.06, '#2f6688'], [0.12, '#e0b84a']] as [number, string][]) {
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x - 0.2, 0.46, z + 0.17), new THREE.Vector3(x - 0.3, 0.02, z + 0.35 + dz), new THREE.Vector3(o.cx - 0.1, 0.012, -10.95 + dz), new THREE.Vector3(o.cx - 0.45, 0.012, -11.0 + dz)]);
+      add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.008, 4), mat(c)), 0, 0, 0);
+    }
+  }
+  {
+    // CDO, Frieren: grimoires, a bed of small blue flowers under the window, the easel
+    const o = office('CDO Office');
+    put(easel(), o.cx + 0.85, -11.1, -0.4, 'easel');
+    const gx = o.x0 + 0.24;
+    ['#3b2f4f', '#5a3a2a', '#2f4a5a', '#4a3a2a'].forEach((c, k) => {
+      B(0.2, 0.22, 0.06, c, gx, SHELF_TOP + 0.11, -11.3 + k * 0.075);
+      B(0.205, 0.02, 0.062, P.brass, gx, SHELF_TOP + 0.15, -11.3 + k * 0.075);
+    });
+    B(0.24, 0.05, 0.18, '#5a3a2a', gx, SHELF_TOP + 0.025, -10.8, 0.2);
+    const bx = o.cx, bz = -11.78;
+    B(0.95, 0.2, 0.3, P.wood, bx, 0.1, bz);
+    B(0.9, 0.02, 0.26, '#4a3a2c', bx, 0.205, bz);
+    const fr = rng(55);
+    for (let k = 0; k < 26; k++) {
+      const fx = bx - 0.42 + fr() * 0.84, fz = bz - 0.1 + fr() * 0.2;
+      add(cyl(0.004, 0.004, 0.08, P.leaf, 3), fx, 0.25, fz);
+      add(new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), mat(k % 4 ? '#6f8fd6' : '#a9c1ef')), fx, 0.3, fz);
+    }
+  }
+  {
+    // CSO, Ayanokoji: almost empty, white and gray, a window seat with one book
+    const o = office('CSO Office');
+    const x = o.cx, z = -11.72;
+    B(1.0, 0.36, 0.42, '#d9d9db', x, 0.18, z);
+    B(0.96, 0.06, 0.38, '#9a9a9e', x, 0.39, z);
+    B(0.12, 0.02, 0.17, '#a8323a', x + 0.25, 0.43, z + 0.03, 0.25);
+  }
+  {
+    // CAIO, Yuta: dark blue, a sword stand, a ring in a small dish
+    const o = office('CAIO Office');
+    const x = o.cx + 0.82, z = -11.6;
+    B(0.5, 0.06, 0.2, '#1f2433', x, 0.03, z);
+    for (const sx of [-1, 1]) B(0.05, 0.36, 0.05, '#1f2433', x + sx * 0.18, 0.21, z);
+    for (const [y, c] of [[0.3, '#2b2b30'], [0.18, '#3a3f55']] as [number, string][]) {
+      B(0.78, 0.02, 0.025, c, x + 0.05, y, z + 0.035);
+      B(0.04, 0.03, 0.05, P.brass, x - 0.18, y, z + 0.035);
+    }
+    add(cyl(0.06, 0.045, 0.02, '#d9dde4', 14), o.cx + 0.22, DESK_H + 0.01, OFFICE_DESK_Z - 0.05);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 14), mat('#e8e4dc'));
+    ring.rotation.x = -Math.PI / 2;
+    add(ring, o.cx + 0.22, DESK_H + 0.028, OFFICE_DESK_Z - 0.05);
+  }
+  {
+    // CAO, Armin: an ocean-blue rug, piles of books, a sea chart
+    const o = office('CAO Office');
+    B(1.9, 0.012, 1.15, '#3f6f8f', o.cx - 0.1, 0.013, -10.55);
+    B(1.75, 0.013, 1.0, '#4f7f9a', o.cx - 0.1, 0.014, -10.55);
+    const pr = rng(91);
+    for (const [px, pz, n] of [[o.cx + 0.6, -11.6, 6], [o.cx + 0.95, -11.45, 4], [o.x0 + 0.3, -9.75, 5]] as [number, number, number][]) {
+      let y = 0;
+      for (let k = 0; k < n; k++) { const h = 0.03 + pr() * 0.02; B(0.2 + pr() * 0.06, h, 0.15, BOOK_COLS[Math.floor(pr() * BOOK_COLS.length)], px, y + h / 2, pz, pr() * 0.5 - 0.25); y += h; }
+    }
+  }
+  {
+    // CCO, Tenya: squared away. A desk organizer, labeled binders, the rules plaque, the clock
+    const o = office('CCO Office');
+    const x = o.cx + 0.22, z = OFFICE_DESK_Z - 0.12;
+    B(0.2, 0.08, 0.12, P.charcoal, x, DESK_H + 0.04, z);
+    for (let k = 0; k < 3; k++) B(0.012, 0.1, 0.11, P.paper, x - 0.06 + k * 0.06, DESK_H + 0.09, z);
+    const bx = o.x0 + 0.24;
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 6; k++) {
+      const y = row ? SHELF_TOP - 0.43 : SHELF_TOP;
+      const bz = -11.42 + k * 0.08;
+      B(0.22, 0.25, 0.06, row ? '#2f3f66' : '#3d4a63', bx, y + 0.13, bz);
+      B(0.004, 0.06, 0.04, P.paper, bx + 0.112, y + 0.16, bz);
+    }
+    clock.g.scale.setScalar(0.72);
+    backWall.add(at(clock.g, o.cx + 0.92, 2.1, wallZ + 0.02));
   }
 
   // ---- Killua's corner office (1.4.0): warm and simple, a step below the founder office ----
@@ -755,7 +930,7 @@ export async function buildWorld(): Promise<World> {
   await pause();
 
   // ---- open-floor pods: decor in the back area between chair lanes ----
-  const ledMats = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => glow(c, c, 0.9));
+  const LED_COLS = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => new THREE.Color(c));
   put(tallPlant(23, P.terra, 1.2), -17.4, -4.9, 0, 'plant');
   put(speaker(), -15.97, -4.7, 0, 'speaker');
   put(bush(21, P.stoneware, 0.75), -14.17, -4.7, 0, 'plant');
@@ -768,7 +943,7 @@ export async function buildWorld(): Promise<World> {
   put(shelving(0.8, 0.9, 61, 0.3), 6.67, -4.7, 0, 'low shelf');
   put(smallPlant(62), 8.3, -4.9, 0, 'plant');
   put(bush(22, P.charcoal, 0.8), 10.1, -4.8, 0, 'plant');
-  for (const [i, x] of [13.4, 14.3, 15.2].entries()) put(rack(50 + i, ledMats), x, -4.9, 0, 'rack');
+  for (const [i, x] of [13.4, 14.3, 15.2].entries()) put(rack(50 + i, LED_COLS.length), x, -4.9, 0, 'rack');
   put(bush(24, P.stoneware, 0.85), 17.2, -4.8, 0, 'plant');
   // soft dividers between pods, ending well before the lettering band
   for (const [i, x] of [-5.4, -2.2, 2.6].entries()) put(planter(4.6, 140 + i), x, -2.4, 0, 'planter');
@@ -957,6 +1132,76 @@ export async function buildWorld(): Promise<World> {
   }
   await pause();
 
+  // ---- main door and lobby (1.5.0) ----
+  // A small stone lobby on the +z side, in front of the Scoop Station: glass double doors with
+  // brass pulls, the "Serrano Studio" sign above them, a reception desk, a door mat, plants
+  // and a bench. Kept low (fascia top 2.55) and deep enough (3.2 m) that it never hides the
+  // Scoop Station lettering from the default camera. Everything bakes except the glass,
+  // which is one extra transparent draw call (see docs/perf-budget.md).
+  {
+    const L = LOBBY, lw = L.x1 - L.x0, ld = L.z1 - L.z0, lcx = (L.x0 + L.x1) / 2, lcz = (L.z0 + L.z1) / 2;
+    const STONE = '#d8d1c5', STONE2 = '#cdc5b7';
+    B(lw, 0.35, ld + 0.02, STONE, lcx, -0.173, lcz + 0.01);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) if ((r + c) % 2) B(lw / 5 - 0.02, 0.004, ld / 4 - 0.02, STONE2, L.x0 + (c + 0.5) * (lw / 5), 0.003, L.z0 + (r + 0.5) * (ld / 4));
+    B(lw + 0.3, 0.35, 0.15, '#8a6a4f', lcx, -0.176, L.z1 + 0.075);
+    B(lw + 0.9, 0.08, ld + 0.45, '#ddd0bc', lcx, -0.39, lcz + 0.22);
+    // low side walls with an oak cap, so the lobby reads as a room without hiding anything
+    for (const x of [L.x0 - 0.07, L.x1 + 0.07]) {
+      B(0.14, 0.95, ld, P.wall, x, 0.475, lcz);
+      B(0.18, 0.04, ld + 0.02, P.wood, x, 0.97, lcz);
+    }
+    // storefront: steel frame, two fixed sidelights and two glass door leaves
+    const gz = L.z1, DH = 2.1, FT = 2.55;
+    const lobbyGlass = new THREE.MeshLambertMaterial({ color: '#dfe9ec', transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    const pane = (w: number, h: number, x: number, y: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lobbyGlass); m.position.set(x, y, gz); m.renderOrder = 2; root.add(m); };
+    const doorL = lcx - 0.85, doorR = lcx + 0.85;
+    for (const x of [L.x0, doorL, lcx, doorR, L.x1]) B(0.07, DH, 0.08, METAL, x, DH / 2, gz);
+    for (const x of [(L.x0 + doorL) / 2, (doorR + L.x1) / 2]) B(0.035, DH, 0.05, METAL, x, DH / 2, gz);
+    B(lw + 0.07, 0.06, 0.08, METAL, lcx, DH, gz);
+    B(lw + 0.07, 0.05, 0.08, METAL, lcx, 0.025, gz);
+    pane(doorL - L.x0 - 0.06, DH - 0.06, (L.x0 + doorL) / 2, DH / 2);
+    pane(L.x1 - doorR - 0.06, DH - 0.06, (doorR + L.x1) / 2, DH / 2);
+    for (const sx of [-1, 1]) {
+      const cx = lcx + sx * 0.425;
+      pane(0.78, DH - 0.08, cx, DH / 2);
+      B(0.84, 0.1, 0.05, METAL, cx, 0.09, gz); // kick plate
+      // vertical brass pulls on both faces, near the meeting stiles
+      for (const fz of [0.07, -0.07]) {
+        B(0.025, 0.55, 0.025, P.brass, lcx + sx * 0.1, 1.05, gz + fz);
+        for (const y of [0.8, 1.3]) B(0.02, 0.02, 0.05, P.brass, lcx + sx * 0.1, y, gz + fz / 2);
+      }
+    }
+    // fascia with the sign, facing out toward the default camera
+    B(lw + 0.2, FT - DH - 0.03, 0.16, '#2b211b', lcx, (FT + DH + 0.03) / 2, gz);
+    B(lw + 0.26, 0.04, 0.22, P.brass, lcx, FT + 0.02, gz);
+    const sign = artPlane(2.55, 0.42, 'sign');
+    sign.position.set(lcx, (FT + DH + 0.03) / 2, gz + 0.085);
+    root.add(sign);
+    const back = artPlane(2.0, 0.33, 'sign');
+    back.position.set(lcx, (FT + DH + 0.03) / 2, gz - 0.085);
+    back.rotation.y = Math.PI;
+    root.add(back);
+    // door mat just inside the doors
+    B(1.7, 0.012, 0.85, '#3b3632', lcx, 0.008, gz - 0.55);
+    B(1.5, 0.004, 0.68, '#5a524a', lcx, 0.016, gz - 0.55);
+    // reception desk on the left, facing the doors (front panel toward +z), oak top, a lamp
+    const rx = L.x0 + 0.95, rz = L.z0 + 1.4;
+    B(1.2, 0.5, 0.42, P.woodDark, rx, 0.25, rz);
+    B(1.26, 0.035, 0.5, P.wood, rx, 0.52, rz - 0.02);
+    B(1.2, 0.08, 0.3, P.woodDark, rx, 0.58, rz + 0.12);
+    B(1.24, 0.02, 0.32, P.brass, rx, 0.63, rz + 0.12);
+    add(tableLamp(), rx - 0.4, 0.54, rz - 0.08);
+    add(smallPlant(301), rx + 0.42, 0.54, rz - 0.08);
+    add(chair(P.leather), rx, 0, rz - 0.55);
+    pools.push({ x: rx - 0.4, z: rz, r: 1.0, a: 0.12 });
+    // a bench along the right wall and two plants by the doors
+    const bx = L.x1 - 0.35, bz = lcz - 0.2;
+    B(0.4, 0.04, 1.2, P.wood, bx, 0.24, bz);
+    for (const dz of [-0.5, 0.5]) B(0.36, 0.22, 0.04, METAL, bx, 0.11, bz + dz);
+    add(tallPlant(302, P.stoneware, 1.25), L.x1 - 0.32, 0, gz - 0.38);
+    add(bush(303, P.terra, 0.7), L.x0 + 0.32, 0, gz - 0.38);
+  }
+
   // ---- band check: nothing may stand on a lettering band ----
   const bandViolations: string[] = [];
   const bands: { id: string; r: Rect }[] = ZONES.filter((zz) => zz.label).map((zz) => ({ id: zz.id, r: { x0: zz.rect.x0, x1: zz.rect.x1, z0: zz.rect.z1 - zz.band, z1: zz.rect.z1 } }));
@@ -976,11 +1221,16 @@ export async function buildWorld(): Promise<World> {
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.userData.screenId) marks.push(o as THREE.Mesh); });
   const OFF = new THREE.Color('#26231f');
   const ranges = new Map<string, { start: number; count: number; level: number; err: boolean }>();
+  /** Rack LED vertex ranges, per blink group, and whether each group is lit. */
+  const ledRanges: { start: number; count: number }[][] = LED_COLS.map(() => []);
+  const ledOn: (boolean | null)[] = LED_COLS.map(() => null);
   const geos: THREE.BufferGeometry[] = [];
   let vtx = 0;
   for (const m of marks) {
     const g = flatten(m, m.matrixWorld, OFF);
-    ranges.set(m.userData.screenId, { start: vtx, count: g.getAttribute('position').count, level: -1, err: false });
+    const range = { start: vtx, count: g.getAttribute('position').count, level: -1, err: false };
+    if (m.userData.ledGroup !== undefined) ledRanges[m.userData.ledGroup].push(range);
+    else ranges.set(m.userData.screenId, range);
     vtx += g.getAttribute('position').count;
     geos.push(g);
     m.removeFromParent();
@@ -1002,7 +1252,7 @@ export async function buildWorld(): Promise<World> {
   screens.userData.dynamic = true;
   screens.matrixAutoUpdate = false;
   root.add(screens);
-  const ON = new THREE.Color('#cfe0d6'), ERR = new THREE.Color('#c98270'), tmp = new THREE.Color();
+  const ON = new THREE.Color('#cfe0d6'), ERR = new THREE.Color('#c98270'), LED_DIM = new THREE.Color('#2b2825'), tmp = new THREE.Color();
   const colAttr = screensGeo.getAttribute('color') as THREE.BufferAttribute;
   function setScreen(botId: string, level: number, error = false): boolean {
     const r = ranges.get(botId);
@@ -1054,9 +1304,15 @@ export async function buildWorld(): Promise<World> {
       changed = true;
     }
     // rack lights: each group breathes on its own slow cycle
-    for (let i = 0; i < ledMats.length; i++) {
-      const on = Math.sin(t * (0.7 + i * 0.37) + i * 1.7) > -0.2 ? 0.95 : 0.25;
-      if (ledMats[i].emissiveIntensity !== on) { ledMats[i].emissiveIntensity = on; changed = true; }
+    for (let i = 0; i < LED_COLS.length; i++) {
+      const on = Math.sin(t * (0.7 + i * 0.37) + i * 1.7) > -0.2;
+      if (ledOn[i] === on) continue;
+      ledOn[i] = on;
+      tmp.copy(LED_COLS[i]);
+      if (!on) tmp.lerp(LED_DIM, 0.62);
+      for (const r of ledRanges[i]) for (let k = r.start; k < r.start + r.count; k++) colAttr.setXYZ(k, tmp.r, tmp.g, tmp.b);
+      colAttr.needsUpdate = true;
+      changed = true;
     }
     const now = new Date();
     const minute = now.getUTCHours() * 60 + now.getUTCMinutes();

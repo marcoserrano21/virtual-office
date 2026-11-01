@@ -1,0 +1,1420 @@
+{
+  "base": "http://127.0.0.1:8787",
+  "results": {
+    "desktop": {
+      "overviewChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 22,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "idleDiff": {
+        "width": 1440,
+        "height": 900,
+        "total": 1296000,
+        "full": 1904,
+        "masked": 321,
+        "maskedTotal": 29480,
+        "maskedNoTv": 0,
+        "maskedNoTvTotal": 18338
+      },
+      "tagsSame": true,
+      "idleAtDesk": [],
+      "ambient": {
+        "bots": 19,
+        "changedPx": 1512,
+        "pass": true
+      },
+      "states": {
+        "idle": 17,
+        "done": 1,
+        "working": 5,
+        "waiting": 2,
+        "error": 1
+      },
+      "reduceMotionIdleDiff": {
+        "width": 1440,
+        "height": 900,
+        "total": 1296000,
+        "full": 212,
+        "masked": 2,
+        "maskedTotal": 51317,
+        "maskedNoTv": 0,
+        "maskedNoTvTotal": 45931
+      },
+      "tagTurns": {
+        "hiddenAtStart": [
+          "Lelouch",
+          "Erwin",
+          "Chrome",
+          "Hange"
+        ],
+        "neverShown": [],
+        "overlapSamples": 0
+      },
+      "tapTest": {
+        "bot": "Killua",
+        "via": "tag",
+        "x": 1240,
+        "y": 337,
+        "taps": 1,
+        "cardOpen": true,
+        "rightBot": true,
+        "pass": true
+      },
+      "orbit": {
+        "0": {
+          "heading": 0,
+          "cut": {
+            "backWall": 1,
+            "leftWall": 1,
+            "rightWall": 1,
+            "suite": 1
+          },
+          "draws": 65,
+          "visibleTags": 22,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Senku",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "90": {
+          "heading": 90,
+          "cut": {
+            "backWall": 0,
+            "leftWall": 1,
+            "rightWall": 0,
+            "suite": 0.42
+          },
+          "draws": 54,
+          "visibleTags": 20,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Senku",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "180": {
+          "heading": 180,
+          "cut": {
+            "backWall": 0,
+            "leftWall": 1,
+            "rightWall": 1,
+            "suite": 0.42
+          },
+          "draws": 58,
+          "visibleTags": 22,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Lelouch",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "270": {
+          "heading": 270,
+          "cut": {
+            "backWall": 1,
+            "leftWall": 0,
+            "rightWall": 1,
+            "suite": 0.42
+          },
+          "draws": 61,
+          "visibleTags": 25,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Senku",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "compass": {
+          "turnedClass": true,
+          "headingAfter": 0,
+          "cut": {
+            "backWall": 1,
+            "leftWall": 1,
+            "rightWall": 1,
+            "suite": 1
+          },
+          "pass": true
+        },
+        "rKey": {
+          "headingAfter": 0,
+          "pass": true
+        }
+      },
+      "cafeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 21,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "meetingChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 6,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "libraryChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 5,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "killua-officeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 3,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "loungeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 23,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "round3": {
+        "csuiteChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 6,
+          "onBreak": {
+            "Lounge": 13,
+            "Cafe": 4
+          }
+        },
+        "floorChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 19,
+          "onBreak": {
+            "Lounge": 13,
+            "Cafe": 4
+          }
+        },
+        "cards": {
+          "lelouch": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "gojo": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "will": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "momo": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "yor": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "killua": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "izuku": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "marco": {
+            "tabs": [
+              "About me",
+              "Projects",
+              "Team"
+            ],
+            "numbers": false
+          }
+        },
+        "keyboard": {
+          "start": "role",
+          "afterRight": "resp",
+          "afterRight2": "team",
+          "downFocus": "FrierenCDO",
+          "trapHeld": true,
+          "jumpedTo": "86cffb9c-e754-467c-818c-855e5b04ead7",
+          "jumpOk": true,
+          "escClosed": true,
+          "pass": true
+        },
+        "noRatings": true
+      },
+      "round2": {
+        "feedItems": 10,
+        "filter": {
+          "callsBefore": 65,
+          "callsAfter": 65,
+          "fadedTags": 21,
+          "pass": true
+        },
+        "filterChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 22,
+          "onBreak": {
+            "Lounge": 13,
+            "Cafe": 4
+          }
+        },
+        "searchResults": 5,
+        "waiting": {
+          "bot": "e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "ask": true,
+          "href": "grokbot://app/v1/agent?id=e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "pass": true
+        },
+        "aboutMe": {
+          "open": true,
+          "chips": 6,
+          "pass": true
+        },
+        "afterHours": {
+          "theme": "night",
+          "checks": {
+            "tagOverlaps": [],
+            "bandViolations": [],
+            "botsOnBands": [],
+            "visibleTags": 20,
+            "onBreak": {
+              "Lounge": 13,
+              "Cafe": 4
+            }
+          }
+        }
+      },
+      "lobbyAndOffices": {
+        "offices": {
+          "ceo": 31,
+          "cmo": 29,
+          "coo": 23,
+          "cfo": 23,
+          "cto": 23,
+          "cdo": 23,
+          "cso": 23,
+          "caio": 23,
+          "cao": 23,
+          "cco": 26
+        },
+        "lobbyDraws": 44,
+        "doorDraws": 39
+      },
+      "intro": {
+        "held": {
+          "gliding": false
+        },
+        "afterSkip": null,
+        "view": {
+          "tx": 0,
+          "tz": -0.6,
+          "dist": 57.374,
+          "min": 20.081,
+          "max": 71.717
+        }
+      },
+      "simulationChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 22,
+        "onBreak": {
+          "Lounge": 2,
+          "Cafe": 1
+        }
+      },
+      "simStates": {
+        "idle": 4,
+        "done": 4,
+        "working": 16,
+        "waiting": 1,
+        "error": 1
+      },
+      "withField": {
+        "meeting": [
+          {
+            "botId": "5c1e6083-51ca-4658-a742-e59d384ea663",
+            "kind": "meeting",
+            "seat": 1,
+            "atDesk": false,
+            "walking": false,
+            "x": 10.45,
+            "z": 6.6
+          },
+          {
+            "botId": "85b4a122-4d20-495d-a348-bcddaa0ac3cc",
+            "kind": "meeting",
+            "seat": 3,
+            "atDesk": false,
+            "walking": false,
+            "x": 11.15,
+            "z": 6.6
+          },
+          {
+            "botId": "4977c314-8069-418b-89c5-a5224c97b75d",
+            "kind": "meeting",
+            "seat": 0,
+            "atDesk": false,
+            "walking": false,
+            "x": 10.45,
+            "z": 5.2
+          },
+          {
+            "botId": "7ec2b757-80c6-4261-8642-49d54957b383",
+            "kind": "meeting",
+            "seat": 2,
+            "atDesk": false,
+            "walking": false,
+            "x": 11.15,
+            "z": 5.2
+          }
+        ],
+        "meetingDraws": 44,
+        "handoffArrived": {
+          "botId": "57e245aa-6c12-48d3-8a92-8c53f9ed92b5",
+          "kind": "visit",
+          "host": "5c1e6083-51ca-4658-a742-e59d384ea663",
+          "slot": 0,
+          "atDesk": false,
+          "walking": false,
+          "x": -11.48,
+          "z": -9.1
+        },
+        "walker": {
+          "botId": "b4a94468-c129-4fe9-9058-188a8dc095ed",
+          "kind": "visit",
+          "host": "7ddeb788-b1b2-4903-8730-18960736eaa5",
+          "slot": 0,
+          "atDesk": false,
+          "walking": true,
+          "x": -3.1,
+          "z": -3.83
+        },
+        "pass": true
+      },
+      "demo": {
+        "banner": "Sample data. Not live.",
+        "bannerVisible": true,
+        "uuids": 0,
+        "checks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": []
+        },
+        "realOfficeStatus": 302,
+        "apiStatus": 401,
+        "pass": true
+      }
+    },
+    "phone": {
+      "overviewChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 15,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "idleDiff": {
+        "width": 780,
+        "height": 1688,
+        "total": 1316640,
+        "full": 1427,
+        "masked": 327,
+        "maskedTotal": 53720,
+        "maskedNoTv": 0,
+        "maskedNoTvTotal": 43381
+      },
+      "tagsSame": true,
+      "idleAtDesk": [],
+      "ambient": {
+        "bots": 19,
+        "changedPx": 929,
+        "pass": true
+      },
+      "states": {
+        "idle": 17,
+        "done": 1,
+        "working": 5,
+        "waiting": 2,
+        "error": 1
+      },
+      "reduceMotionIdleDiff": {
+        "width": 780,
+        "height": 1688,
+        "total": 1316640,
+        "full": 288,
+        "masked": 57,
+        "maskedTotal": 62780,
+        "maskedNoTv": 0,
+        "maskedNoTvTotal": 58964
+      },
+      "tagTurns": {
+        "hiddenAtStart": [
+          "Senku",
+          "Chrome",
+          "Frieren",
+          "Armin",
+          "Ayanokoji",
+          "Yuta",
+          "Nobara",
+          "Jin-Woo",
+          "Kafka",
+          "Will"
+        ],
+        "neverShown": [],
+        "overlapSamples": 0
+      },
+      "tapTest": {
+        "bot": "Killua",
+        "via": "tag",
+        "x": 358,
+        "y": 550,
+        "taps": 1,
+        "cardOpen": true,
+        "rightBot": true,
+        "pass": true
+      },
+      "orbit": {
+        "0": {
+          "heading": 0,
+          "cut": {
+            "backWall": 1,
+            "leftWall": 1,
+            "rightWall": 0,
+            "suite": 0.42
+          },
+          "draws": 61,
+          "visibleTags": 16,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Lelouch",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "90": {
+          "heading": 90,
+          "cut": {
+            "backWall": 0,
+            "leftWall": 1,
+            "rightWall": 1,
+            "suite": 0.42
+          },
+          "draws": 55,
+          "visibleTags": 16,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Frieren",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "180": {
+          "heading": 180,
+          "cut": {
+            "backWall": 0,
+            "leftWall": 0,
+            "rightWall": 1,
+            "suite": 0.42
+          },
+          "draws": 54,
+          "visibleTags": 17,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Lelouch",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "270": {
+          "heading": 270,
+          "cut": {
+            "backWall": 1,
+            "leftWall": 1,
+            "rightWall": 1,
+            "suite": 1
+          },
+          "draws": 65,
+          "visibleTags": 15,
+          "tagOverlaps": 0,
+          "bandViolations": 0,
+          "botsOnBands": 0,
+          "tap": {
+            "bot": "Erwin",
+            "cardOpen": true,
+            "rightBot": true,
+            "pass": true
+          },
+          "pass": true
+        },
+        "compass": {
+          "turnedClass": true,
+          "headingAfter": 0,
+          "cut": {
+            "backWall": 1,
+            "leftWall": 1,
+            "rightWall": 0,
+            "suite": 0.42
+          },
+          "pass": true
+        }
+      },
+      "gestures": {
+        "oneFingerTurned": true,
+        "turnedDeg": 61,
+        "oneFingerKeptTarget": true,
+        "dragOpenedCard": false,
+        "twoFingerSlid": true,
+        "twoFingerOpenedCard": false,
+        "pinchOutZoomedIn": true,
+        "pinchInZoomedOut": true,
+        "inLimits": true,
+        "views": [
+          {
+            "tx": 0,
+            "tz": -0.4,
+            "dist": 115.002,
+            "min": 40.251,
+            "max": 143.753
+          },
+          {
+            "tx": 0,
+            "tz": -0.4,
+            "dist": 115.002,
+            "min": 40.251,
+            "max": 143.753
+          },
+          {
+            "tx": -2.803,
+            "tz": 9.142,
+            "dist": 114.514,
+            "min": 40.251,
+            "max": 143.753
+          },
+          {
+            "tx": -0.072,
+            "tz": 12.5,
+            "dist": 40.251,
+            "min": 40.251,
+            "max": 143.753
+          },
+          {
+            "tx": -3.707,
+            "tz": 2.503,
+            "dist": 143.753,
+            "min": 40.251,
+            "max": 143.753
+          }
+        ],
+        "pass": true,
+        "reduceMotionNoGlide": {
+          "atRelease": 222,
+          "after700ms": 222,
+          "pass": true
+        }
+      },
+      "bodyTap": {
+        "bot": "Denji",
+        "x": 321,
+        "y": 277,
+        "taps": 1,
+        "cardOpen": true,
+        "rightBot": true,
+        "pass": true
+      },
+      "cafeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 16,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "meetingChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 17,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "libraryChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 16,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "killua-officeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 9,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "loungeChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 17,
+        "onBreak": {
+          "Lounge": 13,
+          "Cafe": 4
+        }
+      },
+      "round3": {
+        "csuiteChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 7,
+          "onBreak": {
+            "Lounge": 13,
+            "Cafe": 4
+          }
+        },
+        "floorChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 19,
+          "onBreak": {
+            "Lounge": 13,
+            "Cafe": 4
+          }
+        },
+        "cards": {
+          "lelouch": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "gojo": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "will": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "momo": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "yor": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "killua": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "izuku": {
+            "tabs": [
+              "Role",
+              "Responsibilities",
+              "Team",
+              "Skills"
+            ],
+            "numbers": false
+          },
+          "marco": {
+            "tabs": [
+              "About me",
+              "Projects",
+              "Team"
+            ],
+            "numbers": false
+          }
+        },
+        "keyboard": {
+          "start": "role",
+          "afterRight": "resp",
+          "afterRight2": "team",
+          "downFocus": "FrierenCDO",
+          "trapHeld": true,
+          "jumpedTo": "86cffb9c-e754-467c-818c-855e5b04ead7",
+          "jumpOk": true,
+          "escClosed": true,
+          "pass": true
+        },
+        "noRatings": true
+      },
+      "round2": {
+        "feedItems": 10,
+        "filter": {
+          "callsBefore": 61,
+          "callsAfter": 61,
+          "fadedTags": 21,
+          "pass": true
+        },
+        "filterChecks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": [],
+          "visibleTags": 17,
+          "onBreak": {
+            "Lounge": 13,
+            "Cafe": 4
+          }
+        },
+        "searchResults": 5,
+        "waiting": {
+          "bot": "e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "ask": true,
+          "href": "grokbot://app/v1/agent?id=e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+          "pass": true
+        },
+        "aboutMe": {
+          "open": true,
+          "chips": 6,
+          "pass": true
+        },
+        "afterHours": {
+          "theme": "night",
+          "checks": {
+            "tagOverlaps": [],
+            "bandViolations": [],
+            "botsOnBands": [],
+            "visibleTags": 13,
+            "onBreak": {
+              "Lounge": 13,
+              "Cafe": 4
+            }
+          }
+        }
+      },
+      "lobbyAndOffices": {
+        "offices": {
+          "ceo": 32,
+          "cmo": 32,
+          "coo": 32,
+          "cfo": 30,
+          "cto": 30,
+          "cdo": 27,
+          "cso": 27,
+          "caio": 27,
+          "cao": 27,
+          "cco": 27
+        },
+        "lobbyDraws": 47,
+        "doorDraws": 38
+      },
+      "intro": {
+        "held": {
+          "gliding": false
+        },
+        "afterSkip": null,
+        "view": {
+          "tx": 0,
+          "tz": -0.4,
+          "dist": 115.002,
+          "min": 40.251,
+          "max": 143.753
+        }
+      },
+      "simulationChecks": {
+        "tagOverlaps": [],
+        "bandViolations": [],
+        "botsOnBands": [],
+        "visibleTags": 18,
+        "onBreak": {
+          "Lounge": 2,
+          "Cafe": 1
+        }
+      },
+      "simStates": {
+        "idle": 4,
+        "done": 4,
+        "working": 16,
+        "waiting": 1,
+        "error": 1
+      },
+      "withField": {
+        "meeting": [
+          {
+            "botId": "5c1e6083-51ca-4658-a742-e59d384ea663",
+            "kind": "meeting",
+            "seat": 1,
+            "atDesk": false,
+            "walking": false,
+            "x": 10.45,
+            "z": 6.6
+          },
+          {
+            "botId": "85b4a122-4d20-495d-a348-bcddaa0ac3cc",
+            "kind": "meeting",
+            "seat": 3,
+            "atDesk": false,
+            "walking": false,
+            "x": 11.15,
+            "z": 6.6
+          },
+          {
+            "botId": "4977c314-8069-418b-89c5-a5224c97b75d",
+            "kind": "meeting",
+            "seat": 0,
+            "atDesk": false,
+            "walking": false,
+            "x": 10.45,
+            "z": 5.2
+          },
+          {
+            "botId": "7ec2b757-80c6-4261-8642-49d54957b383",
+            "kind": "meeting",
+            "seat": 2,
+            "atDesk": false,
+            "walking": false,
+            "x": 11.15,
+            "z": 5.2
+          }
+        ],
+        "meetingDraws": 45,
+        "handoffArrived": {
+          "botId": "57e245aa-6c12-48d3-8a92-8c53f9ed92b5",
+          "kind": "visit",
+          "host": "5c1e6083-51ca-4658-a742-e59d384ea663",
+          "slot": 0,
+          "atDesk": false,
+          "walking": false,
+          "x": -11.48,
+          "z": -9.1
+        },
+        "walker": {
+          "botId": "b4a94468-c129-4fe9-9058-188a8dc095ed",
+          "kind": "visit",
+          "host": "7ddeb788-b1b2-4903-8730-18960736eaa5",
+          "slot": 0,
+          "atDesk": false,
+          "walking": true,
+          "x": -3.1,
+          "z": -3.8
+        },
+        "pass": true
+      },
+      "demo": {
+        "banner": "Sample data. Not live.",
+        "bannerVisible": true,
+        "uuids": 0,
+        "checks": {
+          "tagOverlaps": [],
+          "bandViolations": [],
+          "botsOnBands": []
+        },
+        "realOfficeStatus": 302,
+        "apiStatus": 401,
+        "pass": true
+      }
+    },
+    "panelFit": {
+      "widths": {
+        "320": [
+          {
+            "sel": ".hud-top",
+            "w": 320,
+            "h": 192,
+            "issues": []
+          },
+          {
+            "sel": "#panel-search",
+            "w": 292,
+            "h": 379,
+            "issues": []
+          },
+          {
+            "sel": "#panel-filters",
+            "w": 292,
+            "h": 70,
+            "issues": []
+          },
+          {
+            "sel": "#panel-settings",
+            "w": 292,
+            "h": 379,
+            "issues": []
+          },
+          {
+            "sel": "#panel-help",
+            "w": 292,
+            "h": 372,
+            "issues": []
+          },
+          {
+            "sel": "#panel-about",
+            "w": 292,
+            "h": 284,
+            "issues": []
+          },
+          {
+            "sel": "#roster",
+            "w": 292,
+            "h": 480,
+            "issues": []
+          },
+          {
+            "sel": "#feed",
+            "w": 292,
+            "h": 360,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 1",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 2",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 3",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 4",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 1",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 2",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 3",
+            "w": 320,
+            "h": 800,
+            "issues": []
+          }
+        ],
+        "360": [
+          {
+            "sel": ".hud-top",
+            "w": 360,
+            "h": 138,
+            "issues": []
+          },
+          {
+            "sel": "#panel-search",
+            "w": 332,
+            "h": 379,
+            "issues": []
+          },
+          {
+            "sel": "#panel-filters",
+            "w": 332,
+            "h": 70,
+            "issues": []
+          },
+          {
+            "sel": "#panel-settings",
+            "w": 332,
+            "h": 362,
+            "issues": []
+          },
+          {
+            "sel": "#panel-help",
+            "w": 332,
+            "h": 352,
+            "issues": []
+          },
+          {
+            "sel": "#panel-about",
+            "w": 332,
+            "h": 267,
+            "issues": []
+          },
+          {
+            "sel": "#roster",
+            "w": 332,
+            "h": 480,
+            "issues": []
+          },
+          {
+            "sel": "#feed",
+            "w": 332,
+            "h": 360,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 1",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 2",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 3",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 4",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 1",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 2",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 3",
+            "w": 360,
+            "h": 800,
+            "issues": []
+          }
+        ],
+        "390": [
+          {
+            "sel": ".hud-top",
+            "w": 390,
+            "h": 138,
+            "issues": []
+          },
+          {
+            "sel": "#panel-search",
+            "w": 362,
+            "h": 379,
+            "issues": []
+          },
+          {
+            "sel": "#panel-filters",
+            "w": 362,
+            "h": 70,
+            "issues": []
+          },
+          {
+            "sel": "#panel-settings",
+            "w": 362,
+            "h": 362,
+            "issues": []
+          },
+          {
+            "sel": "#panel-help",
+            "w": 362,
+            "h": 352,
+            "issues": []
+          },
+          {
+            "sel": "#panel-about",
+            "w": 362,
+            "h": 267,
+            "issues": []
+          },
+          {
+            "sel": "#roster",
+            "w": 362,
+            "h": 480,
+            "issues": []
+          },
+          {
+            "sel": "#feed",
+            "w": 362,
+            "h": 360,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 1",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 2",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 3",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 4",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 1",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 2",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 3",
+            "w": 390,
+            "h": 800,
+            "issues": []
+          }
+        ],
+        "430": [
+          {
+            "sel": ".hud-top",
+            "w": 430,
+            "h": 138,
+            "issues": []
+          },
+          {
+            "sel": "#panel-search",
+            "w": 402,
+            "h": 379,
+            "issues": []
+          },
+          {
+            "sel": "#panel-filters",
+            "w": 402,
+            "h": 37,
+            "issues": []
+          },
+          {
+            "sel": "#panel-settings",
+            "w": 402,
+            "h": 345,
+            "issues": []
+          },
+          {
+            "sel": "#panel-help",
+            "w": 402,
+            "h": 332,
+            "issues": []
+          },
+          {
+            "sel": "#panel-about",
+            "w": 402,
+            "h": 267,
+            "issues": []
+          },
+          {
+            "sel": "#roster",
+            "w": 402,
+            "h": 480,
+            "issues": []
+          },
+          {
+            "sel": "#feed",
+            "w": 402,
+            "h": 360,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 1",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 2",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 3",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card bot tab 4",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 1",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 2",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          },
+          {
+            "sel": "#card marco tab 3",
+            "w": 430,
+            "h": 800,
+            "issues": []
+          }
+        ]
+      }
+    }
+  }
+}

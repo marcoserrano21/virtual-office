@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { TEAM, STALE_WORKING_MS } from './team';
-import { FLOOR, ZONES, TVS, SEATS } from './scene/layout';
+import { TEAM, STALE_WORKING_MS, ROSTER } from './team';
+import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
 import { Avatar } from './scene/bot';
@@ -12,6 +12,7 @@ import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
 import { Tags, Card, summaryText, uiFlags } from './ui';
 import { Simulation } from './sim';
+import { planGatherings, parseWith, formatWith, type Gathering, type With } from './with';
 import { Lighting, type LightMode } from './scene/lighting';
 import { DoneGlow, WaitMarkers } from './scene/effects';
 import { Hud, filterOf, type Filter } from './ui/hud';
@@ -23,6 +24,8 @@ import type { Sound } from './sound';
 const params = new URLSearchParams(location.search);
 const PERF_FIXED = params.get('perf') === 'fixed';
 const POLL_MS = 15000;
+/** How far the view target may wander from the middle of the floor. */
+const MAX_TARGET_RADIUS = 13;
 const FRESH_DONE_MS = 2 * 60 * 1000;
 /** The public /demo build runs on made-up sample data only. */
 const DEMO = import.meta.env.MODE === 'demo';
@@ -154,7 +157,7 @@ async function boot() {
   // Keep the view over the office. OrbitControls clamps the target inside its own update,
   // so this stays smooth while damping (the old clamp in 'change' fought it and jittered).
   controls.cursor.set(0, 0, -0.5);
-  controls.maxTargetRadius = 13;
+  controls.maxTargetRadius = MAX_TARGET_RADIUS;
 
   const isPhone = () => innerWidth < 640;
   /** The starting view, which the compass button goes back to. */
@@ -174,6 +177,8 @@ async function boot() {
     // find the smallest distance that fits the floor corners (plus wall tops)
     const corners: THREE.Vector3[] = [];
     for (const x of [FLOOR.x0, FLOOR.x1]) for (const z of [FLOOR.z0, FLOOR.z1]) for (const y of [0, 3]) corners.push(new THREE.Vector3(x, y, z));
+    // 1.5.0: keep the lobby and its sign in frame too
+    for (const x of [LOBBY.x0, LOBBY.x1]) for (const y of [0, 2.6]) corners.push(new THREE.Vector3(x, y, LOBBY.z1));
     const dir = new THREE.Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
     const margin = isPhone() ? 0.98 : 0.92;
     let lo = 5, hi = 200;
@@ -202,7 +207,7 @@ async function boot() {
   // GPU supports it), so the first frame is not one long task.
   try { await renderer.compileAsync(scene, camera); } catch { /* first render compiles instead */ }
   mark('compiled');
-  addEventListener('resize', () => { fitCamera(); kick(); });
+  addEventListener('resize', () => { if (intro) { fly = null; endIntro(); } fitCamera(); kick(); });
 
   // Any camera change, including the damped glide after letting go, keeps frames coming.
   controls.addEventListener('change', () => kick());
@@ -298,11 +303,62 @@ async function boot() {
     const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
     const f = fly.from, t2 = fly.to;
     placeCamera(new THREE.Vector3().lerpVectors(fly.fromT, fly.toT, e), { az: f.az + (t2.az - f.az) * e, polar: f.polar + (t2.polar - f.polar) * e, dist: f.dist + (t2.dist - f.dist) * e });
-    if (k >= 1) fly = null;
+    if (k >= 1) { fly = null; if (intro) endIntro(); }
     return true;
   };
+
+  // ---------- arrival (1.5.0) ----------
+  // After sign-in the camera starts at the main door, looking at the glass doors and the
+  // "Serrano Studio" sign, then glides up and back into the usual overview. Once per tab
+  // session, never with reduce motion, and never in the fixed-perf test mode unless asked
+  // (?intro=1 plays it, ?intro=hold stops on the first frame for a screenshot).
+  const INTRO_MS = 2200;
+  let intro: { minP: number; maxP: number; minD: number; maxD: number; maxR: number } | null = null;
+  const introStart = () => ({ t: new THREE.Vector3((LOBBY.x0 + LOBBY.x1) / 2, 1.15, LOBBY.z1 - 1.4), q: { az: 0.1, polar: 1.25, dist: isPhone() ? 11 : 8.6 } });
+  function endIntro() {
+    if (!intro) return;
+    controls.minPolarAngle = intro.minP; controls.maxPolarAngle = intro.maxP;
+    controls.minDistance = intro.minD; controls.maxDistance = intro.maxD;
+    controls.maxTargetRadius = intro.maxR;
+    intro = null;
+    document.documentElement.dataset.intro = '0';
+    try { sessionStorage.setItem('vo-intro', '1'); } catch { /* private mode */ }
+    kick(300);
+  }
+  function startIntro(hold: boolean) {
+    intro = { minP: controls.minPolarAngle, maxP: controls.maxPolarAngle, minD: controls.minDistance, maxD: controls.maxDistance, maxR: controls.maxTargetRadius };
+    controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.4;
+    controls.minDistance = 1; controls.maxDistance = 400; controls.maxTargetRadius = 40;
+    document.documentElement.dataset.intro = '1';
+    const s0 = introStart();
+    placeCamera(s0.t, s0.q);
+    controls.update();
+    kick(400);
+    if (hold) return;
+    introGo = true;
+  }
+  /** Called once the first frame is on screen: a short beat at the door, then the glide. */
+  let introGo = false;
+  function runIntro() {
+    if (!introGo) return;
+    introGo = false;
+    setTimeout(() => {
+      if (!intro) return;
+      fly = { t0: performance.now(), ms: INTRO_MS, fromT: controls.target.clone(), toT: home.target.clone(), from: sphNow(), to: { az: home.az, polar: home.polar, dist: home.dist } };
+      kick(INTRO_MS + 100);
+    }, 450);
+  }
+  /** Skip straight to the overview (a tap, a key, or the compass during the arrival). */
+  function skipIntro() {
+    if (!intro) return;
+    fly = null;
+    placeCamera(home.target, { az: home.az, polar: home.polar, dist: home.dist });
+    endIntro();
+    controls.update();
+  }
+  addEventListener('keydown', () => skipIntro());
   // Any touch or click on the scene takes over from a glide in progress.
-  canvas.addEventListener('pointerdown', () => { fly = null; });
+  canvas.addEventListener('pointerdown', () => { if (intro) skipIntro(); fly = null; });
 
   // Compass: points the way the camera faces, relative to the starting view. One tap resets.
   const compass = document.getElementById('compass') as HTMLButtonElement;
@@ -431,28 +487,51 @@ async function boot() {
   // ---------- state ----------
   let real = new Map<string, Effective>();
   let first = true;
+  // 1.5.0: meetings and handoffs from the `with` field, decided once for everyone.
+  const ORDER = agents.filter((a) => !a.isLead).map((a) => a.member.botId);
+  const sameGather = (a: Gathering | null, b: Gathering | null) => JSON.stringify(a) === JSON.stringify(b);
+  /** Move bots whose meeting or visit changed because of someone else's push. */
+  const syncGatherings = (states: Map<string, Effective>, skip?: string) => {
+    const plan = planGatherings(states, ORDER);
+    for (const a of agents) {
+      if (a.isLead || a.member.botId === skip) continue;
+      const g = plan.get(a.member.botId) ?? null;
+      if (!sameGather(a.gatherPlan, g)) a.apply(a.eff, { gather: g });
+    }
+    return plan;
+  };
   const sim = new Simulation((id, eff, fresh) => {
     const was = byId.get(id)?.eff.state;
-    byId.get(id)?.apply(eff, { fresh });
+    const plan = planGatherings(sim.states, ORDER);
+    byId.get(id)?.apply(eff, { fresh, gather: plan.get(id) ?? null });
+    syncGatherings(sim.states, id);
     if (fresh && eff.state === 'done' && was !== 'done') celebrate(id);
     refreshUI();
   });
 
+  // Defense in depth: the Worker already validated `with`; re-check it against the roster here.
+  const cleanWith = (w: With | null | undefined, id: string): With | null => {
+    if (!w || typeof w !== 'object' || !Array.isArray(w.ids)) return null;
+    const r = parseWith(formatWith({ mode: w.mode, ids: w.ids.map(String) }), id, ROSTER);
+    return r.ok ? r.value : null;
+  };
   const fromSnapshot = (s: Snapshot) => {
     const m = new Map<string, Effective>();
-    for (const b of s.bots) m.set(b.botId, { state: b.state, line: b.line, updatedAt: b.updatedAt, stale: b.stale });
+    for (const b of s.bots) m.set(b.botId, { state: b.state, line: b.line, updatedAt: b.updatedAt, stale: b.stale, with: cleanWith(b.with, b.botId) });
     return m;
   };
   const idle = (): Effective => ({ state: 'idle', line: '', updatedAt: null, stale: false });
 
   const applyReal = (instant: boolean, prev: Map<string, Effective>, serverNow: number) => {
+    const plan = planGatherings(real, ORDER);
     for (const a of agents) {
       const eff = real.get(a.member.botId) ?? idle();
       const was = prev.get(a.member.botId);
+      const gather = a.isLead ? null : plan.get(a.member.botId) ?? null;
       const changed = !was || was.state !== eff.state || was.updatedAt !== eff.updatedAt || was.line !== eff.line || was.stale !== eff.stale;
-      if (!changed && !instant) continue;
+      if (!changed && !instant && sameGather(a.gatherPlan, gather)) continue;
       const fresh = eff.state === 'done' && !!eff.updatedAt && serverNow - eff.updatedAt < FRESH_DONE_MS && (!was || was.updatedAt !== eff.updatedAt);
-      a.apply(eff, { instant, fresh });
+      a.apply(eff, { instant, fresh, gather });
       if (fresh && !instant && was && was.state !== 'done') celebrate(a.member.botId);
     }
     refreshUI();
@@ -509,6 +588,7 @@ async function boot() {
         byId.get(id)?.apply({ ...e });
       }
     }
+    syncGatherings(real); // a stale bot leaves its meeting or visit
     refreshUI();
     showWarning();
     if (sound && prefs.sound) sound.roomTone(!reduce && !quietHours());
@@ -618,6 +698,31 @@ async function boot() {
       },
       /** Camera turn from the starting view, in degrees (0..359), and which walls are down. */
       heading: () => ({ deg: ((Math.round(((sphNow().az - home.az) * 180) / Math.PI) % 360) + 360) % 360, cut: world.cutState() }),
+      /** Arrival state: null when the overview is up, or where the camera is in the glide. */
+      intro: () => (intro ? { gliding: !!fly } : null),
+      skipIntro: () => skipIntro(),
+      /** Test-only: start Simulate work and stage a meeting (fake motion, labelled as simulation). */
+      simMeet: (managerKey?: string) => { if (!sim.running) startSim(); sim.meet(managerKey); },
+      /** Test-only: start Simulate work and stage a handoff from botId to its manager. */
+      simHandoff: (botKey?: string) => { if (!sim.running) startSim(); sim.handoff(botKey); },
+      /** Where each bot is gathered right now (meeting or handoff), for the screenshot checks. */
+      gathering: () => agents.filter((a) => a.gatherPlan).map((a) => ({ botId: a.member.botId, ...a.gatherPlan!, atDesk: a.atDesk, walking: a.walking, x: +a.root.position.x.toFixed(2), z: +a.root.position.z.toFixed(2) })),
+      /** The C-suite offices, for the close-up screenshots. */
+      offices: () => OFFICES.map((o) => ({ id: o.id, cx: o.cx })),
+      renderMs: () => { const gl = renderer.getContext(); gl.finish(); const t = performance.now(); renderer.render(scene, camera); gl.finish(); return Math.round(performance.now() - t); },
+      /** Test-only close-up: look at (x, y, z) from dist away, tilted polar, turned deg from the start. Lifts the zoom limit until fitView(). */
+      closeUp: (x: number, y: number, z: number, dist: number, polar: number, deg = 0) => {
+        fly = null;
+        controls.minDistance = Math.min(controls.minDistance, dist);
+        controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar);
+        controls.maxTargetRadius = Math.max(controls.maxTargetRadius, Math.hypot(x, z) + 1);
+        placeCamera(new THREE.Vector3(x, y, z), { az: home.az + (deg * Math.PI) / 180, polar, dist });
+        controls.update();
+        world.cutaway(camera.position, performance.now(), true);
+        kick(600);
+      },
+      /** Back to the normal limits and the starting view. */
+      fitView: () => { fly = null; controls.maxPolarAngle = 1.05; controls.maxTargetRadius = MAX_TARGET_RADIUS; fitCamera(); world.cutaway(camera.position, performance.now(), true); kick(600); },
       /** Test-only camera move for close-up screenshots: look at (x, z), zoomed by frac (0 = closest). */
       focus: (x: number, z: number, frac: number) => {
         const dir = camera.position.clone().sub(controls.target).normalize();
@@ -651,7 +756,8 @@ async function boot() {
     let changed = false;
     for (const a of agents) {
       const s = a.eff.state;
-      const onDesk = !a.walking && (s === 'working' || s === 'waiting' || s === 'error');
+      // Only a bot actually sitting at its own desk lights its laptop (not at a meeting or visit).
+      const onDesk = a.atDesk && (s === 'working' || s === 'waiting' || s === 'error');
       const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : 0.0;
       if (world.setScreen(a.isLead ? 'marco' : a.member.botId, want, s === 'error')) changed = true;
     }
@@ -682,7 +788,7 @@ async function boot() {
     if (!shown) mark('render');
     syncCompass();
     tags.update(camera, innerWidth, innerHeight, card.botId);
-    if (!shown) { shown = true; mark('firstDraw'); loading.classList.add('done'); }
+    if (!shown) { shown = true; mark('firstDraw'); loading.classList.add('done'); runIntro(); }
   };
 
   /** Advance the clock. Large gaps (after a pause) are clamped so nobody teleports. */
@@ -717,7 +823,10 @@ async function boot() {
       lastDraw = now;
     }
     prevBusy = busy;
-    if (busy) raf = requestAnimationFrame(frame);
+    // Only one loop at a time. Something inside this frame (an OrbitControls 'change' while
+    // damping or clamping the target) may already have called kick() and booked the next
+    // frame; booking a second one doubled the loops every frame (found in 1.5.0 testing).
+    if (busy) { if (!raf) raf = requestAnimationFrame(frame); }
     else scheduleAmbient();
   };
 
@@ -774,6 +883,13 @@ async function boot() {
     }).observe(canvas);
   }
   loopReady = true;
+  {
+    const q = params.get('intro');
+    let seen = false;
+    try { seen = sessionStorage.getItem('vo-intro') === '1'; } catch { /* private mode */ }
+    const want = PERF_FIXED ? q === '1' || q === 'hold' : q !== '0' && !seen;
+    if (want && !reduce) startIntro(q === 'hold');
+  }
   // first frames: enough to measure the device before settling down
   kick(PERF_FIXED ? 300 : 1200);
 }

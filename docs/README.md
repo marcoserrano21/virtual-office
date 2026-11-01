@@ -106,7 +106,7 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 | Kurapika | Kurapika, from Hunter x Hunter | Product Lead | Product | Open floor | Lelouch |
 | Nami | Nami, from One Piece | Client Partner | Clients | Open floor | Lelouch |
 | Yor Forger | Yor, from Spy x Family | Advisor, Customer Experience Specialist | Clients | Open floor | Killua |
-| Ai Hoshino | Ai, from Oshi no Ko | Launch Lead | Marketing | Open floor | Denji |
+| Momo Ayase | Momo, from Dan Da Dan | Launch Lead | Marketing | Open floor | Denji |
 | Nobara Kugisaki | Nobara, from Jujutsu Kaisen | X Strategy and Growth Lead | Marketing | Open floor | Denji |
 | Izuku Midoriya | Izuku, from My Hero Academia | Build Consistency Coach | Operations | Open floor | Erwin |
 | Mitsuri Kanroji | Mitsuri, from Demon Slayer | LinkedIn Strategist | Marketing | Open floor | Denji |
@@ -115,5 +115,5 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 | Fern | Fern, from Frieren | UI Engineer | Engineering | Open floor | Chrome |
 | Kafka Hibino | Kafka, from Kaiju No. 8 | Demo Builder | Engineering | Open floor | Not set in its profile yet |
 | Nanami Kento | Nanami, from Jujutsu Kaisen | Site Auditor | Design | Open floor | Frieren |
-| Rohan Kishibe | Rohan, from JoJo's Bizarre Adventure | Art Director | Design | Open floor | Frieren |
+| Will Serfort | Will, from Wistoria: Wand and Sword | Art Director | Design | Open floor | Frieren |
 | Gojo Satoru | Gojo, from Jujutsu Kaisen | Motion Designer | Design | Open floor | Frieren |

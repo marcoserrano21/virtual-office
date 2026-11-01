@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.5.0, Nov 1, 2026 (built and tested locally, not deployed)
+Bots that work together now meet, bots that hand work up walk it over, the office has a front door, and every C-suite office has its own personality.
+
+### New
+- **Meetings and handoffs from real pushes (`with`).** `status.sh` and `status.mjs` take an optional 4th argument: `meeting:<botId>,<botId>` or `handoff:<botId>`. Two or more working, non-stale bots that name each other sit together at the Meeting Room table (six chairs; a group that does not fit stays at its desks). A working or waiting bot with a handoff walks to that manager's desk with a folder and stands there (three visitors per desk); a done push with a handoff is a short walk over and back. The card shows "In a meeting with ..." or "Handing off to ...". Nothing about it is guessed: a one-sided invite does nothing, and every push replaces `with`, so the next push without it ends the meeting. The rule for bots is in `docs/BOT-STATUS-RULE.md`, the protocol in `docs/WORKFLOWS.md`, the reasons in `docs/decisions/0002-with-field-150.md`.
+- **Locked down on the server.** The Worker parses `with` down to a mode and a list of roster bot ids (`src/with.ts`, shared with the browser). Free text, unknown ids, more than 5 others, or a handoff to anyone outside the sender's own `reportsTo` chain get a 400. It is stored parsed, never as text, in a new `with_` column (added with `ALTER TABLE`, so the existing Durable Object keeps its data). The browser checks it against the roster again before using it. Pushes without `with` behave exactly as in 1.4.
+- **Simulate work shows it.** The simulation holds a team sync every so often (a manager and up to three direct reports, all naming each other, exactly like real pushes) and sends someone up to their manager now and then.
+- **Main door and lobby.** A small stone lobby on the front edge of the floor, in front of the Scoop Station: glass double doors with brass pulls, the "Serrano Studio" sign in brass on walnut, a reception desk with a lamp, a door mat, a bench and two plants. Low walls (fascia top 2.55 m) so it never hides the Scoop Station lettering. The glass is one extra transparent draw call; everything else bakes into existing ones.
+- **Arrival.** After sign-in the camera starts at the main door, holds a beat on the sign, then glides up and back into the usual overview (2.2 s). Once per tab session, never with Reduce motion, and any tap, key, or the compass skips it. Name tags fade in once the camera is up. `?intro=0` turns it off, `?intro=1` replays it.
+- **Ten C-suite offices with their own personality.** Each office keeps the same plan (desk, lamp, shelf, glass front) and gets a wainscot in its own color plus a few props: Lelouch a chess game in progress, Denji a messy desk with toast and a loud orange poster, Erwin a pinned terrain map, a camp table and a coat rack, Senku flasks and a chalkboard of formulas, Chrome a workbench and rocks, Frieren grimoires and small blue flowers under the window, Ayanokoji almost nothing (one book on the window seat), Yuta a sword stand and a ring in a dish, Armin an ocean blue rug, piles of books and a sea chart, Tenya a desk organizer, labeled binders, a rules plaque and a clock. All props are plain geometry that bakes into existing draw calls, and all posters, maps and plaques are original (no words from any show, no logos). Details in `docs/DESIGN.md`, "Offices".
+- **Server rack LEDs blink** by vertex color on the shared screen mesh, so six blink groups cost no draw calls.
+
+### Changed
+- **Momo Ayase (Dan Da Dan) is the Launch Lead**, replacing Ai Hoshino. Same bot id, title, desk and lane. Her series painting is two overlapping spirals, hot pink and acid green, on near black.
+- **Will Serfort (Wistoria: Wand and Sword) is the Art Director**, replacing Rohan Kishibe. Same bot id, title, desk and lane. His painting is a silver vertical bar over pale blue arcs on deep navy.
+- Armin, Yor, Will and Gojo's "works with" lists follow the renames.
+- The art atlas is 1024 x 1536 now (was 1024 square) to fit the sign, the chalkboard, the maps, the poster and the plaque. Still one texture and one draw call; the low tier stores it at half size.
+- Resizing the window during the arrival ends it and fits the overview.
+
+### Fixed
+- **Render loop could double itself every frame.** When something inside a frame called `kick()` (an OrbitControls `change` while damping, or while it clamps the view target), the frame booked its next frame twice, so loops doubled each frame. While damping it stopped on its own after a moment (it also made the drag glide die out faster than set, and burned CPU for it), but with the target held against its limit it never stopped: the CAO and CCO close-ups in the 1.5.0 screenshot run froze the page with ever more frame requests. The loop now books at most one frame (`src/main.ts`, `frame`). This was in 1.4.1 too. The glide after a drag may now feel a little longer, because damping finally runs once per frame as intended.
+- The close-up test hook (`closeUp`) lifts the view target limit for the shot, and `fitView()` puts it back to 13 m.
+- The screenshot script's handoff walk used Nami, whose manager (Lelouch) was in the staged meeting, so no walk happened and nothing failed. It now uses Yor (reports to Killua), and a missing meeting, walk or arrival fails the run.
+
 ## 1.4.1, Oct 30, 2026 (shipped)
 Names and titles, shipped together with 1.4.0.
 

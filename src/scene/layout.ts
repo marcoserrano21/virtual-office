@@ -13,6 +13,8 @@ export interface Rect { x0: number; z0: number; x1: number; z1: number }
 
 export const FLOOR = { x0: -18, z0: -12, x1: 18, z1: 10 };
 export const WALL_H = 3;
+/** 1.5.0: the lobby and main door, outside the floor on the +z side, in front of the Scoop Station. */
+export const LOBBY = { x0: 0.8, x1: 5.2, z0: FLOOR.z1, z1: 13.2 };
 export const AISLE_A = -6.2;
 export const AISLE_B = 2.5;
 export const GAPS = [-10.1, 9.1];
@@ -373,4 +375,49 @@ export function pathBetween(from: Seat, to: Seat): P[] {
   out.push(to.pos);
   // drop consecutive duplicates
   return out.filter((p, i) => i === 0 || Math.hypot(p.x - out[i - 1].x, p.z - out[i - 1].z) > 1e-3);
+}
+
+// ---------- 1.5.0: meetings and handoffs (the optional `with` field) ----------
+
+/** East of the meeting table: the lane bots use to reach the chairs from aisle B. */
+const MEETING_LANE_X = MEETING_TABLE.x + 2.0;
+/** The six meeting chairs as seats, in the order planGatherings hands them out. */
+export const MEETING_SEATS: Seat[] = [0, 0.7, -0.7].flatMap((dx) => {
+  const t = MEETING_TABLE;
+  const x = t.x + dx;
+  const back: Seat = {
+    pos: { x, z: t.z - 0.7 }, facing: 0, seatH: CHAIR_H, aisle: 'B',
+    exit: [{ x, z: t.z - 1.35 }, { x: MEETING_LANE_X, z: t.z - 1.35 }, { x: MEETING_LANE_X, z: AISLE_B }],
+  };
+  const front: Seat = {
+    pos: { x, z: t.z + 0.7 }, facing: Math.PI, seatH: CHAIR_H, aisle: 'B',
+    exit: [{ x, z: t.z + 1.35 }, { x: MEETING_LANE_X, z: t.z + 1.35 }, { x: MEETING_LANE_X, z: AISLE_B }],
+  };
+  return [back, front];
+});
+
+/** Visitor offsets along the front of a host's desk. */
+const VISIT_DX = [0, -0.55, 0.55];
+
+/**
+ * Where a visitor stands at a host's desk (slot 0 to 2), facing the host across the desk.
+ * Marco's desk uses the existing handoff spots.
+ */
+export function visitSpot(hostId: string, slot: number): Seat | null {
+  if (hostId === 'marco') return HANDOFF_SPOTS[slot % HANDOFF_SPOTS.length];
+  const host = SEATS.get(hostId);
+  if (!host) return null;
+  const desk = DESKS.find((d) => Math.abs(d.x - host.pos.x) < 1e-6 && Math.abs(d.z - (host.pos.z + CHAIR_OFF)) < 1e-6);
+  if (!desk) return null;
+  const x = desk.x + VISIT_DX[slot % VISIT_DX.length];
+  const z = desk.z + 0.75;
+  const office = ALL_OFFICES.find((o) => o.id === desk.zone);
+  if (office) {
+    const door = (office.doorX0 + office.doorX1) / 2;
+    return { pos: { x, z }, facing: Math.PI, seatH: 0, exit: [{ x: door, z }, { x: door, z: AISLE_A }], aisle: 'A' };
+  }
+  if (desk.z === POD_DESK_Z) return { pos: { x, z }, facing: Math.PI, seatH: 0, exit: [{ x, z: AISLE_B }], aisle: 'B' };
+  // Scoop Station: the desk sits between the visitor and aisle B, so step around it.
+  const side = desk.x - desk.w / 2 - 0.45;
+  return { pos: { x, z }, facing: Math.PI, seatH: 0, exit: [{ x: side, z }, { x: side, z: AISLE_B }], aisle: 'B' };
 }

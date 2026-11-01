@@ -17,8 +17,19 @@ scripts/status.sh <your botId> <state> "<what you're doing, 60 chars max>"
 - **Finished:** `done` with what you finished, like "Recap sent".
 - **Nothing left to do:** `idle`. Line can be empty.
 
+**Working with other bots (optional, 1.5.0).** Add a 4th argument when you work with someone:
+
+```
+scripts/status.sh <your botId> working "Pricing review" "meeting:<botId>,<botId>"
+scripts/status.sh <your botId> waiting "Draft ready for review" "handoff:<your manager's botId>"
+```
+
+- **Meeting:** name the other bots you are really working with right now (5 at most). You only sit at the meeting table when they name you back, so each bot in the meeting pushes it.
+- **Handoff:** when you hand work up, name the bot you report to (or a manager above them). It only takes bots in your own reporting chain.
+- Bot ids only, never names or notes. The next push without the 4th argument ends the meeting or handoff.
+
 Rules:
-- Use your own botId from `src/team.ts`. Never post for another bot.
+- Use your own botId from `src/team.ts`. Never post for another bot, and never name a bot in `with` that you are not actually working with.
 - Lines are plain words. No secrets, links, tokens, or private details.
 - Do not post more than you need. A change of state, or a 10 minute keepalive, is enough.
 - If the script fails, keep doing your work. Do not retry in a loop. Mention it in your reply.

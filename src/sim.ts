@@ -1,6 +1,7 @@
 // In-browser "busy workday" for demos. Never talks to the API or the Durable Object.
-import { TEAM, type BotState } from './team';
+import { TEAM, byKey, type BotState, type TeamMember } from './team';
 import type { Effective } from './scene/agents';
+import type { With } from './with';
 
 const LINES: Record<string, string[]> = {
   'Corner Office': ['Reviewing handoffs'],
@@ -23,6 +24,13 @@ const LINES: Record<string, string[]> = {
 const WAIT_LINES = ['Needs a quick yes or no', 'Waiting on a decision', 'Ready for review'];
 const ERR_LINES = ['Hit a snag, retrying', 'Login expired'];
 const DONE_LINES = ['Wrapped up, handing off', 'Done, notes in the folder'];
+const MEET_LINE = 'In a team sync';
+const HANDOFF_LINES = ['Handing a draft up for review', 'Walking a plan over'];
+
+/** Ticks between simulated meetings, and how long one lasts. */
+const MEETING_EVERY = 40;
+// long enough for someone in the far lounge to walk over and still sit down for a while
+const MEETING_TICKS = 26;
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -38,6 +46,9 @@ export class Simulation {
   private r = rng(20261029);
   private ticks = 0;
   private bots = TEAM.filter((m) => !m.lead);
+  /** Simulated meeting in progress: who is in it, and the tick it ends. */
+  private meeting: { ids: string[]; until: number } | null = null;
+  private managers = TEAM.filter((m) => !m.lead && TEAM.filter((o) => o.reportsTo === m.key).length >= 2);
 
   constructor(private onChange: (botId: string, eff: Effective, fresh: boolean) => void) {}
 
@@ -56,20 +67,64 @@ export class Simulation {
     this.timer = null;
   }
 
-  private set(id: string, state: BotState, line: string) {
-    const eff: Effective = { state, line, updatedAt: Date.now(), stale: false };
+  private set(id: string, state: BotState, line: string, w: With | null = null) {
+    const eff: Effective = { state, line, updatedAt: Date.now(), stale: false, with: w };
     this.states.set(id, eff);
     this.onChange(id, eff, true);
   }
 
   private pick<T>(a: T[]): T { return a[Math.floor(this.r() * a.length)]; }
 
+  /** Manager's bot id from reportsTo ('marco' for Marco), or null. */
+  private managerOf(m: TeamMember): string | null {
+    if (!m.reportsTo) return null;
+    return byKey(m.reportsTo)?.botId ?? null;
+  }
+
+  /**
+   * Start a simulated meeting: a manager and up to three direct reports, all working and
+   * naming each other, exactly as real bots would with status.sh's with argument.
+   */
+  meet(managerKey?: string) {
+    if (!this.timer) return;
+    this.endMeeting();
+    const mgr = (managerKey && byKey(managerKey)) || this.pick(this.managers);
+    const reports = TEAM.filter((o) => o.reportsTo === mgr.key && !o.lead).slice(0, 3);
+    const ids = [mgr.botId, ...reports.map((o) => o.botId)];
+    for (const id of ids) this.set(id, 'working', MEET_LINE, { mode: 'meeting', ids: ids.filter((x) => x !== id) });
+    this.meeting = { ids, until: this.ticks + MEETING_TICKS };
+  }
+
+  private endMeeting() {
+    if (!this.meeting) return;
+    const ids = this.meeting.ids;
+    this.meeting = null;
+    for (const id of ids) {
+      const m = TEAM.find((x) => x.botId === id)!;
+      this.set(id, 'working', this.pick(LINES[m.department] ?? LINES.Product));
+    }
+  }
+
+  /** A simulated handoff: the bot goes to its manager's desk with a folder while the status holds. */
+  handoff(botKey?: string, state: 'waiting' | 'done' = 'waiting') {
+    if (!this.timer) return;
+    const pool = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId));
+    const m = (botKey && byKey(botKey)) || this.pick(pool);
+    const mgr = this.managerOf(m);
+    if (!mgr) return;
+    this.set(m.botId, state, state === 'done' ? DONE_LINES[0] : this.pick(HANDOFF_LINES), { mode: 'handoff', ids: [mgr] });
+  }
+
   private step() {
     this.ticks++;
     // Morning rush: get most of the team to their desks fast.
     const moves = this.ticks <= 4 ? 4 : 1 + Math.floor(this.r() * 2);
+    if (this.meeting && this.ticks >= this.meeting.until) this.endMeeting();
+    else if (!this.meeting && this.ticks >= 6 && this.ticks % MEETING_EVERY === 6) this.meet();
+    if (this.ticks > 4 && this.ticks % 7 === 3) this.handoff(undefined, this.r() < 0.5 ? 'waiting' : 'done');
     for (let i = 0; i < moves; i++) {
       const m = this.pick(this.bots);
+      if (this.meeting?.ids.includes(m.botId)) continue;
       const cur = this.states.get(m.botId)?.state ?? 'idle';
       const roll = this.r();
       const work = this.pick(LINES[m.department] ?? LINES.Product);

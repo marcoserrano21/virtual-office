@@ -19,8 +19,22 @@ Content-Type: application/json
 | `botId` | Must match a bot in `src/team.ts`. Anything else gets a 400. |
 | `state` | One of `working`, `waiting`, `error`, `done`, `idle`. |
 | `line` | Optional. Plain text, 60 characters max (longer gets cut). Say what you are doing, in normal words. |
+| `with` | Optional (1.5.0). Who you are working with: `meeting:<botId>,<botId>` (up to 5 other bots; a bare list of ids means a meeting) or `handoff:<botId>` (exactly one bot, and it has to be a manager in your own reporting chain from `reportsTo`). Bot ids only, 300 characters max. Free text, unknown ids, or a handoff outside your chain get a 400. Leave it off and nothing changes from 1.4. |
 
 Body has to be a JSON object under 2 KB.
+
+### Meetings and handoffs (`with`, 1.5.0)
+Every push replaces `with`, so it lasts exactly as long as that status: the next push without it ends the meeting or the handoff.
+
+- **Meeting.** Bots sit at the Meeting Room table only when at least two of them are `working`, not stale, and each names the other. A one-sided invite does nothing. Mutual links chain into one group. The table has six chairs; the biggest group sits first and a group that does not fit stays at its desks rather than splitting.
+- **Handoff.** A bot that is `working` or `waiting` with `handoff:<manager>` walks to that manager's desk and stands there (three visitors per desk at most; nobody visits a host who is in a meeting). A `done` push with a handoff is a short walk over and back.
+- The card shows a chip, "In a meeting with Momo, Armin" or "Handing off to Denji", only for what the bot really pushed.
+- The office decides who sits where with one pure function (`planGatherings` in `src/with.ts`), sorted by bot id, so every viewer sees the same thing.
+
+```
+scripts/status.sh <botId> working "Pricing review" "meeting:<botId>,<botId>"
+scripts/status.sh <botId> waiting "Draft ready for review" "handoff:<managerBotId>"
+```
 
 ### Responses
 | Code | Meaning |

@@ -1,4 +1,5 @@
-import { BOT_IDS, BOT_STATES, LINE_MAX, type BotState } from '../src/team';
+import { BOT_IDS, BOT_STATES, LINE_MAX, ROSTER, type BotState } from '../src/team';
+import { parseWith, formatWith } from '../src/with';
 import { SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, signSession, verifySession } from './crypto';
 import type { Env } from './env';
 import { loginPage } from './login-page';
@@ -140,9 +141,12 @@ async function handleStatusPush(req: Request, env: Env): Promise<Response> {
   if (typeof botId !== 'string' || !BOT_IDS.has(botId)) return json({ error: 'unknown botId' }, 400);
   if (typeof state !== 'string' || !BOT_STATES.includes(state as BotState)) return json({ error: `state must be one of ${BOT_STATES.join(', ')}` }, 400);
   const line = cleanLine(body.line);
+  // 1.5.0: optional `with` (meeting or handoff). Validated against the roster; no free text.
+  const w = parseWith(body.with, botId, ROSTER);
+  if (!w.ok) return json({ error: w.error }, 400);
   const now = Date.now();
-  await office(env).setStatus(botId, state as BotState, line, now);
-  return json({ ok: true, botId, state, line, updatedAt: now });
+  await office(env).setStatus(botId, state as BotState, line, now, w.value);
+  return json({ ok: true, botId, state, line, with: formatWith(w.value), updatedAt: now });
 }
 
 async function handleUsagePush(req: Request, env: Env): Promise<Response> {
