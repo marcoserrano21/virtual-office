@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.0, Nov 2, 2026
+## 1.6.0, Nov 2, 2026 (deployed Nov 2, 2026, 4:50 PM ET, Cloudflare version 046f4b5d-de5d-462b-90b9-4df5907500c6)
 Phase 1, first slice: status freshness and trust. The office says how old every status is, who's waiting on me and for how long, and never shows a guess as fact.
 
 ### New
