@@ -77,7 +77,7 @@ One bot id from the roster. Not yourself and not Marco (use `waiting` for Marco)
 GET /api/waiting
 Authorization: Bearer <STATUS_TOKEN>      (or a logged in session cookie)
 ```
-Returns `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, oldest first. `level` is 0 fresh, 1 flagged (past 4h), 2 red (past 24h). It never changes anything. It's there so a routine can check who's waiting on me without loading the whole office. Nothing calls it yet; the chat ping routine is a later step.
+Returns `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, oldest first. `level` is 0 fresh, 1 flagged (past 4h), 2 red (past 24h). It never changes anything. It's there so a routine can check who's waiting on me without loading the whole office. The waiting-on-Marco routine (approved by Marco on Nov 2) is live and reads it, so changing or removing this endpoint breaks that routine.
 
 ### Easiest way to send it
 ```

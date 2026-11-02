@@ -26,7 +26,7 @@ These are judgment calls from Marco's brief, not measured. If they feel wrong in
 A new `since_` column records when the current state started. A push in the same state keeps it, a new state resets it. So a bot that resends `waiting` every hour still shows how long it has really been waiting. Rows from before this column get `since_` filled in once, when the column is added (see Migrations below), so a bot that was already waiting when this ships keeps the time it really went waiting.
 
 ### 4. Never-pushed and unknown are their own states
-"No update yet" for a bot with no row, and "Not loaded yet" or "Can't reach the office feed. Retrying." when the page has no data. Showing idle in either case would be a guess dressed as fact.
+"No update yet" for a bot with no row. When the page has no data it says which case it is: "Loading" while the first fetch is still out, "Can't reach the office feed. Nothing has loaded yet. Retrying." if the first fetch failed, and "Can't reach the office feed. Last known state from (time)" if a later fetch failed, keeping the last good data on screen. A malformed time counts as unknown, never fresh. Showing idle in any of these cases would be a guess dressed as fact. (Wording updated in 1.6.1.)
 
 ### 5. Live counts bot pushes only
 The heartbeat proves the Worker runs and a usage reading proves the usage script runs. Neither says a bot is talking. `lastPush` is computed from bot status rows only.
