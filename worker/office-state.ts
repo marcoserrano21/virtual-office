@@ -110,12 +110,20 @@ export class OfficeState extends DurableObject<Env> {
     if (!this.hasColumn('status', 'with_')) this.sql.exec(`ALTER TABLE status ADD COLUMN with_ TEXT`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS login_fail (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
-    // Phase 1: when the current state began. Rows from before this column get their last
-    // update as a start, so a bot already waiting keeps a real age instead of starting at 0
-    // on its next keepalive. (rowSince still falls back to updated_at if one is ever null.)
+    // Phase 1: when the current state began. For rows from before this column, the start is
+    // the bot's newest history row, if it is for the state the bot is in now. History only
+    // gets a row on a change of state (since 1.2.0), never on a keepalive, so that row is
+    // exactly where the current unbroken run began. If the newest row is for some other
+    // state, or was pruned, or is somehow after the last update, fall back to updated_at.
+    // (rowSince still falls back to updated_at if one is ever null.)
     if (!this.hasColumn('status', 'since_')) {
       this.sql.exec(`ALTER TABLE status ADD COLUMN since_ INTEGER`);
-      this.sql.exec(`UPDATE status SET since_ = updated_at WHERE since_ IS NULL`);
+      this.sql.exec(`UPDATE status SET since_ = COALESCE((
+          SELECT h.at FROM history h
+          WHERE h.bot_id = status.bot_id AND h.state = status.state AND h.at <= status.updated_at
+            AND NOT EXISTS (SELECT 1 FROM history h2 WHERE h2.bot_id = h.bot_id AND h2.id > h.id)
+        ), updated_at)
+        WHERE since_ IS NULL`);
     }
     // Phase 1: push rate limit counters, one row per key per one-minute window.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rate (key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win))`);

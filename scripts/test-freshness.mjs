@@ -354,11 +354,17 @@ t('old marco rows stay stored but are filtered out of status reads, the history 
   assert.match(src, /TEAM\.filter\(\(m\) => !m\.lead\)/); // status rows: bots only
   assert.match(src, /FROM status WHERE \$\{NOT_LEAD\}/); // old marco status row skipped, so never in lastPush
 });
-t('since_ is added after a PRAGMA table_info check and backfilled from updated_at', () => {
+t('since_ is added after a PRAGMA table_info check and backfilled from the start of the current run in history', () => {
   const src = readFileSync(new URL('../worker/office-state.ts', import.meta.url), 'utf8');
   assert.match(src, /PRAGMA table_info/);
   assert.doesNotMatch(src, /catch \{ \/\* column already there \*\/ \}/);
-  assert.match(src, /UPDATE status SET since_ = updated_at WHERE since_ IS NULL/);
+  const up = src.match(/UPDATE status SET since_ = COALESCE\(\([\s\S]*?\), updated_at\)\s*WHERE since_ IS NULL/);
+  assert.ok(up, 'since_ backfill from history, falling back to updated_at');
+  assert.match(up[0], /h\.state = status\.state/);
+  assert.match(up[0], /NOT EXISTS \(SELECT 1 FROM history h2 WHERE h2\.bot_id = h\.bot_id AND h2\.id > h\.id\)/); // newest row only
+  assert.match(up[0], /h\.at <= status\.updated_at/);
+  // history only logs a change of state, so a keepalive can never be the row picked
+  assert.match(src, /if \(!prev \|\| prev\.state !== state\) \{\s*this\.sql\.exec\(`INSERT INTO history/);
 });
 t('marco is the only lead, and the worker refuses his pushes with 403', () => {
   assert.deepEqual([...LEAD_IDS], [id('marco')]);
