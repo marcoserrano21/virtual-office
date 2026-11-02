@@ -6,12 +6,13 @@ Phase 1, first slice: status freshness and trust. The office says how old every 
 ### New
 - **Freshness rules in one place.** `src/freshness.ts` (pure, used by the Worker and the browser): working goes stale after 2 hours with no push, waiting is flagged at 4 hours and red at 24, error stays on top until replaced, done counts only for today in ET, and anything quiet for 7 days says "No recent update". Ages come from when the state began (a new `since_` column), so resending `waiting` doesn't reset the clock.
 - **"Needs you" banner** under the summary: errors first, then everyone waiting on me oldest first with their age, "(4h+)" and "(over a day)" marks. Tap a name to fly to that bot.
-- **`blocked` state with `blockedOn:<botId>`.** For a bot stuck on another bot, not on me. Purple tag "blocked on Gojo", a "⊘" cue on phones, and the card says "Blocked on Gojo, not on you." `blockedOn` only goes with `blocked` and can't name me. `status.sh` and `status.mjs` take it.
+- **`blocked` state with `blockedOn:<botId>`.** For a bot stuck on another bot, not on me. Purple tag "blocked on Gojo", a "⊘" cue on phones, and the card says "Blocked on Gojo, not on you." `blocked` needs `blockedOn`, `blockedOn` only goes with `blocked`, and it can't name me. `status.sh` and `status.mjs` take it and refuse a blocked without it.
+- **Filter chips by kind**, with a separate "No update" chip for bots that never pushed or went quiet for 7 days. No counts while the feed is loading or down.
 - **`GET /api/waiting`**, read only, bearer token or session: who's waiting on me, oldest first. Documented in `docs/WORKFLOWS.md`. Nothing calls it yet.
-- **Rate limits** in the Durable Object: status 30 a minute per bot and 300 a minute total, usage 10 a minute. 429 with `Retry-After`. See `docs/SECURITY.md`.
+- **Rate limits** in the Durable Object: status 30 a minute per bot, plus an office backstop of 30 x bots x 1.5 from the roster (1,170 a minute for 26 bots), usage 10 a minute. 429 with `Retry-After`. See `docs/SECURITY.md`.
 - **Clip Bot** (Social Clip Editor) on the roster, in Design, reporting to Will with a dotted line to Gojo. Cards show "Dotted line to" and "Dotted-line reports".
 - **Operations zone** next to Product, and Izuku sits there now.
-- `scripts/test-freshness.mjs` (28 tests, part of `test:unit`), `scripts/test-local-api.mjs` (localhost only HTTP checks) and `scripts/shots-p1.mjs` (the p1 screenshots).
+- `scripts/test-freshness.mjs` (47 tests) and `scripts/test-status-view.mjs` (19 tests), both part of `test:unit`, `scripts/test-local-api.mjs` (localhost only HTTP checks) and `scripts/shots-p1.mjs` (the p1 screenshots).
 
 ### Changed
 - **Honest empty states.** A bot that never pushed says "No update yet" instead of looking idle. If the first poll fails, the summary says "Can't reach the office feed. Retrying." instead of showing everyone idle.
@@ -22,6 +23,8 @@ Phase 1, first slice: status freshness and trust. The office says how old every 
 - The bot list sorts by urgency: error, waiting oldest first, blocked, stale, working, done today, the rest.
 - Yuta's wording in `src/team.ts`: he drafts new bot profiles for my OK, I own the roster, and Killua maintains it (it said he "runs the bot team setup" and "keeps the roster"). Izuku's desk moved from the Product pod to the new Operations pod. README and `docs/PERSONAS.md` list 26 bots.
 - `docs/BOT-STATUS-RULE.md` and `docs/WORKFLOWS.md`: keepalive is about once an hour now (was every 10 minutes), plus blocked, blockedOn, 403, 429 and `/api/waiting`. `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/STRATEGY.md` and `docs/FEATURES.md` updated to match. Reasons in `docs/decisions/0003-status-freshness.md`.
+
+- **Review fixes (Armin, Chrome).** "Today" starts at ET midnight correctly on DST days. Waiting and stale thresholds are strictly past the line. Ages use the server's clock and never go negative. Old rows for my id are skipped everywhere statuses are read, with nothing deleted. The office rate cap is sized from the roster with headroom (it was a flat 300, which could 429 a bot under its own limit). `/api/waiting` and `/api/state` answer GET only (405 with `Allow: GET` otherwise), and `/api/waiting` is `private, no-store` with `Vary: Cookie, Authorization`. Columns are added after a `PRAGMA table_info` check, and `since_` is backfilled from `updated_at`.
 
 ### Not in this slice
 - The chat ping routine that would read `/api/waiting`.

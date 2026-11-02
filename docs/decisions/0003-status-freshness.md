@@ -41,10 +41,29 @@ Waiting moved from a gold close to Marco's own color to amber orange (`#b86e14`,
 His id gets a 403 on `POST /api/status`. He's a person, his status is never pushed, and the shared bot token shouldn't be able to fake him.
 
 ### 9. Rate limits in the Durable Object
-Fixed one-minute windows in a `rate` table: status 30 a minute per bot and 300 total, usage 10 a minute, 429 with `Retry-After`. In the DO so every Worker instance shares the count. Checked after auth and validation, so bad requests don't burn a bot's budget. Real bots send a few pushes per task, so these only bite on a loop or a leaked token. `STATUS_TOKEN` stays as is; per-bot tokens are still in RECOMMENDATIONS.
+Fixed one-minute windows in a `rate` table: status 30 a minute per bot, usage 10 a minute, 429 with `Retry-After`. The per-bot limit is the real control. The office-wide cap is a backstop, computed from the roster as per bot x bots x 1.5 (30 x 26 x 1.5 = 1,170 a minute today). It started as a flat 300, which is less than 26 bots x 30, and Chrome reproduced Lelouch getting a 429 while under his own 30. I kept a global cap instead of dropping it because it still bounds a leaked token cycling through every bot id, and with the 1.5 headroom a busy team never reaches it. It grows on its own when the roster does. In the DO so every Worker instance shares the count. Checked after auth and validation, so bad requests don't burn a bot's budget. Real bots send a few pushes per task, so these only bite on a loop or a leaked token. `STATUS_TOKEN` stays as is; per-bot tokens are still in RECOMMENDATIONS.
 
 ### 10. `/api/waiting` is read only
-Bearer token or session, returns who's waiting on Marco oldest first with age and level. It exists so a later routine can ping Marco in chat without loading the whole office. The routine itself isn't part of this slice.
+Bearer token or session, returns who's waiting on Marco oldest first with age and level. GET only: any other method on `/api/waiting` or `/api/state` is a 405 with `Allow: GET`. It sends `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, since the answer depends on who asks. It exists so a later routine can ping Marco in chat without loading the whole office. The routine itself isn't part of this slice.
+
+### 11. Review fixes (Armin and Chrome)
+- **Midnight is DST safe.** `src/time.ts` works out the ET offset at the moment asked, so "today" starts at the right instant on the fall back and spring forward days. Tests cover Nov 1 and Mar 8, 2026.
+- **Thresholds are strict.** Waiting is flagged once it passes 4 hours and red once it passes 24. Working goes stale past 2 hours. The Live badge stays healthy up to and including 2 hours.
+- **Filter chips go by kind**: Working (a stale working bot stays here), Waiting, Blocked, Error, Idle (done and old done too), and a separate "No update" chip for never pushed or quiet for 7 days. No counts are shown while the feed is loading or down.
+- **Ages use the server's clock.** The browser keeps the offset between each snapshot's `now` and its own clock, so a laptop running fast or slow shows the same ages. A timestamp in the future counts as 0 old.
+- **`blocked` needs `blockedOn`.** Either one alone is a 400, so the card always says who. The "a teammate" placeholder is gone.
+- **Marco is filtered on the read side.** Old 'marco' status and history rows from before the 403 stay in storage (nothing is purged) but are skipped wherever statuses are read: the status rows, the done list, the history feed, `/api/waiting`, and the Live/lastPush check on the server, and again in the browser before the needs banner, chips and summary counts.
+- **Migrations check first.** `PRAGMA table_info` is read before each `ALTER TABLE`, instead of swallowing the error. When `since_` is added, existing rows get `since_ = updated_at`, so a bot already waiting keeps a real age through its next keepalive. Tested locally by pushing on master's code and then starting this branch on the same state folder.
+
+## Open for Marco
+These are left as they are until you decide.
+- **5b. Waiting and error never get "No recent update".** The 7-day rule skips both. For error that fits "error stays on top until replaced". For waiting it means a request you never answered stays in the banner forever, which I think is right, but it needs your OK.
+- **5c. A done sent again today after a done yesterday.** Same state, so it keeps yesterday's start time and shows "Done before today", not "Done". A bot that finishes a second task should probably send a fresh done after some other state, or we reset the start on every done. Your call.
+
+## Later
+Not in this slice, noted from Chrome's review:
+- A separate read-only token for the routine that reads `/api/waiting`, so it doesn't carry the push token.
+- Throttling repeated 401s on the bearer endpoints, and checking at start that `STATUS_TOKEN` is long enough. Nobody read or printed the token for this.
 
 ## Costs
 - Storage: one nullable column and one small table, both added on start, so the live Durable Object keeps its data.
