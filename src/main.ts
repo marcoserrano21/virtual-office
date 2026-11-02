@@ -577,9 +577,10 @@ async function boot() {
     } catch (e) {
       if (e instanceof AuthError) { location.href = '/login'; return; }
       feedOk = false;
-      // Phase 1: a failed first poll is a connection problem, not a quiet office. Bots still
-      // need a spot on the floor, but every label says the feed hasn't loaded, never "Idle".
-      if (first) { first = false; uiFlags.feed = 'down'; agents.forEach((a) => a.apply(idle(), { instant: true })); refreshUI(); }
+      // Phase 1: a failed first poll is a connection problem, not a quiet office. Every label
+      // says the feed hasn't loaded, never "Idle". Phase 1.1: no bot is sent anywhere either,
+      // and `first` stays true so the first good poll places everyone at once, with no walk.
+      if (first) { uiFlags.feed = 'down'; refreshUI(); }
     }
     showWarning();
   };

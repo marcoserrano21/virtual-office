@@ -373,9 +373,8 @@ export class Card {
     if (a.isLead) { this.aboutMe(a); return; }
     const m: TeamMember = a.member;
     if (this.builtFor !== m.botId) this.build(a);
-    const area = a.breakArea;
     const withChip = gatherChip(a);
-    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(officeNow() / 30000), area, withChip, uiFlags.feed].join('|');
+    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(officeNow() / 30000), withChip, uiFlags.feed].join('|');
     if (key === this.shownKey) return;
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
@@ -385,7 +384,7 @@ export class Card {
     const waiting = known && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
-    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
+    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     q('[data-updated]').textContent = !known ? (uiFlags.feed === 'down' ? "Can't reach the office feed yet" : 'Loading the feed') : a.eff.updatedAt ? `Last update ${relTime(a.eff.updatedAt)}, ${formatET(a.eff.updatedAt)}` : 'This bot has never sent a status';
     const blocked = known && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;
@@ -395,11 +394,12 @@ export class Card {
     this.el.querySelector('a.btn')?.classList.toggle('warm', waiting);
     const sp = q('[data-speech]');
     sp.classList.toggle('empty', !a.eff.line);
-    // The note is the bot's real line. Without one, idle bots just say where they are.
-    // Phase 1: a bot that never pushed, or a feed that never loaded, says exactly that.
+    // The note is the bot's real line, nothing else. Phase 1.1: no made-up activity (where an
+    // idle bot happens to stand is scenery, not something the bot said).
+    // A bot that never pushed, or a feed that never loaded, says exactly that.
     const text = !known ? (uiFlags.feed === 'down' ? 'Not loaded yet.' : 'Loading.')
       : f.kind === 'none' ? 'No update yet.'
-      : a.eff.line || (a.eff.state === 'idle' ? (area ? `On break in the ${area}.` : 'Heading out for a break.') : 'No note.');
+      : a.eff.line || 'No note.';
     if (this.typing) clearInterval(this.typing);
     this.typing = null;
     if (!lineChanged || reduceMotion()) { sp.textContent = text; return; }
