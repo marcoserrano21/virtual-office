@@ -45,3 +45,16 @@ export function etMidnight(at = Date.now()): number {
   }
   return mid;
 }
+
+/** "Mon, Nov 2, 3:12 PM ET", or just "3:12 PM ET" without the day. */
+export function formatET(ms: number, withDay = true): string {
+  const f = new Intl.DateTimeFormat('en-US', {
+    timeZone: TIME_ZONE,
+    weekday: withDay ? 'short' : undefined,
+    month: withDay ? 'short' : undefined,
+    day: withDay ? 'numeric' : undefined,
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${f.format(new Date(ms))} ET`;
+}

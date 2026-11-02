@@ -10,7 +10,7 @@ import { formatET } from '../scene/textures';
 import { BUILT_WITH, CHANGELOG_URL } from '../copy';
 import { esc, relTime, stateLabel, freshOf, dotOf, uiFlags } from '../ui';
 import { urgencyCompare, ageLabel, agoLabel } from '../freshness';
-import { feedKnown, filterCounts, needsOf, officeNow, ageOf, type Filter } from '../status-view';
+import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter } from '../status-view';
 
 export type { Filter } from '../status-view';
 
@@ -242,32 +242,11 @@ export class Hud {
   }
 
   // ---------- feed pill ----------
-  pill(snap: Snapshot | null, reachable: boolean, now = officeNow()) {
+  /** Phase 1.1: the text comes from status-view's pillView, so node tests the exact words. */
+  pill(snap: Snapshot | null, reachable: boolean, lastOkAt: number | null, now = officeNow()) {
     const el = $('feed-pill');
     const txt = $('feed-pill-text');
-    let cls = 'live', msg = '', short = '';
-    if (!reachable) {
-      cls = 'off';
-      msg = "Can't reach the feed. Showing last known state.";
-      short = 'Feed offline';
-    } else if (snap) {
-      // Phase 1: Live means a bot pushed a status. Usage readings and the cron heartbeat
-      // prove the worker is up, not that any bot is talking, so they don't count here.
-      const last = snap.feed.lastPush ?? null;
-      if (snap.feed.healthy && last) {
-        const m = Math.floor(ageOf(now, last) / 60000);
-        msg = m < 1 ? 'Live, last update just now' : `Live, last update ${m}m ago`;
-        short = m < 1 ? 'Live, just now' : `Live, ${m}m ago`;
-      } else {
-        cls = 'quiet';
-        const since = last ?? snap.feed.watchingSince;
-        msg = since ? `Feed quiet since ${formatET(since, ageOf(now, since) > 20 * 3600000)}` : 'Feed quiet, nothing heard yet';
-        short = since ? `Quiet since ${clock(since)}` : 'Feed quiet';
-      }
-    } else {
-      msg = 'Checking the feed…';
-      short = 'Checking…';
-    }
+    const { cls, msg, short } = pillView(snap ? snap.feed : null, reachable, lastOkAt, now);
     el.dataset.state = cls;
     el.dataset.short = short;
     if (txt.textContent !== msg) txt.textContent = msg;

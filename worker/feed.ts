@@ -29,3 +29,21 @@ export function feedHealth(bots: { updatedAt: number | null }[], watchingSince: 
   const silentForMs = Math.max(0, now - (lastPush ?? watchingSince));
   return { lastPush, silentForMs, healthy: lastPush !== null && silentForMs <= FEED_SILENCE_WARN_MS };
 }
+
+export interface FeedInputs {
+  bots: { updatedAt: number | null }[];
+  watchingSince: number;
+  lastUsagePush: number | null;
+  lastHeartbeat: number | null;
+}
+export interface FeedOut extends FeedHealth { lastUsagePush: number | null; lastHeartbeat: number | null; watchingSince: number }
+
+/**
+ * Phase 1.1: the whole `feed` object of a snapshot. Usage and heartbeat times go in and
+ * come out under their own names, untouched, and play no part in lastPush or healthy.
+ * Taking them as inputs lets the tests prove that with real values, not by reading source.
+ */
+export function feedOf(i: FeedInputs, now: number): FeedOut {
+  const { lastPush, silentForMs, healthy } = feedHealth(i.bots, i.watchingSince, now);
+  return { lastPush, lastUsagePush: i.lastUsagePush, lastHeartbeat: i.lastHeartbeat, watchingSince: i.watchingSince, silentForMs, healthy };
+}

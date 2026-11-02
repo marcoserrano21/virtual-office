@@ -542,6 +542,9 @@ async function boot() {
 
   let feedOk = true;
   let lastSnap: Snapshot | null = null;
+  // Phase 1.1: when this page last fetched the state successfully, on the office clock.
+  // Its own fact: it never stands in for a bot's last push (lastPush) or the heartbeat.
+  let lastOkAt: number | null = null;
   const showWarning = () => {
     if (DEMO) {
       const el = document.getElementById('feed-pill')!;
@@ -550,7 +553,7 @@ async function boot() {
       document.getElementById('feed-pill-text')!.textContent = 'Sample feed, not live';
       return;
     }
-    hud.pill(lastSnap, feedOk);
+    hud.pill(lastSnap, feedOk, lastOkAt);
   };
   const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 
@@ -563,6 +566,7 @@ async function boot() {
       uiFlags.feed = 'ok';
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
+      lastOkAt = officeNow();
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);

@@ -2,6 +2,7 @@
 // counts, the summary line, the "Needs you" list and the server clock offset. No DOM and
 // no Three.js, so node runs the unit tests straight from this file (scripts/test-status-view.mjs).
 import { waitingQueue, type FreshKind, type Queued, type StatusLike } from './freshness.ts';
+import { formatET } from './time.ts';
 
 export type FeedState = 'loading' | 'down' | 'ok';
 
@@ -121,5 +122,55 @@ export function withoutLeads<T extends LeadFilterable>(snap: T, leads: ReadonlyS
     bots: snap.bots.filter((b) => keep(b.botId)),
     history: snap.history ? snap.history.filter((h) => keep(h.botId)) : snap.history,
     today: snap.today ? { ...snap.today, done: snap.today.done.filter(keep), waiting: snap.today.waiting.filter(keep), error: snap.today.error.filter(keep) } : snap.today,
+  };
+}
+
+// ---------- feed pill ----------
+/**
+ * What the snapshot says about the feed. Only lastPush (the newest bot status row) and
+ * healthy speak to whether bots are talking. lastHeartbeat and lastUsagePush are listed so
+ * callers can pass the whole object, but they are never read here: the cron heartbeat and a
+ * usage reading prove the worker is up, not that any bot pushed.
+ */
+export interface FeedInfo {
+  lastPush: number | null;
+  healthy: boolean;
+  watchingSince: number | null;
+  lastHeartbeat?: number | null;
+  lastUsagePush?: number | null;
+}
+export interface PillView { cls: 'live' | 'quiet' | 'off' | 'unknown'; msg: string; short: string }
+
+const clockET = (ms: number) => formatET(ms, false).replace(/ ET$/, '');
+/** "Last fetched 3:12 PM ET": when this page last got a good answer from /api/state. */
+export const fetchedLabel = (lastOkAt: number | null, now: number) =>
+  lastOkAt == null ? '' : `Last fetched ${formatET(lastOkAt, ageOf(now, lastOkAt) > 20 * 3600000)}`;
+
+/**
+ * The feed pill. `lastOkAt` is when this page last fetched the state successfully (the
+ * office clock). It is a separate fact from lastPush: a good fetch says the page is up to
+ * date, not that any bot is fresh.
+ */
+export function pillView(feed: FeedInfo | null, reachable: boolean, lastOkAt: number | null, now: number): PillView {
+  const fetched = fetchedLabel(lastOkAt, now);
+  if (!reachable) {
+    return { cls: 'off', msg: `Can't reach the feed. Showing last known state.${fetched ? ` ${fetched}.` : ''}`, short: 'Feed offline' };
+  }
+  if (!feed) return { cls: 'live', msg: 'Checking the feed…', short: 'Checking…' };
+  const last = feed.lastPush ?? null;
+  const tail = fetched ? `. ${fetched}.` : '';
+  if (feed.healthy && last) {
+    const m = Math.floor(ageOf(now, last) / 60000);
+    return {
+      cls: 'live',
+      msg: (m < 1 ? 'Live, last update just now' : `Live, last update ${m}m ago`) + tail,
+      short: m < 1 ? 'Live, just now' : `Live, ${m}m ago`,
+    };
+  }
+  const since = last ?? feed.watchingSince;
+  return {
+    cls: 'quiet',
+    msg: (since ? `Feed quiet since ${formatET(since, ageOf(now, since) > 20 * 3600000)}` : 'Feed quiet, nothing heard yet') + tail,
+    short: since ? `Quiet since ${clockET(since)}` : 'Feed quiet',
   };
 }

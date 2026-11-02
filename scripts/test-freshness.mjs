@@ -12,7 +12,7 @@ import { take, statusRules, usageRules, LIMITS, WINDOW_MS, BOT_COUNT } from '../
 import { TEAM, ROSTER, LEAD_IDS, BOT_STATES, byKey } from '../src/team.ts';
 import { parseWith, formatWith, withStateError, canHandOff, chainOf } from '../src/with.ts';
 import { etMidnight, etOffsetAt } from '../src/time.ts';
-import { nextSince, rowSince, feedHealth } from '../worker/feed.ts';
+import { nextSince, rowSince, feedHealth, feedOf } from '../worker/feed.ts';
 
 let fails = 0, n = 0;
 function t(name, fn) {
@@ -240,14 +240,14 @@ t('Live badge: newest bot push wins; no push means quiet, silence counted from w
   assert.equal(none.silentForMs, 30 * MIN);
   assert.equal(feedHealth([], NOW + MIN, NOW).silentForMs, 0); // never negative
 });
-t('Live badge: only bot status rows count, not usage, heartbeat or Marco', () => {
-  // feedHealth only takes bot rows. The snapshot builds them from TEAM minus the lead, and
-  // usage and heartbeat stay in their own meta keys, so neither can reach lastPush.
-  const src = readFileSync(new URL('../worker/office-state.ts', import.meta.url), 'utf8');
-  assert.match(src, /TEAM\.filter\(\(m\) => !m\.lead\)/);
-  assert.match(src, /feedHealth\(bots, watchingSince, now\)/);
-  assert.doesNotMatch(src, /feedHealth\([^)]*(usage|Heartbeat)/i);
-  assert.equal(feedHealth([{ updatedAt: at(5 * HOUR) }], at(DAY), NOW).healthy, false);
+t('Live badge: a fresh usage reading and heartbeat do not make an old bot push live', () => {
+  // Phase 1.1: behavior, not source text. Usage and heartbeat are real inputs here.
+  const f = feedOf({ bots: [{ updatedAt: at(5 * HOUR) }, { updatedAt: null }], watchingSince: at(DAY), lastUsagePush: at(MIN), lastHeartbeat: at(MIN) }, NOW);
+  assert.equal(f.lastPush, at(5 * HOUR));
+  assert.equal(f.healthy, false);
+  assert.equal(f.silentForMs, 5 * HOUR);
+  assert.equal(f.lastUsagePush, at(MIN));
+  assert.equal(f.lastHeartbeat, at(MIN));
 });
 
 // ---- rate limits ----
