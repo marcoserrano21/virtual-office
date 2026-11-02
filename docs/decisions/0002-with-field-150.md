@@ -1,6 +1,6 @@
 # 0002: The `with` field, meetings and handoffs for 1.5.0
 
-Status: accepted, built Nov 1, 2026 (not deployed yet). Date: Nov 1, 2026.
+Status: accepted, built and deployed Nov 1, 2026 (1.5.0). Date: Nov 1, 2026.
 
 ## Context
 Marco wants the office to look like real business work: bots working together gather in the Meeting Room, and a bot that needs to hand something over walks to the bot it reports to. He approved adding a meeting and handoff step to every bot's instructions on Oct 30, 2026. The office's core rule still holds: the office never fakes status. Everything a bot does has to come from what it really pushed.

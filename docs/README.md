@@ -6,6 +6,8 @@ A little 3D office where my bots hang out. When one of them is busy, it walks to
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
+Live now: 1.5.1, deployed Nov 2, 2026. See [`CURRENT-STATE.md`](CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 
 ## What's in here
@@ -31,8 +33,9 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 | `scripts/lighthouse.mjs` | Lighthouse on the local office and demo, mobile and desktop. Reports go in `docs/lighthouse/`. |
 | `scripts/seed-local.mjs` | Pushes a few test statuses into your local dev office. Local only. |
 | Figma | [Domain Expansion design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office): tokens, wireframes, bot roster. |
+| `docs/CURRENT-STATE.md` | What's live right now: version, Cloudflare version id, commit, deploy date, latest live perf numbers and roster facts. Start here if you're reviewing. |
 | `docs/` | All the docs. Start with ARCHITECTURE and WORKFLOWS. Features are in `docs/FEATURES.md`, the story is in `docs/case-study.md`, scores are in `docs/lighthouse/`. Bots follow `docs/BOT-STATUS-RULE.md`. |
-| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. `v130-*` are from 1.3.0 on my local dev setup. `v131-*` are from 1.3.1 on my local dev setup, and `v131-live-*` from the real site after the 1.3.1 deploy. The other `local-*` files and `local-report.json` are from 1.2.0 and still use the old bot names. |
+| `screenshots/` | Test screenshots. `local-*` come from my local dev setup, not the real office. `local-desktop-6-goji-working.png` shows a test status ("Testing the status push"). The `goji` screenshots were taken before Goji was renamed Killua, so they still show the old name. `live-*` come from the real site. `v130-*` are from 1.3.0 on my local dev setup. `v131-*` are from 1.3.1 on my local dev setup, and `v131-live-*` from the real site after the 1.3.1 deploy. `live141-*` and `live-1.4.1-*` are from the real site after the 1.4.1 deploy, `v150-*` from 1.5.0 on my local dev setup, and `live150-*` from the real site after the 1.5.0 deploy (desktop plus four phone shots). The other `local-*` files and `local-report.json` are from 1.2.0 and still use the old bot names. |
 
 ## Run it locally
 
@@ -113,7 +116,7 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 | Sung Jin-Woo | Jin-Woo, from Solo Leveling | Bot Recruiter | AI | Open floor | Yuta |
 | Hange Zoë | Hange, from Attack on Titan | Research Analyst | Research | Open floor | Denji |
 | Fern | Fern, from Frieren | UI Engineer | Engineering | Open floor | Chrome |
-| Kafka Hibino | Kafka, from Kaiju No. 8 | Demo Builder | Engineering | Open floor | Not set in its profile yet |
+| Kafka Hibino | Kafka, from Kaiju No. 8 | Demo Builder | Engineering | Open floor | Chrome |
 | Nanami Kento | Nanami, from Jujutsu Kaisen | Site Auditor | Design | Open floor | Frieren |
 | Will Serfort | Will, from Wistoria: Wand and Sword | Art Director | Design | Open floor | Frieren |
 | Gojo Satoru | Gojo, from Jujutsu Kaisen | Motion Designer | Design | Open floor | Frieren |

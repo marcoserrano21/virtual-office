@@ -4,8 +4,9 @@
 //   - phone load with the CPU slowed 4x must finish within 3,000 ms (every run, not just the median)
 // This is a proxy, not a real device: headless Chrome with SwiftShader, a 390x844 phone viewport
 // at dpr 3, and CDP CPU throttling at 4x. Load is timed from navigation to the loading screen
-// going away. Network is local and unthrottled.
+// going away. Network is unthrottled (local for localhost, the real network for a live URL).
 //   node scripts/budget.mjs [baseUrl] [--runs=3]
+//   npm run test:budget -- https://virtual-office.marcoserrano.workers.dev   (needs OFFICE_SITE_PASSWORD in env)
 import { chromium } from 'playwright';
 import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -18,7 +19,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const RUNS = Number(args.find((x) => x.startsWith('--runs='))?.split('=')[1] ?? 3);
-const pw = () => readFileSync(join(root, '.dev.vars'), 'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g, '');
+const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base);
+// Password: SITE_PASSWORD from .dev.vars for localhost, OFFICE_SITE_PASSWORD from env for the
+// live site (same as scripts/screenshots.mjs). Typed into the field, never logged.
+const pw = () => {
+  if (!isLocal && process.env.OFFICE_SITE_PASSWORD) return process.env.OFFICE_SITE_PASSWORD;
+  return readFileSync(join(root, '.dev.vars'), 'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g, '');
+};
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 
 async function context() {
@@ -31,7 +38,7 @@ async function context() {
 }
 const done = (page) => page.waitForFunction(() => document.getElementById('loading')?.classList.contains('done'), null, { timeout: 120000 });
 
-const out = { proxy: 'headless Chrome + SwiftShader, 390x844 @3x, CPU 4x via CDP, local network', office: [], demo: [], draws: {} };
+const out = { base, proxy: `headless Chrome + SwiftShader, 390x844 @3x, CPU 4x via CDP, ${isLocal ? 'local network' : 'real network to the live site'}`, office: [], demo: [], draws: {} };
 for (let run = 0; run < RUNS; run++) {
   // office: from the login submit to the office on screen
   {

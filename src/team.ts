@@ -545,7 +545,7 @@ export const TEAM: TeamMember[] = [
     botId: '9d0a0ff6-fa91-40c9-8ae3-b3d0e1fde785', key: 'kafka', name: 'Kafka Hibino', shortName: 'Kafka', from: 'Kaiju No. 8',
     title: 'Demo Builder', pronouns: 'he', color: 'blue', department: 'Engineering', desk: 'Engineering', accessory: 'bookmark flag',
     look: { hair: '#2b2420', pieces: ['short'] },
-    reportsTo: null, worksWith: [],
+    reportsTo: 'chrome', worksWith: [],
     about: "Turns Marco's X bookmarks into small working demos, and only builds once he approves the plan.",
     role: "Turns Marco's X bookmarks into small working demos. Brings each demo plan for approval before building.",
     responsibilities: [

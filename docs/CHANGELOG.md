@@ -1,6 +1,20 @@
 # Changelog
 
-## 1.5.0, Nov 1, 2026 (built and tested locally, not deployed)
+## 1.5.1, Nov 2, 2026 (deployed Nov 2, 2026, 2:48 PM ET, Cloudflare version 179c8145-a3c7-4085-97ba-e4e717e80a59)
+A small fix-up release: Kafka's manager, docs that said 1.5.0 wasn't live, and the first perf numbers measured on the live site.
+
+### Fixed
+- **Kafka reports to Chrome.** Kafka Hibino had no manager in `src/team.ts` (`reportsTo: null`), but his own instructions say he reports to the CTO. He reports to Chrome now. Everything that reads `reportsTo` picks it up: his card says "Reports to Chrome", Chrome's card lists him under Direct reports, and the org chart the Worker uses to check handoffs (`ROSTER` in `src/team.ts`, used by `src/with.ts`) now gives him the chain Chrome, Lelouch, Marco. So a handoff from Kafka to Chrome is accepted, and one to a manager outside that chain (like Denji) is a 400. Before, with no manager on record, he could hand off to any manager. With two direct reports (Fern and Kafka), Chrome can now host a team sync in Simulate work.
+- **Deploy status in the docs.** 1.5.0 was deployed Nov 1, 2026 (Cloudflare version c53dde84-34a5-4c1c-bee5-c202c796ca55, commit a4aadd2), but the CHANGELOG, FEATURES, perf budget, TESTING and the 0002 decision still said it wasn't. They say deployed now. The 1.5.0 test numbers are still labeled as local runs from Nov 1.
+- Kafka's "reports to" in the README roster table and in `docs/PERSONAS.md`.
+
+### New
+- **`docs/CURRENT-STATE.md`.** One short page with what's live right now: version, Cloudflare version id, commit, URL, deploy date, the latest perf numbers and where they came from, and roster facts. Linked from the README. Older numbers in the other docs are history.
+- **Budget check against the live site.** `npm run test:budget -- <url>` now logs in with `OFFICE_SITE_PASSWORD` from the environment for a non-local URL, the same way `scripts/screenshots.mjs` does. First live run: 64 draw calls max, office loads 2,896 / 2,669 / 2,524 ms, demo loads 2,400 / 2,852 / 2,799 ms, pass. The worst office load is only 104 ms under the 3,000 ms line. See `docs/perf-budget.md`.
+- A unit test for the Kafka to Chrome handoff in `scripts/test-with.mjs` (33 tests now). The old "no manager on record" test runs on a copy of the roster with Kafka's manager removed, since only Marco has no manager now.
+- The 1.5.0 live screenshots from Nov 1 (`screenshots/live150-*`) are in the repo, like the 1.4.1 ones. It's a partial set: the desktop shots plus four phone shots (login, overview, idle), and no report file.
+
+## 1.5.0, Nov 1, 2026 (deployed Nov 1, 2026, Cloudflare version c53dde84-34a5-4c1c-bee5-c202c796ca55, commit a4aadd2)
 Bots that work together now meet, bots that hand work up walk it over, the office has a front door, and every C-suite office has its own personality.
 
 ### New

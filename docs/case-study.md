@@ -31,6 +31,8 @@ So I built an office. Every bot has a desk. When one's working it sits at its de
 **Pay for it.** All of that had to fit in a hard budget: under 3 seconds to load on a mid-range phone and under 100 draw calls a phone frame. Every new feature has to fit, or something else comes out. A check fails the build if either breaks. To pay for 2 more bots and 10 offices I merged more furniture, made boxes share their corners, cut the undersides nobody can see, and built the office in small steps so the page never freezes while it loads.
 
 ## Before and after
+These are historical numbers from local runs. For the latest live numbers see `docs/CURRENT-STATE.md`.
+
 All measured locally in headless Chrome with software WebGL (so the GPU work runs on the CPU too). Perf tests use 4x CPU throttle, 10 seconds each. Load is from clicking Sign in to the office showing, 3 runs, no throttle.
 
 | | 1.0 | 1.2.0 | 1.3.0 |
@@ -54,7 +56,7 @@ Round 2 added a lot of features and the numbers mostly held. Load got a bit fast
 Round 3 added 2 bots, 10 offices and a bigger floor and still came out lighter on draw calls, load and Lighthouse. Drag and the simulation are about the same as 1.2.0, not the clear win I wanted. Both builds bounce around a lot run to run here, and 1.3.0's phone runs sit at the low end of 1.2.0's range.
 
 ## What's next
-- Deploy 1.3.0 and capture a screen recording of the live office (a real day, not the simulation) for this page.
+- Capture a screen recording of the live office (a real day, not the simulation) for this page. 1.5.1 is live now, see `docs/CURRENT-STATE.md`.
 - Keep digging on drag speed.
 - Figma file catch-up: the rename, the new panels and the type scale.
 - Decide what the Art Director bot actually does.

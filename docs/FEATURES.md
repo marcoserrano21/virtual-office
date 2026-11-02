@@ -1,8 +1,8 @@
-# Features and the why behind them (1.4.1)
+# Features and the why behind them (1.5.1)
 
 Everything here runs on real data only: statuses the bots actually pushed and usage readings that were actually posted. If there's nothing, the screen says so.
 
-## New in 1.5.0 (built Nov 1, 2026, not deployed yet)
+## New in 1.5.0 (deployed Nov 1, 2026)
 
 ### Meetings and handoffs
 Bots can say who they are working with (`with` on a status push). Bots that name each other while working sit together at the Meeting Room table; a bot handing work up walks to its manager's desk with a folder and stands there until its status changes. The card says "In a meeting with ..." or "Handing off to ...". Only real pushes do this; nothing is guessed. Protocol in `docs/WORKFLOWS.md`.

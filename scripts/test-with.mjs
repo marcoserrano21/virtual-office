@@ -1,7 +1,7 @@
 // Unit tests for the 1.5.0 `with` field: parsing, validation and who sits or stands where.
 // Run: node scripts/test-with.mjs
 import assert from 'node:assert/strict';
-import { TEAM, ROSTER, byKey } from '../src/team.ts';
+import { TEAM, ROSTER, byKey, directReports } from '../src/team.ts';
 import { parseWith, formatWith, chainOf, planGatherings, WITH_MAX_LEN } from '../src/with.ts';
 
 const id = (k) => byKey(k).botId;
@@ -54,11 +54,22 @@ t('handoff up the chain (Momo to Lelouch to Marco)', () => {
 t('handoff outside the chain is rejected', () => bad(parseWith(`handoff:${id('frieren')}`, id('momo'), ROSTER)));
 t('handoff down the chain is rejected', () => bad(parseWith(`handoff:${id('momo')}`, id('denji'), ROSTER)));
 t('handoff names exactly one bot', () => bad(parseWith(`handoff:${id('denji')},${id('lelouch')}`, id('momo'), ROSTER)));
-t('no manager on record: any manager is fine', () => {
+t('Kafka reports to Chrome (1.5.1): handoff to Chrome is accepted', () => {
   const kafka = byKey('kafka');
-  assert.equal(kafka.reportsTo, null);
-  okv(parseWith(`handoff:${id('denji')}`, kafka.botId, ROSTER));
-  bad(parseWith(`handoff:${id('momo')}`, kafka.botId, ROSTER));
+  assert.equal(kafka.reportsTo, 'chrome');
+  assert.equal(ROSTER.managerOf.get(kafka.botId), 'f8886aaf-d993-4821-b114-f287cc7b7dea');
+  assert.deepEqual(okv(parseWith(`handoff:${id('chrome')}`, kafka.botId, ROSTER)), { mode: 'handoff', ids: [id('chrome')] });
+  assert.deepEqual(chainOf(kafka.botId, ROSTER), [id('chrome'), id('lelouch'), 'marco']);
+  okv(parseWith(`handoff:${id('lelouch')}`, kafka.botId, ROSTER));
+  bad(parseWith(`handoff:${id('denji')}`, kafka.botId, ROSTER));
+  assert.ok(directReports(byKey('chrome')).some((m) => m.key === 'kafka'));
+});
+t('no manager on record: any manager is fine', () => {
+  // Only Marco has no manager now, so test the rule on a roster where Kafka has none.
+  const kafka = byKey('kafka');
+  const loose = { ids: ROSTER.ids, managerOf: new Map([...ROSTER.managerOf, [kafka.botId, null]]) };
+  okv(parseWith(`handoff:${id('denji')}`, kafka.botId, loose));
+  bad(parseWith(`handoff:${id('momo')}`, kafka.botId, loose));
 });
 t('chainOf walks reportsTo', () => assert.deepEqual(chainOf(id('will'), ROSTER), [id('frieren'), id('lelouch'), 'marco']));
 t('formatWith round trips', () => {

@@ -45,7 +45,7 @@ Both pass. 1.3.1 costs 9 draw calls for the folding walls and its office load is
 
 Both pass. The new interior (Killua's office, the new rooms, 16 series paintings plus two feature pieces, three living walls) was paid for by merging all the art and living walls into one texture and one draw call, simpler sofas, and fewer small props (the full list of cuts is in the CHANGELOG). The budget check now samples nine views instead of five: overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
 
-## Where 1.5.0 stands (measured Nov 1, 2026, local `wrangler dev`, not deployed)
+## Where 1.5.0 stands (measured Nov 1, 2026 on local `wrangler dev`, before the deploy; 1.5.0 was deployed the same day)
 | | Rule | 1.4.0 | 1.5.0 |
 |---|---|---|---|
 | Most draw calls in a phone view | under 100 | 64 | 60 (overview 60, open floor 48, C-suite 31, lounge 47, Killua's office 33, Meeting Room 44, Library 41, turned 180 degrees 53, simulation 60) |
@@ -53,6 +53,17 @@ Both pass. The new interior (Killua's office, the new rooms, 16 series paintings
 | Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,269 / 2,204 / 2,323 ms | 2,472 / 2,547 / 2,456 ms |
 
 Both pass. The lobby costs one draw call (the door glass) and the ten offices' props bake into existing calls, so the phone overview went down from 64 to 60. Up close the lobby is 44 to 47 calls, the main door 38 or 39, and each office 23 to 32. Two earlier runs the same day: one passed (office 2,280 / 2,449 / 2,352 ms, demo 2,352 / 2,263 / 2,470 ms), and the first failed with a worst office load of 3,320 ms. Both earlier runs had an old headless Chrome from a stuck screenshot run still using about half a CPU in the background, so they measured a loaded machine; the table is from a clean rerun. Loads are 100 to 300 ms slower than 1.4.0 on this proxy (the bigger art atlas and the lobby). That's the next thing to pay back.
+
+## Where 1.5.1 stands, live (measured Nov 2, 2026, 2:48 PM to 2:49 PM ET, on the real site)
+First run against the live site instead of local `wrangler dev`: `npm run test:budget -- https://virtual-office.marcoserrano.workers.dev`, run right after the 1.5.1 deploy (Cloudflare version 179c8145-a3c7-4085-97ba-e4e717e80a59). No stray headless Chrome was running before it started. Same proxy as above (headless Chrome, SwiftShader, 390 x 844 at 3x, CPU slowed 4x), but the network is the real one from my machine to Cloudflare, not localhost. The office runs log in with the real password. The draw call views are sampled on `/demo/` like always, so they use sample data, and the simulation there never talks to the API. One run, exit code 0.
+
+| | Rule | 1.5.1 live |
+|---|---|---|
+| Most draw calls in a phone view | under 100 | 64 (overview 64, open floor 48, C-suite 31, lounge 47, Killua's office 33, Meeting Room 44, Library 41, turned 180 degrees 53, simulation 60) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,896 / 2,669 / 2,524 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,400 / 2,852 / 2,799 ms |
+
+Both pass, but the worst office load (2,896 ms) is only 104 ms under the line. Loads are slower than the local 1.5.0 numbers above, which makes sense since this one goes over the real network. The overview read 64 draw calls here vs 60 in the local 1.5.0 run; 1.5.1 doesn't change any 3D code, so I haven't pinned down why yet. Worth a look on the next run. Still well under 100.
 
 ## Accessibility first, then speed
 When accessibility and performance pull in different directions, accessibility wins. In practice:
