@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased (branch phase1-status-freshness, not deployed)
+Phase 1, first slice: status freshness and trust. The office says how old every status is, who's waiting on me and for how long, and never shows a guess as fact.
+
+### New
+- **Freshness rules in one place.** `src/freshness.ts` (pure, used by the Worker and the browser): working goes stale after 2 hours with no push, waiting is flagged at 4 hours and red at 24, error stays on top until replaced, done counts only for today in ET, and anything quiet for 7 days says "No recent update". Ages come from when the state began (a new `since_` column), so resending `waiting` doesn't reset the clock.
+- **"Needs you" banner** under the summary: errors first, then everyone waiting on me oldest first with their age, "(4h+)" and "(over a day)" marks. Tap a name to fly to that bot.
+- **`blocked` state with `blockedOn:<botId>`.** For a bot stuck on another bot, not on me. Purple tag "blocked on Gojo", a "⊘" cue on phones, and the card says "Blocked on Gojo, not on you." `blockedOn` only goes with `blocked` and can't name me. `status.sh` and `status.mjs` take it.
+- **`GET /api/waiting`**, read only, bearer token or session: who's waiting on me, oldest first. Documented in `docs/WORKFLOWS.md`. Nothing calls it yet.
+- **Rate limits** in the Durable Object: status 30 a minute per bot and 300 a minute total, usage 10 a minute. 429 with `Retry-After`. See `docs/SECURITY.md`.
+- **Clip Bot** (Social Clip Editor) on the roster, in Design, reporting to Will with a dotted line to Gojo. Cards show "Dotted line to" and "Dotted-line reports".
+- **Operations zone** next to Product, and Izuku sits there now.
+- `scripts/test-freshness.mjs` (28 tests, part of `test:unit`), `scripts/test-local-api.mjs` (localhost only HTTP checks) and `scripts/shots-p1.mjs` (the p1 screenshots).
+
+### Changed
+- **Honest empty states.** A bot that never pushed says "No update yet" instead of looking idle. If the first poll fails, the summary says "Can't reach the office feed. Retrying." instead of showing everyone idle.
+- **The Live badge counts bot pushes only**, within 2 hours. The cron heartbeat and usage readings no longer make the feed look live.
+- **Marco's id gets a 403** on `POST /api/status`. His status is never pushed.
+- **Waiting color** moved to amber orange (`--s-waiting #b86e14`, tag `#f2b866`) so it no longer looks like my gold. Blocked is plum (`#8a63b0`, night `#a585c6`). Both dots pass 3:1 on the floor colors, and the contrast test fails if waiting ever matches the lead color again.
+- Phone tags show a small cue glyph for waiting (?), blocked (⊘) and error (!).
+- The bot list sorts by urgency: error, waiting oldest first, blocked, stale, working, done today, the rest.
+- Yuta's wording in `src/team.ts`: he drafts new bot profiles for my OK, I own the roster, and Killua maintains it (it said he "runs the bot team setup" and "keeps the roster"). Izuku's desk moved from the Product pod to the new Operations pod. README and `docs/PERSONAS.md` list 26 bots.
+- `docs/BOT-STATUS-RULE.md` and `docs/WORKFLOWS.md`: keepalive is about once an hour now (was every 10 minutes), plus blocked, blockedOn, 403, 429 and `/api/waiting`. `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/STRATEGY.md` and `docs/FEATURES.md` updated to match. Reasons in `docs/decisions/0003-status-freshness.md`.
+
+### Not in this slice
+- The chat ping routine that would read `/api/waiting`.
+- Bot instructions outside this repo (the profile files) still say the 10 minute keepalive until someone updates them.
+
 ## 1.5.1, Nov 2, 2026 (deployed Nov 2, 2026, 2:48 PM ET, Cloudflare version 179c8145-a3c7-4085-97ba-e4e717e80a59)
 A small fix-up release: Kafka's manager, docs that said 1.5.0 wasn't live, and the first perf numbers measured on the live site.
 

@@ -42,18 +42,42 @@ scripts/status.sh <botId> waiting "Draft ready for review" "handoff:<managerBotI
 | 200 | Saved. Echoes back what was stored, plus `updatedAt` in epoch ms. |
 | 400 | Bad body, unknown bot, or bad state. The error message says which. |
 | 401 | Missing or wrong token. |
+| 403 | The botId is Marco's. He's the human lead and his status is never pushed (Phase 1). |
+| 429 | Too many pushes. Read `Retry-After` (seconds). Limits are in `docs/SECURITY.md`. |
 
 ### When to send what
 | State | Send it when | What the office shows |
 | --- | --- | --- |
-| `working` | You start a task, and again at least every 10 minutes while it runs. | Walks to its desk, laptop on. |
-| `waiting` | You need me to answer or approve something. | Stays at desk with a "waiting on Marco" pill. |
-| `error` | Something broke and you stopped. | Small red marker over its head. |
-| `done` | You finished a task. | Walks a folder to my office, then goes to the lounge. |
+| `working` | You start a task, and again about once an hour while it runs. | Walks to its desk, laptop on. After 2 hours with no push: "Working (no update in 2+ hr)" and back to the lounge. |
+| `waiting` | You need me to answer or approve something. | Stays at desk with a "waiting on Marco, 5 hr" tag and a spot in the "Needs you" banner, oldest first. Flagged at 4 hours, red at 24. |
+| `blocked` | You're stuck on another bot, not on me. Send `with` = `blockedOn:<botId>`. | Stays at desk with a purple "blocked on Gojo" tag. The card says "not on you". |
+| `error` | Something broke and you stopped. | Small red marker over its head. Top of the list and the banner until a newer push. |
+| `done` | You finished a task. | Walks a folder to my office, then goes to the lounge. Counts as done for today (ET) only. |
 | `idle` | Nothing going on. | Sits still in the lounge. |
 
-### The 10 minute rule
-If a `working` status is older than 10 minutes, the office treats it as stale and the bot goes back to the lounge. So long jobs should re-send `working` every few minutes. Same line is fine.
+### Freshness rules (Phase 1)
+The thresholds live in `src/freshness.ts`, shared by the Worker and the browser. Why these numbers: `docs/decisions/0003-status-freshness.md`.
+
+- `working` with no push for 2 hours is stale: "Working (no update in 2+ hr)", and the bot goes back to the lounge. Resend `working` about once an hour on long jobs. Same line is fine.
+- `waiting` never goes stale. Its age counts from when the bot first went waiting (resending `waiting` keeps that start). Flagged at 4 hours, red at 24.
+- `error` is urgent right away and stays on top until a newer push replaces it.
+- `done` counts for today only, midnight to midnight Eastern. Older ones say "Done before today".
+- Anything other than waiting or error with no push in 7 days says "No recent update".
+- A bot that never pushed says "No update yet". If the page can't load the feed on its first try, it says so ("Can't reach the office feed. Retrying.") instead of showing everyone idle.
+- List order: error (newest first), waiting (oldest first), blocked, stale, working, done today, then the rest.
+
+### Blocked on another bot
+```
+scripts/status.sh <botId> blocked "Need the motion spec" "blockedOn:<other botId>"
+```
+One bot id from the roster. Not yourself and not Marco (use `waiting` for Marco). `blockedOn` with any other state is a 400, and `blocked` without it is fine but the card can't say who.
+
+## Who's waiting on me (read only)
+```
+GET /api/waiting
+Authorization: Bearer <STATUS_TOKEN>      (or a logged in session cookie)
+```
+Returns `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, oldest first. `level` is 0 fresh, 1 flagged (4h+), 2 red (24h+). It never changes anything. It's there so a routine can check who's waiting on me without loading the whole office. Nothing calls it yet; the chat ping routine is a later step.
 
 ### Easiest way to send it
 ```
@@ -70,7 +94,7 @@ scripts/usage.sh 62 2026-10-30T04:00:00Z
 The board shows percent left and the reset time in Eastern time. With no reading, it says "No reading yet". Nothing is ever filled in for you.
 
 ## Heartbeat
-A cron trigger runs every 5 minutes and writes a heartbeat. The header only warns about the feed when the page cannot fetch state, or nothing (no push, no heartbeat) has come in for 45 minutes.
+A cron trigger runs every 5 minutes and writes a heartbeat. Since Phase 1 the header's "Live" badge counts bot status pushes only, not the heartbeat or usage readings, because those prove the Worker is up, not that a bot is talking. It says "Live, last update Xm ago" when a bot pushed in the last 2 hours, "Feed quiet since ..." when none did, and "Can't reach the feed" when the API is down.
 
 ## Local dev
 1. `npm install`

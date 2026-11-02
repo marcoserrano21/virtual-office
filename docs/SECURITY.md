@@ -32,6 +32,22 @@ Three secrets, all set with `wrangler secret put`, never in a file in this repo:
 - Only bot ids from `src/team.ts` are accepted.
 - Body must be JSON under 2 KB. Lines are trimmed and capped at 60 characters.
 - Lines are shown as text, never as HTML.
+- Phase 1: a push for Marco's id gets a 403. He's the human lead and his status is never pushed, so nobody with the token can fake it.
+- Phase 1: `with` is parsed to bot ids only, including `blockedOn:<botId>`, which only goes with state `blocked` and can't name the sender or Marco.
+
+## Rate limits (Phase 1)
+Kept in the office Durable Object (`rate` table, `worker/rate-limit.ts`), so they hold across every Worker instance. Fixed one-minute windows. The token is checked first, then the body is validated, then the limit is counted, so bad requests don't use up a bot's budget.
+
+| Endpoint | Limit |
+| --- | --- |
+| `POST /api/status` | 30 a minute per bot |
+| `POST /api/status` | 300 a minute for the whole office |
+| `POST /api/usage` | 10 a minute |
+
+Over the limit is a 429 with a `Retry-After` header in seconds. A real bot sends a few statuses per task and a keepalive about once an hour, so it never gets close. The limits are there to stop a looping bot or a leaked token from flooding the office. Login has its own limit (below).
+
+## Read only endpoint
+- `GET /api/waiting` (Phase 1) lists who's waiting on Marco, oldest first: bot id, name, line, start time, age, level. It accepts the bot bearer token or a logged in session, changes nothing, and is not rate limited. It shows the same lines the office already shows, nothing more.
 
 ## Headers
 - Strict CSP on the app (self only, no outside scripts).
@@ -39,5 +55,5 @@ Three secrets, all set with `wrangler secret put`, never in a file in this repo:
 - `Referrer-Policy` is `same-origin` and not `no-referrer` on purpose: with `no-referrer`, Chrome sends `Origin: null` on the login form, which broke the same origin check.
 
 ## Not covered
-- One shared bot token. Anyone with it can post status for any bot. See RECOMMENDATIONS.
+- One shared bot token. Anyone with it can post status for any bot (but not Marco, and only so fast). It can also read `/api/waiting`. See RECOMMENDATIONS.
 - No 2FA. It is one password.

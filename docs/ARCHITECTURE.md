@@ -31,12 +31,16 @@ One Durable Object instance holds everything:
 - `usage`: the latest reading (percent left, reset time, read time).
 - `heartbeat`: last cron tick.
 - `login_fail`: failed logins per IP for rate limiting.
+- `rate` (Phase 1): push counts per key per one-minute window, for the bot endpoint rate limits. Rows older than 10 minutes are cleared.
+- `status.since_` (Phase 1): when the bot's current state began. A push in the same state keeps it, a new state resets it. Added with `ALTER TABLE`, and older rows fall back to `updated_at`.
 
 Only known bot ids from `src/team.ts` are accepted. Unknown ids get a 400.
 
 ## Freshness rules
-- A `working` status older than 10 minutes shows as stale. The bot goes back to the lounge.
-- The "feed" warning in the header only shows if fetching state fails, or there has been no status push and no heartbeat for 45 minutes or more.
+- Phase 1 moved every threshold into `src/freshness.ts` (pure, shared by the Worker and the browser, tested by `scripts/test-freshness.mjs`). The full list is in `docs/WORKFLOWS.md`, "Freshness rules", and the reasons in `docs/decisions/0003-status-freshness.md`.
+- A `working` status with no push for 2 hours shows as stale. The bot goes back to the lounge.
+- `waiting` ages from when it began, flagged at 4 hours, red at 24. `error` stays on top until replaced. `done` counts for today (ET) only. No push in 7 days is "No recent update".
+- The "Live" badge counts bot status pushes only. It shows "Feed quiet" when no bot pushed in 2 hours, and "Can't reach the feed" when fetching state fails.
 - `done` only triggers the folder walk if it is less than 2 minutes old when the page sees it. Otherwise the bot is just in the lounge.
 
 ## Front end
