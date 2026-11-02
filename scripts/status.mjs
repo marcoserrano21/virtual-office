@@ -24,6 +24,7 @@ export async function pushStatus(botId, state, line = '', withField = '') {
   if (!url || !token) throw new Error('OFFICE_URL and OFFICE_STATUS_TOKEN must be set');
   if (!STATES.includes(state)) throw new Error(`bad state: ${state}`);
   if (/^blockedon:/i.test(withField || '') && state !== 'blocked') throw new Error('blockedOn only goes with state blocked');
+  if (state === 'blocked' && !/^blockedon:/i.test(withField || '')) throw new Error('state blocked needs blockedOn:<botId> naming who you are stuck on');
   const res = await fetch(new URL('/api/status', url), {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },

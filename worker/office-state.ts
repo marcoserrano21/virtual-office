@@ -1,10 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
-import { TEAM, FEED_SILENCE_WARN_MS, type BotState } from '../src/team';
+import { TEAM, LEAD_IDS, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
 import { classify, waitingQueue, type Queued } from '../src/freshness';
 import type { With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
+import { nextSince, rowSince, feedHealth } from './feed';
 import type { Env } from './env';
+
+// Phase 1: Marco is not a bot. Old 'marco' status and history rows from before pushes for
+// him were refused stay in storage (nothing is purged) but never reach a reader.
+const LEADS = [...LEAD_IDS];
+const NOT_LEAD = LEADS.length ? `bot_id NOT IN (${LEADS.map(() => '?').join(', ')})` : '1 = 1';
 
 export interface UsageReading {
   percentLeft: number;
@@ -101,17 +107,27 @@ export class OfficeState extends DurableObject<Env> {
     )`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS history_at ON history (at)`);
     // 1.5.0: the optional `with` field, stored already parsed (mode:id,id), never free text.
-    try { this.sql.exec(`ALTER TABLE status ADD COLUMN with_ TEXT`); } catch { /* column already there */ }
+    if (!this.hasColumn('status', 'with_')) this.sql.exec(`ALTER TABLE status ADD COLUMN with_ TEXT`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS login_fail (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
-    // Phase 1: when the current state began. Null on rows from before this column.
-    try { this.sql.exec(`ALTER TABLE status ADD COLUMN since_ INTEGER`); } catch { /* column already there */ }
+    // Phase 1: when the current state began. Rows from before this column get their last
+    // update as a start, so a bot already waiting keeps a real age instead of starting at 0
+    // on its next keepalive. (rowSince still falls back to updated_at if one is ever null.)
+    if (!this.hasColumn('status', 'since_')) {
+      this.sql.exec(`ALTER TABLE status ADD COLUMN since_ INTEGER`);
+      this.sql.exec(`UPDATE status SET since_ = updated_at WHERE since_ IS NULL`);
+    }
     // Phase 1: push rate limit counters, one row per key per one-minute window.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rate (key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win))`);
     // watchingSince: when this office first came online. Used as the feed
     // baseline so a brand new office is not flagged as silent.
     this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('watchingSince', ?)`, String(Date.now()));
     this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('historySince', ?)`, String(Date.now()));
+  }
+
+  /** Phase 1: checked with PRAGMA table_info before an ALTER, rather than a swallowed error. */
+  private hasColumn(table: 'status', column: string): boolean {
+    return this.sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray().some((r) => r.name === column);
   }
 
   private getMeta(key: string): string | null {
@@ -151,7 +167,7 @@ export class OfficeState extends DurableObject<Env> {
   async setStatus(botId: string, state: BotState, line: string, now: number, w: With | null = null): Promise<void> {
     const prev = this.sql.exec<{ state: string; since_: number | null; updated_at: number }>(`SELECT state, since_, updated_at FROM status WHERE bot_id = ?`, botId).toArray()[0];
     // since: when this state began. Same state again keeps it, a new state starts it now.
-    const since = prev && prev.state === state ? prev.since_ ?? prev.updated_at : now;
+    const since = nextSince(prev, state, now);
     // Only a change of state goes in the log. A new line on the same state just updates the status row.
     if (!prev || prev.state !== state) {
       this.sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, ?, ?, ?, ?)`, botId, state, prev ? prev.state : null, line, now);
@@ -185,7 +201,7 @@ export class OfficeState extends DurableObject<Env> {
       const r = byId.get(m.botId);
       if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false, since: null, with: null };
       const state = r.state as BotState;
-      const since = r.since_ ?? r.updated_at;
+      const since = rowSince(r);
       return {
         botId: m.botId,
         state,
@@ -199,20 +215,19 @@ export class OfficeState extends DurableObject<Env> {
     const usageRaw = this.getMeta('usage');
     // Phase 1: the feed is live only when a bot pushed a status. The newest status row is
     // exactly that, so no extra bookkeeping is needed (and old usage-only pushes can't count).
-    const lastPush = bots.reduce<number | null>((mx, b) => (b.updatedAt !== null && (mx === null || b.updatedAt > mx) ? b.updatedAt : mx), null);
     const lastUsagePush = numOrNull(this.getMeta('lastUsagePush'));
     const lastHeartbeat = numOrNull(this.getMeta('lastHeartbeat'));
     const watchingSince = numOrNull(this.getMeta('watchingSince')) ?? now;
-    const silentForMs = Math.max(0, now - (lastPush ?? watchingSince));
+    const { lastPush, silentForMs, healthy } = feedHealth(bots, watchingSince, now);
     const history = this.sql
       .exec<{ bot_id: string; state: string; from_state: string | null; line: string; at: number }>(
-        `SELECT bot_id, state, from_state, line, at FROM history ORDER BY id DESC LIMIT ?`, FEED_ITEMS)
+        `SELECT bot_id, state, from_state, line, at FROM history WHERE ${NOT_LEAD} ORDER BY id DESC LIMIT ?`, ...LEADS, FEED_ITEMS)
       .toArray()
       .map((r) => ({ botId: r.bot_id, state: r.state as BotState, from: r.from_state as BotState | null, line: r.line, at: r.at }));
     const since = dayStart;
     const today: TodaySummary = { since, done: [], waiting: [], error: [] };
     const seen = { done: new Set<string>(), error: new Set<string>() };
-    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? ORDER BY id`, since)) {
+    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? AND ${NOT_LEAD} ORDER BY id`, since, ...LEADS)) {
       if ((r.state === 'done' || r.state === 'error') && !seen[r.state].has(r.bot_id)) {
         seen[r.state].add(r.bot_id);
         today[r.state].push(r.bot_id);
@@ -227,7 +242,7 @@ export class OfficeState extends DurableObject<Env> {
       today,
       historySince: numOrNull(this.getMeta('historySince')),
       usage: usageRaw ? (JSON.parse(usageRaw) as UsageReading) : null,
-      feed: { lastPush, lastUsagePush, lastHeartbeat, watchingSince, silentForMs, healthy: lastPush !== null && silentForMs < FEED_SILENCE_WARN_MS },
+      feed: { lastPush, lastUsagePush, lastHeartbeat, watchingSince, silentForMs, healthy },
     };
   }
 

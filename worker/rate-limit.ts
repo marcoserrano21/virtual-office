@@ -1,21 +1,30 @@
 // Phase 1: rate limits for the bot push endpoints, kept in the office Durable Object so
-// they hold across every Worker instance. Fixed one-minute windows. Pure: no imports and
-// the clock is passed in, so scripts/test-freshness.mjs runs it straight from node with
+// they hold across every Worker instance. Fixed one-minute windows. Pure: the only import
+// is the roster (itself import free) and the clock is passed in, so scripts/test-freshness.mjs runs it straight from node with
 // an in-memory counter. Limits are documented in docs/SECURITY.md.
+
+import { TEAM } from '../src/team.ts';
 
 export interface Rule { key: string; max: number; windowMs: number }
 
 export const WINDOW_MS = 60 * 1000;
 
+/** Bots on the roster, Marco left out. 26 today. */
+export const BOT_COUNT = TEAM.filter((m) => !m.lead).length;
+const STATUS_PER_BOT = 30;
+
 /**
- * POST /api/status: 30 a minute per bot, 300 a minute for the whole office.
+ * POST /api/status: 30 a minute per bot, and for the whole office 30 times the number of
+ * bots (26 x 30 = 780 today). The office cap used to be a flat 300, which one busy minute
+ * across the team could hit, so a bot well under its own 30 got a 429. Tied to the roster
+ * now, so it never sits below every bot using its full allowance, and grows with the team.
  * POST /api/usage: 10 a minute.
  * A bot sends a few statuses per task and one keepalive an hour, so a real bot never
  * gets near these. They only stop a loop or a leaked token from flooding the office.
  */
 export const LIMITS = {
-  statusPerBot: 30,
-  statusAll: 300,
+  statusPerBot: STATUS_PER_BOT,
+  statusAll: BOT_COUNT * STATUS_PER_BOT,
   usage: 10,
 } as const;
 

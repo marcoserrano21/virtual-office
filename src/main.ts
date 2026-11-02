@@ -11,12 +11,13 @@ import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DE
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
-import { Tags, Card, summaryText, uiFlags } from './ui';
+import { Tags, Card, summaryText, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
 import { planGatherings, parseWith, formatWith, type Gathering, type With } from './with';
 import { Lighting, type LightMode } from './scene/lighting';
 import { DoneGlow, WaitMarkers } from './scene/effects';
-import { Hud, filterOf, type Filter } from './ui/hud';
+import { Hud, type Filter } from './ui/hud';
+import { officeNow, setServerClock } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
 import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
@@ -227,7 +228,7 @@ async function boot() {
   const applyFilter = () => {
     let changed = false;
     agents.forEach((a, i) => {
-      const dim = filters.size > 0 && (a.isLead || !filters.has(filterOf(a.eff.state)));
+      const dim = filters.size > 0 && (a.isLead || !filters.has(filterOfAgent(a)));
       if (bodies.setFade(i, dim ? 0 : 1)) changed = true;
       tags.setFaded(a.member.botId, dim);
     });
@@ -559,6 +560,8 @@ async function boot() {
       const s = DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState();
       feedOk = true;
       uiFlags.feed = 'ok';
+      // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
+      setServerClock(s.now);
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);
@@ -586,7 +589,7 @@ async function boot() {
   // Mark working bots as stale locally between polls too.
   setInterval(() => {
     if (sim.running || document.hidden) return;
-    const now = Date.now();
+    const now = officeNow();
     for (const [id, e] of real) {
       if (e.state === 'working' && !e.stale && e.updatedAt && now - e.updatedAt > STALE_WORKING_MS) {
         e.stale = true;

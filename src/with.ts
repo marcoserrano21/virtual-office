@@ -87,11 +87,13 @@ export function canHandOff(self: string, to: string, roster: Roster): boolean {
 
 /** Back to the wire format, for display and the API echo. */
 /**
- * Phase 1: state and `with` must agree. blockedOn only goes with state blocked.
+ * Phase 1: state and `with` must agree. blockedOn only goes with state blocked, and state
+ * blocked needs blockedOn, so the office can always say who a bot is stuck on.
  * Returns an error message, or null when the pair is fine.
  */
 export function withStateError(state: string, w: With | null): string | null {
   if (w?.mode === 'blocked' && state !== 'blocked') return 'blockedOn only goes with state blocked';
+  if (state === 'blocked' && w?.mode !== 'blocked') return 'state blocked needs with "blockedOn:<botId>" naming who you are stuck on';
   return null;
 }
 

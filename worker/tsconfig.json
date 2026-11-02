@@ -7,6 +7,7 @@
     "types": ["@cloudflare/workers-types"],
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
   "include": ["./**/*.ts", "../src/team.ts", "../src/time.ts", "../src/copy.ts", "../src/with.ts", "../src/freshness.ts"]

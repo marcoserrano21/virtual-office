@@ -1,5 +1,6 @@
 // Clock helpers for Marco's time zone. Shared by the worker and the browser.
-import { TIME_ZONE } from './team';
+// The .ts extension lets node run this file straight from the unit tests (type stripping).
+import { TIME_ZONE } from './team.ts';
 
 interface Parts { y: number; m: number; d: number; h: number; mi: number; s: number }
 
@@ -19,9 +20,28 @@ export function etHour(at = Date.now()): number {
   return p.h + p.mi / 60;
 }
 
-/** Epoch ms of the most recent midnight in ET. */
+/** How far ET wall time is ahead of UTC at this instant, in ms (negative, -4h or -5h). */
+export function etOffsetAt(at: number): number {
+  const t = Math.floor(at / 1000) * 1000;
+  const p = parts(t);
+  return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - t;
+}
+
+/**
+ * Epoch ms of the most recent midnight in ET. Uses the offset in force AT that midnight,
+ * not the one in force now, so DST days are right: on the fall-back Sunday "today" starts
+ * at 12:00 am EDT (not 1 am), and on the spring-forward Sunday at 12:00 am EST (not 11 pm
+ * the night before). US DST switches at 2 am, so midnight itself always exists once.
+ */
 export function etMidnight(at = Date.now()): number {
   const p = parts(at);
-  const offset = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(at / 1000) * 1000;
-  return Date.UTC(p.y, p.m - 1, p.d) - offset;
+  const wall = Date.UTC(p.y, p.m - 1, p.d);
+  // First guess with today's offset, then correct with the offset at the guessed instant.
+  let mid = wall - etOffsetAt(at);
+  for (let i = 0; i < 2; i++) {
+    const next = wall - etOffsetAt(mid);
+    if (next === mid) break;
+    mid = next;
+  }
+  return mid;
 }

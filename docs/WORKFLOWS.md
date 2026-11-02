@@ -49,8 +49,8 @@ scripts/status.sh <botId> waiting "Draft ready for review" "handoff:<managerBotI
 | State | Send it when | What the office shows |
 | --- | --- | --- |
 | `working` | You start a task, and again about once an hour while it runs. | Walks to its desk, laptop on. After 2 hours with no push: "Working (no update in 2+ hr)" and back to the lounge. |
-| `waiting` | You need me to answer or approve something. | Stays at desk with a "waiting on Marco, 5 hr" tag and a spot in the "Needs you" banner, oldest first. Flagged at 4 hours, red at 24. |
-| `blocked` | You're stuck on another bot, not on me. Send `with` = `blockedOn:<botId>`. | Stays at desk with a purple "blocked on Gojo" tag. The card says "not on you". |
+| `waiting` | You need me to answer or approve something. | Stays at desk with a "waiting on Marco, 5 hr" tag and a spot in the "Needs you" banner, oldest first. Flagged past 4 hours, red past 24. |
+| `blocked` | You're stuck on another bot, not on me. `with` = `blockedOn:<botId>` is required. | Stays at desk with a purple "blocked on Gojo" tag. The card says "not on you". |
 | `error` | Something broke and you stopped. | Small red marker over its head. Top of the list and the banner until a newer push. |
 | `done` | You finished a task. | Walks a folder to my office, then goes to the lounge. Counts as done for today (ET) only. |
 | `idle` | Nothing going on. | Sits still in the lounge. |
@@ -59,7 +59,7 @@ scripts/status.sh <botId> waiting "Draft ready for review" "handoff:<managerBotI
 The thresholds live in `src/freshness.ts`, shared by the Worker and the browser. Why these numbers: `docs/decisions/0003-status-freshness.md`.
 
 - `working` with no push for 2 hours is stale: "Working (no update in 2+ hr)", and the bot goes back to the lounge. Resend `working` about once an hour on long jobs. Same line is fine.
-- `waiting` never goes stale. Its age counts from when the bot first went waiting (resending `waiting` keeps that start). Flagged at 4 hours, red at 24.
+- `waiting` never goes stale. Its age counts from when the bot first went waiting (resending `waiting` keeps that start). Flagged past 4 hours, red past 24.
 - `error` is urgent right away and stays on top until a newer push replaces it.
 - `done` counts for today only, midnight to midnight Eastern. Older ones say "Done before today".
 - Anything other than waiting or error with no push in 7 days says "No recent update".
@@ -70,14 +70,14 @@ The thresholds live in `src/freshness.ts`, shared by the Worker and the browser.
 ```
 scripts/status.sh <botId> blocked "Need the motion spec" "blockedOn:<other botId>"
 ```
-One bot id from the roster. Not yourself and not Marco (use `waiting` for Marco). `blockedOn` with any other state is a 400, and `blocked` without it is fine but the card can't say who.
+One bot id from the roster. Not yourself and not Marco (use `waiting` for Marco). `blockedOn` with any other state is a 400, and so is `blocked` without `blockedOn`, so the card can always say who.
 
 ## Who's waiting on me (read only)
 ```
 GET /api/waiting
 Authorization: Bearer <STATUS_TOKEN>      (or a logged in session cookie)
 ```
-Returns `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, oldest first. `level` is 0 fresh, 1 flagged (4h+), 2 red (24h+). It never changes anything. It's there so a routine can check who's waiting on me without loading the whole office. Nothing calls it yet; the chat ping routine is a later step.
+Returns `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, oldest first. `level` is 0 fresh, 1 flagged (past 4h), 2 red (past 24h). It never changes anything. It's there so a routine can check who's waiting on me without loading the whole office. Nothing calls it yet; the chat ping routine is a later step.
 
 ### Easiest way to send it
 ```

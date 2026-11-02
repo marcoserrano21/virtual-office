@@ -9,11 +9,11 @@ const DAY = 24 * HOUR;
 
 /** working with no push for this long shows as stale. Bots resend working about once an hour. */
 export const STALE_WORKING_MS = 2 * HOUR;
-/** waiting this long gets flagged in the banner and the list. */
+/** waiting longer than this gets flagged in the banner and the list. */
 export const WAITING_FLAG_MS = 4 * HOUR;
-/** waiting this long turns red. */
+/** waiting longer than this turns red. */
 export const WAITING_RED_MS = 24 * HOUR;
-/** no push at all for this long shows "No recent update" (not for waiting or error). */
+/** no push at all for longer than this shows "No recent update" (not for waiting or error). */
 export const NO_RECENT_MS = 7 * DAY;
 
 /**
@@ -21,7 +21,7 @@ export const NO_RECENT_MS = 7 * DAY;
  *   none     never pushed anything ("No update yet")
  *   working  working, pushed in the last 2h
  *   stale    working, but no push in 2h
- *   waiting  waiting on Marco (level 0 fresh, 1 flagged at 4h, 2 red at 24h)
+ *   waiting  waiting on Marco (level 0 fresh, 1 flagged past 4h, 2 red past 24h)
  *   blocked  blocked on another bot
  *   error    hit a problem. Urgent at once, and stays until a newer status replaces it
  *   done     finished today (America/New_York day)
@@ -43,7 +43,7 @@ export interface Freshness {
   kind: FreshKind;
   /** ms in the current state (for waiting, error, done and blocked), else ms since the last push */
   ageMs: number | null;
-  /** waiting only: 0 fresh, 1 flagged (4h+), 2 red (24h+) */
+  /** waiting only: 0 fresh, 1 flagged (past 4h), 2 red (past 24h) */
   level: 0 | 1 | 2;
 }
 
@@ -62,8 +62,9 @@ export function classify(s: StatusLike, now: number, dayStart: number): Freshnes
   return { kind: 'idle', ageMs: sincePush, level: 0 };
 }
 
+/** Strictly past each line, like the stale and 7 day rules: exactly 4h is not flagged yet. */
 export function waitingLevel(ms: number): 0 | 1 | 2 {
-  return ms >= WAITING_RED_MS ? 2 : ms >= WAITING_FLAG_MS ? 1 : 0;
+  return ms > WAITING_RED_MS ? 2 : ms > WAITING_FLAG_MS ? 1 : 0;
 }
 
 /** Short age: "just now", "12 min", "3 hr", "2 days". Floors, so 3h59m reads "3 hr". */
@@ -92,7 +93,7 @@ export function waitingQueue(bots: (StatusLike & { botId: string })[], now: numb
       const ageMs = Math.max(0, now - since);
       return { botId: b.botId, since, ageMs, level: waitingLevel(ageMs) };
     })
-    .sort((a, b) => a.since - b.since || (a.botId < b.botId ? -1 : 1));
+    .sort((a, b) => a.since - b.since || (a.botId < b.botId ? -1 : a.botId > b.botId ? 1 : 0));
 }
 
 /**
@@ -100,9 +101,12 @@ export function waitingQueue(bots: (StatusLike & { botId: string })[], now: numb
  * oldest first, then blocked, stale, working, done today, and everything quiet last.
  */
 const RANK: Record<FreshKind, number> = { error: 0, waiting: 1, blocked: 2, stale: 3, working: 4, done: 5, history: 6, idle: 7, quiet: 8, none: 9 };
-export function urgencyCompare(a: { f: Freshness; since: number }, b: { f: Freshness; since: number }): number {
+export function urgencyCompare(a: { f: Freshness; since: number; botId?: string }, b: { f: Freshness; since: number; botId?: string }): number {
   const r = RANK[a.f.kind] - RANK[b.f.kind];
   if (r) return r;
-  if (a.f.kind === 'waiting') return a.since - b.since; // oldest first
-  return b.since - a.since; // newest first
+  const t = a.f.kind === 'waiting' ? a.since - b.since : b.since - a.since; // waiting oldest first, the rest newest first
+  if (t) return t;
+  // Same kind, same second: botId keeps the order the same on every poll and every screen.
+  const x = a.botId ?? '', y = b.botId ?? '';
+  return x < y ? -1 : x > y ? 1 : 0;
 }

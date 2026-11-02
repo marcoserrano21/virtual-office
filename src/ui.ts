@@ -5,6 +5,7 @@ import { formatET } from './scene/textures';
 import { ABOUT_ME } from './copy';
 import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
 import { etMidnight } from './time';
+import { feedKnown, filterOfKind, officeNow, summaryLine, type Filter } from './status-view';
 
 /**
  * Set by main: the demo has no real chats to open. feed (Phase 1): 'loading' until the
@@ -22,15 +23,24 @@ function dayStart(now: number) {
 }
 
 /** Phase 1: what this bot's status means right now (see src/freshness.ts). */
-export function freshOf(a: BotAgent, now = Date.now()): Freshness {
+export function freshOf(a: BotAgent, now = officeNow()): Freshness {
   return classify(a.eff, now, dayStart(now));
 }
 
-const shortOf = (id: string) => TEAM.find((m) => m.botId === id)?.shortName ?? 'a teammate';
-/** Who a blocked bot is blocked on, from its blockedOn field. */
+/**
+ * Who a blocked bot is blocked on, from its blockedOn field. The server requires blockedOn
+ * with blocked, so this is null only for a bot id the roster no longer has; the labels then
+ * just say "Blocked" rather than guess a name.
+ */
 export function blockedOnName(a: BotAgent): string | null {
   const w = a.eff.with;
-  return w && w.mode === 'blocked' && w.ids[0] ? shortOf(w.ids[0]) : null;
+  const id = w && w.mode === 'blocked' ? w.ids[0] : undefined;
+  return id ? TEAM.find((m) => m.botId === id)?.shortName ?? null : null;
+}
+
+/** Phase 1: which filter chip a bot is under, by what its status means now. */
+export function filterOfAgent(a: BotAgent, now = officeNow()): Filter {
+  return feedKnown(uiFlags.feed, uiFlags.demo) ? filterOfKind(freshOf(a, now).kind) : 'none';
 }
 export const reduceMotion = () => document.documentElement.dataset.reduceMotion === '1';
 
@@ -39,14 +49,14 @@ const STATE_COLOR: Record<string, string> = {
 };
 
 /** Phase 1: the dot class for a bot, by what its status means now. */
-export function dotOf(a: BotAgent, now = Date.now()): string {
+export function dotOf(a: BotAgent, now = officeNow()): string {
   if (uiFlags.feed !== 'ok' && !uiFlags.demo) return 'none';
   const k = freshOf(a, now).kind;
   return k === 'none' || k === 'quiet' ? 'none' : k === 'history' ? 'idle' : k === 'stale' ? 'working' : a.eff.state;
 }
 
 /** The plain status words. Ages ride along on waiting, error, done and blocked. */
-export function stateLabel(a: BotAgent, now = Date.now()) {
+export function stateLabel(a: BotAgent, now = officeNow()) {
   if (uiFlags.feed === 'down') return 'Not loaded yet';
   if (uiFlags.feed === 'loading' && !uiFlags.demo) return 'Loading';
   const f = freshOf(a, now);
@@ -56,7 +66,7 @@ export function stateLabel(a: BotAgent, now = Date.now()) {
     case 'stale': return 'Working (no update in 2+ hr)';
     case 'working': return 'Working';
     case 'waiting': return `Waiting on Marco for ${ageLabel(f.ageMs)}`;
-    case 'blocked': { const on = blockedOnName(a); return `Blocked on ${on ?? 'a teammate'}${f.ageMs! >= 60000 ? ` for ${ageLabel(f.ageMs)}` : ''}`; }
+    case 'blocked': { const on = blockedOnName(a); return `Blocked${on ? ` on ${on}` : ''}${f.ageMs! >= 60000 ? ` for ${ageLabel(f.ageMs)}` : ''}`; }
     case 'error': return `Hit a problem${f.ageMs! >= 60000 ? `, ${agoLabel(f.ageMs)}` : ''}`;
     case 'done': return `Done${f.ageMs! >= 60000 ? `, ${agoLabel(f.ageMs)}` : ', just now'}`;
     case 'history': return 'Done before today';
@@ -68,7 +78,7 @@ export function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-export function relTime(ms: number | null, now = Date.now()) {
+export function relTime(ms: number | null, now = officeNow()) {
   if (!ms) return 'No update yet';
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 45) return 'just now';
@@ -110,9 +120,9 @@ export class Tags {
     // Compare fields directly so an unchanged tag costs no string building.
     const e = a.eff;
     // Ages tick by the minute, so the minute is part of what a tag shows.
-    const min = Math.floor(Date.now() / 60000);
+    const now = officeNow();
+    const min = Math.floor(now / 60000);
     if (t.key === String(min) && t.st === e.state && t.stale === e.stale && t.line === e.line && t.expanded === expanded && t.words === uiFlags.feed) return;
-    const now = Date.now();
     t.key = String(min);
     t.st = e.state; t.stale = e.stale; t.line = e.line; t.words = uiFlags.feed;
     t.expanded = expanded;
@@ -128,7 +138,7 @@ export class Tags {
     if (known && !expanded && !a.isLead) {
       // Phase 1: words on desktop, a glyph on a phone (style.css), so no state is color only.
       if (e.state === 'waiting') extra = `<span class="waiting">waiting on Marco, ${esc(ageLabel(f.ageMs))}</span><span class="cue" aria-hidden="true">?</span>`;
-      else if (e.state === 'blocked') extra = `<span class="blocked">blocked on ${esc(blockedOnName(a) ?? 'a teammate')}</span><span class="cue" aria-hidden="true">⊘</span>`;
+      else if (e.state === 'blocked') extra = `<span class="blocked">${blockedOnName(a) ? `blocked on ${esc(blockedOnName(a)!)}` : 'blocked'}</span><span class="cue" aria-hidden="true">⊘</span>`;
       else if (e.state === 'error') extra = `<span class="cue" aria-hidden="true">!</span>`;
     }
     let html = `<span class="row"><span class="dot"></span><span>${esc(name)}</span>${extra}</span>`;
@@ -365,7 +375,7 @@ export class Card {
     if (this.builtFor !== m.botId) this.build(a);
     const area = a.breakArea;
     const withChip = gatherChip(a);
-    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(Date.now() / 30000), area, withChip, uiFlags.feed].join('|');
+    const key = [a.eff.state, a.eff.stale, a.eff.line, a.eff.updatedAt, Math.floor(officeNow() / 30000), area, withChip, uiFlags.feed].join('|');
     if (key === this.shownKey) return;
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
@@ -377,10 +387,11 @@ export class Card {
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
     q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${area ? `<span class="chip">On break, ${esc(area)}</span>` : ''}${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     q('[data-updated]').textContent = !known ? (uiFlags.feed === 'down' ? "Can't reach the office feed yet" : 'Loading the feed') : a.eff.updatedAt ? `Last update ${relTime(a.eff.updatedAt)}, ${formatET(a.eff.updatedAt)}` : 'This bot has never sent a status';
-    const blockedOn = known && a.eff.state === 'blocked' ? blockedOnName(a) ?? 'a teammate' : null;
+    const blocked = known && a.eff.state === 'blocked';
+    const blockedOn = blocked ? blockedOnName(a) : null;
     q('[data-ask]').innerHTML = waiting
       ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}. Open the chat to approve or reply.</p>`
-      : blockedOn ? `<p class="ask blocked"><span class="qmark" aria-hidden="true">⊘</span>Blocked on ${esc(blockedOn)}, not on you.</p>` : '';
+      : blocked ? `<p class="ask blocked"><span class="qmark" aria-hidden="true">⊘</span>Blocked${blockedOn ? ` on ${esc(blockedOn)}` : ' on another bot'}, not on you.</p>` : '';
     this.el.querySelector('a.btn')?.classList.toggle('warm', waiting);
     const sp = q('[data-speech]');
     sp.classList.toggle('empty', !a.eff.line);
@@ -505,30 +516,10 @@ export class Card {
   }
 }
 
-export function summaryText(agents: BotAgent[], now = Date.now()) {
-  const total = `${TEAM.length - 1} bots`;
-  if (uiFlags.feed === 'down') return `${total} · Can't reach the office feed. Retrying.`;
-  if (uiFlags.feed === 'loading' && !uiFlags.demo) return `${total} · Connecting to the office feed…`;
-  // Phase 1: counted by what the status means now. "Just finished" is today (ET) only,
-  // and bots that never pushed or went quiet for a week are counted apart, never as idle.
-  const c = { working: 0, waiting: 0, blocked: 0, error: 0, done: 0, idle: 0, quiet: 0, none: 0 };
-  for (const a of agents) {
-    if (a.isLead) continue;
-    const k = freshOf(a, now).kind;
-    if (k === 'working' || k === 'stale') c.working++;
-    else if (k === 'history') c.idle++;
-    else c[k]++;
-  }
-  const parts: string[] = [];
-  if (c.error) parts.push(`${c.error} stuck`);
-  if (c.waiting) parts.push(`${c.waiting} waiting on you`);
-  if (c.blocked) parts.push(`${c.blocked} blocked`);
-  if (c.working) parts.push(`${c.working} working`);
-  if (c.done) parts.push(`${c.done} just finished`);
-  if (c.idle) parts.push(`${c.idle} idle`);
-  if (c.quiet) parts.push(`${c.quiet} no recent update`);
-  if (c.none) parts.push(`${c.none} no update yet`);
-  return `${total} · ` + parts.join(' · ');
+export function summaryText(agents: BotAgent[], now = officeNow()) {
+  // Phase 1: counted by what the status means now (pure part in src/status-view.ts).
+  const kinds = agents.filter((a) => !a.isLead).map((a) => freshOf(a, now).kind);
+  return summaryLine(TEAM.length - 1, kinds, uiFlags.feed, uiFlags.demo);
 }
 
 /** 1.5.0: a chip for a meeting or handoff the bot really pushed (via the `with` field). */

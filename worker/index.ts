@@ -46,6 +46,17 @@ function json(data: unknown, status = 200): Response {
   );
 }
 
+/** Phase 1: GET-only endpoints. */
+const READ_PATHS = new Set(['/api/waiting', '/api/state']);
+
+/**
+ * Phase 1: the waiting list differs by who asks (session or bearer), so no shared cache
+ * may keep it, and any cache that does must key on both credentials.
+ */
+async function waitingResponse(env: Env): Promise<Response> {
+  return withHeaders(json(await office(env).waiting(Date.now())), { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' });
+}
+
 function office(env: Env) {
   return env.OFFICE.get(env.OFFICE.idFromName('office'));
 }
@@ -206,11 +217,15 @@ export default {
         'Cache-Control': path.startsWith('/demo/assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
       });
     }
+    // Phase 1: the read endpoints only answer GET. Anything else is a 405 that says so.
+    if (READ_PATHS.has(path) && req.method !== 'GET') {
+      return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+    }
     if (path === '/api/status' && req.method === 'POST') return handleStatusPush(req, env);
     // Phase 1: read-only list of bots waiting on Marco, oldest first. A session or the
     // STATUS_TOKEN bearer works, so a routine can read it without a browser.
     if (path === '/api/waiting' && req.method === 'GET' && (await bearerOk(req, env))) {
-      return json(await office(env).waiting(Date.now()));
+      return waitingResponse(env);
     }
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
     if (path === '/login') return handleLogin(req, env, url);
@@ -228,7 +243,7 @@ export default {
     }
 
     if (path === '/api/waiting' && req.method === 'GET') {
-      return json(await office(env).waiting(Date.now()));
+      return waitingResponse(env);
     }
     if (path === '/api/state' && req.method === 'GET') {
       return json(await office(env).snapshot(Date.now()));
