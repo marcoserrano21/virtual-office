@@ -3,6 +3,7 @@ import { parseWith, formatWith } from '../src/with';
 import { SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, signSession, verifySession } from './crypto';
 import type { Env } from './env';
 import { loginPage } from './login-page';
+import { safeNext } from './safe-next';
 
 export { OfficeState } from './office-state';
 
@@ -96,11 +97,6 @@ function cookieHeader(value: string, maxAge: number, secure: boolean): string {
   return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
-function safeNext(n: string | null | undefined): string {
-  if (!n || !n.startsWith('/') || n.startsWith('//') || n.startsWith('/\\')) return '/';
-  return n;
-}
-
 function renderLogin(status: number, error?: string, next?: string): Response {
   const nonce = randomNonce();
   return withHeaders(new Response(loginPage({ nonce, error, next }), { status, headers: { 'content-type': 'text/html; charset=utf-8' } }), {
@@ -110,7 +106,7 @@ function renderLogin(status: number, error?: string, next?: string): Response {
 }
 
 async function handleLogin(req: Request, env: Env, url: URL): Promise<Response> {
-  if (req.method === 'GET') return renderLogin(200, undefined, safeNext(url.searchParams.get('next')));
+  if (req.method === 'GET') return renderLogin(200, undefined, safeNext(url.searchParams.get('next'), url.origin));
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   const origin = req.headers.get('origin');
   if (origin && origin !== url.origin) return renderLogin(403, 'That request came from somewhere else.');
@@ -120,7 +116,7 @@ async function handleLogin(req: Request, env: Env, url: URL): Promise<Response> 
   if (!(await stub.loginAllowed(ip, now))) return renderLogin(429, 'Too many tries. Give it 15 minutes.');
   const form = await req.formData().catch(() => null);
   const pw = form?.get('password');
-  const next = safeNext(typeof form?.get('next') === 'string' ? (form!.get('next') as string) : '/');
+  const next = safeNext(form?.get('next'), url.origin);
   if (typeof pw !== 'string' || !(await safeEqual(pw, env.SITE_PASSWORD!))) {
     await stub.loginFailed(ip, now);
     return renderLogin(401, 'Wrong password.', next);
