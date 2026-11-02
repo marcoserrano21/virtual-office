@@ -10,7 +10,7 @@ Last updated: Nov 2, 2026, 2:49 PM ET.
 | Version | 1.5.1 |
 | Cloudflare version id | 179c8145-a3c7-4085-97ba-e4e717e80a59 |
 | Deployed | Nov 2, 2026, 2:48 PM ET (`npm run deploy`) |
-| Commit | COMMIT_PLACEHOLDER on `master` |
+| Commit | fbb0c0b (the 1.5.1 release commit; a docs-only commit after it fills in this hash) on `master` |
 | Live URL | https://virtual-office.marcoserrano.workers.dev (password protected; only `/demo` is public, on sample data) |
 | Previous release | 1.5.0, deployed Nov 1, 2026, Cloudflare version c53dde84-34a5-4c1c-bee5-c202c796ca55, commit a4aadd2 |
 
