@@ -17,7 +17,7 @@ import { planGatherings, parseWith, formatWith, type Gathering, type With } from
 import { Lighting, type LightMode } from './scene/lighting';
 import { DoneGlow, WaitMarkers } from './scene/effects';
 import { Hud, type Filter } from './ui/hud';
-import { officeNow, setServerClock, withoutLeads } from './status-view';
+import { officeNow, setServerClock, withoutLeads, onFetch, FETCH_START, type FetchStatus } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
 import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
@@ -540,11 +540,17 @@ async function boot() {
     refreshUI();
   };
 
-  let feedOk = true;
   let lastSnap: Snapshot | null = null;
-  // Phase 1.1: when this page last fetched the state successfully, on the office clock.
-  // Its own fact: it never stands in for a bot's last push (lastPush) or the heartbeat.
-  let lastOkAt: number | null = null;
+  // Phase 1.1: unknown, error, stale or ok, plus when the state last fetched OK (office
+  // clock). lastOkAt is its own fact: it never stands in for a bot's lastPush or the heartbeat.
+  let fetchSt: FetchStatus = FETCH_START;
+  const setFetch = (ok: boolean) => {
+    const was = fetchSt.feed;
+    fetchSt = onFetch(fetchSt, ok, officeNow());
+    uiFlags.feed = fetchSt.feed;
+    uiFlags.lastOkAt = fetchSt.lastOkAt;
+    return was !== fetchSt.feed;
+  };
   const showWarning = () => {
     if (DEMO) {
       const el = document.getElementById('feed-pill')!;
@@ -553,7 +559,7 @@ async function boot() {
       document.getElementById('feed-pill-text')!.textContent = 'Sample feed, not live';
       return;
     }
-    hud.pill(lastSnap, feedOk, lastOkAt);
+    hud.pill(lastSnap, fetchSt);
   };
   const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 
@@ -562,11 +568,9 @@ async function boot() {
     try {
       // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
       const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), LEAD_IDS);
-      feedOk = true;
-      uiFlags.feed = 'ok';
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
-      lastOkAt = officeNow();
+      setFetch(true);
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);
@@ -580,11 +584,11 @@ async function boot() {
       first = false;
     } catch (e) {
       if (e instanceof AuthError) { location.href = '/login'; return; }
-      feedOk = false;
       // Phase 1: a failed first poll is a connection problem, not a quiet office. Every label
       // says the feed hasn't loaded, never "Idle". Phase 1.1: no bot is sent anywhere either,
       // and `first` stays true so the first good poll places everyone at once, with no walk.
-      if (first) { uiFlags.feed = 'down'; refreshUI(); }
+      // A later failure keeps the last known state on screen and the pill says so, with its time.
+      if (setFetch(false)) refreshUI();
     }
     showWarning();
   };

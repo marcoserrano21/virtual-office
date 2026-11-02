@@ -5,14 +5,14 @@ import { formatET } from './scene/textures';
 import { ABOUT_ME } from './copy';
 import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
 import { etMidnight } from './time';
-import { feedKnown, filterOfKind, officeNow, summaryLine, type Filter } from './status-view';
+import { feedKnown, feedWords, filterOfKind, officeNow, summaryLine, cardText, relTime, type Filter, type FeedState } from './status-view';
+export { relTime };
 
 /**
- * Set by main: the demo has no real chats to open. feed (Phase 1): 'loading' until the
- * first poll answers, 'down' when the first poll failed (nothing is known yet, so no bot
- * is shown as idle), 'ok' once a snapshot arrived.
+ * Set by main: the demo has no real chats to open. feed (Phase 1.1): see FeedState in
+ * status-view.ts (unknown, error, stale, ok). lastOkAt: when the state last fetched OK.
  */
-export const uiFlags: { demo: boolean; feed: 'loading' | 'down' | 'ok' } = { demo: false, feed: 'loading' };
+export const uiFlags: { demo: boolean; feed: FeedState; lastOkAt: number | null } = { demo: false, feed: 'unknown', lastOkAt: null };
 
 // classify() wants midnight ET for "today"; that only changes once a day, so cache it.
 let dayKey = 0, dayStartMs = 0;
@@ -50,15 +50,15 @@ const STATE_COLOR: Record<string, string> = {
 
 /** Phase 1: the dot class for a bot, by what its status means now. */
 export function dotOf(a: BotAgent, now = officeNow()): string {
-  if (uiFlags.feed !== 'ok' && !uiFlags.demo) return 'none';
+  if (!feedKnown(uiFlags.feed, uiFlags.demo)) return 'none';
   const k = freshOf(a, now).kind;
   return k === 'none' || k === 'quiet' ? 'none' : k === 'history' ? 'idle' : k === 'stale' ? 'working' : a.eff.state;
 }
 
 /** The plain status words. Ages ride along on waiting, error, done and blocked. */
 export function stateLabel(a: BotAgent, now = officeNow()) {
-  if (uiFlags.feed === 'down') return 'Not loaded yet';
-  if (uiFlags.feed === 'loading' && !uiFlags.demo) return 'Loading';
+  const words = feedWords(uiFlags.feed, uiFlags.demo);
+  if (words) return words;
   const f = freshOf(a, now);
   switch (f.kind) {
     case 'none': return 'No update yet';
@@ -76,17 +76,6 @@ export function stateLabel(a: BotAgent, now = officeNow()) {
 
 export function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
-
-export function relTime(ms: number | null, now = officeNow()) {
-  if (!ms) return 'No update yet';
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 45) return 'just now';
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h} hr ago`;
-  return `${Math.round(h / 24)} days ago`;
 }
 
 // ---------- tags ----------
@@ -127,7 +116,7 @@ export class Tags {
     t.st = e.state; t.stale = e.stale; t.line = e.line; t.words = uiFlags.feed;
     t.expanded = expanded;
     const f = freshOf(a, now);
-    const known = uiFlags.feed === 'ok' || uiFlags.demo;
+    const known = feedKnown(uiFlags.feed, uiFlags.demo);
     t.el.dataset.state = known && !a.isLead && f.kind !== 'quiet' && f.kind !== 'none' ? a.eff.state : 'idle';
     t.el.dataset.fresh = known ? f.kind : 'none';
     t.el.dataset.level = String(f.level);
@@ -379,13 +368,14 @@ export class Card {
     const lineChanged = this.shownKey.split('|')[2] !== a.eff.line || this.shownKey === '';
     this.shownKey = key;
     this.el.setAttribute('aria-label', `${m.name}, ${stateLabel(a)}`);
-    const known = uiFlags.feed === 'ok' || uiFlags.demo;
+    const known = feedKnown(uiFlags.feed, uiFlags.demo);
     const f = freshOf(a);
     const waiting = known && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
     q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
-    q('[data-updated]').textContent = !known ? (uiFlags.feed === 'down' ? "Can't reach the office feed yet" : 'Loading the feed') : a.eff.updatedAt ? `Last update ${relTime(a.eff.updatedAt)}, ${formatET(a.eff.updatedAt)}` : 'This bot has never sent a status';
+    const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow() });
+    q('[data-updated]').textContent = ct.updated;
     const blocked = known && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;
     q('[data-ask]').innerHTML = waiting
@@ -394,12 +384,9 @@ export class Card {
     this.el.querySelector('a.btn')?.classList.toggle('warm', waiting);
     const sp = q('[data-speech]');
     sp.classList.toggle('empty', !a.eff.line);
-    // The note is the bot's real line, nothing else. Phase 1.1: no made-up activity (where an
-    // idle bot happens to stand is scenery, not something the bot said).
-    // A bot that never pushed, or a feed that never loaded, says exactly that.
-    const text = !known ? (uiFlags.feed === 'down' ? 'Not loaded yet.' : 'Loading.')
-      : f.kind === 'none' ? 'No update yet.'
-      : a.eff.line || 'No note.';
+    // The note is the bot's real line, nothing else (cardText in status-view.ts). Phase 1.1:
+    // no made-up activity; where an idle bot happens to stand is scenery, not a status.
+    const text = ct.note;
     if (this.typing) clearInterval(this.typing);
     this.typing = null;
     if (!lineChanged || reduceMotion()) { sp.textContent = text; return; }
@@ -519,7 +506,7 @@ export class Card {
 export function summaryText(agents: BotAgent[], now = officeNow()) {
   // Phase 1: counted by what the status means now (pure part in src/status-view.ts).
   const kinds = agents.filter((a) => !a.isLead).map((a) => freshOf(a, now).kind);
-  return summaryLine(TEAM.length - 1, kinds, uiFlags.feed, uiFlags.demo);
+  return summaryLine(TEAM.length - 1, kinds, uiFlags.feed, uiFlags.demo, uiFlags.lastOkAt);
 }
 
 /** 1.5.0: a chip for a meeting or handoff the bot really pushed (via the `with` field). */

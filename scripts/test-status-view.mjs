@@ -50,11 +50,12 @@ t('counts add up per chip, with a separate No update count', () => {
   assert.equal(Object.values(filterCounts(kinds, true)).reduce((a, b) => a + b, 0), OFFICE.length);
   assert.deepEqual(filterCounts([], true), { working: 0, waiting: 0, blocked: 0, error: 0, idle: 0, none: 0 });
 });
-t('no counts at all when the feed failed or is still loading', () => {
-  assert.equal(filterCounts(kinds, feedKnown('down', false)), null);
-  assert.equal(filterCounts(kinds, feedKnown('loading', false)), null);
-  assert.notEqual(filterCounts(kinds, feedKnown('loading', true)), null); // the demo always knows
+t('no counts at all when nothing has loaded (error) or is still loading (unknown)', () => {
+  assert.equal(filterCounts(kinds, feedKnown('error', false)), null);
+  assert.equal(filterCounts(kinds, feedKnown('unknown', false)), null);
+  assert.notEqual(filterCounts(kinds, feedKnown('unknown', true)), null); // the demo always knows
   assert.notEqual(filterCounts(kinds, feedKnown('ok', false)), null);
+  assert.notEqual(filterCounts(kinds, feedKnown('stale', false)), null); // last known state
 });
 t('index.html has one chip per filter, No update included', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -69,10 +70,10 @@ t('summary counts by meaning, error and waiting first, quiet and never apart', (
     '10 bots · 1 stuck · 1 waiting on you · 1 blocked · 2 working · 1 just finished · 2 idle · 1 no recent update · 1 no update yet');
   assert.equal(summaryLine(3, ['idle', 'idle', 'history'], 'ok', false), '3 bots · 3 idle');
 });
-t('summary says when the feed is down or loading, never "idle"', () => {
-  assert.equal(summaryLine(10, kinds, 'down', false), "10 bots · Can't reach the office feed. Retrying.");
-  assert.equal(summaryLine(10, kinds, 'loading', false), '10 bots · Connecting to the office feed…');
-  assert.match(summaryLine(10, kinds, 'loading', true), /stuck/);
+t('summary says when nothing loaded or it is still loading, never "idle"', () => {
+  assert.equal(summaryLine(10, kinds, 'error', false), "10 bots · Can't reach the office feed. Nothing has loaded yet. Retrying.");
+  assert.equal(summaryLine(10, kinds, 'unknown', false), '10 bots · Connecting to the office feed…');
+  assert.match(summaryLine(10, kinds, 'unknown', true), /stuck/);
 });
 
 // ---- needs you ----

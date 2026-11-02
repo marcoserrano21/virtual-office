@@ -10,7 +10,7 @@ import { formatET } from '../scene/textures';
 import { BUILT_WITH, CHANGELOG_URL } from '../copy';
 import { esc, relTime, stateLabel, freshOf, dotOf, uiFlags } from '../ui';
 import { urgencyCompare, ageLabel, agoLabel } from '../freshness';
-import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter } from '../status-view';
+import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter, type FetchStatus } from '../status-view';
 
 export type { Filter } from '../status-view';
 
@@ -243,10 +243,10 @@ export class Hud {
 
   // ---------- feed pill ----------
   /** Phase 1.1: the text comes from status-view's pillView, so node tests the exact words. */
-  pill(snap: Snapshot | null, reachable: boolean, lastOkAt: number | null, now = officeNow()) {
+  pill(snap: Snapshot | null, fetch: FetchStatus, now = officeNow()) {
     const el = $('feed-pill');
     const txt = $('feed-pill-text');
-    const { cls, msg, short } = pillView(snap ? snap.feed : null, reachable, lastOkAt, now);
+    const { cls, msg, short } = pillView(snap ? snap.feed : null, fetch, now);
     el.dataset.state = cls;
     el.dataset.short = short;
     if (txt.textContent !== msg) txt.textContent = msg;

@@ -4,10 +4,35 @@
 import { waitingQueue, type FreshKind, type Queued, type StatusLike } from './freshness.ts';
 import { formatET } from './time.ts';
 
-export type FeedState = 'loading' | 'down' | 'ok';
+/**
+ * Phase 1.1: what this page knows about the office feed, four distinct states.
+ * - unknown: nothing has loaded yet and no fetch has failed yet (first load running).
+ * - error: a fetch failed and nothing has ever loaded, so there is no state to show.
+ * - stale: the latest fetch failed, but an earlier one worked; the page shows that last known state.
+ * - ok: the latest fetch worked.
+ */
+export type FeedState = 'unknown' | 'error' | 'stale' | 'ok';
 
-/** True once something real is known: a snapshot arrived, or this is the demo build. */
-export const feedKnown = (feed: FeedState, demo: boolean) => feed === 'ok' || demo;
+/** True when there is real state to show: a snapshot arrived at some point, or this is the demo. */
+export const feedKnown = (feed: FeedState, demo: boolean) => demo || feed === 'ok' || feed === 'stale';
+
+/** The fetch record. lastOkAt is when /api/state last answered OK, on the office clock. */
+export interface FetchStatus { feed: FeedState; lastOkAt: number | null; lastFailAt: number | null }
+export const FETCH_START: FetchStatus = { feed: 'unknown', lastOkAt: null, lastFailAt: null };
+
+/** The next fetch record after one poll. Pure, so the poll sequence is testable. */
+export function onFetch(prev: FetchStatus, ok: boolean, at: number): FetchStatus {
+  if (ok) return { feed: 'ok', lastOkAt: at, lastFailAt: prev.lastFailAt };
+  return { feed: prev.lastOkAt == null ? 'error' : 'stale', lastOkAt: prev.lastOkAt, lastFailAt: at };
+}
+
+/** The status words while there is nothing to show, or null when there is. */
+export function feedWords(feed: FeedState, demo: boolean): string | null {
+  if (demo) return null;
+  if (feed === 'error') return 'Not loaded yet';
+  if (feed === 'unknown') return 'Loading';
+  return null;
+}
 
 // ---------- clock ----------
 // Ages are worked out against the server's clock, not the browser's. A laptop that runs a
@@ -25,6 +50,18 @@ export const clockSkew = () => skewMs;
 export const officeNow = (local = Date.now()) => local + skewMs;
 /** How long ago `at` was. A timestamp in the future counts as just now, never negative. */
 export const ageOf = (now: number, at: number) => Math.max(0, now - at);
+
+/** "just now", "5 min ago", "3 hr ago", "2 days ago". */
+export function relTime(ms: number | null, now: number) {
+  if (!ms) return 'No update yet';
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hr ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
 
 // ---------- filters ----------
 /**
@@ -56,10 +93,12 @@ export function filterCounts(kinds: FreshKind[], known: boolean): Record<Filter,
 
 // ---------- summary line ----------
 /** "8 bots · 1 stuck · 2 waiting on you · ...". kinds are the bots' kinds, Marco left out. */
-export function summaryLine(totalBots: number, kinds: FreshKind[], feed: FeedState, demo: boolean): string {
+export function summaryLine(totalBots: number, kinds: FreshKind[], feed: FeedState, demo: boolean, lastOkAt: number | null = null): string {
   const total = `${totalBots} bots`;
-  if (feed === 'down') return `${total} · Can't reach the office feed. Retrying.`;
-  if (feed === 'loading' && !demo) return `${total} · Connecting to the office feed…`;
+  if (!demo && feed === 'error') return `${total} · Can't reach the office feed. Nothing has loaded yet. Retrying.`;
+  if (!demo && feed === 'unknown') return `${total} · Connecting to the office feed…`;
+  // stale: the counts below are the last known state, and the line says so first.
+  const lead = !demo && feed === 'stale' ? `Can't reach the office feed. Last known state${lastOkAt != null ? ` from ${formatET(lastOkAt, false)}` : ''} · ` : '';
   // "Just finished" is today (ET) only, and bots that never pushed or went quiet for a
   // week are counted apart, never as idle.
   const c = { working: 0, waiting: 0, blocked: 0, error: 0, done: 0, idle: 0, quiet: 0, none: 0 };
@@ -77,7 +116,23 @@ export function summaryLine(totalBots: number, kinds: FreshKind[], feed: FeedSta
   if (c.idle) parts.push(`${c.idle} idle`);
   if (c.quiet) parts.push(`${c.quiet} no recent update`);
   if (c.none) parts.push(`${c.none} no update yet`);
-  return `${total} · ` + parts.join(' · ');
+  return `${total} · ${lead}` + parts.join(' · ');
+}
+
+// ---------- bot card ----------
+export interface CardText { updated: string; note: string }
+/**
+ * The card's "Last update" line and note. Only what the bot pushed: its line, or "No note."
+ * A bot that never pushed says so, and a feed with nothing loaded says that instead.
+ */
+export function cardText(v: { feed: FeedState; demo: boolean; updatedAt: number | null; line: string; now: number }): CardText {
+  if (!feedKnown(v.feed, v.demo)) {
+    return v.feed === 'error'
+      ? { updated: "Can't reach the office feed. Nothing has loaded yet.", note: 'Not loaded yet.' }
+      : { updated: 'Loading the feed', note: 'Loading.' };
+  }
+  if (v.updatedAt == null) return { updated: 'This bot has never sent a status', note: 'No update yet.' };
+  return { updated: `Last update ${relTime(v.updatedAt, v.now)}, ${formatET(v.updatedAt)}`, note: v.line || 'No note.' };
 }
 
 // ---------- needs you ----------
@@ -151,12 +206,17 @@ export const fetchedLabel = (lastOkAt: number | null, now: number) =>
  * office clock). It is a separate fact from lastPush: a good fetch says the page is up to
  * date, not that any bot is fresh.
  */
-export function pillView(feed: FeedInfo | null, reachable: boolean, lastOkAt: number | null, now: number): PillView {
-  const fetched = fetchedLabel(lastOkAt, now);
-  if (!reachable) {
-    return { cls: 'off', msg: `Can't reach the feed. Showing last known state.${fetched ? ` ${fetched}.` : ''}`, short: 'Feed offline' };
+export function pillView(feed: FeedInfo | null, fetch: FetchStatus, now: number): PillView {
+  const { lastOkAt } = fetch;
+  if (fetch.feed === 'error') {
+    return { cls: 'off', msg: "Can't reach the feed. Nothing has loaded yet. Retrying.", short: 'Feed offline' };
   }
-  if (!feed) return { cls: 'live', msg: 'Checking the feed…', short: 'Checking…' };
+  if (fetch.feed === 'stale') {
+    const from = lastOkAt != null ? ` from ${formatET(lastOkAt, ageOf(now, lastOkAt) > 20 * 3600000)}` : '';
+    return { cls: 'off', msg: `Can't reach the feed. Showing last known state${from}.`, short: 'Feed offline' };
+  }
+  if (fetch.feed === 'unknown' || !feed) return { cls: 'unknown', msg: 'Checking the feed…', short: 'Checking…' };
+  const fetched = fetchedLabel(lastOkAt, now);
   const last = feed.lastPush ?? null;
   const tail = fetched ? `. ${fetched}.` : '';
   if (feed.healthy && last) {
