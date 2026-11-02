@@ -47,7 +47,7 @@ Fixed one-minute windows in a `rate` table: status 30 a minute per bot, usage 10
 Bearer token or session, returns who's waiting on Marco oldest first with age and level. GET only: any other method on `/api/waiting` or `/api/state` is a 405 with `Allow: GET`. It sends `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, since the answer depends on who asks. It exists so a later routine can ping Marco in chat without loading the whole office. The routine itself isn't part of this slice.
 
 ### 11. Review fixes (Armin and Chrome)
-- **Midnight is DST safe.** `src/time.ts` works out the ET offset at the moment asked, so "today" starts at the right instant on the fall back and spring forward days. Tests cover Nov 1 and Mar 8, 2026.
+- **Midnight is DST safe.** `src/time.ts` uses the ET offset in effect at that date's midnight, so "today" starts at the right instant on the fall back and spring forward days. Tests cover Nov 1 and Mar 8, 2026.
 - **Thresholds are strict.** Waiting is flagged once it passes 4 hours and red once it passes 24. Working goes stale past 2 hours. The Live badge stays healthy up to and including 2 hours.
 - **Filter chips go by kind**: Working (a stale working bot stays here), Waiting, Blocked, Error, Idle (done and old done too), and a separate "No update" chip for never pushed or quiet for 7 days. No counts are shown while the feed is loading or down.
 - **Ages use the server's clock.** The browser keeps the offset between each snapshot's `now` and its own clock, so a laptop running fast or slow shows the same ages. A timestamp in the future counts as 0 old.
