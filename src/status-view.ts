@@ -1,7 +1,7 @@
 // Phase 1: the pure parts of what the HUD shows about statuses. Filter chips and their
 // counts, the summary line, the "Needs you" list and the server clock offset. No DOM and
 // no Three.js, so node runs the unit tests straight from this file (scripts/test-status-view.mjs).
-import { waitingQueue, type FreshKind, type Queued, type StatusLike } from './freshness.ts';
+import { waitingQueue, validTs, type FreshKind, type Queued, type StatusLike } from './freshness.ts';
 import { formatET } from './time.ts';
 
 /**
@@ -49,11 +49,13 @@ export const clockSkew = () => skewMs;
 /** The office's idea of now: the browser clock plus the last known offset. */
 export const officeNow = (local = Date.now()) => local + skewMs;
 /** How long ago `at` was. A timestamp in the future counts as just now, never negative. */
-export const ageOf = (now: number, at: number) => Math.max(0, now - at);
+/** Phase 1.1: 0 when either time is not a real timestamp, so a bad time never reads as an age. */
+export const ageOf = (now: number, at: number) => (validTs(now) && validTs(at) ? Math.max(0, now - at) : 0);
 
 /** "just now", "5 min ago", "3 hr ago", "2 days ago". */
 export function relTime(ms: number | null, now: number) {
-  if (!ms) return 'No update yet';
+  if (ms == null) return 'No update yet';
+  if (!validTs(ms) || !validTs(now)) return 'time unknown';
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 45) return 'just now';
   const m = Math.round(s / 60);
@@ -101,7 +103,7 @@ export function summaryLine(totalBots: number, kinds: FreshKind[], feed: FeedSta
   const lead = !demo && feed === 'stale' ? `Can't reach the office feed. Last known state${lastOkAt != null ? ` from ${formatET(lastOkAt, false)}` : ''} · ` : '';
   // "Just finished" is today (ET) only, and bots that never pushed or went quiet for a
   // week are counted apart, never as idle.
-  const c = { working: 0, waiting: 0, blocked: 0, error: 0, done: 0, idle: 0, quiet: 0, none: 0 };
+  const c = { working: 0, waiting: 0, blocked: 0, error: 0, done: 0, idle: 0, quiet: 0, unknown: 0, none: 0 };
   for (const k of kinds) {
     if (k === 'working' || k === 'stale') c.working++;
     else if (k === 'history') c.idle++;
@@ -115,6 +117,7 @@ export function summaryLine(totalBots: number, kinds: FreshKind[], feed: FeedSta
   if (c.done) parts.push(`${c.done} just finished`);
   if (c.idle) parts.push(`${c.idle} idle`);
   if (c.quiet) parts.push(`${c.quiet} no recent update`);
+  if (c.unknown) parts.push(`${c.unknown} update time unknown`);
   if (c.none) parts.push(`${c.none} no update yet`);
   return `${total} · ${lead}` + parts.join(' · ');
 }
@@ -131,7 +134,8 @@ export function cardText(v: { feed: FeedState; demo: boolean; updatedAt: number 
       ? { updated: "Can't reach the office feed. Nothing has loaded yet.", note: 'Not loaded yet.' }
       : { updated: 'Loading the feed', note: 'Loading.' };
   }
-  if (v.updatedAt == null) return { updated: 'This bot has never sent a status', note: 'No update yet.' };
+  if (v.updatedAt === null) return { updated: 'This bot has never sent a status', note: 'No update yet.' };
+  if (!validTs(v.updatedAt)) return { updated: 'Last update time unknown', note: v.line || 'No note.' };
   return { updated: `Last update ${relTime(v.updatedAt, v.now)}, ${formatET(v.updatedAt)}`, note: v.line || 'No note.' };
 }
 
@@ -148,8 +152,8 @@ export interface Needs { errors: NeedsError[]; queue: Queued[]; label: string }
 export function needsOf(rows: NeedsRow[], now: number, known: boolean): Needs {
   if (!known) return { errors: [], queue: [], label: '' };
   const errors = rows
-    .filter((r) => r.state === 'error' && r.updatedAt != null)
-    .map((r) => { const since = r.since ?? r.updatedAt!; return { botId: r.botId, since, ageMs: ageOf(now, since) }; })
+    .filter((r) => r.state === 'error' && validTs(r.updatedAt))
+    .map((r) => { const since = validTs(r.since) ? r.since : r.updatedAt!; return { botId: r.botId, since, ageMs: ageOf(now, since) }; })
     .sort((p, q) => q.since - p.since || (p.botId < q.botId ? -1 : p.botId > q.botId ? 1 : 0));
   const queue = waitingQueue(rows, now);
   const label = !errors.length && !queue.length ? ''
@@ -199,7 +203,7 @@ export interface PillView { cls: 'live' | 'quiet' | 'off' | 'unknown'; msg: stri
 const clockET = (ms: number) => formatET(ms, false).replace(/ ET$/, '');
 /** "Last fetched 3:12 PM ET": when this page last got a good answer from /api/state. */
 export const fetchedLabel = (lastOkAt: number | null, now: number) =>
-  lastOkAt == null ? '' : `Last fetched ${formatET(lastOkAt, ageOf(now, lastOkAt) > 20 * 3600000)}`;
+  !validTs(lastOkAt) ? '' : `Last fetched ${formatET(lastOkAt, ageOf(now, lastOkAt) > 20 * 3600000)}`;
 
 /**
  * The feed pill. `lastOkAt` is when this page last fetched the state successfully (the
@@ -212,12 +216,13 @@ export function pillView(feed: FeedInfo | null, fetch: FetchStatus, now: number)
     return { cls: 'off', msg: "Can't reach the feed. Nothing has loaded yet. Retrying.", short: 'Feed offline' };
   }
   if (fetch.feed === 'stale') {
-    const from = lastOkAt != null ? ` from ${formatET(lastOkAt, ageOf(now, lastOkAt) > 20 * 3600000)}` : '';
+    const from = validTs(lastOkAt) ? ` from ${formatET(lastOkAt, ageOf(now, lastOkAt) > 20 * 3600000)}` : '';
     return { cls: 'off', msg: `Can't reach the feed. Showing last known state${from}.`, short: 'Feed offline' };
   }
   if (fetch.feed === 'unknown' || !feed) return { cls: 'unknown', msg: 'Checking the feed…', short: 'Checking…' };
   const fetched = fetchedLabel(lastOkAt, now);
-  const last = feed.lastPush ?? null;
+  // Phase 1.1: a malformed lastPush or watchingSince counts as no time at all, never as live.
+  const last = validTs(feed.lastPush) ? feed.lastPush : null;
   const tail = fetched ? `. ${fetched}.` : '';
   if (feed.healthy && last) {
     const m = Math.floor(ageOf(now, last) / 60000);
@@ -227,7 +232,7 @@ export function pillView(feed: FeedInfo | null, fetch: FetchStatus, now: number)
       short: m < 1 ? 'Live, just now' : `Live, ${m}m ago`,
     };
   }
-  const since = last ?? feed.watchingSince;
+  const since = last ?? (validTs(feed.watchingSince) ? feed.watchingSince : null);
   return {
     cls: 'quiet',
     msg: (since ? `Feed quiet since ${formatET(since, ageOf(now, since) > 20 * 3600000)}` : 'Feed quiet, nothing heard yet') + tail,

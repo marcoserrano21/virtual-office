@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
-import { formatET } from './scene/textures';
 import { ABOUT_ME } from './copy';
 import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
 import { etMidnight } from './time';
@@ -52,7 +51,7 @@ const STATE_COLOR: Record<string, string> = {
 export function dotOf(a: BotAgent, now = officeNow()): string {
   if (!feedKnown(uiFlags.feed, uiFlags.demo)) return 'none';
   const k = freshOf(a, now).kind;
-  return k === 'none' || k === 'quiet' ? 'none' : k === 'history' ? 'idle' : k === 'stale' ? 'working' : a.eff.state;
+  return k === 'none' || k === 'quiet' || k === 'unknown' ? 'none' : k === 'history' ? 'idle' : k === 'stale' ? 'working' : a.eff.state;
 }
 
 /** The plain status words. Ages ride along on waiting, error, done and blocked. */
@@ -62,6 +61,7 @@ export function stateLabel(a: BotAgent, now = officeNow()) {
   const f = freshOf(a, now);
   switch (f.kind) {
     case 'none': return 'No update yet';
+    case 'unknown': return 'Update time unknown';
     case 'quiet': return 'No recent update';
     case 'stale': return 'Working (no update in 2+ hr)';
     case 'working': return 'Working';
@@ -117,14 +117,15 @@ export class Tags {
     t.expanded = expanded;
     const f = freshOf(a, now);
     const known = feedKnown(uiFlags.feed, uiFlags.demo);
-    t.el.dataset.state = known && !a.isLead && f.kind !== 'quiet' && f.kind !== 'none' ? a.eff.state : 'idle';
+    t.el.dataset.state = known && !a.isLead && f.kind !== 'quiet' && f.kind !== 'none' && f.kind !== 'unknown' ? a.eff.state : 'idle';
     t.el.dataset.fresh = known ? f.kind : 'none';
     t.el.dataset.level = String(f.level);
     t.el.dataset.stale = a.eff.stale ? '1' : '0';
     t.el.classList.toggle('expanded', expanded);
     const name = expanded ? m.name : m.shortName;
     let extra = '';
-    if (known && !expanded && !a.isLead) {
+    // Phase 1.1: an unreadable time is unknown, so no waiting, blocked or error cue either.
+    if (known && !expanded && !a.isLead && f.kind !== 'unknown') {
       // Phase 1: words on desktop, a glyph on a phone (style.css), so no state is color only.
       if (e.state === 'waiting') extra = `<span class="waiting">waiting on Marco, ${esc(ageLabel(f.ageMs))}</span><span class="cue" aria-hidden="true">?</span>`;
       else if (e.state === 'blocked') extra = `<span class="blocked">${blockedOnName(a) ? `blocked on ${esc(blockedOnName(a)!)}` : 'blocked'}</span><span class="cue" aria-hidden="true">⊘</span>`;
@@ -370,13 +371,14 @@ export class Card {
     this.el.setAttribute('aria-label', `${m.name}, ${stateLabel(a)}`);
     const known = feedKnown(uiFlags.feed, uiFlags.demo);
     const f = freshOf(a);
-    const waiting = known && a.eff.state === 'waiting';
+    const timeOk = f.kind !== 'unknown';
+    const waiting = known && timeOk && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
     q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow() });
     q('[data-updated]').textContent = ct.updated;
-    const blocked = known && a.eff.state === 'blocked';
+    const blocked = known && timeOk && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;
     q('[data-ask]').innerHTML = waiting
       ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}. Open the chat to approve or reply.</p>`

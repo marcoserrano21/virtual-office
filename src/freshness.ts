@@ -30,7 +30,7 @@ export const NO_RECENT_MS = 7 * DAY;
  *   quiet    working, waiting, done, idle or blocked with no push in 7 days ("No recent update").
  *            A waiting bot that went that quiet also leaves the waiting queue. Error stays exempt.
  */
-export type FreshKind = 'none' | 'working' | 'stale' | 'waiting' | 'blocked' | 'error' | 'done' | 'history' | 'idle' | 'quiet';
+export type FreshKind = 'none' | 'unknown' | 'working' | 'stale' | 'waiting' | 'blocked' | 'error' | 'done' | 'history' | 'idle' | 'quiet';
 
 export interface StatusLike {
   state: string;
@@ -49,16 +49,31 @@ export interface Freshness {
 }
 
 /** dayStart is midnight America/New_York for `now` (callers pass etMidnight(now)). */
+/**
+ * Phase 1.1: a usable epoch-ms timestamp. NaN, Infinity, strings, negatives, zero, missing
+ * values and anything past the Date range are not. Anything that fails this makes the
+ * status's kind 'unknown': never fresh, never working, never in the waiting queue.
+ */
+export function validTs(x: unknown): x is number {
+  return typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 8.64e15;
+}
+
+const UNKNOWN: Freshness = { kind: 'unknown', ageMs: null, level: 0 };
+
 export function classify(s: StatusLike, now: number, dayStart: number): Freshness {
-  if (s.updatedAt == null) return { kind: 'none', ageMs: null, level: 0 };
-  const since = s.since ?? s.updatedAt;
+  // null is the server's "this bot never pushed". Anything else that isn't a real time
+  // (undefined, NaN, a string, Infinity, a negative number) is unknown, not a fresh status.
+  if (s.updatedAt === null) return { kind: 'none', ageMs: null, level: 0 };
+  if (!validTs(s.updatedAt) || !validTs(now)) return UNKNOWN;
+  // A bad since falls back to the push time, the same as a row from before since existed.
+  const since = validTs(s.since) ? s.since : s.updatedAt;
   const inState = Math.max(0, now - since);
   const sincePush = Math.max(0, now - s.updatedAt);
   if (s.state === 'error') return { kind: 'error', ageMs: inState, level: 0 };
   if (sincePush > NO_RECENT_MS) return { kind: 'quiet', ageMs: sincePush, level: 0 };
   if (s.state === 'waiting') return { kind: 'waiting', ageMs: inState, level: waitingLevel(inState) };
   if (s.state === 'working') return { kind: sincePush > STALE_WORKING_MS ? 'stale' : 'working', ageMs: sincePush, level: 0 };
-  if (s.state === 'done') return { kind: since >= dayStart ? 'done' : 'history', ageMs: inState, level: 0 };
+  if (s.state === 'done') return validTs(dayStart) ? { kind: since >= dayStart ? 'done' : 'history', ageMs: inState, level: 0 } : UNKNOWN;
   if (s.state === 'blocked') return { kind: 'blocked', ageMs: inState, level: 0 };
   return { kind: 'idle', ageMs: sincePush, level: 0 };
 }
@@ -70,7 +85,7 @@ export function waitingLevel(ms: number): 0 | 1 | 2 {
 
 /** Short age: "just now", "12 min", "3 hr", "2 days". Floors, so 3h59m reads "3 hr". */
 export function ageLabel(ms: number | null): string {
-  if (ms == null) return '';
+  if (ms == null || typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
   if (ms < MIN) return 'just now';
   if (ms < HOUR) return `${Math.floor(ms / MIN)} min`;
   if (ms < 2 * DAY) return `${Math.floor(ms / HOUR)} hr`;
@@ -89,9 +104,9 @@ export interface Queued { botId: string; since: number; ageMs: number; level: 0 
  *  update" instead (Marco, Nov 2), so it drops out of here, like it does in classify. */
 export function waitingQueue(bots: (StatusLike & { botId: string })[], now: number): Queued[] {
   return bots
-    .filter((b) => b.state === 'waiting' && b.updatedAt != null && now - b.updatedAt <= NO_RECENT_MS)
+    .filter((b) => b.state === 'waiting' && validTs(b.updatedAt) && validTs(now) && now - b.updatedAt <= NO_RECENT_MS)
     .map((b) => {
-      const since = b.since ?? b.updatedAt!;
+      const since = validTs(b.since) ? b.since : b.updatedAt!;
       const ageMs = Math.max(0, now - since);
       return { botId: b.botId, since, ageMs, level: waitingLevel(ageMs) };
     })
@@ -102,7 +117,7 @@ export function waitingQueue(bots: (StatusLike & { botId: string })[], now: numb
  * List order: errors first (newest first, they stay on top until replaced), then waiting
  * oldest first, then blocked, stale, working, done today, and everything quiet last.
  */
-const RANK: Record<FreshKind, number> = { error: 0, waiting: 1, blocked: 2, stale: 3, working: 4, done: 5, history: 6, idle: 7, quiet: 8, none: 9 };
+const RANK: Record<FreshKind, number> = { error: 0, waiting: 1, blocked: 2, stale: 3, working: 4, done: 5, history: 6, idle: 7, quiet: 8, unknown: 9, none: 10 };
 export function urgencyCompare(a: { f: Freshness; since: number; botId?: string }, b: { f: Freshness; since: number; botId?: string }): number {
   const r = RANK[a.f.kind] - RANK[b.f.kind];
   if (r) return r;

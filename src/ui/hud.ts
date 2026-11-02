@@ -9,7 +9,7 @@ import type { LightMode } from '../scene/lighting';
 import { formatET } from '../scene/textures';
 import { BUILT_WITH, CHANGELOG_URL } from '../copy';
 import { esc, relTime, stateLabel, freshOf, dotOf, uiFlags } from '../ui';
-import { urgencyCompare, ageLabel, agoLabel } from '../freshness';
+import { urgencyCompare, ageLabel, agoLabel, validTs } from '../freshness';
 import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter, type FetchStatus } from '../status-view';
 
 export type { Filter } from '../status-view';
@@ -267,7 +267,7 @@ export class Hud {
       const a = this.byId.get(h.botId);
       const name = a ? a.member.shortName : 'A bot';
       return `<li><button type="button" data-bot="${esc(h.botId)}">
-        <time datetime="${new Date(h.at).toISOString()}">${esc(clock(h.at))}</time>
+        <time${validTs(h.at) ? ` datetime="${new Date(h.at).toISOString()}"` : ''}>${esc(clock(h.at))}</time>
         <span class="dot s-${h.state}" aria-hidden="true"></span>
         <span class="what"><b>${esc(name)}</b> ${VERB[h.state]}${h.line ? `<span class="ln">${esc(h.line)}</span>` : ''}</span>
       </button></li>`;
@@ -281,7 +281,7 @@ export class Hud {
     if (key === this.rosterKey) return;
     this.rosterKey = key;
     // Phase 1: errors on top, then waiting oldest first, then blocked, stale, working, done today, quiet last.
-    const rank = (a: BotAgent) => ({ f: freshOf(a, now), since: a.eff.since ?? a.eff.updatedAt ?? 0, botId: a.member.botId });
+    const rank = (a: BotAgent) => ({ f: freshOf(a, now), since: validTs(a.eff.since) ? a.eff.since : validTs(a.eff.updatedAt) ? a.eff.updatedAt : 0, botId: a.member.botId });
     const list = this.agents.slice().sort((p, q) => (p.isLead ? -1 : q.isLead ? 1 : urgencyCompare(rank(p), rank(q))));
     $('roster-list').innerHTML = list.map((a) => {
       const m = a.member;

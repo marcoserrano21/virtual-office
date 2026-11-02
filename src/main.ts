@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { TEAM, ROSTER, LEAD_IDS } from './team';
-import { STALE_WORKING_MS } from './freshness';
+import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
@@ -533,7 +533,7 @@ async function boot() {
       const gather = a.isLead ? null : plan.get(a.member.botId) ?? null;
       const changed = !was || was.state !== eff.state || was.updatedAt !== eff.updatedAt || was.line !== eff.line || was.stale !== eff.stale;
       if (!changed && !instant && sameGather(a.gatherPlan, gather)) continue;
-      const fresh = eff.state === 'done' && !!eff.updatedAt && serverNow - eff.updatedAt < FRESH_DONE_MS && (!was || was.updatedAt !== eff.updatedAt);
+      const fresh = eff.state === 'done' && validTs(eff.updatedAt) && validTs(serverNow) && serverNow - eff.updatedAt < FRESH_DONE_MS && (!was || was.updatedAt !== eff.updatedAt);
       a.apply(eff, { instant, fresh, gather });
       if (fresh && !instant && was && was.state !== 'done') celebrate(a.member.botId);
     }
@@ -601,7 +601,7 @@ async function boot() {
     if (sim.running || document.hidden) return;
     const now = officeNow();
     for (const [id, e] of real) {
-      if (e.state === 'working' && !e.stale && e.updatedAt && now - e.updatedAt > STALE_WORKING_MS) {
+      if (e.state === 'working' && !e.stale && validTs(e.updatedAt) && now - e.updatedAt > STALE_WORKING_MS) {
         e.stale = true;
         byId.get(id)?.apply({ ...e });
       }
