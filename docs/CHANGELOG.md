@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.1, Nov 2, 2026
+## 1.6.1, Nov 2, 2026 (deployed Nov 2, 2026, 5:32 PM ET, Cloudflare version 7c1228a0-1719-44ea-ab9e-54ed8c94a7ca)
 Phase 1.1: closes the gaps left in 1.6.0's freshness work. The office never shows a guess as fact, and it says how old its own data is.
 
 ### Fixed
