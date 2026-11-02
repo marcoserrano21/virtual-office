@@ -4,7 +4,7 @@ import { etMidnight } from '../src/time';
 import { classify, waitingQueue, type Queued } from '../src/freshness';
 import type { With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
-import { nextSince, rowSince, feedHealth } from './feed';
+import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 
 // Phase 1: Marco is not a bot. Old 'marco' status and history rows from before pushes for
@@ -227,7 +227,6 @@ export class OfficeState extends DurableObject<Env> {
     const lastUsagePush = numOrNull(this.getMeta('lastUsagePush'));
     const lastHeartbeat = numOrNull(this.getMeta('lastHeartbeat'));
     const watchingSince = numOrNull(this.getMeta('watchingSince')) ?? now;
-    const { lastPush, silentForMs, healthy } = feedHealth(bots, watchingSince, now);
     const history = this.sql
       .exec<{ bot_id: string; state: string; from_state: string | null; line: string; at: number }>(
         `SELECT bot_id, state, from_state, line, at FROM history WHERE ${NOT_LEAD} ORDER BY id DESC LIMIT ?`, ...LEADS, FEED_ITEMS)
@@ -251,7 +250,7 @@ export class OfficeState extends DurableObject<Env> {
       today,
       historySince: numOrNull(this.getMeta('historySince')),
       usage: usageRaw ? (JSON.parse(usageRaw) as UsageReading) : null,
-      feed: { lastPush, lastUsagePush, lastHeartbeat, watchingSince, silentForMs, healthy },
+      feed: feedOf({ bots, watchingSince, lastUsagePush, lastHeartbeat }, now),
     };
   }
 

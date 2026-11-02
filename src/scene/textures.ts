@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { Zone } from './layout';
+import { formatET } from '../time';
+// Moved to time.ts in 1.1 so node can test the pill text; re-exported for the old callers.
+export { formatET };
 
 export let MAX_ANISO = 1;
 /** Pixels per world unit for rug textures. Set from the quality tier before the world is built. */
@@ -594,21 +597,8 @@ const EXTRA: Record<string, Painter> = {
   },
 };
 
-const ET = 'America/New_York';
 
 export interface UsageData { percentLeft: number; resetsAt: number; readAt: number }
-
-export function formatET(ms: number, withDay = true): string {
-  const f = new Intl.DateTimeFormat('en-US', {
-    timeZone: ET,
-    weekday: withDay ? 'short' : undefined,
-    month: withDay ? 'short' : undefined,
-    day: withDay ? 'numeric' : undefined,
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `${f.format(new Date(ms))} ET`;
-}
 
 /** Today's counts by state, as short bot names. */
 export interface TodayNames { done: string[]; waiting: string[]; error: string[] }

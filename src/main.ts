@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 import { TEAM, ROSTER, LEAD_IDS } from './team';
-import { STALE_WORKING_MS } from './freshness';
+import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
@@ -17,7 +17,7 @@ import { planGatherings, parseWith, formatWith, type Gathering, type With } from
 import { Lighting, type LightMode } from './scene/lighting';
 import { DoneGlow, WaitMarkers } from './scene/effects';
 import { Hud, type Filter } from './ui/hud';
-import { officeNow, setServerClock, withoutLeads } from './status-view';
+import { officeNow, setServerClock, withoutLeads, onFetch, FETCH_START, type FetchStatus } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
 import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
@@ -533,15 +533,24 @@ async function boot() {
       const gather = a.isLead ? null : plan.get(a.member.botId) ?? null;
       const changed = !was || was.state !== eff.state || was.updatedAt !== eff.updatedAt || was.line !== eff.line || was.stale !== eff.stale;
       if (!changed && !instant && sameGather(a.gatherPlan, gather)) continue;
-      const fresh = eff.state === 'done' && !!eff.updatedAt && serverNow - eff.updatedAt < FRESH_DONE_MS && (!was || was.updatedAt !== eff.updatedAt);
+      const fresh = eff.state === 'done' && validTs(eff.updatedAt) && validTs(serverNow) && serverNow - eff.updatedAt < FRESH_DONE_MS && (!was || was.updatedAt !== eff.updatedAt);
       a.apply(eff, { instant, fresh, gather });
       if (fresh && !instant && was && was.state !== 'done') celebrate(a.member.botId);
     }
     refreshUI();
   };
 
-  let feedOk = true;
   let lastSnap: Snapshot | null = null;
+  // Phase 1.1: unknown, error, stale or ok, plus when the state last fetched OK (office
+  // clock). lastOkAt is its own fact: it never stands in for a bot's lastPush or the heartbeat.
+  let fetchSt: FetchStatus = FETCH_START;
+  const setFetch = (ok: boolean) => {
+    const was = fetchSt.feed;
+    fetchSt = onFetch(fetchSt, ok, officeNow());
+    uiFlags.feed = fetchSt.feed;
+    uiFlags.lastOkAt = fetchSt.lastOkAt;
+    return was !== fetchSt.feed;
+  };
   const showWarning = () => {
     if (DEMO) {
       const el = document.getElementById('feed-pill')!;
@@ -550,7 +559,7 @@ async function boot() {
       document.getElementById('feed-pill-text')!.textContent = 'Sample feed, not live';
       return;
     }
-    hud.pill(lastSnap, feedOk);
+    hud.pill(lastSnap, fetchSt);
   };
   const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 
@@ -559,10 +568,9 @@ async function boot() {
     try {
       // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
       const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), LEAD_IDS);
-      feedOk = true;
-      uiFlags.feed = 'ok';
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
+      setFetch(true);
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);
@@ -576,10 +584,11 @@ async function boot() {
       first = false;
     } catch (e) {
       if (e instanceof AuthError) { location.href = '/login'; return; }
-      feedOk = false;
-      // Phase 1: a failed first poll is a connection problem, not a quiet office. Bots still
-      // need a spot on the floor, but every label says the feed hasn't loaded, never "Idle".
-      if (first) { first = false; uiFlags.feed = 'down'; agents.forEach((a) => a.apply(idle(), { instant: true })); refreshUI(); }
+      // Phase 1: a failed first poll is a connection problem, not a quiet office. Every label
+      // says the feed hasn't loaded, never "Idle". Phase 1.1: no bot is sent anywhere either,
+      // and `first` stays true so the first good poll places everyone at once, with no walk.
+      // A later failure keeps the last known state on screen and the pill says so, with its time.
+      if (setFetch(false)) refreshUI();
     }
     showWarning();
   };
@@ -592,7 +601,7 @@ async function boot() {
     if (sim.running || document.hidden) return;
     const now = officeNow();
     for (const [id, e] of real) {
-      if (e.state === 'working' && !e.stale && e.updatedAt && now - e.updatedAt > STALE_WORKING_MS) {
+      if (e.state === 'working' && !e.stale && validTs(e.updatedAt) && now - e.updatedAt > STALE_WORKING_MS) {
         e.stale = true;
         byId.get(id)?.apply({ ...e });
       }

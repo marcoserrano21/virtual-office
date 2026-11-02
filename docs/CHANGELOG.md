@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.1, Nov 2, 2026
+Phase 1.1: closes the gaps left in 1.6.0's freshness work. The office never shows a guess as fact, and it says how old its own data is.
+
+### Fixed
+- **No made-up break text.** Bot cards no longer show break lines nobody pushed. If the first poll fails, bots no longer walk to break spots as if they were idle.
+- **Last fetched.** The Live pill now says when the page last got the state ("Last fetched 5:07 PM ET"), separate from when a bot last pushed.
+- **Three feed states, not one.** Loading (first fetch still out), can't reach the feed with nothing loaded yet, and can't reach the feed while showing the last known state from a given time. Each has its own pill, summary and card text.
+- **Bad timestamps.** A malformed or missing time now counts as unknown. It is never treated as fresh or working, and it never makes the feed look live.
+
+### Tests
+- New `scripts/test-phase11.mjs` (19 tests, part of `test:unit`): usage and cron don't count as bot pushes, failed first poll, error replaced by a newer state, malformed times, a bot that never pushed.
+- `scripts/test-local-api.mjs` now has 17 checks (3 new): a never-pushed bot, a usage push plus the cron leaving bot times alone, and an error replaced by working.
+
+### Kept as is (Marco's call, Nov 2)
+- All six items that rode along in 1.6.0 stay: Marco's 403, the rate limits, the roster changes, the Needs you banner, `GET /api/waiting` and the filter chips.
+- The waiting-on-Marco routine is live and reads `GET /api/waiting`.
+- Waiting still fades to "No recent update" after 7 days with no push.
+
 ## 1.6.0, Nov 2, 2026 (deployed Nov 2, 2026, 4:50 PM ET, Cloudflare version 046f4b5d-de5d-462b-90b9-4df5907500c6)
 Phase 1, first slice: status freshness and trust. The office says how old every status is, who's waiting on me and for how long, and never shows a guess as fact.
 

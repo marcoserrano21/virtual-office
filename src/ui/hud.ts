@@ -9,8 +9,8 @@ import type { LightMode } from '../scene/lighting';
 import { formatET } from '../scene/textures';
 import { BUILT_WITH, CHANGELOG_URL } from '../copy';
 import { esc, relTime, stateLabel, freshOf, dotOf, uiFlags } from '../ui';
-import { urgencyCompare, ageLabel, agoLabel } from '../freshness';
-import { feedKnown, filterCounts, needsOf, officeNow, ageOf, type Filter } from '../status-view';
+import { urgencyCompare, ageLabel, agoLabel, validTs } from '../freshness';
+import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter, type FetchStatus } from '../status-view';
 
 export type { Filter } from '../status-view';
 
@@ -242,32 +242,11 @@ export class Hud {
   }
 
   // ---------- feed pill ----------
-  pill(snap: Snapshot | null, reachable: boolean, now = officeNow()) {
+  /** Phase 1.1: the text comes from status-view's pillView, so node tests the exact words. */
+  pill(snap: Snapshot | null, fetch: FetchStatus, now = officeNow()) {
     const el = $('feed-pill');
     const txt = $('feed-pill-text');
-    let cls = 'live', msg = '', short = '';
-    if (!reachable) {
-      cls = 'off';
-      msg = "Can't reach the feed. Showing last known state.";
-      short = 'Feed offline';
-    } else if (snap) {
-      // Phase 1: Live means a bot pushed a status. Usage readings and the cron heartbeat
-      // prove the worker is up, not that any bot is talking, so they don't count here.
-      const last = snap.feed.lastPush ?? null;
-      if (snap.feed.healthy && last) {
-        const m = Math.floor(ageOf(now, last) / 60000);
-        msg = m < 1 ? 'Live, last update just now' : `Live, last update ${m}m ago`;
-        short = m < 1 ? 'Live, just now' : `Live, ${m}m ago`;
-      } else {
-        cls = 'quiet';
-        const since = last ?? snap.feed.watchingSince;
-        msg = since ? `Feed quiet since ${formatET(since, ageOf(now, since) > 20 * 3600000)}` : 'Feed quiet, nothing heard yet';
-        short = since ? `Quiet since ${clock(since)}` : 'Feed quiet';
-      }
-    } else {
-      msg = 'Checking the feed…';
-      short = 'Checking…';
-    }
+    const { cls, msg, short } = pillView(snap ? snap.feed : null, fetch, now);
     el.dataset.state = cls;
     el.dataset.short = short;
     if (txt.textContent !== msg) txt.textContent = msg;
@@ -288,7 +267,7 @@ export class Hud {
       const a = this.byId.get(h.botId);
       const name = a ? a.member.shortName : 'A bot';
       return `<li><button type="button" data-bot="${esc(h.botId)}">
-        <time datetime="${new Date(h.at).toISOString()}">${esc(clock(h.at))}</time>
+        <time${validTs(h.at) ? ` datetime="${new Date(h.at).toISOString()}"` : ''}>${esc(clock(h.at))}</time>
         <span class="dot s-${h.state}" aria-hidden="true"></span>
         <span class="what"><b>${esc(name)}</b> ${VERB[h.state]}${h.line ? `<span class="ln">${esc(h.line)}</span>` : ''}</span>
       </button></li>`;
@@ -302,7 +281,7 @@ export class Hud {
     if (key === this.rosterKey) return;
     this.rosterKey = key;
     // Phase 1: errors on top, then waiting oldest first, then blocked, stale, working, done today, quiet last.
-    const rank = (a: BotAgent) => ({ f: freshOf(a, now), since: a.eff.since ?? a.eff.updatedAt ?? 0, botId: a.member.botId });
+    const rank = (a: BotAgent) => ({ f: freshOf(a, now), since: validTs(a.eff.since) ? a.eff.since : validTs(a.eff.updatedAt) ? a.eff.updatedAt : 0, botId: a.member.botId });
     const list = this.agents.slice().sort((p, q) => (p.isLead ? -1 : q.isLead ? 1 : urgencyCompare(rank(p), rank(q))));
     $('roster-list').innerHTML = list.map((a) => {
       const m = a.member;
