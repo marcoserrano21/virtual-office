@@ -41,10 +41,9 @@ Kept in the office Durable Object (`rate` table, `worker/rate-limit.ts`), so the
 | Endpoint | Limit |
 | --- | --- |
 | `POST /api/status` | 30 a minute per bot |
-| `POST /api/status` | 30 x bots x 1.5 a minute for the whole office, from the roster (1,170 for 26 bots). Can't fire as built, see below |
 | `POST /api/usage` | 10 a minute |
 
-The per-bot limit is the real control, and it's what limits a leaked token: 30 a minute per bot id, so 780 a minute at most even across all 26 ids. The office cap can't fire as built, since every bot at its full 30 comes to 780, under the 1,170 cap, and the cap grows with the roster. Dropping it or keeping it as a no-op backstop is an open decision for Marco. Over the limit is a 429 with a `Retry-After` header in seconds. A real bot sends a few statuses per task and a keepalive about once an hour, so it never gets close. The limits are there to stop a looping bot or a leaked token from flooding the office. Login has its own limit (below).
+The per-bot limit is the real control, and it's what limits a leaked token: 30 a minute per bot id, so 780 a minute at most even across all 26 ids. There is no office-wide cap (dropped in 1.6.0, Marco's call on Nov 2): the last one, 1,170 a minute, could never fire. Over the limit is a 429 with a `Retry-After` header in seconds. A real bot sends a few statuses per task and a keepalive about once an hour, so it never gets close. The limits are there to stop a looping bot or a leaked token from flooding the office. Login has its own limit (below).
 
 ## Read only endpoint
 - `GET /api/waiting` (Phase 1) lists who's waiting on Marco, oldest first: bot id, name, line, start time, age, level. It accepts the bot bearer token or a logged in session, changes nothing, and is not rate limited. GET only (other methods get a 405 with `Allow: GET`, same for `/api/state`), and it sends `Cache-Control: private, no-store` with `Vary: Cookie, Authorization`. It shows the same lines the office already shows, nothing more.

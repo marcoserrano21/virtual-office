@@ -16,7 +16,7 @@ The office's one rule is that it never fakes status. But up to 1.5.1 it could st
 | working goes stale | 2 hours with no push | Bots move to an hourly keepalive. Two hours allows one missed keepalive before the office calls it. |
 | waiting flagged | 4 hours | Half a working day without an answer is worth a nudge. |
 | waiting red | 24 hours | A full day is clearly overdue. |
-| No recent update | 7 days | A week of silence means the status is history, not news. Not applied to waiting or error, which stay until replaced. |
+| No recent update | 7 days | A week of silence means the status is history, not news. Applies to waiting too (Marco, Nov 2): a waiting bot with no push in 7 days says "No recent update" and leaves the banner and `/api/waiting`. Not applied to error, which stays until replaced. |
 | done | today in ET only | Yesterday's done isn't news today. Older ones say "Done before today". |
 | Live badge | a bot pushed in the last 2 hours | Matches the stale rule. |
 
@@ -41,7 +41,7 @@ Waiting moved from a gold close to Marco's own color to amber orange (`#b86e14`,
 His id gets a 403 on `POST /api/status`. He's a person, his status is never pushed, and the shared bot token shouldn't be able to fake him.
 
 ### 9. Rate limits in the Durable Object
-Fixed one-minute windows in a `rate` table: status 30 a minute per bot, usage 10 a minute, 429 with `Retry-After`. The per-bot limit is the real control, and it's also what limits a leaked token: 30 a minute for each bot id it uses, so at most 30 x 26 = 780 a minute across the whole roster. There is also an office-wide cap, computed from the roster as per bot x bots x 1.5 (30 x 26 x 1.5 = 1,170 a minute today). It started as a flat 300, which is less than 26 bots x 30, and Chrome reproduced Lelouch getting a 429 while under his own 30. Being honest about the new number: as built, it can't fire. Every bot maxing out comes to 780, which is under 1,170, and the cap grows with the roster, so it stays out of reach. It adds nothing a leaked token would notice. Whether to drop it or keep it as a no-op backstop is open for Marco (below). In the DO so every Worker instance shares the count. Checked after auth and validation, so bad requests don't burn a bot's budget. Real bots send a few pushes per task, so these only bite on a loop or a leaked token. `STATUS_TOKEN` stays as is; per-bot tokens are still in RECOMMENDATIONS.
+Fixed one-minute windows in a `rate` table: status 30 a minute per bot, usage 10 a minute, 429 with `Retry-After`. The per-bot limit is the real control, and it's also what limits a leaked token: 30 a minute for each bot id it uses, so at most 30 x 26 = 780 a minute across the whole roster. There is no office-wide cap. One started as a flat 300, which is less than 26 bots x 30, and Chrome reproduced Lelouch getting a 429 while under his own 30. It was then sized from the roster as per bot x bots x 1.5 (1,170 for 26), but that could never fire, since every bot at its full 30 comes to 780. Marco decided on Nov 2 to drop it. In the DO so every Worker instance shares the count. Checked after auth and validation, so bad requests don't burn a bot's budget. Real bots send a few pushes per task, so these only bite on a loop or a leaked token. `STATUS_TOKEN` stays as is; per-bot tokens are still in RECOMMENDATIONS.
 
 ### 10. `/api/waiting` is read only
 Bearer token or session, returns who's waiting on Marco oldest first with age and level. GET only: any other method on `/api/waiting` or `/api/state` is a 405 with `Allow: GET`. It sends `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, since the answer depends on who asks. It exists so a later routine can ping Marco in chat without loading the whole office. The routine itself isn't part of this slice.
@@ -55,11 +55,10 @@ Bearer token or session, returns who's waiting on Marco oldest first with age an
 - **Marco is filtered on the read side.** Old 'marco' status and history rows from before the 403 stay in storage (nothing is purged) but are skipped wherever statuses are read: the status rows, the done list, the history feed, `/api/waiting`, and the Live/lastPush check on the server, and again in the browser before the needs banner, chips and summary counts.
 - **Migrations check first.** `PRAGMA table_info` is read before each `ALTER TABLE`, instead of swallowing the error. When `since_` is added, each existing row gets the time of its bot's newest history row, if that row is for the state the bot is in now, and `updated_at` otherwise (newest row is another state, was pruned, or is after the last update). History only gets a row on a change of state, never on a keepalive, so this is the start of the current unbroken run. Tested locally on a temp port and folder: on master's code, Denji pushed waiting and then a waiting keepalive, and Kurapika went waiting, working, waiting, then a keepalive. After starting this branch on the same folder, `/api/waiting` gave Denji's first push and Kurapika's second waiting push as `since`, not the keepalives, and a keepalive after the upgrade kept it.
 
-## Open for Marco
-These are left as they are until you decide.
-- **5b. Waiting and error never get "No recent update".** The 7-day rule skips both. For error that fits "error stays on top until replaced". For waiting it means a request you never answered stays in the banner forever, which I think is right, but it needs your OK.
-- **5c. A done sent again today after a done yesterday.** Same state, so it keeps yesterday's start time and shows "Done before today", not "Done". A bot that finishes a second task should probably send a fresh done after some other state, or we reset the start on every done. Your call.
-- **R2. The office rate cap can't fire as built.** Per-bot totals max out at 780 a minute and the cap is 1,170 and grows with the roster. Options: drop it, or keep it as a no-op backstop. No code change until you pick.
+## Marco decided, Nov 2
+- **5b. Waiting gets "No recent update" after 7 days too.** A waiting bot with no push in 7 days (keepalives count as pushes) shows "No recent update" and drops out of the needs banner and `/api/waiting`. Error stays exempt and stays on top until replaced.
+- **5c. A done re-sent today after a done yesterday keeps yesterday's time.** Same state, so the start stays yesterday and it shows "Done before today". To count as done today, a bot sends some other state first. Kept as built.
+- **R2. The office-wide rate cap is dropped.** Status is limited only per bot (30 a minute), usage stays 10 a minute.
 
 ## Later
 Not in this slice, noted from Chrome's review:

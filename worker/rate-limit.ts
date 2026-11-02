@@ -12,31 +12,22 @@ export const WINDOW_MS = 60 * 1000;
 /** Bots on the roster, Marco left out. 26 today. */
 export const BOT_COUNT = TEAM.filter((m) => !m.lead).length;
 const STATUS_PER_BOT = 30;
-/** Office cap headroom over every bot using its full allowance at once. */
-export const OFFICE_HEADROOM = 1.5;
-
 /**
- * POST /api/status: 30 a minute per bot is the real control, and it's what limits a leaked
- * token too (30 per bot id, so 780 a minute at most across all 26). The office cap is per
- * bot x bots x 1.5, from the roster (30 x 26 x 1.5 = 1,170 today). It used to be a flat 300,
- * which a busy minute across the team could hit, so a bot well under its own 30 got a 429.
- * As built it can't fire: all bots at full rate is 780, under 1,170, and it grows with the
- * roster. Dropping it or keeping it as a no-op backstop is open for Marco (ADR 0003).
+ * POST /api/status: 30 a minute per bot. This is also what limits a leaked token: 30 per bot
+ * id, so 780 a minute at most across all 26. There is no office-wide cap (Marco, Nov 2). The
+ * last one, per bot x bots x 1.5, could never fire, and a flat 300 before it 429'd bots that
+ * were under their own 30.
  * POST /api/usage: 10 a minute.
  * A bot sends a few statuses per task and one keepalive an hour, so a real bot never
  * gets near these. They only stop a loop or a leaked token from flooding the office.
  */
 export const LIMITS = {
   statusPerBot: STATUS_PER_BOT,
-  statusAll: Math.ceil(BOT_COUNT * STATUS_PER_BOT * OFFICE_HEADROOM),
   usage: 10,
 } as const;
 
 export function statusRules(botId: string): Rule[] {
-  return [
-    { key: `status:${botId}`, max: LIMITS.statusPerBot, windowMs: WINDOW_MS },
-    { key: 'status:*', max: LIMITS.statusAll, windowMs: WINDOW_MS },
-  ];
+  return [{ key: `status:${botId}`, max: LIMITS.statusPerBot, windowMs: WINDOW_MS }];
 }
 export const usageRules: Rule[] = [{ key: 'usage', max: LIMITS.usage, windowMs: WINDOW_MS }];
 

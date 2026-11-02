@@ -59,10 +59,10 @@ scripts/status.sh <botId> waiting "Draft ready for review" "handoff:<managerBotI
 The thresholds live in `src/freshness.ts`, shared by the Worker and the browser. Why these numbers: `docs/decisions/0003-status-freshness.md`.
 
 - `working` with no push for 2 hours is stale: "Working (no update in 2+ hr)", and the bot goes back to the lounge. Resend `working` about once an hour on long jobs. Same line is fine.
-- `waiting` never goes stale. Its age counts from when the bot first went waiting (resending `waiting` keeps that start). Flagged past 4 hours, red past 24.
+- `waiting` never goes stale. Its age counts from when the bot first went waiting (resending `waiting` keeps that start). Flagged past 4 hours, red past 24. With no push at all in 7 days it says "No recent update" and leaves the needs banner and `/api/waiting`, so keep resending `waiting` about once an hour while you wait.
 - `error` is urgent right away and stays on top until a newer push replaces it.
-- `done` counts for today only, midnight to midnight Eastern. Older ones say "Done before today".
-- Anything other than waiting or error with no push in 7 days says "No recent update".
+- `done` counts for today only, midnight to midnight Eastern. Older ones say "Done before today". A `done` re-sent today after a `done` yesterday keeps yesterday's start, so it still says "Done before today". To finish a new task, send `working` first, then `done`.
+- Anything but error with no push in 7 days says "No recent update", waiting included.
 - A bot that never pushed says "No update yet". If the page can't load the feed on its first try, it says so ("Can't reach the office feed. Retrying.") instead of showing everyone idle.
 - List order: error (newest first), waiting (oldest first), blocked, stale, working, done today, then the rest.
 

@@ -77,8 +77,8 @@ t('future timestamps (clock skew) count as 0 age, never negative', () => {
   assert.equal(q[0].ageMs, 0);
   assert.equal(ageLabel(0), 'just now');
 });
-t('waiting and error never fade to "no recent update"', () => {
-  assert.equal(k({ state: 'waiting', updatedAt: at(9 * DAY) }), 'waiting');
+t('error never fades to "no recent update", waiting does after 7 days (Marco, Nov 2)', () => {
+  assert.equal(k({ state: 'waiting', updatedAt: at(9 * DAY) }), 'quiet');
   assert.equal(k({ state: 'error', updatedAt: at(9 * DAY) }), 'error');
 });
 t('error stays error however old', () => {
@@ -132,11 +132,28 @@ t('a done from 11:30 pm the night before spring forward is not today', () => {
   const noon = Date.UTC(2026, 2, 8, 16);
   assert.equal(classify({ state: 'done', updatedAt: d, since: d }, noon, etMidnight(noon)).kind, 'history');
 });
-t('no recent update after 7 days for working, done, idle and blocked', () => {
-  for (const state of ['working', 'done', 'idle', 'blocked']) {
+t('no recent update after 7 days for working, waiting, done, idle and blocked', () => {
+  for (const state of ['working', 'waiting', 'done', 'idle', 'blocked']) {
     assert.equal(k({ state, updatedAt: at(7 * DAY) }), state === 'working' ? 'stale' : state === 'done' ? 'history' : state, state + ' at 7d');
     assert.equal(k({ state, updatedAt: at(7 * DAY + 1) }), 'quiet', state + ' past 7d');
   }
+});
+t('error is still exempt from the 7 day rule', () => {
+  assert.equal(k({ state: 'error', updatedAt: at(30 * DAY) }), 'error');
+});
+t('a waiting bot quiet past 7 days leaves the waiting queue, at exactly 7 days it stays', () => {
+  const q = waitingQueue([
+    { botId: 'old', state: 'waiting', updatedAt: at(7 * DAY + 1) },
+    { botId: 'edge', state: 'waiting', updatedAt: at(7 * DAY) },
+    { botId: 'kept', state: 'waiting', updatedAt: at(HOUR), since: at(9 * DAY) }, // keepalive within 7d, started 9d ago
+  ], NOW);
+  assert.deepEqual(q.map((x) => x.botId), ['kept', 'edge']);
+  assert.equal(k({ state: 'waiting', updatedAt: at(HOUR), since: at(9 * DAY) }), 'waiting');
+});
+t('a done re-sent today after a done yesterday keeps yesterday as its start (Marco, Nov 2)', () => {
+  const noon = Date.UTC(2026, 10, 2, 17); // 12 pm EST
+  const y = Date.UTC(2026, 10, 1, 22); // yesterday 5 pm EST
+  assert.equal(classify({ state: 'done', updatedAt: noon - MIN, since: y }, noon, etMidnight(noon)).kind, 'history');
 });
 t('blocked is its own kind', () => assert.equal(k({ state: 'blocked', updatedAt: at(MIN) }), 'blocked'));
 t('age labels floor and read plainly', () => {
@@ -238,12 +255,12 @@ function memCounter() {
   const m = new Map();
   return { m, get: (key, w) => m.get(key + '@' + w) ?? 0, bump: (key, w) => m.set(key + '@' + w, (m.get(key + '@' + w) ?? 0) + 1) };
 }
-t('the limits are 30/min per bot, 30 x bots x 1.5/min overall (1,170 for 26), 10/min usage', () => {
+t('the limits are 30/min per bot and 10/min usage, with no office-wide cap', () => {
   assert.equal(LIMITS.statusPerBot, 30);
   assert.equal(BOT_COUNT, TEAM.filter((m) => !m.lead).length);
   assert.equal(BOT_COUNT, 26);
-  assert.equal(LIMITS.statusAll, Math.ceil(BOT_COUNT * 30 * 1.5));
-  assert.equal(LIMITS.statusAll, 1170);
+  assert.equal('statusAll' in LIMITS, false);
+  assert.deepEqual(statusRules('x').map((r) => r.key), ['status:x']);
   assert.equal(LIMITS.usage, 10);
   assert.equal(WINDOW_MS, 60000);
 });
@@ -262,18 +279,15 @@ t('a refused hit does not count, and the next window starts fresh', () => {
   const c = memCounter();
   const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
   for (let i = 0; i < 35; i++) take(c, statusRules('x'), t0);
-  assert.equal(c.get('status:*', t0), 30);
+  assert.equal(c.get('status:x', t0), 30);
   assert.equal(take(c, statusRules('x'), t0 + WINDOW_MS).ok, true);
 });
-t('the office-wide cap holds across bots', () => {
+t('no office-wide key is counted, even with 40 made-up bot keys at their full 30', () => {
   const c = memCounter();
   const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
-  // 40 made-up bot keys at up to 30 each, so the office cap trips before any bot's own
-  for (let i = 0; i < LIMITS.statusAll; i++) assert.equal(take(c, statusRules('bot' + (i % 40)), t0).ok, true);
-  const r = take(c, statusRules('fresh-bot'), t0);
-  assert.equal(r.ok, false);
-  assert.equal(r.key, 'status:*');
-  assert.equal(c.get('status:fresh-bot', t0), 0);
+  for (let i = 0; i < 40 * 30; i++) assert.equal(take(c, statusRules('bot' + (i % 40)), t0).ok, true);
+  assert.equal(c.get('status:*', t0), 0);
+  assert.equal(take(c, statusRules('fresh-bot'), t0).ok, true);
 });
 t('25 bots at their full 30 in one minute: a quiet bot still gets in, a noisy one is cut at 31', () => {
   const c = memCounter();
@@ -296,7 +310,6 @@ t('every bot on the roster can use its full 30 in the same minute (no Lelouch 42
   for (const m of TEAM.filter((x) => !x.lead)) {
     for (let i = 0; i < 30; i++) assert.equal(take(c, statusRules(m.botId), t0 + i).ok, true, m.key + ' #' + (i + 1));
   }
-  assert.equal(c.get('status:*', t0), BOT_COUNT * 30);
   assert.equal(take(c, statusRules(id('lelouch')), t0).ok, false); // its 31st is its own limit
   assert.equal(take(c, statusRules(id('lelouch')), t0).key, 'status:' + id('lelouch'));
 });

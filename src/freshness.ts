@@ -13,7 +13,7 @@ export const STALE_WORKING_MS = 2 * HOUR;
 export const WAITING_FLAG_MS = 4 * HOUR;
 /** waiting longer than this turns red. */
 export const WAITING_RED_MS = 24 * HOUR;
-/** no push at all for longer than this shows "No recent update" (not for waiting or error). */
+/** no push at all for longer than this shows "No recent update" (any state but error; Marco, Nov 2). */
 export const NO_RECENT_MS = 7 * DAY;
 
 /**
@@ -27,7 +27,8 @@ export const NO_RECENT_MS = 7 * DAY;
  *   done     finished today (America/New_York day)
  *   history  finished before today, now just history
  *   idle     idle
- *   quiet    working, done, idle or blocked with no push in 7 days ("No recent update")
+ *   quiet    working, waiting, done, idle or blocked with no push in 7 days ("No recent update").
+ *            A waiting bot that went that quiet also leaves the waiting queue. Error stays exempt.
  */
 export type FreshKind = 'none' | 'working' | 'stale' | 'waiting' | 'blocked' | 'error' | 'done' | 'history' | 'idle' | 'quiet';
 
@@ -54,8 +55,8 @@ export function classify(s: StatusLike, now: number, dayStart: number): Freshnes
   const inState = Math.max(0, now - since);
   const sincePush = Math.max(0, now - s.updatedAt);
   if (s.state === 'error') return { kind: 'error', ageMs: inState, level: 0 };
-  if (s.state === 'waiting') return { kind: 'waiting', ageMs: inState, level: waitingLevel(inState) };
   if (sincePush > NO_RECENT_MS) return { kind: 'quiet', ageMs: sincePush, level: 0 };
+  if (s.state === 'waiting') return { kind: 'waiting', ageMs: inState, level: waitingLevel(inState) };
   if (s.state === 'working') return { kind: sincePush > STALE_WORKING_MS ? 'stale' : 'working', ageMs: sincePush, level: 0 };
   if (s.state === 'done') return { kind: since >= dayStart ? 'done' : 'history', ageMs: inState, level: 0 };
   if (s.state === 'blocked') return { kind: 'blocked', ageMs: inState, level: 0 };
@@ -84,10 +85,11 @@ export function agoLabel(ms: number | null): string {
 
 export interface Queued { botId: string; since: number; ageMs: number; level: 0 | 1 | 2 }
 
-/** Bots waiting on Marco, oldest first. */
+/** Bots waiting on Marco, oldest first. A waiting bot with no push in 7 days is "No recent
+ *  update" instead (Marco, Nov 2), so it drops out of here, like it does in classify. */
 export function waitingQueue(bots: (StatusLike & { botId: string })[], now: number): Queued[] {
   return bots
-    .filter((b) => b.state === 'waiting' && b.updatedAt != null)
+    .filter((b) => b.state === 'waiting' && b.updatedAt != null && now - b.updatedAt <= NO_RECENT_MS)
     .map((b) => {
       const since = b.since ?? b.updatedAt!;
       const ageMs = Math.max(0, now - since);

@@ -39,7 +39,7 @@ Only known bot ids from `src/team.ts` are accepted. Unknown ids get a 400.
 ## Freshness rules
 - Phase 1 moved every threshold into `src/freshness.ts` (pure, shared by the Worker and the browser, tested by `scripts/test-freshness.mjs`). The full list is in `docs/WORKFLOWS.md`, "Freshness rules", and the reasons in `docs/decisions/0003-status-freshness.md`.
 - A `working` status with no push for 2 hours shows as stale. The bot goes back to the lounge.
-- `waiting` ages from when it began, flagged at 4 hours, red at 24. `error` stays on top until replaced. `done` counts for today (ET) only. No push in 7 days is "No recent update".
+- `waiting` ages from when it began, flagged at 4 hours, red at 24. `error` stays on top until replaced. `done` counts for today (ET) only. No push in 7 days is "No recent update" for every state but `error`, waiting included.
 - The "Live" badge counts bot status pushes only. It shows "Feed quiet" when no bot pushed in 2 hours, and "Can't reach the feed" when fetching state fails.
 - `done` only triggers the folder walk if it is less than 2 minutes old when the page sees it. Otherwise the bot is just in the lounge.
 
