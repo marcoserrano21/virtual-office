@@ -3,7 +3,8 @@
 // blocked with blockedOn (required), the blockedOn/state rule, GET /api/waiting and its
 // cache headers, 405s on the read endpoints, since keep and reset, the 429 limits, and
 // 25 bots at 30 a minute leaving room for a quiet bot while a noisy one is cut at 31
-// (waits for a fresh minute).
+// (waits for a fresh minute). Phase 1.1: a never-pushed bot, usage and cron not moving
+// freshness, and an error replaced by a newer push, read back from /api/state.
 // Refuses any URL that is not localhost. Reads the throwaway STATUS_TOKEN from .dev.vars
 // and never prints it. Lines say "Local test". Run against a fresh local state, since
 // the rate limit part spends a bot's whole minute.
@@ -100,6 +101,49 @@ await t('non-GET on the read endpoints is a 405 with Allow: GET', async () => {
       assert.equal(r.headers.get('allow'), 'GET', `${method} ${path}`);
     }
   }
+});
+// Phase 1.1: read /api/state the way the page does, with a session cookie. Logs in with the
+// throwaway local SITE_PASSWORD from .dev.vars and never prints it or the cookie.
+const sitePw = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^SITE_PASSWORD\s*=\s*"?([^"\n]+)"?/m)?.[1];
+let cookie = '';
+async function getState() {
+  if (!cookie) {
+    const r = await fetch(new URL('/login', BASE), { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: sitePw ?? '', next: '/' }) });
+    assert.equal(r.status, 303, 'local login');
+    cookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
+  }
+  const r = await fetch(new URL('/api/state', BASE), { headers: { cookie } });
+  assert.equal(r.status, 200, '/api/state');
+  return r.json();
+}
+const botOf = (snap, id) => snap.bots.find((b) => b.botId === id);
+await t('a bot that never pushed comes back with updatedAt null, idle, not stale', async () => {
+  const b = botOf(await getState(), ids.lelouch);
+  assert.deepEqual([b.state, b.updatedAt, b.stale, b.line], ['idle', null, false, '']);
+});
+await t('a usage push and a cron heartbeat do not move lastPush or any bot update time', async () => {
+  const s0 = await getState();
+  const t0 = Date.now();
+  assert.equal((await post('/api/usage', { percentLeft: 50, resetsAt: Date.now() + 86400000 })).status, 200);
+  const cron = await fetch(new URL('/__scheduled?cron=*/5+*+*+*+*', BASE));
+  assert.equal(cron.status, 200, 'local /__scheduled (wrangler dev --test-scheduled)');
+  const s1 = await getState();
+  assert.equal(s1.feed.lastPush, s0.feed.lastPush);
+  assert.ok(s1.feed.lastUsagePush >= t0, 'usage push recorded under its own name');
+  assert.ok(s1.feed.lastHeartbeat >= t0, 'heartbeat recorded under its own name');
+  for (const b of s1.bots) assert.equal(b.updatedAt, botOf(s0, b.botId).updatedAt, b.botId);
+});
+await t('an error is replaced by a newer status', async () => {
+  assert.equal((await post('/api/status', { botId: ids.nami, state: 'error', line: 'Local test: build failed' })).status, 200);
+  const e = botOf(await getState(), ids.nami);
+  assert.equal(e.state, 'error');
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post('/api/status', { botId: ids.nami, state: 'working', line: 'Local test: fixed, rerunning' })).status, 200);
+  const w = botOf(await getState(), ids.nami);
+  assert.equal(w.state, 'working');
+  assert.equal(w.line, 'Local test: fixed, rerunning');
+  assert.ok(w.updatedAt > e.updatedAt);
+  assert.ok(w.since > e.since, 'since starts over on the new state');
 });
 await t('the 31st status from one bot in a minute is a 429 with Retry-After', async () => {
   const bot = ids.armin;
