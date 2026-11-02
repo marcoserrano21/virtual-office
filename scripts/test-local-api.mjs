@@ -2,7 +2,8 @@
 // Phase 1 HTTP checks against the LOCAL dev office (wrangler dev) only: the marco 403,
 // blocked with blockedOn (required), the blockedOn/state rule, GET /api/waiting and its
 // cache headers, 405s on the read endpoints, since keep and reset, the 429 limits, and
-// the whole roster at 30 a minute staying under the office cap (waits for a fresh minute).
+// 25 bots at 30 a minute leaving room for a quiet bot while a noisy one is cut at 31
+// (waits for a fresh minute).
 // Refuses any URL that is not localhost. Reads the throwaway STATUS_TOKEN from .dev.vars
 // and never prints it. Lines say "Local test". Run against a fresh local state, since
 // the rate limit part spends a bot's whole minute.
@@ -121,9 +122,10 @@ await t('usage pushes are capped too', async () => {
   }
   assert.ok(saw, 'expected a 429 on usage');
 });
-await t('every bot pushing its full 30 in one minute never hits the office cap (26 x 30)', async () => {
-  const bots = Object.entries(ids).filter(([k]) => k !== 'marco').map(([, v]) => v);
-  assert.equal(bots.length, 26);
+await t('25 bots at their full 30 in one minute: a quiet bot still gets a 200, a noisy one a 429 on push 31', async () => {
+  const quiet = ids.lelouch;
+  const bots = Object.entries(ids).filter(([k]) => k !== 'marco' && k !== 'lelouch').map(([, v]) => v);
+  assert.equal(bots.length, 25);
   // start at the top of a fresh minute so the earlier tests' pushes are in another window
   await new Promise((r) => setTimeout(r, 60000 - (Date.now() % 60000) + 300));
   const statuses = await Promise.all(bots.map(async (botId) => {
@@ -132,8 +134,13 @@ await t('every bot pushing its full 30 in one minute never hits the office cap (
     return got;
   }));
   const all = statuses.flat();
-  assert.equal(all.length, 780);
+  assert.equal(all.length, 750);
   assert.equal(all.filter((x) => x !== 200).length, 0, `non-200s: ${[...new Set(all.filter((x) => x !== 200))]}`);
+  const q = await post('/api/status', { botId: quiet, state: 'working', line: 'Local test: quiet bot' });
+  assert.equal(q.status, 200, 'the quiet bot got in');
+  const noisy = await post('/api/status', { botId: bots[0], state: 'working', line: 'Local test: push 31' });
+  assert.equal(noisy.status, 429);
+  assert.ok(Number(noisy.headers.get('retry-after')) >= 1);
 });
 console.log(`\n${n - fails}/${n} passed (local, ${BASE})`);
 if (fails) process.exit(1);

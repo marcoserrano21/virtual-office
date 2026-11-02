@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Phase 1 screenshots: waiting banner, blocked tag, "No update yet", phone. Local only.
+// Phase 1 screenshots: waiting banner, blocked tag, "No update yet", the filter chips, phone. Local only.
 //   node scripts/shots-p1.mjs http://127.0.0.1:8797
 // Uses the local SITE_PASSWORD from .dev.vars (typed, never logged) and the /demo/ build.
 import { chromium } from 'playwright';
@@ -49,6 +49,13 @@ try {
       clip: await card(page, CLIP, `local-${v.name}-3-no-update-yet-clipbot`),
       kurapika: await card(page, KURAPIKA, `local-${v.name}-4-waiting-kurapika`),
     };
+    // The filter chips, by state kind, with the separate "No update" chip.
+    await page.click('[data-panel="filters"]');
+    await page.waitForTimeout(800);
+    await shot(page, `local-${v.name}-5-filter-chips`);
+    report[`local-${v.name}`].chips = (await page.locator('#panel-filters .fchip:not(.clear)').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+    await page.click('[data-panel="filters"]');
+    await page.waitForTimeout(400);
     // Demo build: has the 5h and 26h waits, a blocked bot and a never-pushed bot.
     await page.goto(`${base}/demo/?perf=fixed`, { waitUntil: 'load' });
     await ready(page);

@@ -7,8 +7,9 @@ import { classify } from '../src/freshness.ts';
 import { etMidnight } from '../src/time.ts';
 import {
   FILTERS, filterOfKind, filterCounts, summaryLine, needsOf, feedKnown,
-  skewOf, setServerClock, officeNow, clockSkew, ageOf,
+  skewOf, setServerClock, officeNow, clockSkew, ageOf, withoutLeads,
 } from '../src/status-view.ts';
+import { LEAD_IDS } from '../src/team.ts';
 
 let fails = 0, n = 0;
 function t(name, fn) {
@@ -160,5 +161,27 @@ t('no "a teammate" placeholder for blocked bots', () => {
   assert.doesNotMatch(hud, /blocked on a teammate/);
 });
 
+t('an old marco row never reaches the bots, history or today lists, and nothing else is lost', () => {
+  const snap = {
+    now: NOW,
+    bots: [{ botId: 'marco', state: 'waiting', updatedAt: at(MIN), since: at(MIN) }, { botId: 'wait', state: 'waiting', updatedAt: at(MIN), since: at(5 * HOUR) }],
+    history: [{ botId: 'marco', state: 'done', at: at(MIN) }, { botId: 'done', state: 'done', at: at(HOUR) }],
+    today: { since: etMidnight(NOW), done: ['marco', 'done'], waiting: ['marco', 'wait'], error: ['marco'] },
+    feed: { lastPush: at(MIN) },
+  };
+  const out = withoutLeads(snap, LEAD_IDS);
+  assert.deepEqual(out.bots.map((b) => b.botId), ['wait']);
+  assert.deepEqual(out.history.map((h) => h.botId), ['done']);
+  assert.deepEqual(out.today, { since: etMidnight(NOW), done: ['done'], waiting: ['wait'], error: [] });
+  assert.equal(out.now, NOW);
+  assert.equal(snap.bots.length, 2); // the input is not changed
+  const q = needsOf(out.bots, NOW, true);
+  assert.deepEqual(q.queue.map((x) => x.botId), ['wait']);
+  assert.deepEqual(filterCounts(out.bots.map((b) => kind(b)), true).waiting, 1);
+});
+t('main.ts runs every snapshot through withoutLeads', () => {
+  const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(src, /withoutLeads\(DEMO \? .*fetchState\(\), LEAD_IDS\)/);
+});
 console.log(`\n${n - fails}/${n} passed`);
 if (fails) process.exit(1);

@@ -101,3 +101,25 @@ export function needsOf(rows: NeedsRow[], now: number, known: boolean): Needs {
     : queue.length ? `Waiting on you (${queue.length}), oldest first:` : 'Stuck:';
   return { errors, queue, label };
 }
+
+// ---------- Marco is not a bot ----------
+interface LeadFilterable {
+  bots: { botId: string }[];
+  history?: { botId: string }[] | null;
+  today?: { done: string[]; waiting: string[]; error: string[] } | null;
+}
+/**
+ * Drops the lead's ids from everything a snapshot says about statuses: the bot rows (so
+ * chips, summary counts, the needs banner and the Live check never see him), the history
+ * feed and today's done, waiting and error lists. Read side only; nothing stored changes.
+ * The Worker already leaves him out; this keeps an old row from ever showing if it didn't.
+ */
+export function withoutLeads<T extends LeadFilterable>(snap: T, leads: ReadonlySet<string>): T {
+  const keep = (id: string) => !leads.has(id);
+  return {
+    ...snap,
+    bots: snap.bots.filter((b) => keep(b.botId)),
+    history: snap.history ? snap.history.filter((h) => keep(h.botId)) : snap.history,
+    today: snap.today ? { ...snap.today, done: snap.today.done.filter(keep), waiting: snap.today.waiting.filter(keep), error: snap.today.error.filter(keep) } : snap.today,
+  };
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { TEAM, ROSTER } from './team';
+import { TEAM, ROSTER, LEAD_IDS } from './team';
 import { STALE_WORKING_MS } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
@@ -17,7 +17,7 @@ import { planGatherings, parseWith, formatWith, type Gathering, type With } from
 import { Lighting, type LightMode } from './scene/lighting';
 import { DoneGlow, WaitMarkers } from './scene/effects';
 import { Hud, type Filter } from './ui/hud';
-import { officeNow, setServerClock } from './status-view';
+import { officeNow, setServerClock, withoutLeads } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
 import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
@@ -557,7 +557,8 @@ async function boot() {
   const poll = async () => {
     if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
-      const s = DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState();
+      // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
+      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), LEAD_IDS);
       feedOk = true;
       uiFlags.feed = 'ok';
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.

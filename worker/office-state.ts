@@ -192,11 +192,12 @@ export class OfficeState extends DurableObject<Env> {
 
   async snapshot(now: number): Promise<OfficeSnapshot> {
     const rows = this.sql
-      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null; since_: number | null }>(`SELECT bot_id, state, line, updated_at, with_, since_ FROM status`)
+      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null; since_: number | null }>(`SELECT bot_id, state, line, updated_at, with_, since_ FROM status WHERE ${NOT_LEAD}`, ...LEADS)
       .toArray();
     const byId = new Map(rows.map((r) => [r.bot_id, r]));
     const dayStart = etMidnight(now);
-    // Marco is not a bot: he never gets a status row (pushes for him are rejected).
+    // Marco is not a bot: pushes for him are rejected, and any old row of his is skipped
+    // above and here, so it never reaches bots, waiting, the counts or lastPush (Live).
     const bots: BotSnapshot[] = TEAM.filter((m) => !m.lead).map((m) => {
       const r = byId.get(m.botId);
       if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false, since: null, with: null };

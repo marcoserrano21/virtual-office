@@ -238,12 +238,12 @@ function memCounter() {
   const m = new Map();
   return { m, get: (key, w) => m.get(key + '@' + w) ?? 0, bump: (key, w) => m.set(key + '@' + w, (m.get(key + '@' + w) ?? 0) + 1) };
 }
-t('the limits are 30/min per bot, 30 x bots/min overall (780 for 26), 10/min usage', () => {
+t('the limits are 30/min per bot, 30 x bots x 1.5/min overall (1,170 for 26), 10/min usage', () => {
   assert.equal(LIMITS.statusPerBot, 30);
   assert.equal(BOT_COUNT, TEAM.filter((m) => !m.lead).length);
   assert.equal(BOT_COUNT, 26);
-  assert.equal(LIMITS.statusAll, BOT_COUNT * 30);
-  assert.ok(LIMITS.statusAll >= 780);
+  assert.equal(LIMITS.statusAll, Math.ceil(BOT_COUNT * 30 * 1.5));
+  assert.equal(LIMITS.statusAll, 1170);
   assert.equal(LIMITS.usage, 10);
   assert.equal(WINDOW_MS, 60000);
 });
@@ -274,6 +274,21 @@ t('the office-wide cap holds across bots', () => {
   assert.equal(r.ok, false);
   assert.equal(r.key, 'status:*');
   assert.equal(c.get('status:fresh-bot', t0), 0);
+});
+t('25 bots at their full 30 in one minute: a quiet bot still gets in, a noisy one is cut at 31', () => {
+  const c = memCounter();
+  const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
+  const bots = TEAM.filter((x) => !x.lead);
+  const busy = bots.filter((m) => m.key !== 'lelouch').slice(0, 25);
+  assert.equal(busy.length, 25);
+  for (const m of busy) for (let i = 0; i < 30; i++) assert.equal(take(c, statusRules(m.botId), t0 + i).ok, true, m.key + ' #' + (i + 1));
+  const quiet = take(c, statusRules(id('lelouch')), t0 + 100);
+  assert.equal(quiet.ok, true); // the Lelouch 429 Chrome saw on the old flat 300
+  const noisy = busy[0].botId;
+  const r = take(c, statusRules(noisy), t0 + 200);
+  assert.equal(r.ok, false);
+  assert.equal(r.key, 'status:' + noisy);
+  assert.ok(r.retryAfterS >= 1);
 });
 t('every bot on the roster can use its full 30 in the same minute (no Lelouch 429)', () => {
   const c = memCounter();
@@ -328,7 +343,7 @@ t('status.sh and status.mjs accept blocked and blockedOn', () => {
 });
 
 // ---- marco is not a bot ----
-t('old marco rows stay stored but are filtered out of the history feed and today', () => {
+t('old marco rows stay stored but are filtered out of status reads, the history feed and today', () => {
   const src = readFileSync(new URL('../worker/office-state.ts', import.meta.url), 'utf8');
   assert.match(src, /const LEADS = \[\.\.\.LEAD_IDS\]/);
   const hist = src.match(/SELECT bot_id, state, from_state, line, at FROM history[^`]*`/)[0];
@@ -337,6 +352,7 @@ t('old marco rows stay stored but are filtered out of the history feed and today
   assert.match(today, /\$\{NOT_LEAD\}/);
   assert.doesNotMatch(src, /DELETE FROM (status|history) WHERE bot_id/); // nothing purged
   assert.match(src, /TEAM\.filter\(\(m\) => !m\.lead\)/); // status rows: bots only
+  assert.match(src, /FROM status WHERE \$\{NOT_LEAD\}/); // old marco status row skipped, so never in lastPush
 });
 t('since_ is added after a PRAGMA table_info check and backfilled from updated_at', () => {
   const src = readFileSync(new URL('../worker/office-state.ts', import.meta.url), 'utf8');

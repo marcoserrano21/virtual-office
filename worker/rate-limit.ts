@@ -12,19 +12,22 @@ export const WINDOW_MS = 60 * 1000;
 /** Bots on the roster, Marco left out. 26 today. */
 export const BOT_COUNT = TEAM.filter((m) => !m.lead).length;
 const STATUS_PER_BOT = 30;
+/** Office cap headroom over every bot using its full allowance at once. */
+export const OFFICE_HEADROOM = 1.5;
 
 /**
- * POST /api/status: 30 a minute per bot, and for the whole office 30 times the number of
- * bots (26 x 30 = 780 today). The office cap used to be a flat 300, which one busy minute
- * across the team could hit, so a bot well under its own 30 got a 429. Tied to the roster
- * now, so it never sits below every bot using its full allowance, and grows with the team.
+ * POST /api/status: 30 a minute per bot is the real control. The office cap is a backstop
+ * only: per bot x bots x 1.5, from the roster (30 x 26 x 1.5 = 1,170 today). It used to be
+ * a flat 300, which a busy minute across the team could hit, so a bot well under its own
+ * 30 got a 429. Now every bot can use its whole allowance at once and there is still room,
+ * and the cap grows with the team.
  * POST /api/usage: 10 a minute.
  * A bot sends a few statuses per task and one keepalive an hour, so a real bot never
  * gets near these. They only stop a loop or a leaked token from flooding the office.
  */
 export const LIMITS = {
   statusPerBot: STATUS_PER_BOT,
-  statusAll: BOT_COUNT * STATUS_PER_BOT,
+  statusAll: Math.ceil(BOT_COUNT * STATUS_PER_BOT * OFFICE_HEADROOM),
   usage: 10,
 } as const;
 
