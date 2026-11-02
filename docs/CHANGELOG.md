@@ -28,6 +28,9 @@ Phase 1, first slice: status freshness and trust. The office says how old every 
 
 - **Marco's calls, Nov 2.** Waiting now gets "No recent update" after 7 days with no push, like everything but error. A done re-sent after yesterday's done keeps yesterday's time (as built). The office-wide rate cap is gone; it was 1,170 a minute and could never fire.
 
+### Fixed
+- **Login `next` open redirect** (PR #1, `worker/safe-next.ts`, tests in `scripts/test-safe-next.mjs`, now part of `test:unit`). Merged on GitHub before this release and folded in here.
+
 ### Not in this slice
 - The chat ping routine that would read `/api/waiting`.
 - Bot instructions outside this repo (the profile files) still say the 10 minute keepalive until someone updates them.
