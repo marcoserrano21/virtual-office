@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { TEAM, STALE_WORKING_MS, ROSTER } from './team';
+import { TEAM, ROSTER } from './team';
+import { STALE_WORKING_MS } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
@@ -413,6 +414,7 @@ async function boot() {
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
     summary.textContent = summaryText(agents);
+    hud.needs();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
     // The bot list and filter counts are plain DOM. Rebuilding them on every status change
@@ -517,7 +519,7 @@ async function boot() {
   };
   const fromSnapshot = (s: Snapshot) => {
     const m = new Map<string, Effective>();
-    for (const b of s.bots) m.set(b.botId, { state: b.state, line: b.line, updatedAt: b.updatedAt, stale: b.stale, with: cleanWith(b.with, b.botId) });
+    for (const b of s.bots) m.set(b.botId, { state: b.state, line: b.line, updatedAt: b.updatedAt, since: b.since ?? b.updatedAt, stale: b.stale, with: cleanWith(b.with, b.botId) });
     return m;
   };
   const idle = (): Effective => ({ state: 'idle', line: '', updatedAt: null, stale: false });
@@ -556,6 +558,7 @@ async function boot() {
     try {
       const s = DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState();
       feedOk = true;
+      uiFlags.feed = 'ok';
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);
@@ -570,7 +573,9 @@ async function boot() {
     } catch (e) {
       if (e instanceof AuthError) { location.href = '/login'; return; }
       feedOk = false;
-      if (first) { first = false; agents.forEach((a) => a.apply(idle(), { instant: true })); refreshUI(); }
+      // Phase 1: a failed first poll is a connection problem, not a quiet office. Bots still
+      // need a spot on the floor, but every label says the feed hasn't loaded, never "Idle".
+      if (first) { first = false; uiFlags.feed = 'down'; agents.forEach((a) => a.apply(idle(), { instant: true })); refreshUI(); }
     }
     showWarning();
   };
@@ -757,7 +762,7 @@ async function boot() {
     for (const a of agents) {
       const s = a.eff.state;
       // Only a bot actually sitting at its own desk lights its laptop (not at a meeting or visit).
-      const onDesk = a.atDesk && (s === 'working' || s === 'waiting' || s === 'error');
+      const onDesk = a.atDesk && (s === 'working' || s === 'waiting' || s === 'blocked' || s === 'error');
       const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : 0.0;
       if (world.setScreen(a.isLead ? 'marco' : a.member.botId, want, s === 'error')) changed = true;
     }

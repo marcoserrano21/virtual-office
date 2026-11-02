@@ -68,7 +68,8 @@ export class Simulation {
   }
 
   private set(id: string, state: BotState, line: string, w: With | null = null) {
-    const eff: Effective = { state, line, updatedAt: Date.now(), stale: false, with: w };
+    const now = Date.now();
+    const eff: Effective = { state, line, updatedAt: now, since: now, stale: false, with: w };
     this.states.set(id, eff);
     this.onChange(id, eff, true);
   }

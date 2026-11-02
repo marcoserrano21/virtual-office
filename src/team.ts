@@ -3,8 +3,9 @@
 // pushes status. Profile copy comes from each bot's own written instructions; when a
 // profile says nothing, the card says so instead of guessing.
 
-export type BotState = 'working' | 'waiting' | 'error' | 'done' | 'idle';
-export const BOT_STATES: BotState[] = ['working', 'waiting', 'error', 'done', 'idle'];
+// 'blocked' (Phase 1): stuck on another bot, not on Marco. Waiting means waiting on Marco.
+export type BotState = 'working' | 'waiting' | 'blocked' | 'error' | 'done' | 'idle';
+export const BOT_STATES: BotState[] = ['working', 'waiting', 'blocked', 'error', 'done', 'idle'];
 
 // Named colors used by the app. Muted on purpose so everything reads matte.
 // 'none' is the warm neutral gray.
@@ -26,7 +27,7 @@ export type DeskZone =
   | 'Killua Office'
   | 'CEO Office' | 'CMO Office' | 'COO Office' | 'CFO Office' | 'CTO Office'
   | 'CDO Office' | 'CSO Office' | 'CAIO Office' | 'CAO Office' | 'CCO Office'
-  | 'Marketing' | 'Product' | 'Clients' | 'Engineering' | 'Design' | 'Bot Lab' | 'Scoop Station';
+  | 'Marketing' | 'Product' | 'Operations' | 'Clients' | 'Engineering' | 'Design' | 'Bot Lab' | 'Scoop Station';
 
 export type Accessory =
   | 'crown mug' | 'clipboard' | 'tiny gavel' | 'calculator' | 'stopwatch'
@@ -79,6 +80,8 @@ export interface TeamMember {
   about: string;
   /** key of the bot this one reports to, 'marco', or null when its profile doesn't say */
   reportsTo: string | null;
+  /** key of a dotted-line lead (shown on the card, not drawn as a second line in the org chart) */
+  dottedTo?: string;
   /** keys this bot names as close collaborators in its profile */
   worksWith: string[];
   /** Tab 1 */
@@ -306,20 +309,20 @@ export const TEAM: TeamMember[] = [
     title: 'CAIO (AI)', formal: 'Chief AI Officer', pronouns: 'he', color: 'black', department: 'AI', desk: 'CAIO Office', accessory: 'antenna headband', suite: true,
     look: { hair: '#1b1a20', pieces: ['short', 'bangs'] },
     reportsTo: 'lelouch', worksWith: [],
-    about: 'Picks AI models and tools on free or cheap tiers, designs AI features, and runs the bot team setup.',
-    role: 'Owns AI strategy: where AI adds real value and where it does not. Also the bot manager for the whole team.',
+    about: 'Picks AI models and tools on free or cheap tiers, designs AI features, and drafts new bot profiles for Marco.',
+    role: 'Owns AI strategy: where AI adds real value and where it does not. Drafts new bot profiles for Marco, who owns the roster. Killua keeps the roster up to date among the bots.',
     responsibilities: [
       'Tests and picks models, AI tools and agents on free or cheap tiers',
       'Designs AI features: prompts, retrieval, evals, guardrails, cost per call',
       'Runs the AI tool stack and each bot lane',
       'Responsible AI, together with the Compliance chief',
-      'Interviews Marco, drafts new bot profiles for his OK, keeps the roster, never deletes a bot',
+      'Interviews Marco and drafts new bot profiles for his OK. Marco owns the roster, Killua maintains it, and nobody deletes a bot',
     ],
     skills: [
       { name: 'Model picks', usedFor: 'Right tool, free tier first' },
       { name: 'Prompting', usedFor: 'AI features that behave' },
       { name: 'Evals and guardrails', usedFor: 'Checking AI output before it ships' },
-      { name: 'Bot roster', usedFor: 'Hiring and shaping the team' },
+      { name: 'Bot profiles', usedFor: 'Drafting new bots for Marco to approve' },
     ],
   },
   // ---------- Killua's corner office (1.4.0) ----------
@@ -450,7 +453,7 @@ export const TEAM: TeamMember[] = [
   },
   {
     botId: '6de33074-cad5-47b9-8f9a-e0d50d8f4ef0', key: 'izuku', name: 'Izuku Midoriya', shortName: 'Izuku', from: 'My Hero Academia',
-    title: 'Build Consistency Coach', pronouns: 'he', color: 'green', department: 'Operations', desk: 'Product', accessory: 'potted sprout',
+    title: 'Build Consistency Coach', pronouns: 'he', color: 'green', department: 'Operations', desk: 'Operations', accessory: 'potted sprout',
     look: { hair: '#2e4a35', pieces: ['short', 'spiky'] },
     reportsTo: 'erwin', worksWith: [],
     about: 'Helps Marco build on a steady rhythm, with small steps he can see working instead of plans that sit.',
@@ -627,6 +630,22 @@ export const TEAM: TeamMember[] = [
       { name: 'Reanimated', usedFor: 'Animation in Expo apps' },
     ],
   },
+  // Phase 1: Clip Bot. Not an anime character, so it has no `from`. Reports to Will, with
+  // a dotted line to Gojo for motion. The org chart draws only the Will line.
+  {
+    botId: 'd950075f-4c90-4536-9dca-b4f8f7652817', key: 'clipbot', name: 'Clip Bot', shortName: 'Clip Bot', from: '',
+    title: 'Social Clip Editor', pronouns: 'they', color: 'blue', department: 'Design', desk: 'Design', accessory: 'headset',
+    look: { hair: '#3a8a96', pieces: ['short'] },
+    reportsTo: 'will', dottedTo: 'gojo', worksWith: [],
+    about: 'Cuts captioned social clips from YouTube interviews and podcasts.',
+    role: 'Cuts captioned social clips from YouTube interviews and podcasts: 16:9 highlights with karaoke captions and a source card, saved to a folder.',
+    responsibilities: [
+      'Picks highlight moments from YouTube interviews and podcasts',
+      'Cuts 16:9 clips with karaoke captions and a source card',
+      'Drops the finished file in the folder it was given',
+    ],
+    skills: [],
+  },
 ];
 
 export const BOT_IDS = new Set(TEAM.map((m) => m.botId));
@@ -639,7 +658,11 @@ export const byKey = (key: string) => TEAM.find((m) => m.key === key);
 export const ROSTER = {
   ids: BOT_IDS as ReadonlySet<string>,
   managerOf: new Map<string, string | null>(TEAM.map((m) => [m.botId, m.reportsTo ? byKey(m.reportsTo)?.botId ?? null : null])) as ReadonlyMap<string, string | null>,
+  leads: new Set(TEAM.filter((m) => m.lead).map((m) => m.botId)) as ReadonlySet<string>,
 };
+
+/** Phase 1: humans can't push a bot status. */
+export const LEAD_IDS: ReadonlySet<string> = ROSTER.leads;
 
 /** Who reports to this bot, from everyone's reportsTo. */
 export function directReports(m: TeamMember): TeamMember[] {
@@ -655,6 +678,8 @@ export function collaborators(m: TeamMember): TeamMember[] {
 }
 
 export const LINE_MAX = 60;
-export const STALE_WORKING_MS = 10 * 60 * 1000;
-export const FEED_SILENCE_WARN_MS = 45 * 60 * 1000;
+// STALE_WORKING_MS moved to src/freshness.ts in Phase 1 (2 hours now, was 10 minutes).
+// Phase 1: the feed pill says Live only while a bot pushed a status in this window. Matches the
+// 2 hour stale rule for working (bots resend working about once an hour). Was 45 min.
+export const FEED_SILENCE_WARN_MS = 2 * 60 * 60 * 1000;
 export const TIME_ZONE = 'America/New_York';

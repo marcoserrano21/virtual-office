@@ -55,7 +55,21 @@ const PAIRS = [
   // name tags float over the 3D room: test them over the lightest and darkest scene colors
   ['name tag over plaster', '#fbf7f0', 'var(--tag-bg)', '#ffffff'],
   ['name tag over shadow', '#fbf7f0', 'var(--tag-bg)', '#000000'],
-  ['waiting tag', '#2e2723', '#e6c45c'],
+  ['waiting tag', '#2e2723', '#f2b866'],
+  // Phase 1
+  ['blocked tag', '#2e2723', '#cdb8e6'],
+  ['waiting banner', 'var(--amber-ink)', 'var(--amber-bg)'],
+  ['banner over a day', 'var(--warn)', 'var(--amber-bg)'],
+  ['banner offline', 'var(--ink-2)', 'var(--paper-2)'],
+];
+
+// Phase 1: state dots are non-text, so WCAG 1.4.11 asks for 3:1 against what is next to
+// them. Checked for the states this phase touched (waiting, blocked) on both panels.
+const DOTS = [
+  ['waiting dot on base', 'var(--s-waiting)', 'var(--paper)'],
+  ['waiting dot on panel', 'var(--s-waiting)', 'var(--paper-2)'],
+  ['blocked dot on base', 'var(--s-blocked)', 'var(--paper)'],
+  ['blocked dot on panel', 'var(--s-blocked)', 'var(--paper-2)'],
 ];
 
 let fail = 0;
@@ -70,5 +84,15 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(5)} ${label.padEnd(24)} ${r.toFixed(2)}:1`);
   }
 }
-if (fail) { console.error(`${fail} pair(s) below WCAG AA 4.5:1`); process.exit(1); }
-console.log('all UI text pairs meet WCAG AA (4.5:1)');
+for (const [theme, vars] of [['day', day], ['night', night]]) {
+  for (const [label, fgC, bgC] of DOTS) {
+    const r = ratio(parse(fgC, vars), parse(bgC, vars));
+    const ok = r >= 3;
+    if (!ok) fail++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(5)} ${label.padEnd(24)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
+  }
+}
+// waiting and Marco's gold must not be the same color again
+if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }
+if (fail) { console.error(`${fail} pair(s) below WCAG AA`); process.exit(1); }
+console.log('all UI text pairs meet WCAG AA (4.5:1) and the Phase 1 state dots meet 3:1');

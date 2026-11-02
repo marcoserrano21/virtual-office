@@ -1,0 +1,225 @@
+// Phase 1 unit tests: freshness thresholds (with an injected clock), the waiting queue,
+// rate limits, the blocked state and blockedOn, the marco push rule and Clip Bot's chain.
+// Run: node scripts/test-freshness.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  classify, waitingQueue, urgencyCompare, ageLabel, agoLabel, waitingLevel,
+  STALE_WORKING_MS, WAITING_FLAG_MS, WAITING_RED_MS, NO_RECENT_MS,
+} from '../src/freshness.ts';
+import { take, statusRules, usageRules, LIMITS, WINDOW_MS } from '../worker/rate-limit.ts';
+import { TEAM, ROSTER, LEAD_IDS, BOT_STATES, byKey } from '../src/team.ts';
+import { parseWith, formatWith, withStateError, canHandOff, chainOf } from '../src/with.ts';
+
+let fails = 0, n = 0;
+function t(name, fn) {
+  n++;
+  try { fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); }
+}
+const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+// A fixed clock: Mon 2 Nov 2026, 3:00 pm ET (20:00 UTC). Midnight ET that day is 05:00 UTC.
+const NOW = Date.UTC(2026, 10, 2, 20, 0, 0);
+const MIDNIGHT = Date.UTC(2026, 10, 2, 5, 0, 0);
+const at = (ago) => NOW - ago;
+const k = (s) => classify(s, NOW, MIDNIGHT).kind;
+const id = (key) => byKey(key).botId;
+
+// ---- thresholds ----
+t('the thresholds are the Phase 1 numbers', () => {
+  assert.equal(STALE_WORKING_MS, 2 * HOUR);
+  assert.equal(WAITING_FLAG_MS, 4 * HOUR);
+  assert.equal(WAITING_RED_MS, 24 * HOUR);
+  assert.equal(NO_RECENT_MS, 7 * DAY);
+});
+t('never pushed is "none", not idle', () => {
+  assert.equal(k({ state: 'idle', updatedAt: null }), 'none');
+  assert.equal(k({ state: 'working', updatedAt: null }), 'none');
+});
+t('working goes stale after 2h, not before', () => {
+  assert.equal(k({ state: 'working', updatedAt: at(10 * MIN + 1) }), 'working');
+  assert.equal(k({ state: 'working', updatedAt: at(2 * HOUR) }), 'working');
+  assert.equal(k({ state: 'working', updatedAt: at(2 * HOUR + 1) }), 'stale');
+});
+t('a keepalive resets stale, since stays at the start of the task', () => {
+  const f = classify({ state: 'working', updatedAt: at(5 * MIN), since: at(5 * HOUR) }, NOW, MIDNIGHT);
+  assert.equal(f.kind, 'working');
+});
+t('waiting is flagged at 4h and red at 24h, by time in state', () => {
+  const lvl = (ago) => classify({ state: 'waiting', updatedAt: at(MIN), since: at(ago) }, NOW, MIDNIGHT).level;
+  assert.equal(lvl(4 * HOUR - 1), 0);
+  assert.equal(lvl(4 * HOUR), 1);
+  assert.equal(lvl(24 * HOUR - 1), 1);
+  assert.equal(lvl(24 * HOUR), 2);
+  assert.equal(waitingLevel(0), 0);
+});
+t('waiting and error never fade to "no recent update"', () => {
+  assert.equal(k({ state: 'waiting', updatedAt: at(9 * DAY) }), 'waiting');
+  assert.equal(k({ state: 'error', updatedAt: at(9 * DAY) }), 'error');
+});
+t('error stays error however old', () => {
+  const f = classify({ state: 'error', updatedAt: at(3 * DAY) }, NOW, MIDNIGHT);
+  assert.equal(f.kind, 'error');
+  assert.equal(f.ageMs, 3 * DAY);
+});
+t('done is "just finished" only since midnight ET', () => {
+  assert.equal(k({ state: 'done', updatedAt: at(14 * HOUR) }), 'done'); // 1:00 am ET today
+  assert.equal(k({ state: 'done', updatedAt: MIDNIGHT }), 'done');
+  assert.equal(k({ state: 'done', updatedAt: MIDNIGHT - 1 }), 'history'); // 11:59 pm ET yesterday
+});
+t('no recent update after 7 days for working, done, idle and blocked', () => {
+  for (const state of ['working', 'done', 'idle', 'blocked']) {
+    assert.equal(k({ state, updatedAt: at(7 * DAY) }), state === 'working' ? 'stale' : state === 'done' ? 'history' : state, state + ' at 7d');
+    assert.equal(k({ state, updatedAt: at(7 * DAY + 1) }), 'quiet', state + ' past 7d');
+  }
+});
+t('blocked is its own kind', () => assert.equal(k({ state: 'blocked', updatedAt: at(MIN) }), 'blocked'));
+t('age labels floor and read plainly', () => {
+  assert.equal(ageLabel(30 * 1000), 'just now');
+  assert.equal(ageLabel(12 * MIN + 59000), '12 min');
+  assert.equal(ageLabel(4 * HOUR - 1), '3 hr');
+  assert.equal(ageLabel(26 * HOUR), '26 hr');
+  assert.equal(ageLabel(3 * DAY), '3 days');
+  assert.equal(agoLabel(5 * MIN), '5 min ago');
+  assert.equal(agoLabel(10), 'just now');
+  assert.equal(ageLabel(null), '');
+});
+t('waiting queue is oldest first, with levels', () => {
+  const q = waitingQueue([
+    { botId: 'b', state: 'waiting', updatedAt: at(MIN), since: at(5 * HOUR) },
+    { botId: 'a', state: 'waiting', updatedAt: at(26 * HOUR) },
+    { botId: 'c', state: 'working', updatedAt: at(MIN) },
+    { botId: 'd', state: 'waiting', updatedAt: at(10 * MIN) },
+    { botId: 'e', state: 'waiting', updatedAt: null },
+  ], NOW);
+  assert.deepEqual(q.map((x) => x.botId), ['a', 'b', 'd']);
+  assert.deepEqual(q.map((x) => x.level), [2, 1, 0]);
+});
+t('urgency: error on top, then waiting oldest first, then blocked, quiet and none last', () => {
+  const rows = [
+    ['idle', { state: 'idle', updatedAt: at(HOUR) }],
+    ['none', { state: 'idle', updatedAt: null }],
+    ['w-new', { state: 'waiting', updatedAt: at(MIN) }],
+    ['err', { state: 'error', updatedAt: at(2 * DAY) }],
+    ['w-old', { state: 'waiting', updatedAt: at(5 * HOUR) }],
+    ['blk', { state: 'blocked', updatedAt: at(MIN) }],
+    ['quiet', { state: 'idle', updatedAt: at(8 * DAY) }],
+    ['work', { state: 'working', updatedAt: at(MIN) }],
+  ].map(([name, s]) => ({ name, f: classify(s, NOW, MIDNIGHT), since: s.since ?? s.updatedAt ?? 0 }));
+  rows.sort(urgencyCompare);
+  assert.deepEqual(rows.map((r) => r.name), ['err', 'w-old', 'w-new', 'blk', 'work', 'idle', 'quiet', 'none']);
+});
+
+// ---- rate limits ----
+function memCounter() {
+  const m = new Map();
+  return { m, get: (key, w) => m.get(key + '@' + w) ?? 0, bump: (key, w) => m.set(key + '@' + w, (m.get(key + '@' + w) ?? 0) + 1) };
+}
+t('the limits are 30/min per bot, 300/min overall, 10/min usage', () => {
+  assert.equal(LIMITS.statusPerBot, 30);
+  assert.equal(LIMITS.statusAll, 300);
+  assert.equal(LIMITS.usage, 10);
+  assert.equal(WINDOW_MS, 60000);
+});
+t('a bot gets 30 in a minute, the 31st is refused with Retry-After', () => {
+  const c = memCounter();
+  const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
+  for (let i = 0; i < 30; i++) assert.equal(take(c, statusRules('x'), t0 + i).ok, true);
+  const r = take(c, statusRules('x'), t0 + 15000);
+  assert.equal(r.ok, false);
+  assert.equal(r.key, 'status:x');
+  assert.equal(r.retryAfterS, 45);
+  // another bot is not affected
+  assert.equal(take(c, statusRules('y'), t0 + 15000).ok, true);
+});
+t('a refused hit does not count, and the next window starts fresh', () => {
+  const c = memCounter();
+  const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
+  for (let i = 0; i < 35; i++) take(c, statusRules('x'), t0);
+  assert.equal(c.get('status:*', t0), 30);
+  assert.equal(take(c, statusRules('x'), t0 + WINDOW_MS).ok, true);
+});
+t('the office-wide cap holds across bots', () => {
+  const c = memCounter();
+  const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
+  for (let i = 0; i < 300; i++) assert.equal(take(c, statusRules('bot' + (i % 20)), t0).ok, true);
+  const r = take(c, statusRules('fresh-bot'), t0);
+  assert.equal(r.ok, false);
+  assert.equal(r.key, 'status:*');
+  assert.equal(c.get('status:fresh-bot', t0), 0);
+});
+t('usage is capped at 10 a minute', () => {
+  const c = memCounter();
+  const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
+  for (let i = 0; i < 10; i++) assert.equal(take(c, usageRules, t0).ok, true);
+  assert.equal(take(c, usageRules, t0).ok, false);
+});
+
+// ---- blocked and blockedOn ----
+t('blocked is a real state', () => assert.ok(BOT_STATES.includes('blocked')));
+t('blockedOn parses to mode blocked and round-trips', () => {
+  const r = parseWith(`blockedOn:${id('gojo')}`, id('fern'), ROSTER);
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.value, { mode: 'blocked', ids: [id('gojo')] });
+  assert.equal(formatWith(r.value), `blockedOn:${id('gojo')}`);
+  assert.deepEqual(parseWith(formatWith(r.value), id('fern'), ROSTER).value, r.value);
+});
+t('blockedOn names exactly one known bot, never self, never Marco', () => {
+  assert.equal(parseWith(`blockedOn:${id('gojo')},${id('will')}`, id('fern'), ROSTER).ok, false);
+  assert.equal(parseWith('blockedOn:not-a-bot', id('fern'), ROSTER).ok, false);
+  assert.equal(parseWith(`blockedOn:${id('fern')}`, id('fern'), ROSTER).ok, false);
+  const m = parseWith(`blockedOn:${id('marco')}`, id('fern'), ROSTER);
+  assert.equal(m.ok, false);
+  assert.match(m.error, /waiting/);
+});
+t('blockedOn only goes with state blocked', () => {
+  const w = { mode: 'blocked', ids: [id('gojo')] };
+  assert.equal(withStateError('blocked', w), null);
+  assert.equal(withStateError('blocked', null), null);
+  assert.match(withStateError('working', w), /blockedOn only goes with state blocked/);
+  assert.equal(withStateError('working', { mode: 'meeting', ids: [id('gojo')] }), null);
+});
+t('status.sh and status.mjs accept blocked and blockedOn', () => {
+  const sh = readFileSync(new URL('./status.sh', import.meta.url), 'utf8');
+  assert.match(sh, /working\|waiting\|blocked\|error\|done\|idle\) ;;/);
+  assert.match(sh, /blockedOn/);
+  const mjs = readFileSync(new URL('./status.mjs', import.meta.url), 'utf8');
+  assert.match(mjs, /'blocked'/);
+});
+
+// ---- marco is not a bot ----
+t('marco is the only lead, and the worker refuses his pushes with 403', () => {
+  assert.deepEqual([...LEAD_IDS], [id('marco')]);
+  const src = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /LEAD_IDS\.has\(/);
+  assert.match(src, /403/);
+  assert.match(src, /Only bots push a status/);
+});
+
+// ---- Clip Bot ----
+t('Clip Bot reports to Will, dotted line to Gojo, desk in Design', () => {
+  const c = byKey('clipbot');
+  assert.equal(c.botId, 'd950075f-4c90-4536-9dca-b4f8f7652817');
+  assert.equal(c.reportsTo, 'will');
+  assert.equal(c.dottedTo, 'gojo');
+  assert.equal(c.desk, 'Design');
+  assert.equal(TEAM.filter((m) => m.dottedTo).length, 1);
+});
+t('Clip Bot can hand off to Will, and its chain goes through Will', () => {
+  const chain = chainOf(c(), ROSTER);
+  assert.equal(chain[0], id('will'));
+  assert.equal(canHandOff(c(), id('will'), ROSTER), true);
+  const r = parseWith(`handoff:${id('will')}`, c(), ROSTER);
+  assert.equal(r.ok, true, r.error);
+  // the dotted line is not a reporting line
+  assert.notEqual(chain[0], id('gojo'));
+  function c() { return id('clipbot'); }
+});
+t('Izuku sits in Operations now', () => assert.equal(byKey('izuku').desk, 'Operations'));
+t('Yuta drafts profiles, Marco owns the roster', () => {
+  const y = byKey('yuta');
+  assert.match(y.role, /Marco, who owns the roster/);
+  assert.ok(y.responsibilities.some((r) => /Marco owns the roster, Killua maintains it/.test(r)));
+});
+
+console.log(`\n${n - fails}/${n} passed`);
+if (fails) process.exit(1);

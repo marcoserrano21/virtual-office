@@ -722,7 +722,7 @@ export async function buildWorld(): Promise<World> {
 
   // desks and chairs: dark exec desks in the offices, light oak on the open floor
   const CHAIR_BY_ZONE: Record<string, string> = {
-    Marketing: P.sage, Product: P.oat, Clients: P.clay, Engineering: P.sageDark, Design: P.olive, 'Bot Lab': P.oat, 'Scoop Station': P.clay,
+    Marketing: P.sage, Product: P.oat, Operations: P.sage, Clients: P.clay, Engineering: P.sageDark, Design: P.olive, 'Bot Lab': P.oat, 'Scoop Station': P.clay,
   };
   DESKS.forEach((spec: DeskSpec) => put(desk(spec.w, spec.big ? P.woodDark : P.woodLight), spec.x, spec.z, 0, 'desk ' + spec.zone));
   let ci = 0;

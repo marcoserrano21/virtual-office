@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Push a bot status to the office.
-//   node scripts/status.mjs <botId> <working|waiting|error|done|idle> "<short line>" [meeting:<botId>,<botId>|handoff:<botId>]
+//   node scripts/status.mjs <botId> <working|waiting|blocked|error|done|idle> "<short line>" [meeting:<botId>,<botId>|handoff:<botId>|blockedOn:<botId>]
 // Reads OFFICE_URL and OFFICE_STATUS_TOKEN from env, falling back to ~/.config/virtual-office/env.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const STATES = ['working', 'waiting', 'error', 'done', 'idle'];
+const STATES = ['working', 'waiting', 'blocked', 'error', 'done', 'idle'];
 
 function loadEnvFile() {
   const f = process.env.OFFICE_ENV_FILE || join(homedir(), '.config/virtual-office/env');
@@ -23,6 +23,7 @@ export async function pushStatus(botId, state, line = '', withField = '') {
   const url = process.env.OFFICE_URL, token = process.env.OFFICE_STATUS_TOKEN;
   if (!url || !token) throw new Error('OFFICE_URL and OFFICE_STATUS_TOKEN must be set');
   if (!STATES.includes(state)) throw new Error(`bad state: ${state}`);
+  if (/^blockedon:/i.test(withField || '') && state !== 'blocked') throw new Error('blockedOn only goes with state blocked');
   const res = await fetch(new URL('/api/status', url), {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },

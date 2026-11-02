@@ -21,7 +21,10 @@
   --amber-ink: #5a4410;
   --warn: #8f3a26;
   --s-working: #6f8f5f;
-  --s-waiting: #c9a227;
+  /* Phase 1: waiting is its own amber-orange now (it was the same gold as Marco), and
+     blocked gets plum. Both clear 3:1 on the panels as non-text dots (contrast.mjs). */
+  --s-waiting: #b86e14;
+  --s-blocked: #8a63b0;
   --s-error: #b0523c;
   --s-done: #5f8294;
   --s-idle: #a99d90;
@@ -50,6 +53,7 @@ html[data-theme="night"] {
   --amber-bg: #4a3d1c;
   --amber-ink: #f3dc96;
   --warn: #f0a58e;
+  --s-blocked: #a585c6;
   --focus: #e8c15a;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
 }
@@ -89,17 +93,23 @@ body { overflow: hidden; overscroll-behavior: none; }
 .tag[data-state="waiting"] .dot { background: var(--ink); }
 .tag[data-state="error"] .dot { background: #e48a72; }
 .tag[data-state="done"] .dot { background: #93b0d2; }
+.tag[data-state="blocked"] .dot { background: var(--ink); }
+.tag[data-fresh="none"] .dot { background: transparent; box-shadow: inset 0 0 0 1.5px #c9bfb3; }
 .tag[data-stale="1"] .dot { background: transparent; box-shadow: inset 0 0 0 1.5px #9cc08a; }
 .tag.lead { background: rgba(43, 38, 34, 0.86); }
 .tag.lead .dot { background: var(--gold); }
 .tag.hidden { opacity: 0; }
 .tag.faded { opacity: 0.32; }
 .tag.faded.hidden { opacity: 0; }
-.tag .waiting { display: none; }
+.tag .waiting, .tag .blocked, .tag .cue { display: none; }
 /* waiting on Marco: the tag itself turns amber so it reads from across the room */
-.tag[data-state="waiting"] { background: #e6c45c; color: #2e2723; }
-.tag[data-state="waiting"] .waiting { display: inline; font-weight: 400; }
-.tag[data-state="waiting"] .waiting::before { content: "· "; }
+.tag[data-state="waiting"] { background: #f2b866; color: #2e2723; }
+.tag[data-state="waiting"][data-level="2"] { box-shadow: inset 0 0 0 1.5px #8f3a26; }
+.tag[data-state="waiting"] .waiting, .tag[data-state="blocked"] .blocked { display: inline; font-weight: 400; }
+.tag[data-state="waiting"] .waiting::before, .tag[data-state="blocked"] .blocked::before { content: "· "; }
+/* Phase 1: blocked on another bot. Plum, so it never reads as waiting on Marco. */
+.tag[data-state="blocked"] { background: #cdb8e6; color: #2e2723; }
+.tag .cue { font-weight: 600; }
 .tag[data-state="error"] { box-shadow: inset 0 0 0 1px rgba(228, 138, 114, 0.9); }
 .tag .more { display: none; }
 .tag.expanded {
@@ -116,6 +126,8 @@ body { overflow: hidden; overscroll-behavior: none; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--s-idle); }
 .s-working { background: var(--s-working); } .s-waiting { background: var(--s-waiting); } .s-error { background: var(--s-error); }
 .s-done { background: var(--s-done); } .s-idle { background: var(--s-idle); } .s-lead { background: var(--s-lead); }
+.s-blocked { background: var(--s-blocked); }
+.dot.s-none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--s-idle); }
 
 /* HUD */
 .hud-top {
@@ -331,7 +343,10 @@ html[data-theme="night"] .chip { background: rgba(241, 234, 223, 0.09); }
 .chip.status { font-weight: 600; color: var(--ink); }
 .card .updated { font-size: var(--fs-1); color: var(--muted); margin-top: var(--sp-2); }
 .card .ask { display: flex; gap: var(--sp-2); align-items: center; margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--amber-bg); color: var(--amber-ink); font-size: var(--fs-2); font-weight: 600; line-height: 1.3; }
-.card .qmark { width: 20px; height: 20px; border-radius: 50%; background: var(--gold); color: #2e2723; display: grid; place-items: center; font-size: var(--fs-1); flex: none; }
+.card .qmark { width: 20px; height: 20px; border-radius: 50%; background: #f2b866; color: #2e2723; display: grid; place-items: center; font-size: var(--fs-1); flex: none; }
+.card .ask.red { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.card .ask.blocked { background: var(--paper-3); color: var(--ink-2); box-shadow: 0 0 0 1px var(--line); }
+.card .ask.blocked .qmark { background: #cdb8e6; }
 .card .speech {
   align-self: stretch; margin-top: var(--sp-3);
   background: var(--paper-3); border-radius: 12px; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-2); line-height: var(--lh-body); color: var(--ink);
@@ -432,8 +447,10 @@ a.chip.pj:hover { background: rgba(46, 39, 35, 0.12); }
   .card .close-bottom { display: block; position: sticky; bottom: 0; margin: auto calc(-1 * var(--sp-4)) 0; padding: var(--sp-3) var(--sp-4) max(var(--sp-3), env(safe-area-inset-bottom)); background: var(--paper-2); border: 0; border-top: 1px solid var(--line); font: 600 var(--fs-3)/1 var(--font-ui); color: var(--ink); cursor: pointer; min-height: 56px; }
   .tag { font-size: 11px; padding: 3px 6px 3px 5px; }
   /* on a phone the amber tag and the marker say "waiting"; the words would crowd out neighbors */
-  .tag[data-state="waiting"] .waiting { display: none; }
-  .tag.expanded[data-state="waiting"] .waiting { display: inline; }
+  .tag[data-state="waiting"] .waiting, .tag[data-state="blocked"] .blocked { display: none; }
+  .tag.expanded[data-state="waiting"] .waiting, .tag.expanded[data-state="blocked"] .blocked { display: inline; }
+  /* Phase 1: on a phone the words are hidden, so a glyph says it, not the color alone */
+  .tag[data-state="waiting"]:not(.expanded) .cue, .tag[data-state="blocked"]:not(.expanded) .cue, .tag[data-state="error"]:not(.expanded) .cue { display: inline; }
 }
 
 /* Reduced motion: from the system setting or the toggle in Settings. */
@@ -449,4 +466,21 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 @media (max-width: 359px) {
   .toolbar-row { flex-wrap: wrap; }
   .pill { flex: 1 1 100%; justify-content: center; }
+}
+
+/* Phase 1: who is waiting on Marco, oldest first. Ages are text, the color only backs it up. */
+.needs { margin: var(--sp-2) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); max-width: 560px; padding: 6px var(--sp-3); border-radius: 12px; background: var(--amber-bg); color: var(--amber-ink); font-size: 13px; line-height: 1.3; box-shadow: 0 0 0 1px var(--line); }
+.needs .nlabel { font-weight: 600; }
+.needs ul { display: contents; list-style: none; margin: 0; padding: 0; }
+.needs li { display: inline; }
+.needs button { font: inherit; color: inherit; background: transparent; border: 0; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
+.needs button:hover { background: rgba(43, 38, 34, 0.08); }
+.needs button b { font-weight: 600; }
+.needs .lvl-1 b::after { content: " (4h+)"; font-weight: 400; }
+.needs .lvl-2 { color: var(--warn); }
+.needs .lvl-2 b::after { content: " (over a day)"; font-weight: 400; }
+.needs .err { color: var(--warn); }
+.needs.offline { background: var(--paper-2); color: var(--ink-2); }
+@media (max-width: 640px) {
+  .needs { font-size: 12.5px; max-width: calc(100vw - 32px); }
 }
