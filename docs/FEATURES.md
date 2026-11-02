@@ -103,7 +103,7 @@ The bots don't read anything back from this site. They push statuses in, that's 
 The chalkboard now has a Today side: who finished, who's waiting on me and who hit a problem today (ET), from the history log only. When nothing's logged it says "Nothing logged yet today."
 
 ## Feed pill
-Replaces the old red banner. Green dot "Live, last update 6m ago" when bots or the heartbeat checked in within 45 minutes. "Feed quiet since 9:12 PM" when they didn't. "Can't reach the feed" when the API is down. Calmer, same info.
+Replaces the old red banner. Green dot "Live, last update 6m ago" when bots or the heartbeat checked in within 45 minutes (1.4 to 1.5.1; on the Phase 1 branch it counts bot pushes only, within 2 hours). "Feed quiet since 9:12 PM" when they didn't. "Can't reach the feed" when the API is down. Calmer, same info.
 
 ## About panel
 The (i) button. Version, last deploy time and a link to the CHANGELOG on the private repo. The deploy time is stamped by `npm run deploy` at build time, as plain milliseconds since 1970. The panel also reads the older date-text form, and anything it can't read shows "Not deployed yet" instead of crashing (1.2.0 live threw an error here, fixed in 1.3.0, `npm run test:unit` covers it). Built locally it says "Not deployed yet".

@@ -1,8 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
-import { TEAM, STALE_WORKING_MS, FEED_SILENCE_WARN_MS, type BotState } from '../src/team';
+import { TEAM, LEAD_IDS, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
+import { classify, waitingQueue, type Queued } from '../src/freshness';
 import type { With } from '../src/with';
+import { take, type Counter, type RateResult, type Rule } from './rate-limit';
+import { nextSince, rowSince, feedHealth } from './feed';
 import type { Env } from './env';
+
+// Phase 1: Marco is not a bot. Old 'marco' status and history rows from before pushes for
+// him were refused stay in storage (nothing is purged) but never reach a reader.
+const LEADS = [...LEAD_IDS];
+const NOT_LEAD = LEADS.length ? `bot_id NOT IN (${LEADS.map(() => '?').join(', ')})` : '1 = 1';
 
 export interface UsageReading {
   percentLeft: number;
@@ -17,8 +25,16 @@ export interface BotSnapshot {
   line: string;
   updatedAt: number | null;
   stale: boolean;
-  /** 1.5.0: who the bot named in its latest push (a meeting or a handoff), or null */
+  /** Phase 1: when the current state began (kept across pushes of the same state), or null */
+  since: number | null;
+  /** 1.5.0: who the bot named in its latest push (a meeting, a handoff or blockedOn), or null */
   with: With | null;
+}
+
+/** Phase 1: GET /api/waiting. Bots waiting on Marco, oldest first. */
+export interface WaitingList {
+  now: number;
+  waiting: (Queued & { name: string; line: string })[];
 }
 
 /** One real status change, as the bot pushed it. */
@@ -47,7 +63,10 @@ export interface OfficeSnapshot {
   historySince: number | null;
   usage: UsageReading | null;
   feed: {
+    /** Phase 1: last status push from a bot. Usage pushes and the cron heartbeat don't count. */
     lastPush: number | null;
+    /** last usage push (shown nowhere yet, kept apart so it can't fake a live feed) */
+    lastUsagePush: number | null;
     lastHeartbeat: number | null;
     watchingSince: number;
     silentForMs: number;
@@ -88,13 +107,35 @@ export class OfficeState extends DurableObject<Env> {
     )`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS history_at ON history (at)`);
     // 1.5.0: the optional `with` field, stored already parsed (mode:id,id), never free text.
-    try { this.sql.exec(`ALTER TABLE status ADD COLUMN with_ TEXT`); } catch { /* column already there */ }
+    if (!this.hasColumn('status', 'with_')) this.sql.exec(`ALTER TABLE status ADD COLUMN with_ TEXT`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS login_fail (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
+    // Phase 1: when the current state began. For rows from before this column, the start is
+    // the bot's newest history row, if it is for the state the bot is in now. History only
+    // gets a row on a change of state (since 1.2.0), never on a keepalive, so that row is
+    // exactly where the current unbroken run began. If the newest row is for some other
+    // state, or was pruned, or is somehow after the last update, fall back to updated_at.
+    // (rowSince still falls back to updated_at if one is ever null.)
+    if (!this.hasColumn('status', 'since_')) {
+      this.sql.exec(`ALTER TABLE status ADD COLUMN since_ INTEGER`);
+      this.sql.exec(`UPDATE status SET since_ = COALESCE((
+          SELECT h.at FROM history h
+          WHERE h.bot_id = status.bot_id AND h.state = status.state AND h.at <= status.updated_at
+            AND NOT EXISTS (SELECT 1 FROM history h2 WHERE h2.bot_id = h.bot_id AND h2.id > h.id)
+        ), updated_at)
+        WHERE since_ IS NULL`);
+    }
+    // Phase 1: push rate limit counters, one row per key per one-minute window.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS rate (key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win))`);
     // watchingSince: when this office first came online. Used as the feed
     // baseline so a brand new office is not flagged as silent.
     this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('watchingSince', ?)`, String(Date.now()));
     this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('historySince', ?)`, String(Date.now()));
+  }
+
+  /** Phase 1: checked with PRAGMA table_info before an ALTER, rather than a swallowed error. */
+  private hasColumn(table: 'status', column: string): boolean {
+    return this.sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray().some((r) => r.name === column);
   }
 
   private getMeta(key: string): string | null {
@@ -106,25 +147,51 @@ export class OfficeState extends DurableObject<Env> {
     this.sql.exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value);
   }
 
-  /** Every push replaces `with`: a push without it clears any meeting or handoff. */
+  /** Phase 1: count one push against the rules, or say when to retry. Old windows are dropped. */
+  private rate(rules: Rule[], now: number): RateResult {
+    const sql = this.sql;
+    sql.exec(`DELETE FROM rate WHERE win < ?`, now - 10 * 60 * 1000);
+    const c: Counter = {
+      get: (key, win) => sql.exec<{ n: number }>(`SELECT n FROM rate WHERE key = ? AND win = ?`, key, win).toArray()[0]?.n ?? 0,
+      bump: (key, win) => { sql.exec(`INSERT INTO rate (key, win, n) VALUES (?, ?, 1) ON CONFLICT(key, win) DO UPDATE SET n = n + 1`, key, win); },
+    };
+    return take(c, rules, now);
+  }
+
+  /** Phase 1: rate check and write in one call, so a push costs one Durable Object request. */
+  async pushStatus(rules: Rule[], botId: string, state: BotState, line: string, now: number, w: With | null = null): Promise<RateResult> {
+    const r = this.rate(rules, now);
+    if (r.ok) await this.setStatus(botId, state, line, now, w);
+    return r;
+  }
+
+  async pushUsage(rules: Rule[], reading: Omit<UsageReading, 'receivedAt'>, now: number): Promise<RateResult> {
+    const r = this.rate(rules, now);
+    if (r.ok) await this.setUsage(reading, now);
+    return r;
+  }
+
+  /** Every push replaces `with`: a push without it clears any meeting, handoff or blockedOn. */
   async setStatus(botId: string, state: BotState, line: string, now: number, w: With | null = null): Promise<void> {
-    const prev = this.sql.exec<{ state: string }>(`SELECT state FROM status WHERE bot_id = ?`, botId).toArray()[0];
+    const prev = this.sql.exec<{ state: string; since_: number | null; updated_at: number }>(`SELECT state, since_, updated_at FROM status WHERE bot_id = ?`, botId).toArray()[0];
+    // since: when this state began. Same state again keeps it, a new state starts it now.
+    const since = nextSince(prev, state, now);
     // Only a change of state goes in the log. A new line on the same state just updates the status row.
     if (!prev || prev.state !== state) {
       this.sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, ?, ?, ?, ?)`, botId, state, prev ? prev.state : null, line, now);
       this.sql.exec(`DELETE FROM history WHERE at < ? OR id <= (SELECT MAX(id) FROM history) - ?`, now - HISTORY_KEEP_MS, HISTORY_KEEP_ROWS);
     }
     this.sql.exec(
-      `INSERT INTO status (bot_id, state, line, updated_at, with_) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(bot_id) DO UPDATE SET state = excluded.state, line = excluded.line, updated_at = excluded.updated_at, with_ = excluded.with_`,
-      botId, state, line, now, w ? JSON.stringify(w) : null,
+      `INSERT INTO status (bot_id, state, line, updated_at, with_, since_) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(bot_id) DO UPDATE SET state = excluded.state, line = excluded.line, updated_at = excluded.updated_at, with_ = excluded.with_, since_ = excluded.since_`,
+      botId, state, line, now, w ? JSON.stringify(w) : null, since,
     );
-    this.setMeta('lastPush', String(now));
   }
 
   async setUsage(reading: Omit<UsageReading, 'receivedAt'>, now: number): Promise<void> {
     this.setMeta('usage', JSON.stringify({ ...reading, receivedAt: now }));
-    this.setMeta('lastPush', String(now));
+    // Phase 1: its own key. Usage pushes no longer count as the feed being live.
+    this.setMeta('lastUsagePush', String(now));
   }
 
   async heartbeat(now: number): Promise<void> {
@@ -133,44 +200,50 @@ export class OfficeState extends DurableObject<Env> {
 
   async snapshot(now: number): Promise<OfficeSnapshot> {
     const rows = this.sql
-      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null }>(`SELECT bot_id, state, line, updated_at, with_ FROM status`)
+      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null; since_: number | null }>(`SELECT bot_id, state, line, updated_at, with_, since_ FROM status WHERE ${NOT_LEAD}`, ...LEADS)
       .toArray();
     const byId = new Map(rows.map((r) => [r.bot_id, r]));
-    const bots: BotSnapshot[] = TEAM.map((m) => {
+    const dayStart = etMidnight(now);
+    // Marco is not a bot: pushes for him are rejected, and any old row of his is skipped
+    // above and here, so it never reaches bots, waiting, the counts or lastPush (Live).
+    const bots: BotSnapshot[] = TEAM.filter((m) => !m.lead).map((m) => {
       const r = byId.get(m.botId);
-      if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false, with: null };
+      if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false, since: null, with: null };
       const state = r.state as BotState;
+      const since = rowSince(r);
       return {
         botId: m.botId,
         state,
         line: r.line,
         updatedAt: r.updated_at,
-        stale: state === 'working' && now - r.updated_at > STALE_WORKING_MS,
+        stale: classify({ state, updatedAt: r.updated_at, since }, now, dayStart).kind === 'stale',
+        since,
         with: readWith(r.with_),
       };
     });
     const usageRaw = this.getMeta('usage');
-    const lastPush = numOrNull(this.getMeta('lastPush'));
+    // Phase 1: the feed is live only when a bot pushed a status. The newest status row is
+    // exactly that, so no extra bookkeeping is needed (and old usage-only pushes can't count).
+    const lastUsagePush = numOrNull(this.getMeta('lastUsagePush'));
     const lastHeartbeat = numOrNull(this.getMeta('lastHeartbeat'));
     const watchingSince = numOrNull(this.getMeta('watchingSince')) ?? now;
-    const lastSignal = Math.max(lastPush ?? 0, lastHeartbeat ?? 0, watchingSince);
-    const silentForMs = Math.max(0, now - lastSignal);
+    const { lastPush, silentForMs, healthy } = feedHealth(bots, watchingSince, now);
     const history = this.sql
       .exec<{ bot_id: string; state: string; from_state: string | null; line: string; at: number }>(
-        `SELECT bot_id, state, from_state, line, at FROM history ORDER BY id DESC LIMIT ?`, FEED_ITEMS)
+        `SELECT bot_id, state, from_state, line, at FROM history WHERE ${NOT_LEAD} ORDER BY id DESC LIMIT ?`, ...LEADS, FEED_ITEMS)
       .toArray()
       .map((r) => ({ botId: r.bot_id, state: r.state as BotState, from: r.from_state as BotState | null, line: r.line, at: r.at }));
-    const since = etMidnight(now);
+    const since = dayStart;
     const today: TodaySummary = { since, done: [], waiting: [], error: [] };
     const seen = { done: new Set<string>(), error: new Set<string>() };
-    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? ORDER BY id`, since)) {
+    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? AND ${NOT_LEAD} ORDER BY id`, since, ...LEADS)) {
       if ((r.state === 'done' || r.state === 'error') && !seen[r.state].has(r.bot_id)) {
         seen[r.state].add(r.bot_id);
         today[r.state].push(r.bot_id);
       }
     }
-    // Waiting on Marco: bots whose latest real push is "waiting".
-    for (const b of bots) if (b.state === 'waiting') today.waiting.push(b.botId);
+    // Waiting on Marco: bots whose latest real push is "waiting", oldest wait first.
+    for (const q of waitingQueue(bots, now)) today.waiting.push(q.botId);
     return {
       now,
       bots,
@@ -178,7 +251,17 @@ export class OfficeState extends DurableObject<Env> {
       today,
       historySince: numOrNull(this.getMeta('historySince')),
       usage: usageRaw ? (JSON.parse(usageRaw) as UsageReading) : null,
-      feed: { lastPush, lastHeartbeat, watchingSince, silentForMs, healthy: silentForMs < FEED_SILENCE_WARN_MS },
+      feed: { lastPush, lastUsagePush, lastHeartbeat, watchingSince, silentForMs, healthy },
+    };
+  }
+
+  /** Phase 1: who is waiting on Marco, oldest first, with ages. Read only. */
+  async waiting(now: number): Promise<WaitingList> {
+    const snap = await this.snapshot(now);
+    const byId = new Map(snap.bots.map((b) => [b.botId, b]));
+    return {
+      now,
+      waiting: waitingQueue(snap.bots, now).map((q) => ({ ...q, name: TEAM.find((m) => m.botId === q.botId)?.shortName ?? q.botId, line: byId.get(q.botId)?.line ?? '' })),
     };
   }
 
@@ -203,7 +286,7 @@ function readWith(v: string | null): With | null {
   if (!v) return null;
   try {
     const o = JSON.parse(v) as With;
-    return (o.mode === 'meeting' || o.mode === 'handoff') && Array.isArray(o.ids) ? { mode: o.mode, ids: o.ids.filter((x) => typeof x === 'string') } : null;
+    return (o.mode === 'meeting' || o.mode === 'handoff' || o.mode === 'blocked') && Array.isArray(o.ids) ? { mode: o.mode, ids: o.ids.filter((x) => typeof x === 'string') } : null;
   } catch {
     return null;
   }

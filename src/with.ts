@@ -2,13 +2,15 @@
 //
 //   meeting:<id>[,<id>...]   in a meeting with these bots (the default when no prefix)
 //   handoff:<id>             handing work to this bot, usually its manager
+//   blockedOn:<id>           (Phase 1) blocked on this one bot. Only with state blocked,
+//                            never self and never Marco (waiting on Marco is "waiting")
 //
 // Ids are bot ids from the roster. No free text is ever accepted or stored: the field is
 // parsed down to a mode and a list of known ids, and anything else is rejected.
 // Shared by the Worker (validation) and the browser (who walks where). Pure: no imports,
 // so the unit tests can run it straight from node.
 
-export type WithMode = 'meeting' | 'handoff';
+export type WithMode = 'meeting' | 'handoff' | 'blocked';
 export interface With { mode: WithMode; ids: string[] }
 
 /** Longest raw value accepted, before parsing. */
@@ -21,6 +23,8 @@ export interface Roster {
   ids: ReadonlySet<string>;
   /** bot id to its manager's bot id (null when the profile does not say) */
   managerOf: ReadonlyMap<string, string | null>;
+  /** humans (Marco). A bot can't be blocked on them; that is the waiting state. */
+  leads?: ReadonlySet<string>;
 }
 
 export type WithResult = { ok: true; value: With | null } | { ok: false; error: string };
@@ -40,9 +44,9 @@ export function parseWith(raw: unknown, self: string, roster: Roster): WithResul
   let s = raw.trim().toLowerCase();
   if (!s) return { ok: true, value: null };
   let mode: WithMode = 'meeting';
-  const m = /^(meeting|handoff):/.exec(s);
-  if (m) { mode = m[1] as WithMode; s = s.slice(m[0].length); }
-  else if (/^[a-z]+:/.test(s)) return { ok: false, error: 'with mode must be meeting or handoff' };
+  const m = /^(meeting|handoff|blockedon):/.exec(s);
+  if (m) { mode = m[1] === 'blockedon' ? 'blocked' : (m[1] as WithMode); s = s.slice(m[0].length); }
+  else if (/^[a-z]+:/.test(s)) return { ok: false, error: 'with mode must be meeting, handoff or blockedOn' };
   const parts = s.split(',').map((p) => p.trim()).filter(Boolean);
   if (!parts.length) return { ok: false, error: 'with names no bots' };
   const ids: string[] = [];
@@ -56,6 +60,10 @@ export function parseWith(raw: unknown, self: string, roster: Roster): WithResul
   if (mode === 'handoff') {
     if (ids.length !== 1) return { ok: false, error: 'a handoff names exactly one bot' };
     if (!canHandOff(self, ids[0], roster)) return { ok: false, error: 'a handoff goes to a manager in the sender\'s reporting chain' };
+  }
+  if (mode === 'blocked') {
+    if (ids.length !== 1) return { ok: false, error: 'blockedOn names exactly one bot' };
+    if (roster.leads?.has(ids[0])) return { ok: false, error: 'blocked on Marco is the waiting state, send state waiting instead' };
   }
   return { ok: true, value: { mode, ids } };
 }
@@ -78,8 +86,19 @@ export function canHandOff(self: string, to: string, roster: Roster): boolean {
 }
 
 /** Back to the wire format, for display and the API echo. */
+/**
+ * Phase 1: state and `with` must agree. blockedOn only goes with state blocked, and state
+ * blocked needs blockedOn, so the office can always say who a bot is stuck on.
+ * Returns an error message, or null when the pair is fine.
+ */
+export function withStateError(state: string, w: With | null): string | null {
+  if (w?.mode === 'blocked' && state !== 'blocked') return 'blockedOn only goes with state blocked';
+  if (state === 'blocked' && w?.mode !== 'blocked') return 'state blocked needs with "blockedOn:<botId>" naming who you are stuck on';
+  return null;
+}
+
 export function formatWith(w: With | null): string {
-  return w ? `${w.mode}:${w.ids.join(',')}` : '';
+  return w ? `${w.mode === 'blocked' ? 'blockedOn' : w.mode}:${w.ids.join(',')}` : '';
 }
 
 // ---------- who goes where ----------

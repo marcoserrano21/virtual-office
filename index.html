@@ -25,6 +25,7 @@
           <h1 id="site-name">Domain Expansion</h1>
           <p id="hook" class="hook"></p>
           <p id="summary" class="summary" aria-live="polite">Loading the floor…</p>
+          <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
         </div>
       </div>
       <div class="hud-right">
@@ -51,8 +52,10 @@
         <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status" hidden>
           <button type="button" class="fchip" data-filter="working" aria-pressed="false"><span class="dot s-working"></span>Working <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="waiting" aria-pressed="false"><span class="dot s-waiting"></span>Waiting <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="blocked" aria-pressed="false"><span class="dot s-blocked"></span>Blocked <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="error" aria-pressed="false"><span class="dot s-error"></span>Error <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="idle" aria-pressed="false"><span class="dot s-idle"></span>Idle <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, or nothing in 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
           <button type="button" class="fchip clear" data-filter="" hidden>Clear</button>
         </div>
 

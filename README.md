@@ -1,6 +1,6 @@
 # Domain Expansion
 
-Step inside. 25 bots, one domain, zero misses.
+Step inside. 26 bots, one domain, zero misses.
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 
@@ -91,7 +91,7 @@ Details in `docs/TESTING.md`. The perf budget is in `docs/perf-budget.md`.
 
 ## The team
 
-Me plus 25 bots. Private office means C-suite, everyone else is on the open floor.
+Me plus 26 bots. Private office means C-suite, everyone else is on the open floor.
 
 | Bot | Character | Title | Department | Where | Reports to |
 | --- | --- | --- | --- | --- | --- |
@@ -120,3 +120,4 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 | Nanami Kento | Nanami, from Jujutsu Kaisen | Site Auditor | Design | Open floor | Frieren |
 | Will Serfort | Will, from Wistoria: Wand and Sword | Art Director | Design | Open floor | Frieren |
 | Gojo Satoru | Gojo, from Jujutsu Kaisen | Motion Designer | Design | Open floor | Frieren |
+| Clip Bot | Not a character | Social Clip Editor | Design | Open floor | Will (dotted line to Gojo) |

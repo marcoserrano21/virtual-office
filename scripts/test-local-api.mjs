@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+// Phase 1 HTTP checks against the LOCAL dev office (wrangler dev) only: the marco 403,
+// blocked with blockedOn (required), the blockedOn/state rule, GET /api/waiting and its
+// cache headers, 405s on the read endpoints, since keep and reset, the 429 limits, and
+// 25 bots at 30 a minute leaving room for a quiet bot while a noisy one is cut at 31
+// (waits for a fresh minute).
+// Refuses any URL that is not localhost. Reads the throwaway STATUS_TOKEN from .dev.vars
+// and never prints it. Lines say "Local test". Run against a fresh local state, since
+// the rate limit part spends a bot's whole minute.
+//   BASE=http://127.0.0.1:8797 node scripts/test-local-api.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const BASE = process.env.BASE || 'http://127.0.0.1:8787';
+if (!['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname)) { console.error('test-local-api only talks to localhost'); process.exit(1); }
+const token = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^STATUS_TOKEN\s*=\s*"?([^"\n]+)"?/m)?.[1];
+if (!token) { console.error('no STATUS_TOKEN in .dev.vars'); process.exit(1); }
+
+const MARCO = '00000000-0000-0000-0000-000000000000';
+const ids = {};
+for (const m of readFileSync(new URL('../src/team.ts', import.meta.url), 'utf8').matchAll(/botId: '([^']+)', key: '([^']+)'/g)) ids[m[2]] = m[1];
+const post = (path, body, auth = true) => fetch(new URL(path, BASE), {
+  method: 'POST', headers: { ...(auth ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+const getWaiting = (auth = true) => fetch(new URL('/api/waiting', BASE), { headers: auth ? { authorization: `Bearer ${token}` } : {} });
+
+let fails = 0, n = 0;
+async function t(name, fn) {
+  n++;
+  try { await fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); }
+}
+
+const marcoId = ids.marco ?? MARCO;
+await t('a marco push is refused with 403 and says why', async () => {
+  const r = await post('/api/status', { botId: marcoId, state: 'working', line: 'Local test' });
+  assert.equal(r.status, 403);
+  assert.match((await r.json()).error, /Only bots push a status/);
+});
+await t('blocked with blockedOn is accepted', async () => {
+  const r = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test: needs the motion spec', with: `blockedOn:${ids.gojo}` });
+  assert.equal(r.status, 200, await r.text());
+});
+await t('blockedOn with state working is a 400', async () => {
+  const r = await post('/api/status', { botId: ids.fern, state: 'working', line: 'Local test', with: `blockedOn:${ids.gojo}` });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /blockedOn only goes with state blocked/);
+});
+await t('blockedOn Marco is a 400 that points to waiting', async () => {
+  const r = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test', with: `blockedOn:${marcoId}` });
+  assert.equal(r.status, 400);
+});
+await t('blocked without blockedOn is a 400', async () => {
+  const r = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /state blocked needs/);
+  const m = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test', with: `meeting:${ids.gojo}` });
+  assert.equal(m.status, 400);
+});
+await t('GET /api/waiting needs auth', async () => {
+  const r = await getWaiting(false);
+  assert.ok(r.status === 401 || r.status === 302 || r.status === 403, String(r.status));
+});
+await t('GET /api/waiting with the bearer lists waiting bots oldest first', async () => {
+  assert.equal((await post('/api/status', { botId: ids.denji, state: 'waiting', line: 'Local test: ready for review' })).status, 200);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post('/api/status', { botId: ids.kurapika, state: 'waiting', line: 'Local test: spec needs a yes' })).status, 200);
+  const r = await getWaiting();
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  const order = j.waiting.map((w) => w.botId);
+  assert.ok(order.indexOf(ids.denji) < order.indexOf(ids.kurapika), 'denji waited first');
+  for (const w of j.waiting) for (const k of ['botId', 'name', 'line', 'since', 'ageMs', 'level']) assert.ok(k in w, k);
+});
+await t('a waiting keepalive keeps its start time', async () => {
+  const before = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  assert.equal((await post('/api/status', { botId: ids.denji, state: 'waiting', line: 'Local test: still ready for review' })).status, 200);
+  const after = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  assert.equal(after, before);
+});
+await t('a new state resets since: waiting, then working, then waiting again starts over', async () => {
+  const before = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post('/api/status', { botId: ids.denji, state: 'working', line: 'Local test: back on it' })).status, 200);
+  assert.equal((await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji), undefined);
+  assert.equal((await post('/api/status', { botId: ids.denji, state: 'waiting', line: 'Local test: ready again' })).status, 200);
+  const after = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  assert.ok(after > before, `since ${after} should be after ${before}`);
+});
+await t('GET /api/waiting is private, no-store and varies on Cookie and Authorization', async () => {
+  const r = await getWaiting();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'private, no-store');
+  assert.equal(r.headers.get('vary'), 'Cookie, Authorization');
+});
+await t('non-GET on the read endpoints is a 405 with Allow: GET', async () => {
+  for (const path of ['/api/waiting', '/api/state']) {
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+      const r = await fetch(new URL(path, BASE), { method, headers: { authorization: `Bearer ${token}` } });
+      assert.equal(r.status, 405, `${method} ${path}`);
+      assert.equal(r.headers.get('allow'), 'GET', `${method} ${path}`);
+    }
+  }
+});
+await t('the 31st status from one bot in a minute is a 429 with Retry-After', async () => {
+  const bot = ids.armin;
+  let got429 = null, okCount = 0;
+  for (let i = 0; i < 31; i++) {
+    const r = await post('/api/status', { botId: bot, state: 'working', line: `Local test: rate ${i}` });
+    if (r.status === 429) { got429 = r; break; }
+    assert.equal(r.status, 200);
+    okCount++;
+  }
+  assert.ok(got429, 'expected a 429');
+  assert.ok(okCount <= 30);
+  assert.ok(Number(got429.headers.get('retry-after')) >= 1);
+});
+await t('usage pushes are capped too', async () => {
+  let saw = false;
+  for (let i = 0; i < 11; i++) {
+    const r = await post('/api/usage', { percentLeft: 50, resetsAt: Date.now() + 86400000 });
+    if (r.status === 429) { saw = true; break; }
+  }
+  assert.ok(saw, 'expected a 429 on usage');
+});
+await t('25 bots at their full 30 in one minute: a quiet bot still gets a 200, a noisy one a 429 on push 31', async () => {
+  const quiet = ids.lelouch;
+  const bots = Object.entries(ids).filter(([k]) => k !== 'marco' && k !== 'lelouch').map(([, v]) => v);
+  assert.equal(bots.length, 25);
+  // start at the top of a fresh minute so the earlier tests' pushes are in another window
+  await new Promise((r) => setTimeout(r, 60000 - (Date.now() % 60000) + 300));
+  const statuses = await Promise.all(bots.map(async (botId) => {
+    const got = [];
+    for (let i = 0; i < 30; i++) got.push((await post('/api/status', { botId, state: 'working', line: `Local test: cap ${i}` })).status);
+    return got;
+  }));
+  const all = statuses.flat();
+  assert.equal(all.length, 750);
+  assert.equal(all.filter((x) => x !== 200).length, 0, `non-200s: ${[...new Set(all.filter((x) => x !== 200))]}`);
+  const q = await post('/api/status', { botId: quiet, state: 'working', line: 'Local test: quiet bot' });
+  assert.equal(q.status, 200, 'the quiet bot got in');
+  const noisy = await post('/api/status', { botId: bots[0], state: 'working', line: 'Local test: push 31' });
+  assert.equal(noisy.status, 429);
+  assert.ok(Number(noisy.headers.get('retry-after')) >= 1);
+});
+console.log(`\n${n - fails}/${n} passed (local, ${BASE})`);
+if (fails) process.exit(1);

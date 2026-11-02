@@ -8,14 +8,14 @@ import type { Snapshot, HistoryEvent } from '../api';
 import type { LightMode } from '../scene/lighting';
 import { formatET } from '../scene/textures';
 import { BUILT_WITH, CHANGELOG_URL } from '../copy';
-import { esc, relTime, stateLabel } from '../ui';
+import { esc, relTime, stateLabel, freshOf, dotOf, uiFlags } from '../ui';
+import { urgencyCompare, ageLabel, agoLabel } from '../freshness';
+import { feedKnown, filterCounts, needsOf, officeNow, ageOf, type Filter } from '../status-view';
 
-export type Filter = 'working' | 'waiting' | 'error' | 'idle';
-/** Done counts as idle for filtering: it is a short resting state between jobs. */
-export const filterOf = (s: BotState): Filter => (s === 'done' ? 'idle' : s);
+export type { Filter } from '../status-view';
 
 const VERB: Record<BotState, string> = {
-  working: 'started working', waiting: 'is waiting on Marco', error: 'hit a problem', done: 'finished', idle: 'went idle',
+  working: 'started working', waiting: 'is waiting on Marco', blocked: 'got blocked', error: 'hit a problem', done: 'finished', idle: 'went idle',
 };
 
 export interface HudHooks {
@@ -39,6 +39,7 @@ export class Hud {
   private sel = 0;
   private rosterKey = '';
   private feedKey = '';
+  private needsKey = '';
   private byId: Map<string, BotAgent>;
   private phone = matchMedia('(max-width: 640px)');
 
@@ -98,6 +99,10 @@ export class Hud {
     $('feed-list').addEventListener('click', (e) => {
       const li = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]');
       if (li) this.hooks.fly(li.dataset.bot!);
+    });
+    $('needs').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]');
+      if (b) this.hooks.fly(b.dataset.bot!);
     });
     $('roster-list').addEventListener('click', (e) => {
       const li = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]');
@@ -205,7 +210,7 @@ export class Hud {
     }
     ul.innerHTML = this.results.map((m, i) => {
       const a = this.byId.get(m.botId);
-      const st = a ? a.eff.state : 'idle';
+      const st = a && !a.isLead ? dotOf(a) : a?.isLead ? 'lead' : 'idle';
       return `<li id="sr-${i}" role="option" data-bot="${esc(m.botId)}" aria-selected="${i === this.sel}" class="${i === this.sel ? 'sel' : ''}">
         <span class="dot s-${st}" aria-hidden="true"></span><span class="nm">${esc(m.name)}</span><span class="tt">${esc(m.title)}</span></li>`;
     }).join('');
@@ -223,18 +228,21 @@ export class Hud {
     document.querySelector('.toolbar [data-panel=filters]')!.classList.toggle('dotted', this.active.size > 0);
   }
 
-  /** Counts on the filter chips, from the bots' current state. */
-  counts() {
-    const c: Record<Filter, number> = { working: 0, waiting: 0, error: 0, idle: 0 };
-    for (const a of this.agents) if (!a.isLead) c[filterOf(a.eff.state)]++;
+  /**
+   * Counts on the filter chips, by what each status means now (same buckets as the
+   * filter itself). No numbers at all until a snapshot arrived: a failed load is not zero.
+   */
+  counts(now = officeNow()) {
+    const bots = this.agents.filter((a) => !a.isLead);
+    const c = filterCounts(bots.map((a) => freshOf(a, now).kind), feedKnown(uiFlags.feed, uiFlags.demo));
     document.querySelectorAll<HTMLElement>('#panel-filters .fchip[data-filter]').forEach((b) => {
       const f = b.dataset.filter as Filter;
-      if (f) b.querySelector('.n')!.textContent = String(c[f]);
+      if (f) b.querySelector('.n')!.textContent = c ? String(c[f]) : '';
     });
   }
 
   // ---------- feed pill ----------
-  pill(snap: Snapshot | null, reachable: boolean, now = Date.now()) {
+  pill(snap: Snapshot | null, reachable: boolean, now = officeNow()) {
     const el = $('feed-pill');
     const txt = $('feed-pill-text');
     let cls = 'live', msg = '', short = '';
@@ -243,15 +251,17 @@ export class Hud {
       msg = "Can't reach the feed. Showing last known state.";
       short = 'Feed offline';
     } else if (snap) {
-      const last = Math.max(snap.feed.lastPush ?? 0, snap.feed.lastHeartbeat ?? 0) || null;
+      // Phase 1: Live means a bot pushed a status. Usage readings and the cron heartbeat
+      // prove the worker is up, not that any bot is talking, so they don't count here.
+      const last = snap.feed.lastPush ?? null;
       if (snap.feed.healthy && last) {
-        const m = Math.floor((now - last) / 60000);
+        const m = Math.floor(ageOf(now, last) / 60000);
         msg = m < 1 ? 'Live, last update just now' : `Live, last update ${m}m ago`;
         short = m < 1 ? 'Live, just now' : `Live, ${m}m ago`;
       } else {
         cls = 'quiet';
         const since = last ?? snap.feed.watchingSince;
-        msg = since ? `Feed quiet since ${formatET(since, now - since > 20 * 3600000)}` : 'Feed quiet, nothing heard yet';
+        msg = since ? `Feed quiet since ${formatET(since, ageOf(now, since) > 20 * 3600000)}` : 'Feed quiet, nothing heard yet';
         short = since ? `Quiet since ${clock(since)}` : 'Feed quiet';
       }
     } else {
@@ -287,22 +297,48 @@ export class Hud {
 
   // ---------- screen reader list / bot list ----------
   roster() {
-    const now = Date.now();
-    const key = this.agents.map((a) => `${a.eff.state}${a.eff.stale ? 's' : ''}${a.eff.line}${relTime(a.eff.updatedAt, now)}`).join('|');
+    const now = officeNow();
+    const key = uiFlags.feed + this.agents.map((a) => `${a.eff.state}${a.eff.stale ? 's' : ''}${a.eff.line}${relTime(a.eff.updatedAt, now)}${stateLabel(a, now)}`).join('|');
     if (key === this.rosterKey) return;
     this.rosterKey = key;
-    const order: BotState[] = ['waiting', 'error', 'working', 'done', 'idle'];
-    const list = this.agents.slice().sort((p, q) => (p.isLead ? -1 : q.isLead ? 1 : order.indexOf(p.eff.state) - order.indexOf(q.eff.state)));
+    // Phase 1: errors on top, then waiting oldest first, then blocked, stale, working, done today, quiet last.
+    const rank = (a: BotAgent) => ({ f: freshOf(a, now), since: a.eff.since ?? a.eff.updatedAt ?? 0, botId: a.member.botId });
+    const list = this.agents.slice().sort((p, q) => (p.isLead ? -1 : q.isLead ? 1 : urgencyCompare(rank(p), rank(q))));
     $('roster-list').innerHTML = list.map((a) => {
       const m = a.member;
       const st = a.isLead ? 'The human in charge' : stateLabel(a);
       const upd = a.isLead ? '' : `, ${relTime(a.eff.updatedAt, now)}`;
       return `<li><button type="button" data-bot="${esc(m.botId)}">
-        <span class="dot s-${a.isLead ? 'lead' : a.eff.state}" aria-hidden="true"></span>
+        <span class="dot s-${a.isLead ? 'lead' : dotOf(a, now)}" aria-hidden="true"></span>
         <span class="nm">${esc(m.name)}</span>
         <span class="st">${esc(st)}${esc(upd)}${a.eff.line ? `. ${esc(a.eff.line)}` : ''}</span>
       </button></li>`;
     }).join('');
+  }
+
+  // ---------- waiting on Marco banner (Phase 1) ----------
+  /**
+   * Who needs Marco, with ages. Errors first (they stay until a newer status replaces
+   * them), then waiting oldest first. Hidden when nobody needs him or the feed never loaded.
+   */
+  needs(now = officeNow()) {
+    const el = $('needs');
+    const bots = this.agents.filter((a) => !a.isLead);
+    const { errors, queue, label } = needsOf(bots.map((a) => ({ botId: a.member.botId, ...a.eff })), now, feedKnown(uiFlags.feed, uiFlags.demo));
+    const key = [errors.map((e) => e.botId + e.since), queue.map((q) => q.botId + q.since), Math.floor(now / 60000)].join('|');
+    if (key === this.needsKey) return;
+    this.needsKey = key;
+    if (!label) { el.hidden = true; el.innerHTML = ''; return; }
+    const name = (id: string) => this.byId.get(id)?.member.shortName ?? 'A bot';
+    const items: string[] = [];
+    for (const e of errors) {
+      items.push(`<li><button type="button" class="err" data-bot="${esc(e.botId)}"><b>${esc(name(e.botId))}</b> hit a problem, ${esc(agoLabel(e.ageMs))}</button></li>`);
+    }
+    for (const q of queue) {
+      items.push(`<li><button type="button" class="lvl-${q.level}" data-bot="${esc(q.botId)}"><b>${esc(name(q.botId))}</b> ${esc(ageLabel(q.ageMs))}</button></li>`);
+    }
+    el.hidden = false;
+    el.innerHTML = `<span class="nlabel">${esc(label)}</span><ul>${items.join('')}</ul>`;
   }
 
   // ---------- about + footer ----------

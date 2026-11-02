@@ -13,6 +13,8 @@ export interface Effective {
   line: string;
   updatedAt: number | null;
   stale: boolean;
+  /** Phase 1: when the current state began (falls back to updatedAt) */
+  since?: number | null;
   /** 1.5.0: who the bot named in its latest push. Expires with the status: every push replaces it. */
   with?: With | null;
 }
@@ -165,7 +167,8 @@ export class BotAgent {
     // Real work keeps a bot at its desk; idle (or no status yet) means a break. Only a fresh
     // done sends a bot on a handoff and then on a break.
     // Meetings and visits come from planGatherings (only real, fresh pushes; see src/with.ts).
-    const atWork = next.state === 'working' || next.state === 'waiting' || next.state === 'error';
+    // Phase 1: a blocked bot stays at its desk too. It is mid-task, just stuck on a teammate.
+    const atWork = next.state === 'working' || next.state === 'waiting' || next.state === 'blocked' || next.state === 'error';
     const want: Spot = atWork
       ? this.gather?.kind === 'meeting' ? 'meeting' : this.gather?.kind === 'visit' ? 'visit' : 'desk'
       : next.state === 'done' && opts.fresh && !opts.instant && prev.state !== 'done'

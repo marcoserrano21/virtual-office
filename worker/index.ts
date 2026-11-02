@@ -1,5 +1,6 @@
-import { BOT_IDS, BOT_STATES, LINE_MAX, ROSTER, type BotState } from '../src/team';
-import { parseWith, formatWith } from '../src/with';
+import { BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, type BotState } from '../src/team';
+import { parseWith, formatWith, withStateError } from '../src/with';
+import { statusRules, usageRules, type RateResult } from './rate-limit';
 import { SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, signSession, verifySession } from './crypto';
 import type { Env } from './env';
 import { loginPage } from './login-page';
@@ -43,6 +44,17 @@ function json(data: unknown, status = 200): Response {
     new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } }),
     { 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" },
   );
+}
+
+/** Phase 1: GET-only endpoints. */
+const READ_PATHS = new Set(['/api/waiting', '/api/state']);
+
+/**
+ * Phase 1: the waiting list differs by who asks (session or bearer), so no shared cache
+ * may keep it, and any cache that does must key on both credentials.
+ */
+async function waitingResponse(env: Env): Promise<Response> {
+  return withHeaders(json(await office(env).waiting(Date.now())), { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' });
 }
 
 function office(env: Env) {
@@ -132,20 +144,31 @@ async function handleLogin(req: Request, env: Env, url: URL): Promise<Response> 
   });
 }
 
+function limited(r: RateResult): Response {
+  const res = json({ error: `too many pushes, try again in ${r.ok ? 1 : r.retryAfterS}s` }, 429);
+  res.headers.set('Retry-After', String(r.ok ? 1 : r.retryAfterS));
+  return res;
+}
+
 async function handleStatusPush(req: Request, env: Env): Promise<Response> {
   if (!(await bearerOk(req, env))) return json({ error: 'unauthorized' }, 401);
   const body = await readJson(req);
   if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
   const botId = body.botId;
   const state = body.state;
+  // Phase 1: Marco is a person, not a bot. His status is never pushed, so nothing can fake it.
+  if (typeof botId === 'string' && LEAD_IDS.has(botId)) return json({ error: 'marco is the human lead, not a bot. Only bots push a status.' }, 403);
   if (typeof botId !== 'string' || !BOT_IDS.has(botId)) return json({ error: 'unknown botId' }, 400);
   if (typeof state !== 'string' || !BOT_STATES.includes(state as BotState)) return json({ error: `state must be one of ${BOT_STATES.join(', ')}` }, 400);
   const line = cleanLine(body.line);
-  // 1.5.0: optional `with` (meeting or handoff). Validated against the roster; no free text.
+  // 1.5.0: optional `with` (meeting or handoff, Phase 1 adds blockedOn). Validated against the roster; no free text.
   const w = parseWith(body.with, botId, ROSTER);
   if (!w.ok) return json({ error: w.error }, 400);
+  const mismatch = withStateError(state, w.value);
+  if (mismatch) return json({ error: mismatch }, 400);
   const now = Date.now();
-  await office(env).setStatus(botId, state as BotState, line, now, w.value);
+  const r = await office(env).pushStatus(statusRules(botId), botId, state as BotState, line, now, w.value);
+  if (!r.ok) return limited(r);
   return json({ ok: true, botId, state, line, with: formatWith(w.value), updatedAt: now });
 }
 
@@ -161,7 +184,8 @@ async function handleUsagePush(req: Request, env: Env): Promise<Response> {
   const readAt = body.readAt === undefined ? now : toMs(body.readAt);
   if (readAt === null) return json({ error: 'readAt must be an ISO date or epoch time' }, 400);
   const reading = { percentLeft: Math.round(pct * 10) / 10, resetsAt, readAt };
-  await office(env).setUsage(reading, now);
+  const r = await office(env).pushUsage(usageRules, reading, now);
+  if (!r.ok) return limited(r);
   return json({ ok: true, ...reading });
 }
 
@@ -193,7 +217,16 @@ export default {
         'Cache-Control': path.startsWith('/demo/assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
       });
     }
+    // Phase 1: the read endpoints only answer GET. Anything else is a 405 that says so.
+    if (READ_PATHS.has(path) && req.method !== 'GET') {
+      return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+    }
     if (path === '/api/status' && req.method === 'POST') return handleStatusPush(req, env);
+    // Phase 1: read-only list of bots waiting on Marco, oldest first. A session or the
+    // STATUS_TOKEN bearer works, so a routine can read it without a browser.
+    if (path === '/api/waiting' && req.method === 'GET' && (await bearerOk(req, env))) {
+      return waitingResponse(env);
+    }
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
     if (path === '/login') return handleLogin(req, env, url);
     if (path === '/logout') {
@@ -209,6 +242,9 @@ export default {
       return withHeaders(new Response(null, { status: 302, headers: { Location: `/login${next}` } }), { 'Cache-Control': 'no-store' });
     }
 
+    if (path === '/api/waiting' && req.method === 'GET') {
+      return waitingResponse(env);
+    }
     if (path === '/api/state' && req.method === 'GET') {
       return json(await office(env).snapshot(Date.now()));
     }

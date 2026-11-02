@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { TEAM, STALE_WORKING_MS, ROSTER } from './team';
+import { TEAM, ROSTER, LEAD_IDS } from './team';
+import { STALE_WORKING_MS } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
@@ -10,12 +11,13 @@ import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DE
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
-import { Tags, Card, summaryText, uiFlags } from './ui';
+import { Tags, Card, summaryText, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
 import { planGatherings, parseWith, formatWith, type Gathering, type With } from './with';
 import { Lighting, type LightMode } from './scene/lighting';
 import { DoneGlow, WaitMarkers } from './scene/effects';
-import { Hud, filterOf, type Filter } from './ui/hud';
+import { Hud, type Filter } from './ui/hud';
+import { officeNow, setServerClock, withoutLeads } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
 import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
@@ -226,7 +228,7 @@ async function boot() {
   const applyFilter = () => {
     let changed = false;
     agents.forEach((a, i) => {
-      const dim = filters.size > 0 && (a.isLead || !filters.has(filterOf(a.eff.state)));
+      const dim = filters.size > 0 && (a.isLead || !filters.has(filterOfAgent(a)));
       if (bodies.setFade(i, dim ? 0 : 1)) changed = true;
       tags.setFaded(a.member.botId, dim);
     });
@@ -413,6 +415,7 @@ async function boot() {
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
     summary.textContent = summaryText(agents);
+    hud.needs();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
     // The bot list and filter counts are plain DOM. Rebuilding them on every status change
@@ -517,7 +520,7 @@ async function boot() {
   };
   const fromSnapshot = (s: Snapshot) => {
     const m = new Map<string, Effective>();
-    for (const b of s.bots) m.set(b.botId, { state: b.state, line: b.line, updatedAt: b.updatedAt, stale: b.stale, with: cleanWith(b.with, b.botId) });
+    for (const b of s.bots) m.set(b.botId, { state: b.state, line: b.line, updatedAt: b.updatedAt, since: b.since ?? b.updatedAt, stale: b.stale, with: cleanWith(b.with, b.botId) });
     return m;
   };
   const idle = (): Effective => ({ state: 'idle', line: '', updatedAt: null, stale: false });
@@ -554,8 +557,12 @@ async function boot() {
   const poll = async () => {
     if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
-      const s = DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState();
+      // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
+      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), LEAD_IDS);
       feedOk = true;
+      uiFlags.feed = 'ok';
+      // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
+      setServerClock(s.now);
       lastSnap = s;
       const prev = real;
       real = fromSnapshot(s);
@@ -570,7 +577,9 @@ async function boot() {
     } catch (e) {
       if (e instanceof AuthError) { location.href = '/login'; return; }
       feedOk = false;
-      if (first) { first = false; agents.forEach((a) => a.apply(idle(), { instant: true })); refreshUI(); }
+      // Phase 1: a failed first poll is a connection problem, not a quiet office. Bots still
+      // need a spot on the floor, but every label says the feed hasn't loaded, never "Idle".
+      if (first) { first = false; uiFlags.feed = 'down'; agents.forEach((a) => a.apply(idle(), { instant: true })); refreshUI(); }
     }
     showWarning();
   };
@@ -581,7 +590,7 @@ async function boot() {
   // Mark working bots as stale locally between polls too.
   setInterval(() => {
     if (sim.running || document.hidden) return;
-    const now = Date.now();
+    const now = officeNow();
     for (const [id, e] of real) {
       if (e.state === 'working' && !e.stale && e.updatedAt && now - e.updatedAt > STALE_WORKING_MS) {
         e.stale = true;
@@ -757,7 +766,7 @@ async function boot() {
     for (const a of agents) {
       const s = a.eff.state;
       // Only a bot actually sitting at its own desk lights its laptop (not at a meeting or visit).
-      const onDesk = a.atDesk && (s === 'working' || s === 'waiting' || s === 'error');
+      const onDesk = a.atDesk && (s === 'working' || s === 'waiting' || s === 'blocked' || s === 'error');
       const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : 0.0;
       if (world.setScreen(a.isLead ? 'marco' : a.member.botId, want, s === 'error')) changed = true;
     }
