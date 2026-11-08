@@ -1,4 +1,4 @@
-import { BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, type BotState } from '../src/team';
+import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, type BotState } from '../src/team';
 import { parseWith, formatWith, withStateError } from '../src/with';
 import { statusRules, usageRules, type RateResult } from './rate-limit';
 import { SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, signSession, verifySession } from './crypto';
@@ -155,6 +155,7 @@ async function handleStatusPush(req: Request, env: Env): Promise<Response> {
   // Phase 1: Marco is a person, not a bot. His status is never pushed, so nothing can fake it.
   if (typeof botId === 'string' && LEAD_IDS.has(botId)) return json({ error: 'marco is the human lead, not a bot. Only bots push a status.' }, 403);
   if (typeof botId !== 'string' || !BOT_IDS.has(botId)) return json({ error: 'unknown botId' }, 400);
+  if (!ACTIVE_BOT_IDS.has(botId)) return json({ error: 'scenery bots cannot push operational status', code: 'SCENERY_BOT' }, 403);
   if (typeof state !== 'string' || !BOT_STATES.includes(state as BotState)) return json({ error: `state must be one of ${BOT_STATES.join(', ')}` }, 400);
   const line = cleanLine(body.line);
   // 1.5.0: optional `with` (meeting or handoff, Phase 1 adds blockedOn). Validated against the roster; no free text.

@@ -1,16 +1,15 @@
 import { DurableObject } from 'cloudflare:workers';
-import { TEAM, LEAD_IDS, type BotState } from '../src/team';
+import { TEAM, ACTIVE_TEAM, ACTIVE_BOT_IDS, ROSTER, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
 import { classify, waitingQueue, type Queued } from '../src/freshness';
-import type { With } from '../src/with';
+import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 
-// Phase 1: Marco is not a bot. Old 'marco' status and history rows from before pushes for
-// him were refused stay in storage (nothing is purged) but never reach a reader.
-const LEADS = [...LEAD_IDS];
-const NOT_LEAD = LEADS.length ? `bot_id NOT IN (${LEADS.map(() => '?').join(', ')})` : '1 = 1';
+// Read-side operational view only. All existing status/history rows stay stored.
+const ACTIVE_IDS = [...ACTIVE_BOT_IDS];
+const OPERATIONAL = `bot_id IN (${ACTIVE_IDS.map(() => '?').join(', ')})`;
 
 export interface UsageReading {
   percentLeft: number;
@@ -179,7 +178,7 @@ export class OfficeState extends DurableObject<Env> {
     // Only a change of state goes in the log. A new line on the same state just updates the status row.
     if (!prev || prev.state !== state) {
       this.sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, ?, ?, ?, ?)`, botId, state, prev ? prev.state : null, line, now);
-      this.sql.exec(`DELETE FROM history WHERE at < ? OR id <= (SELECT MAX(id) FROM history) - ?`, now - HISTORY_KEEP_MS, HISTORY_KEEP_ROWS);
+      this.sql.exec(`DELETE FROM history WHERE ${OPERATIONAL} AND (at < ? OR id <= (SELECT MAX(id) FROM history) - ?)`, ...ACTIVE_IDS, now - HISTORY_KEEP_MS, HISTORY_KEEP_ROWS);
     }
     this.sql.exec(
       `INSERT INTO status (bot_id, state, line, updated_at, with_, since_) VALUES (?, ?, ?, ?, ?, ?)
@@ -200,13 +199,13 @@ export class OfficeState extends DurableObject<Env> {
 
   async snapshot(now: number): Promise<OfficeSnapshot> {
     const rows = this.sql
-      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null; since_: number | null }>(`SELECT bot_id, state, line, updated_at, with_, since_ FROM status WHERE ${NOT_LEAD}`, ...LEADS)
+      .exec<{ bot_id: string; state: string; line: string; updated_at: number; with_: string | null; since_: number | null }>(`SELECT bot_id, state, line, updated_at, with_, since_ FROM status WHERE ${OPERATIONAL}`, ...ACTIVE_IDS)
       .toArray();
     const byId = new Map(rows.map((r) => [r.bot_id, r]));
     const dayStart = etMidnight(now);
     // Marco is not a bot: pushes for him are rejected, and any old row of his is skipped
     // above and here, so it never reaches bots, waiting, the counts or lastPush (Live).
-    const bots: BotSnapshot[] = TEAM.filter((m) => !m.lead).map((m) => {
+    const bots: BotSnapshot[] = ACTIVE_TEAM.map((m) => {
       const r = byId.get(m.botId);
       if (!r) return { botId: m.botId, state: 'idle', line: '', updatedAt: null, stale: false, since: null, with: null };
       const state = r.state as BotState;
@@ -218,7 +217,7 @@ export class OfficeState extends DurableObject<Env> {
         updatedAt: r.updated_at,
         stale: classify({ state, updatedAt: r.updated_at, since }, now, dayStart).kind === 'stale',
         since,
-        with: readWith(r.with_),
+        with: readWith(r.with_, m.botId),
       };
     });
     const usageRaw = this.getMeta('usage');
@@ -229,13 +228,13 @@ export class OfficeState extends DurableObject<Env> {
     const watchingSince = numOrNull(this.getMeta('watchingSince')) ?? now;
     const history = this.sql
       .exec<{ bot_id: string; state: string; from_state: string | null; line: string; at: number }>(
-        `SELECT bot_id, state, from_state, line, at FROM history WHERE ${NOT_LEAD} ORDER BY id DESC LIMIT ?`, ...LEADS, FEED_ITEMS)
+        `SELECT bot_id, state, from_state, line, at FROM history WHERE ${OPERATIONAL} ORDER BY id DESC LIMIT ?`, ...ACTIVE_IDS, FEED_ITEMS)
       .toArray()
       .map((r) => ({ botId: r.bot_id, state: r.state as BotState, from: r.from_state as BotState | null, line: r.line, at: r.at }));
     const since = dayStart;
     const today: TodaySummary = { since, done: [], waiting: [], error: [] };
     const seen = { done: new Set<string>(), error: new Set<string>() };
-    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? AND ${NOT_LEAD} ORDER BY id`, since, ...LEADS)) {
+    for (const r of this.sql.exec<{ bot_id: string; state: string }>(`SELECT bot_id, state FROM history WHERE at >= ? AND ${OPERATIONAL} ORDER BY id`, since, ...ACTIVE_IDS)) {
       if ((r.state === 'done' || r.state === 'error') && !seen[r.state].has(r.bot_id)) {
         seen[r.state].add(r.bot_id);
         today[r.state].push(r.bot_id);
@@ -281,11 +280,13 @@ export class OfficeState extends DurableObject<Env> {
 }
 
 /** Stored `with` back to an object. Only ever written by setStatus after validation. */
-function readWith(v: string | null): With | null {
+function readWith(v: string | null, self: string): With | null {
   if (!v) return null;
   try {
     const o = JSON.parse(v) as With;
-    return (o.mode === 'meeting' || o.mode === 'handoff' || o.mode === 'blocked') && Array.isArray(o.ids) ? { mode: o.mode, ids: o.ids.filter((x) => typeof x === 'string') } : null;
+    if (!['meeting', 'handoff', 'blocked'].includes(o.mode) || !Array.isArray(o.ids)) return null;
+    const parsed = parseWith(formatWith(o), self, ROSTER);
+    return parsed.ok ? parsed.value : null;
   } catch {
     return null;
   }

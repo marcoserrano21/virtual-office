@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
+import { TEAM, ACTIVE_TEAM, isActiveBot, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { ABOUT_ME } from './copy';
 import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
@@ -49,6 +49,7 @@ const STATE_COLOR: Record<string, string> = {
 
 /** Phase 1: the dot class for a bot, by what its status means now. */
 export function dotOf(a: BotAgent, now = officeNow()): string {
+  if (a.member.scenery) return 'none';
   if (!feedKnown(uiFlags.feed, uiFlags.demo)) return 'none';
   const k = freshOf(a, now).kind;
   return k === 'none' || k === 'quiet' || k === 'unknown' ? 'none' : k === 'history' ? 'idle' : k === 'stale' ? 'working' : a.eff.state;
@@ -56,6 +57,7 @@ export function dotOf(a: BotAgent, now = officeNow()): string {
 
 /** The plain status words. Ages ride along on waiting, error, done and blocked. */
 export function stateLabel(a: BotAgent, now = officeNow()) {
+  if (a.member.scenery) return 'Scenery · archival';
   const words = feedWords(uiFlags.feed, uiFlags.demo);
   if (words) return words;
   const f = freshOf(a, now);
@@ -507,8 +509,8 @@ export class Card {
 
 export function summaryText(agents: BotAgent[], now = officeNow()) {
   // Phase 1: counted by what the status means now (pure part in src/status-view.ts).
-  const kinds = agents.filter((a) => !a.isLead).map((a) => freshOf(a, now).kind);
-  return summaryLine(TEAM.length - 1, kinds, uiFlags.feed, uiFlags.demo, uiFlags.lastOkAt);
+  const kinds = agents.filter((a) => isActiveBot(a.member)).map((a) => freshOf(a, now).kind);
+  return summaryLine(ACTIVE_TEAM.length, kinds, uiFlags.feed, uiFlags.demo, uiFlags.lastOkAt);
 }
 
 /** 1.5.0: a chip for a meeting or handoff the bot really pushed (via the `with` field). */

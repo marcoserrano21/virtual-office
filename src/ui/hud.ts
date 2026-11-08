@@ -1,7 +1,7 @@
 // Everything on top of the 3D view that is not a name tag or the bot card: the feed pill,
 // activity feed, filters, search, shortcuts, settings, about panel, bot list and footer.
 // Plain DOM, no framework. Nothing here runs per frame.
-import { TEAM, type BotState, type TeamMember } from '../team';
+import { TEAM, isActiveBot, type BotState, type TeamMember } from '../team';
 import { parseDeployedAt } from '../deployed';
 import type { BotAgent } from '../scene/agents';
 import type { Snapshot, HistoryEvent } from '../api';
@@ -233,7 +233,7 @@ export class Hud {
    * filter itself). No numbers at all until a snapshot arrived: a failed load is not zero.
    */
   counts(now = officeNow()) {
-    const bots = this.agents.filter((a) => !a.isLead);
+    const bots = this.agents.filter((a) => isActiveBot(a.member));
     const c = filterCounts(bots.map((a) => freshOf(a, now).kind), feedKnown(uiFlags.feed, uiFlags.demo));
     document.querySelectorAll<HTMLElement>('#panel-filters .fchip[data-filter]').forEach((b) => {
       const f = b.dataset.filter as Filter;
@@ -302,7 +302,7 @@ export class Hud {
    */
   needs(now = officeNow()) {
     const el = $('needs');
-    const bots = this.agents.filter((a) => !a.isLead);
+    const bots = this.agents.filter((a) => isActiveBot(a.member));
     const { errors, queue, label } = needsOf(bots.map((a) => ({ botId: a.member.botId, ...a.eff })), now, feedKnown(uiFlags.feed, uiFlags.demo));
     const key = [errors.map((e) => e.botId + e.since), queue.map((q) => q.botId + q.since), Math.floor(now / 60000)].join('|');
     if (key === this.needsKey) return;

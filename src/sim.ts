@@ -1,5 +1,5 @@
 // In-browser "busy workday" for demos. Never talks to the API or the Durable Object.
-import { TEAM, byKey, type BotState, type TeamMember } from './team';
+import { TEAM, isActiveBot, byKey, type BotState, type TeamMember } from './team';
 import type { Effective } from './scene/agents';
 import type { With } from './with';
 
@@ -45,10 +45,10 @@ export class Simulation {
   private timer: ReturnType<typeof setInterval> | null = null;
   private r = rng(20261029);
   private ticks = 0;
-  private bots = TEAM.filter((m) => !m.lead);
+  private bots = TEAM.filter(isActiveBot);
   /** Simulated meeting in progress: who is in it, and the tick it ends. */
   private meeting: { ids: string[]; until: number } | null = null;
-  private managers = TEAM.filter((m) => !m.lead && TEAM.filter((o) => o.reportsTo === m.key).length >= 2);
+  private managers = TEAM.filter((m) => isActiveBot(m) && TEAM.filter((o) => isActiveBot(o) && o.reportsTo === m.key).length >= 2);
 
   constructor(private onChange: (botId: string, eff: Effective, fresh: boolean) => void) {}
 
@@ -90,7 +90,7 @@ export class Simulation {
     if (!this.timer) return;
     this.endMeeting();
     const mgr = (managerKey && byKey(managerKey)) || this.pick(this.managers);
-    const reports = TEAM.filter((o) => o.reportsTo === mgr.key && !o.lead).slice(0, 3);
+    const reports = TEAM.filter((o) => o.reportsTo === mgr.key && isActiveBot(o)).slice(0, 3);
     const ids = [mgr.botId, ...reports.map((o) => o.botId)];
     for (const id of ids) this.set(id, 'working', MEET_LINE, { mode: 'meeting', ids: ids.filter((x) => x !== id) });
     this.meeting = { ids, until: this.ticks + MEETING_TICKS };

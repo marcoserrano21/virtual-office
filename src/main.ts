@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
-import { TEAM, ROSTER, LEAD_IDS } from './team';
+import { TEAM, ROSTER, NON_OPERATIONAL_IDS, isActiveBot } from './team';
 import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
@@ -228,7 +228,7 @@ async function boot() {
   const applyFilter = () => {
     let changed = false;
     agents.forEach((a, i) => {
-      const dim = filters.size > 0 && (a.isLead || !filters.has(filterOfAgent(a)));
+      const dim = filters.size > 0 && (!isActiveBot(a.member) || !filters.has(filterOfAgent(a)));
       if (bodies.setFade(i, dim ? 0 : 1)) changed = true;
       tags.setFaded(a.member.botId, dim);
     });
@@ -491,7 +491,7 @@ async function boot() {
   let real = new Map<string, Effective>();
   let first = true;
   // 1.5.0: meetings and handoffs from the `with` field, decided once for everyone.
-  const ORDER = agents.filter((a) => !a.isLead).map((a) => a.member.botId);
+  const ORDER = agents.filter((a) => isActiveBot(a.member)).map((a) => a.member.botId);
   const sameGather = (a: Gathering | null, b: Gathering | null) => JSON.stringify(a) === JSON.stringify(b);
   /** Move bots whose meeting or visit changed because of someone else's push. */
   const syncGatherings = (states: Map<string, Effective>, skip?: string) => {
@@ -567,7 +567,7 @@ async function boot() {
     if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
       // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
-      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), LEAD_IDS);
+      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), NON_OPERATIONAL_IDS);
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
       setFetch(true);

@@ -257,8 +257,8 @@ function memCounter() {
 }
 t('the limits are 30/min per bot and 10/min usage, with no office-wide cap', () => {
   assert.equal(LIMITS.statusPerBot, 30);
-  assert.equal(BOT_COUNT, TEAM.filter((m) => !m.lead).length);
-  assert.equal(BOT_COUNT, 26);
+  assert.equal(BOT_COUNT, TEAM.filter((m) => !m.lead && !m.scenery).length);
+  assert.equal(BOT_COUNT, 10);
   assert.equal('statusAll' in LIMITS, false);
   assert.deepEqual(statusRules('x').map((r) => r.key), ['status:x']);
   assert.equal(LIMITS.usage, 10);
@@ -289,12 +289,12 @@ t('no office-wide key is counted, even with 40 made-up bot keys at their full 30
   assert.equal(c.get('status:*', t0), 0);
   assert.equal(take(c, statusRules('fresh-bot'), t0).ok, true);
 });
-t('25 bots at their full 30 in one minute: a quiet bot still gets in, a noisy one is cut at 31', () => {
+t('9 active bots at their full 30 in one minute: a quiet bot still gets in, a noisy one is cut at 31', () => {
   const c = memCounter();
   const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
-  const bots = TEAM.filter((x) => !x.lead);
-  const busy = bots.filter((m) => m.key !== 'lelouch').slice(0, 25);
-  assert.equal(busy.length, 25);
+  const bots = TEAM.filter((x) => !x.lead && !x.scenery);
+  const busy = bots.filter((m) => m.key !== 'lelouch').slice(0, 9);
+  assert.equal(busy.length, 9);
   for (const m of busy) for (let i = 0; i < 30; i++) assert.equal(take(c, statusRules(m.botId), t0 + i).ok, true, m.key + ' #' + (i + 1));
   const quiet = take(c, statusRules(id('lelouch')), t0 + 100);
   assert.equal(quiet.ok, true); // the Lelouch 429 Chrome saw on the old flat 300
@@ -307,7 +307,7 @@ t('25 bots at their full 30 in one minute: a quiet bot still gets in, a noisy on
 t('every bot on the roster can use its full 30 in the same minute (no Lelouch 429)', () => {
   const c = memCounter();
   const t0 = Date.UTC(2026, 10, 2, 20, 0, 0);
-  for (const m of TEAM.filter((x) => !x.lead)) {
+  for (const m of TEAM.filter((x) => !x.lead && !x.scenery)) {
     for (let i = 0; i < 30; i++) assert.equal(take(c, statusRules(m.botId), t0 + i).ok, true, m.key + ' #' + (i + 1));
   }
   assert.equal(take(c, statusRules(id('lelouch')), t0).ok, false); // its 31st is its own limit
@@ -323,17 +323,17 @@ t('usage is capped at 10 a minute', () => {
 // ---- blocked and blockedOn ----
 t('blocked is a real state', () => assert.ok(BOT_STATES.includes('blocked')));
 t('blockedOn parses to mode blocked and round-trips', () => {
-  const r = parseWith(`blockedOn:${id('gojo')}`, id('fern'), ROSTER);
+  const r = parseWith(`blockedOn:${id('gojo')}`, id('levi'), ROSTER);
   assert.equal(r.ok, true, r.error);
   assert.deepEqual(r.value, { mode: 'blocked', ids: [id('gojo')] });
   assert.equal(formatWith(r.value), `blockedOn:${id('gojo')}`);
-  assert.deepEqual(parseWith(formatWith(r.value), id('fern'), ROSTER).value, r.value);
+  assert.deepEqual(parseWith(formatWith(r.value), id('levi'), ROSTER).value, r.value);
 });
 t('blockedOn names exactly one known bot, never self, never Marco', () => {
-  assert.equal(parseWith(`blockedOn:${id('gojo')},${id('will')}`, id('fern'), ROSTER).ok, false);
-  assert.equal(parseWith('blockedOn:not-a-bot', id('fern'), ROSTER).ok, false);
-  assert.equal(parseWith(`blockedOn:${id('fern')}`, id('fern'), ROSTER).ok, false);
-  const m = parseWith(`blockedOn:${id('marco')}`, id('fern'), ROSTER);
+  assert.equal(parseWith(`blockedOn:${id('gojo')},${id('frieren')}`, id('levi'), ROSTER).ok, false);
+  assert.equal(parseWith('blockedOn:not-a-bot', id('levi'), ROSTER).ok, false);
+  assert.equal(parseWith(`blockedOn:${id('levi')}`, id('levi'), ROSTER).ok, false);
+  const m = parseWith(`blockedOn:${id('marco')}`, id('levi'), ROSTER);
   assert.equal(m.ok, false);
   assert.match(m.error, /waiting/);
 });
@@ -358,14 +358,14 @@ t('status.sh and status.mjs accept blocked and blockedOn', () => {
 // ---- marco is not a bot ----
 t('old marco rows stay stored but are filtered out of status reads, the history feed and today', () => {
   const src = readFileSync(new URL('../worker/office-state.ts', import.meta.url), 'utf8');
-  assert.match(src, /const LEADS = \[\.\.\.LEAD_IDS\]/);
+  assert.match(src, /const ACTIVE_IDS = \[\.\.\.ACTIVE_BOT_IDS\]/);
   const hist = src.match(/SELECT bot_id, state, from_state, line, at FROM history[^`]*`/)[0];
-  assert.match(hist, /\$\{NOT_LEAD\}/);
+  assert.match(hist, /\$\{OPERATIONAL\}/);
   const today = src.match(/SELECT bot_id, state FROM history WHERE at >= \?[^`]*`/)[0];
-  assert.match(today, /\$\{NOT_LEAD\}/);
+  assert.match(today, /\$\{OPERATIONAL\}/);
   assert.doesNotMatch(src, /DELETE FROM (status|history) WHERE bot_id/); // nothing purged
-  assert.match(src, /TEAM\.filter\(\(m\) => !m\.lead\)/); // status rows: bots only
-  assert.match(src, /FROM status WHERE \$\{NOT_LEAD\}/); // old marco status row skipped, so never in lastPush
+  assert.match(src, /ACTIVE_TEAM\.map/); // status rows: bots only
+  assert.match(src, /FROM status WHERE \$\{OPERATIONAL\}/); // old marco status row skipped, so never in lastPush
 });
 t('since_ is added after a PRAGMA table_info check and backfilled from the start of the current run in history', () => {
   const src = readFileSync(new URL('../worker/office-state.ts', import.meta.url), 'utf8');
@@ -388,22 +388,22 @@ t('marco is the only lead, and the worker refuses his pushes with 403', () => {
 });
 
 // ---- Clip Bot ----
-t('Clip Bot reports to Will, dotted line to Gojo, desk in Design', () => {
+t('Clip Bot reports to Gojo without a redundant dotted line, desk in Design', () => {
   const c = byKey('clipbot');
   assert.equal(c.botId, 'd950075f-4c90-4536-9dca-b4f8f7652817');
-  assert.equal(c.reportsTo, 'will');
-  assert.equal(c.dottedTo, 'gojo');
+  assert.equal(c.reportsTo, 'gojo');
+  assert.equal(c.dottedTo, undefined);
   assert.equal(c.desk, 'Design');
-  assert.equal(TEAM.filter((m) => m.dottedTo).length, 1);
+  assert.equal(TEAM.filter((m) => m.dottedTo).length, 0);
 });
-t('Clip Bot can hand off to Will, and its chain goes through Will', () => {
+t('Clip Bot can hand off to Gojo, and its chain goes through Gojo', () => {
   const chain = chainOf(c(), ROSTER);
-  assert.equal(chain[0], id('will'));
-  assert.equal(canHandOff(c(), id('will'), ROSTER), true);
-  const r = parseWith(`handoff:${id('will')}`, c(), ROSTER);
+  assert.equal(chain[0], id('gojo'));
+  assert.equal(canHandOff(c(), id('gojo'), ROSTER), true);
+  const r = parseWith(`handoff:${id('gojo')}`, c(), ROSTER);
   assert.equal(r.ok, true, r.error);
   // the dotted line is not a reporting line
-  assert.notEqual(chain[0], id('gojo'));
+  assert.equal(chain[0], id('gojo'));
   function c() { return id('clipbot'); }
 });
 t('Izuku sits in Operations now', () => assert.equal(byKey('izuku').desk, 'Operations'));

@@ -182,7 +182,7 @@ t('an old marco row never reaches the bots, history or today lists, and nothing 
 });
 t('main.ts runs every snapshot through withoutLeads', () => {
   const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(src, /withoutLeads\(DEMO \? .*fetchState\(\), LEAD_IDS\)/);
+  assert.match(src, /withoutLeads\(DEMO \? .*fetchState\(\), NON_OPERATIONAL_IDS\)/);
 });
 console.log(`\n${n - fails}/${n} passed`);
 if (fails) process.exit(1);

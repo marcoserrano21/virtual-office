@@ -37,24 +37,36 @@ await t('a marco push is refused with 403 and says why', async () => {
   assert.equal(r.status, 403);
   assert.match((await r.json()).error, /Only bots push a status/);
 });
+await t('scenery status pushes are rejected with a clear code', async () => {
+  for (const k of ['chrome','denji','izuku']) {
+    const r=await post('/api/status',{botId:ids[k],state:'waiting',line:'Local test'});
+    assert.equal(r.status,403);assert.equal((await r.json()).code,'SCENERY_BOT');
+  }
+});
+await t('scenery blocked, meeting and handoff targets are rejected',async()=>{
+  for(const mode of ['blockedOn','meeting','handoff']) {
+    const r=await post('/api/status',{botId:ids.levi,state:mode==='blockedOn'?'blocked':'working',line:'Local test',with:`${mode}:${ids.chrome}`});
+    assert.equal(r.status,400);
+  }
+});
 await t('blocked with blockedOn is accepted', async () => {
-  const r = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test: needs the motion spec', with: `blockedOn:${ids.gojo}` });
+  const r = await post('/api/status', { botId: ids.levi, state: 'blocked', line: 'Local test: needs the motion spec', with: `blockedOn:${ids.gojo}` });
   assert.equal(r.status, 200, await r.text());
 });
 await t('blockedOn with state working is a 400', async () => {
-  const r = await post('/api/status', { botId: ids.fern, state: 'working', line: 'Local test', with: `blockedOn:${ids.gojo}` });
+  const r = await post('/api/status', { botId: ids.levi, state: 'working', line: 'Local test', with: `blockedOn:${ids.gojo}` });
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /blockedOn only goes with state blocked/);
 });
 await t('blockedOn Marco is a 400 that points to waiting', async () => {
-  const r = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test', with: `blockedOn:${marcoId}` });
+  const r = await post('/api/status', { botId: ids.levi, state: 'blocked', line: 'Local test', with: `blockedOn:${marcoId}` });
   assert.equal(r.status, 400);
 });
 await t('blocked without blockedOn is a 400', async () => {
-  const r = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test' });
+  const r = await post('/api/status', { botId: ids.levi, state: 'blocked', line: 'Local test' });
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /state blocked needs/);
-  const m = await post('/api/status', { botId: ids.fern, state: 'blocked', line: 'Local test', with: `meeting:${ids.gojo}` });
+  const m = await post('/api/status', { botId: ids.levi, state: 'blocked', line: 'Local test', with: `meeting:${ids.gojo}` });
   assert.equal(m.status, 400);
 });
 await t('GET /api/waiting needs auth', async () => {
@@ -62,29 +74,29 @@ await t('GET /api/waiting needs auth', async () => {
   assert.ok(r.status === 401 || r.status === 302 || r.status === 403, String(r.status));
 });
 await t('GET /api/waiting with the bearer lists waiting bots oldest first', async () => {
-  assert.equal((await post('/api/status', { botId: ids.denji, state: 'waiting', line: 'Local test: ready for review' })).status, 200);
+  assert.equal((await post('/api/status', { botId: ids.yor, state: 'waiting', line: 'Local test: ready for review' })).status, 200);
   await new Promise((r) => setTimeout(r, 1100));
   assert.equal((await post('/api/status', { botId: ids.kurapika, state: 'waiting', line: 'Local test: spec needs a yes' })).status, 200);
   const r = await getWaiting();
   assert.equal(r.status, 200);
   const j = await r.json();
   const order = j.waiting.map((w) => w.botId);
-  assert.ok(order.indexOf(ids.denji) < order.indexOf(ids.kurapika), 'denji waited first');
+  assert.ok(order.indexOf(ids.yor) < order.indexOf(ids.kurapika), 'denji waited first');
   for (const w of j.waiting) for (const k of ['botId', 'name', 'line', 'since', 'ageMs', 'level']) assert.ok(k in w, k);
 });
 await t('a waiting keepalive keeps its start time', async () => {
-  const before = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
-  assert.equal((await post('/api/status', { botId: ids.denji, state: 'waiting', line: 'Local test: still ready for review' })).status, 200);
-  const after = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  const before = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.yor).since;
+  assert.equal((await post('/api/status', { botId: ids.yor, state: 'waiting', line: 'Local test: still ready for review' })).status, 200);
+  const after = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.yor).since;
   assert.equal(after, before);
 });
 await t('a new state resets since: waiting, then working, then waiting again starts over', async () => {
-  const before = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  const before = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.yor).since;
   await new Promise((r) => setTimeout(r, 1100));
-  assert.equal((await post('/api/status', { botId: ids.denji, state: 'working', line: 'Local test: back on it' })).status, 200);
-  assert.equal((await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji), undefined);
-  assert.equal((await post('/api/status', { botId: ids.denji, state: 'waiting', line: 'Local test: ready again' })).status, 200);
-  const after = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.denji).since;
+  assert.equal((await post('/api/status', { botId: ids.yor, state: 'working', line: 'Local test: back on it' })).status, 200);
+  assert.equal((await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.yor), undefined);
+  assert.equal((await post('/api/status', { botId: ids.yor, state: 'waiting', line: 'Local test: ready again' })).status, 200);
+  const after = (await (await getWaiting()).json()).waiting.find((w) => w.botId === ids.yor).since;
   assert.ok(after > before, `since ${after} should be after ${before}`);
 });
 await t('GET /api/waiting is private, no-store and varies on Cookie and Authorization', async () => {
@@ -134,19 +146,19 @@ await t('a usage push and a cron heartbeat do not move lastPush or any bot updat
   for (const b of s1.bots) assert.equal(b.updatedAt, botOf(s0, b.botId).updatedAt, b.botId);
 });
 await t('an error is replaced by a newer status', async () => {
-  assert.equal((await post('/api/status', { botId: ids.nami, state: 'error', line: 'Local test: build failed' })).status, 200);
-  const e = botOf(await getState(), ids.nami);
+  assert.equal((await post('/api/status', { botId: ids.senku, state: 'error', line: 'Local test: build failed' })).status, 200);
+  const e = botOf(await getState(), ids.senku);
   assert.equal(e.state, 'error');
   await new Promise((r) => setTimeout(r, 1100));
-  assert.equal((await post('/api/status', { botId: ids.nami, state: 'working', line: 'Local test: fixed, rerunning' })).status, 200);
-  const w = botOf(await getState(), ids.nami);
+  assert.equal((await post('/api/status', { botId: ids.senku, state: 'working', line: 'Local test: fixed, rerunning' })).status, 200);
+  const w = botOf(await getState(), ids.senku);
   assert.equal(w.state, 'working');
   assert.equal(w.line, 'Local test: fixed, rerunning');
   assert.ok(w.updatedAt > e.updatedAt);
   assert.ok(w.since > e.since, 'since starts over on the new state');
 });
 await t('the 31st status from one bot in a minute is a 429 with Retry-After', async () => {
-  const bot = ids.armin;
+  const bot = ids.jinwoo;
   let got429 = null, okCount = 0;
   for (let i = 0; i < 31; i++) {
     const r = await post('/api/status', { botId: bot, state: 'working', line: `Local test: rate ${i}` });
@@ -166,10 +178,10 @@ await t('usage pushes are capped too', async () => {
   }
   assert.ok(saw, 'expected a 429 on usage');
 });
-await t('25 bots at their full 30 in one minute: a quiet bot still gets a 200, a noisy one a 429 on push 31', async () => {
+await t('9 active bots at their full 30 in one minute: a quiet bot still gets a 200, a noisy one a 429 on push 31', async () => {
   const quiet = ids.lelouch;
-  const bots = Object.entries(ids).filter(([k]) => k !== 'marco' && k !== 'lelouch').map(([, v]) => v);
-  assert.equal(bots.length, 25);
+  const bots = ['killua','levi','frieren','gojo','senku','yor','jinwoo','kurapika','clipbot'].map(k=>ids[k]);
+  assert.equal(bots.length, 9);
   // start at the top of a fresh minute so the earlier tests' pushes are in another window
   await new Promise((r) => setTimeout(r, 60000 - (Date.now() % 60000) + 300));
   const statuses = await Promise.all(bots.map(async (botId) => {
@@ -178,7 +190,7 @@ await t('25 bots at their full 30 in one minute: a quiet bot still gets a 200, a
     return got;
   }));
   const all = statuses.flat();
-  assert.equal(all.length, 750);
+  assert.equal(all.length, 270);
   assert.equal(all.filter((x) => x !== 200).length, 0, `non-200s: ${[...new Set(all.filter((x) => x !== 200))]}`);
   const q = await post('/api/status', { botId: quiet, state: 'working', line: 'Local test: quiet bot' });
   assert.equal(q.status, 200, 'the quiet bot got in');
