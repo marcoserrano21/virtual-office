@@ -18,6 +18,7 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
  const snap={now,bots,history:[{botId:id('chrome'),state:'error',from:'working',line:'Archive',at:now}],today:{since:now-86400000,done:[],error:[id('chrome')],waiting:[id('denji'),id('yor')]},historySince:now-86400000,usage:null,feed:{lastPush:now-3600000,lastUsagePush:null,lastHeartbeat:now,watchingSince:now-86400000,silentForMs:3600000,healthy:true}};
  await page.route('**/api/state',r=>r.fulfill({json:snap}));
  await page.goto(base+'/?perf=fixed');await page.waitForFunction(()=>window.__office?.ready(),null,{timeout:120000});
+ await page.waitForFunction(()=>document.querySelectorAll('#roster-list li').length===28);
  async function t(name,fn){n++;try{await fn();results.push({view:view.name,name,pass:true});console.log('ok',view.name,name);}catch(e){fails++;results.push({view:view.name,name,pass:false,error:e.message});console.log('FAIL',view.name,name,e.message);}}
  await t('all 27 bots plus Marco rendered, including Levi and Chrome',async()=>{const rects=await page.evaluate(()=>window.__office.botRects());assert.equal(rects.length,28);assert.ok(rects.some(r=>r.name==='Levi'));assert.ok(rects.some(r=>r.name==='Chrome'));assert.equal(await page.locator('#tags .tag').count(),28);});
  await t('roster labels 17 scenery entries and counts only 10 active',async()=>{assert.equal(await page.locator('#roster-list li').count(),28);assert.equal(await page.locator('#roster-list li').filter({hasText:'Scenery · archival'}).count(),17);assert.match(await page.locator('#summary').textContent(),/^10 bots/);});
@@ -28,6 +29,16 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
   await page.click('[data-filter=waiting]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),1);
   await page.click('[data-filter=waiting]');await page.click('[data-filter=none]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),8);
   await page.click('[data-filter=none]');await page.click('.toolbar [data-panel=filters]');
+ });
+ await t('long active role cards fit; Levi and scenery cards remain accessible',async()=>{
+  for(const key of ['levi','jinwoo','yor','killua','chrome']){
+   const m=byKey(key);await page.evaluate(botId=>window.__office.openCard(botId),m.botId);
+   await page.waitForFunction(botId=>window.__office.cardFor()===botId,m.botId);await page.waitForTimeout(150);
+   const el=page.locator('#card');assert.ok((await el.textContent()).includes(m.title));
+   const fit=await el.evaluate(e=>{const r=e.getBoundingClientRect();return r.x>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1;});assert.ok(fit,key);
+   if(['levi','chrome'].includes(key))await page.screenshot({path:new URL(`../screenshots/v3-final-${view.name}-${key}.png`,import.meta.url).pathname});
+   await page.click('#card [data-close]');
+  }
  });
  await t('simulation cannot activate explicitly selected scenery bots',async()=>{
   await page.click('#sim-btn');await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('kafka');});
