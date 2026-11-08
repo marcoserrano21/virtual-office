@@ -6,7 +6,7 @@ A little 3D office where my bots hang out. When one of them is busy, it walks to
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
-Live production is 1.7.2, deployed Nov 8, 2026, 1:43 AM ET (Cloudflare version `e20fc3f7`; previous 1.7.1 was `83607aaf`). See [`CURRENT-STATE.md`](CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+Live production is 1.7.2, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; previous `e20fc3f7`, the first 1.7.2 deploy at 1:43 AM ET; 1.7.1 was `83607aaf`). See [`CURRENT-STATE.md`](CURRENT-STATE.md) for the current version, perf numbers and roster facts.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 

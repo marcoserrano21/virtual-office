@@ -29,7 +29,7 @@ Three secrets, all set with `wrangler secret put`, never in a file in this repo:
 
 ## Bot endpoints
 - Need the bearer token. Constant time compare.
-- Only active bot ids from `src/team.ts` may push operational status. Known scenery ids return `403` with code `SCENERY_BOT`; unknown ids remain `400`. Marco remains `403`. 1.7.2 has 11 active bots and 16 scenery bots, and is live (deployed Nov 8, 2026, 1:43 AM ET, Cloudflare version `e20fc3f7`). A live scenery push was verified to return `403 SCENERY_BOT`.
+- Only active bot ids from `src/team.ts` may push operational status. Known scenery ids return `403` with code `SCENERY_BOT`; unknown ids remain `400`. Marco remains `403`. 1.7.2 has 11 active bots and 16 scenery bots, and is live (Cloudflare version `b650e7aa`, redeployed from master Nov 8, 2026, 3:28 AM ET; first 1.7.2 deploy was `e20fc3f7` at 1:43 AM ET). A live scenery push was verified to return `403 SCENERY_BOT`.
 - Body must be JSON under 2 KB. Lines are trimmed and capped at 60 characters.
 - Lines are shown as text, never as HTML.
 - Phase 1: a push for Marco's id gets a 403. He's the human lead and his status is never pushed, so nobody with the token can fake it.

@@ -1,4 +1,4 @@
-# Roster — 1.7.2 (deployed Nov 8, 2026, 1:43 AM ET, Cloudflare version `e20fc3f7`)
+# Roster — 1.7.2 (live as Cloudflare version `b650e7aa`, redeployed Nov 8, 2026, 3:28 AM ET)
 
 `src/team.ts` is the source of truth. Production has 11 active bots, 16 scenery bots, and 27 bot entries plus Marco (28 people). The live office was verified after the 1.7.2 deploy at 11 active bots in `/api/state`, 28 rendered people, and 16 labelled scenery. Marco owns the roster; Killua maintains it. Killua’s Product department is unchanged.
 

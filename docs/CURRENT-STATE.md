@@ -4,9 +4,11 @@ The one place to check what's live right now. If another doc disagrees with this
 
 Updated Nov 8, 2026 ET.
 
-## 1.7.2 — DEPLOYED (Nov 8, 2026, 1:43 AM ET)
+## 1.7.2 — DEPLOYED (production: Cloudflare version `b650e7aa`, Nov 8, 2026, 3:28 AM ET)
 
-1.7.2 is live: deployed Nov 8, 2026, 1:43 AM ET as Cloudflare version `e20fc3f7-bf55-4c67-815a-c533fea745ea` (previous `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, PITR reference 2026-11-08T06:43:17Z), with `npm run deploy` from a clean `git archive` of commit `a859abe` (PR #3). After the merge to master it is redeployed from master with the same app code. `wrangler.toml` and secrets were not changed. There is no database migration and no history delete.
+Production is Cloudflare version `b650e7aa-5601-4769-ba90-e78a390fba6b`, redeployed from master (commit `ad23128`, same app code as `a859abe`) on Nov 8, 2026, 3:28 AM ET (2026-11-08T08:28:24Z) with `npm run deploy` from a clean `git archive`. Previous version: `e20fc3f7-bf55-4c67-815a-c533fea745ea`. PITR reference for this redeploy: 2026-11-08T08:28:18Z. Post-redeploy checks passed: login gate, 11 active / 16 scenery / 28 people, Ayanokoji's CIRO card, About shows 1.7.2, scenery push `403 SCENERY_BOT`, history intact against the pre-deploy backup, 0 console errors.
+
+History: 1.7.2 was first deployed Nov 8, 2026, 1:43 AM ET as Cloudflare version `e20fc3f7-bf55-4c67-815a-c533fea745ea` (previous `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, PITR reference 2026-11-08T06:43:17Z), with `npm run deploy` from a clean `git archive` of commit `a859abe` (PR #3). `wrangler.toml` and secrets were not changed. There is no database migration and no history delete.
 
 Production checks after the e20fc3f7 deploy (headless Chrome, desktop 1280x800 and phone emulation 390x844): 11 active, 16 scenery, 28 people; Ayanokoji's card shows Chief Intelligence & Research Officer, Strategic Intelligence, reports to Lelouch; his status push is accepted and a scenery push still gets `403 SCENERY_BOT`; all 10 stored history rows from the pre-deploy backup are still there; 0 console errors.
 

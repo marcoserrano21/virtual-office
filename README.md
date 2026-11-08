@@ -2,13 +2,13 @@
 
 Step inside. 11 active bots, 16 scenery bots, one domain.
 
-**1.7.2 — live since Nov 8, 2026, 1:43 AM ET (Cloudflare version `e20fc3f7`).** Ayanokoji Kiyotaka is an active Chief Intelligence & Research Officer (CIRO), Strategic Intelligence, reporting to Lelouch. Same bot id. The office has 11 active bots and 16 scenery bots, plus Marco. It replaced 1.7.1 (Cloudflare version `83607aaf`, 10 active, 17 scenery). Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
+**1.7.2 — live, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; first 1.7.2 deploy was `e20fc3f7` at 1:43 AM ET).** Ayanokoji Kiyotaka is an active Chief Intelligence & Research Officer (CIRO), Strategic Intelligence, reporting to Lelouch. Same bot id. The office has 11 active bots and 16 scenery bots, plus Marco. It replaced 1.7.1 (Cloudflare version `83607aaf`, 10 active, 17 scenery). Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
-Live production is 1.7.2, deployed Nov 8, 2026, 1:43 AM ET (Cloudflare version `e20fc3f7`; previous 1.7.1 was `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+Live production is 1.7.2, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; previous `e20fc3f7`, the first 1.7.2 deploy at 1:43 AM ET; 1.7.1 was `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 
