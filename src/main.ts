@@ -492,10 +492,12 @@ async function boot() {
   let first = true;
   // 1.5.0: meetings and handoffs from the `with` field, decided once for everyone.
   const ORDER = agents.filter((a) => isActiveBot(a.member)).map((a) => a.member.botId);
+  // Simulate work may walk scenery to a desk, a fake sync, or a handoff. Real pushes stay on ORDER.
+  const VISUAL_ORDER = agents.filter((a) => !a.isLead).map((a) => a.member.botId);
   const sameGather = (a: Gathering | null, b: Gathering | null) => JSON.stringify(a) === JSON.stringify(b);
   /** Move bots whose meeting or visit changed because of someone else's push. */
-  const syncGatherings = (states: Map<string, Effective>, skip?: string) => {
-    const plan = planGatherings(states, ORDER);
+  const syncGatherings = (states: Map<string, Effective>, skip?: string, order: readonly string[] = ORDER) => {
+    const plan = planGatherings(states, order);
     for (const a of agents) {
       if (a.isLead || a.member.botId === skip) continue;
       const g = plan.get(a.member.botId) ?? null;
@@ -505,9 +507,9 @@ async function boot() {
   };
   const sim = new Simulation((id, eff, fresh) => {
     const was = byId.get(id)?.eff.state;
-    const plan = planGatherings(sim.states, ORDER);
+    const plan = planGatherings(sim.states, VISUAL_ORDER);
     byId.get(id)?.apply(eff, { fresh, gather: plan.get(id) ?? null });
-    syncGatherings(sim.states, id);
+    syncGatherings(sim.states, id, VISUAL_ORDER);
     if (fresh && eff.state === 'done' && was !== 'done') celebrate(id);
     refreshUI();
   });
@@ -787,7 +789,8 @@ async function boot() {
   const syncMarkers = () => {
     waitingHeads.length = 0;
     agents.forEach((a, i) => {
-      if (a.eff.state !== 'waiting' || a.walking) return;
+      // Scenery waiting is a pose. The "needs Marco" marker stays on active bots.
+      if (!isActiveBot(a.member) || a.eff.state !== 'waiting' || a.walking) return;
       const v = heads[i].set(0, a.avatar.tagHeight - 0.4, 0);
       a.root.localToWorld(v);
       waitingHeads.push(v);

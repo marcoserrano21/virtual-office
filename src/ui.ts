@@ -119,15 +119,18 @@ export class Tags {
     t.expanded = expanded;
     const f = freshOf(a, now);
     const known = feedKnown(uiFlags.feed, uiFlags.demo);
-    t.el.dataset.state = known && !a.isLead && f.kind !== 'quiet' && f.kind !== 'none' && f.kind !== 'unknown' ? a.eff.state : 'idle';
-    t.el.dataset.fresh = known ? f.kind : 'none';
-    t.el.dataset.level = String(f.level);
-    t.el.dataset.stale = a.eff.stale ? '1' : '0';
+    // A simulated pose on a scenery bot is motion only. The tag keeps the archival look.
+    const scenery = !!m.scenery;
+    const showOp = known && !scenery && !a.isLead && f.kind !== 'quiet' && f.kind !== 'none' && f.kind !== 'unknown';
+    t.el.dataset.state = showOp ? a.eff.state : 'idle';
+    t.el.dataset.fresh = scenery || !known ? 'none' : f.kind;
+    t.el.dataset.level = scenery ? '0' : String(f.level);
+    t.el.dataset.stale = !scenery && a.eff.stale ? '1' : '0';
     t.el.classList.toggle('expanded', expanded);
     const name = expanded ? m.name : m.shortName;
     let extra = '';
     // Phase 1.1: an unreadable time is unknown, so no waiting, blocked or error cue either.
-    if (known && !expanded && !a.isLead && f.kind !== 'unknown') {
+    if (showOp && !expanded && f.kind !== 'unknown') {
       // Phase 1: words on desktop, a glyph on a phone (style.css), so no state is color only.
       if (e.state === 'waiting') extra = `<span class="waiting">waiting on Marco, ${esc(ageLabel(f.ageMs))}</span><span class="cue" aria-hidden="true">?</span>`;
       else if (e.state === 'blocked') extra = `<span class="blocked">${blockedOnName(a) ? `blocked on ${esc(blockedOnName(a)!)}` : 'blocked'}</span><span class="cue" aria-hidden="true">⊘</span>`;
@@ -138,7 +141,7 @@ export class Tags {
       html += `<span class="more">${esc(m.title)}</span>`;
       html += `<span class="more about">${esc(m.about)}</span>`;
       html += `<span class="more">${esc(stateLabel(a))}</span>`;
-      if (a.eff.line) html += `<span class="more line">“${esc(a.eff.line)}”</span>`;
+      if (!scenery && a.eff.line) html += `<span class="more line">“${esc(a.eff.line)}”</span>`;
     }
     t.el.innerHTML = html;
     t.w = t.el.offsetWidth;
@@ -167,7 +170,8 @@ export class Tags {
       it.x = Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2);
       it.y = Math.round((-this.v.y * 0.5 + 0.5) * height - t.h);
       const id = a.member.botId;
-      it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : a.eff.state === 'error' ? 2.4 : a.eff.state === 'waiting' ? 2.2 : a.eff.state === 'blocked' ? 2.1 : a.eff.state !== 'idle' ? 2 : 1;
+      const op = !a.member.scenery && !a.isLead;
+      it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : op && a.eff.state === 'error' ? 2.4 : op && a.eff.state === 'waiting' ? 2.2 : op && a.eff.state === 'blocked' ? 2.1 : op && a.eff.state !== 'idle' ? 2 : 1;
       // No tag stays hidden for good: one that has been crowded out for a while takes a
       // turn on top for a few seconds, and whoever it bumps waits for its own turn.
       if (!it.ok || t.faded || it.pri >= 3) t.hiddenAt = 0;
@@ -374,13 +378,14 @@ export class Card {
     const known = feedKnown(uiFlags.feed, uiFlags.demo);
     const f = freshOf(a);
     const timeOk = f.kind !== 'unknown';
-    const waiting = known && timeOk && a.eff.state === 'waiting';
+    const scenery = !!a.member.scenery;
+    const waiting = known && timeOk && !scenery && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
     q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow(), scenery: !!a.member.scenery });
     q('[data-updated]').textContent = ct.updated;
-    const blocked = known && timeOk && a.eff.state === 'blocked';
+    const blocked = known && timeOk && !scenery && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;
     q('[data-ask]').innerHTML = waiting
       ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}. Open the chat to approve or reply.</p>`
@@ -509,12 +514,14 @@ export class Card {
 
 export function summaryText(agents: BotAgent[], now = officeNow()) {
   // Phase 1: counted by what the status means now (pure part in src/status-view.ts).
+  // Scenery poses from Simulate work stay out of this line. isActiveBot is the gate.
   const kinds = agents.filter((a) => isActiveBot(a.member)).map((a) => freshOf(a, now).kind);
   return summaryLine(ACTIVE_TEAM.length, kinds, uiFlags.feed, uiFlags.demo, uiFlags.lastOkAt);
 }
 
 /** 1.5.0: a chip for a meeting or handoff the bot really pushed (via the `with` field). */
 function gatherChip(a: BotAgent): string {
+  if (a.member.scenery || a.isLead) return '';
   const g = a.gatherPlan;
   const w = a.eff.with;
   if (!g || !w) return '';

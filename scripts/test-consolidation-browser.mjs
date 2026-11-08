@@ -41,10 +41,18 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
    await page.click('#card [data-close]');
   }
  });
- await t('simulation cannot activate explicitly selected scenery bots',async()=>{
-  await page.click('#sim-btn');await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('kafka');});
-  const rects=await page.evaluate(()=>window.__office.botRects());for(const m of TEAM.filter(m=>m.scenery))assert.equal(rects.find(r=>r.botId===m.botId).state,'idle');
+ await t('simulation moves scenery visually while the active summary stays at 10 bots',async()=>{
+  const sceneryIds=TEAM.filter(m=>m.scenery).map(m=>m.botId);
   await page.click('#sim-btn');
+  assert.equal(await page.locator('#sim-label').isHidden(),false);
+  await page.waitForFunction(ids=>ids.every(id=>{const r=window.__office.botRects().find(x=>x.botId===id);return r&&r.state!=='idle';}),sceneryIds);
+  assert.match(await page.locator('#summary').textContent()??'',/^10 bots/);
+  const needs=await page.$$eval('#needs [data-bot]',els=>els.map(e=>e.dataset.bot));
+  for(const id of sceneryIds)assert.equal(needs.includes(id),false);
+  await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('izuku');});
+  await page.click('#sim-btn');
+  assert.equal(await page.locator('#sim-label').isHidden(),true);
+  await page.waitForFunction(ids=>ids.every(id=>window.__office.botRects().find(r=>r.botId===id).state==='idle'),sceneryIds);
  });
  await t('active simulated meeting and explicit handoff reach their seats',async()=>{
   await page.evaluate(()=>window.__office.simMeet('lelouch'));

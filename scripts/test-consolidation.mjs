@@ -12,11 +12,12 @@ registerHooks({
   load(url,ctx,next){if(url.endsWith('/src/sim.ts'))return {format:'module',source:transformSync(readFileSync(new URL(url),'utf8'),{loader:'ts',format:'esm'}).code,shortCircuit:true};if(url==='test:cloudflare')return {format:'module',source:'export class DurableObject {}',shortCircuit:true};return next(url,ctx);}
 });
 const {OfficeState}=await import('../worker/office-state.ts');
-const {TEAM,ROSTER,byKey,directReports,collaborators}=await import('../src/team.ts');
+const {TEAM,ROSTER,byKey,directReports,collaborators,isActiveBot,ACTIVE_BOT_IDS}=await import('../src/team.ts');
 const {parseWith,planGatherings}=await import('../src/with.ts');
-const {needsOf,withoutLeads,filterCounts}=await import('../src/status-view.ts');
+const {needsOf,withoutLeads,filterCounts,summaryLine}=await import('../src/status-view.ts');
 const {classify}=await import('../src/freshness.ts');
 const {etMidnight}=await import('../src/time.ts');
+const {feedHealth}=await import('../worker/feed.ts');
 const id=k=>byKey(k).botId;
 const now=Date.UTC(2026,10,7,23), hour=3600000;
 function office(){
@@ -76,10 +77,98 @@ await t('read-side defense excludes scenery from banners, filters and today list
  const c=filterCounts(snap.bots.map(b=>classify(b,now,etMidnight(now)).kind),true);assert.equal(c.waiting,1);assert.equal(c.error,0);
  assert.deepEqual(snap.today.waiting,[id('yor')]);assert.deepEqual(snap.today.error,[]);
 });
-await t('simulation ignores explicit scenery meeting and handoff targets',async()=>{
- const {Simulation}=await import('../src/sim.ts');const changes=[];const sim=new Simulation((id)=>changes.push(id));
- try {sim.start(new Map());changes.length=0;sim.meet('chrome');sim.handoff('kafka');assert.equal(changes.length,0);}
- finally{sim.stop();}
+await t('simulation animates every scenery bot, including a scenery-only meeting and handoff',async()=>{
+ const {Simulation}=await import('../src/sim.ts');
+ const seen=new Set();
+ const sim=new Simulation((botId)=>seen.add(botId));
+ const scenery=TEAM.filter(m=>m.scenery);
+ const active=TEAM.filter(isActiveBot);
+ const visualOrder=TEAM.filter(m=>!m.lead).map(m=>m.botId);
+ const activeOrder=active.map(m=>m.botId);
+ try{
+  sim.start(new Map());
+  assert.equal(sim.running,true);
+  assert.equal(sim.states.has('marco'),false);
+  for(const m of [...scenery,...active]){
+   const st=sim.states.get(m.botId);
+   assert.ok(st&&st.state!=='idle',`${m.key} should leave idle when Simulate work starts`);
+   assert.ok(seen.has(m.botId),m.key);
+  }
+  assert.equal(scenery.length,17);
+  assert.equal(active.length,10);
+  sim.handoff('kafka');
+  assert.deepEqual(sim.states.get(id('kafka')).with,{mode:'handoff',ids:[id('chrome')]});
+  sim.meet('denji');
+  const denji=sim.states.get(id('denji'));
+  assert.equal(denji.with.mode,'meeting');
+  assert.ok(denji.with.ids.length>=1);
+  assert.ok(denji.with.ids.every(x=>TEAM.find(m=>m.botId===x).scenery));
+  const meetPlan=planGatherings(sim.states,visualOrder);
+  assert.equal(meetPlan.get(id('denji'))?.kind,'meeting');
+  assert.equal(planGatherings(sim.states,activeOrder).has(id('denji')),false);
+  sim.meet('lelouch');
+  const lelouch=sim.states.get(id('lelouch'));
+  assert.equal(lelouch.with.mode,'meeting');
+  assert.ok(lelouch.with.ids.every(x=>ACTIVE_BOT_IDS.has(x)));
+  for(let i=0;i<80;i++)sim.step();
+  for(const m of TEAM.filter(m=>!m.lead)){
+   const w=sim.states.get(m.botId)?.with;
+   if(!w)continue;
+   assert.notEqual(w.mode,'blocked',m.key);
+   if(isActiveBot(m))for(const other of w.ids)assert.equal(TEAM.find(x=>x.botId===other)?.scenery,undefined);
+  }
+ }finally{sim.stop();assert.equal(sim.running,false);}
+});
+await t('simulation makes no network calls',async()=>{
+ const src=readFileSync(new URL('../src/sim.ts',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/\bfetch\s*\(|XMLHttpRequest|WebSocket|\/api\//);
+ const calls=[];
+ const orig=globalThis.fetch;
+ globalThis.fetch=async(...args)=>{calls.push(args);throw new Error('simulation must not fetch');};
+ const sim=(await import('../src/sim.ts')).Simulation;
+ const run=new sim(()=>{});
+ try{
+  run.start(new Map());
+  for(let i=0;i<30;i++)run.step();
+  run.meet('lelouch');run.meet('chrome');run.handoff('yor');run.handoff('kafka');
+  assert.equal(calls.length,0);
+ }finally{run.stop();globalThis.fetch=orig;}
+});
+await t('scenery simulation states do not inflate active counts, waiting, filters or health',async()=>{
+ const {Simulation}=await import('../src/sim.ts');
+ const sim=new Simulation(()=>{});
+ try{
+  sim.start(new Map());
+  let sample=null;
+  for(let i=0;i<80&&!sample;i++){
+   sim.step();
+   const hit=TEAM.some(m=>m.scenery&&['waiting','error'].includes(sim.states.get(m.botId)?.state));
+   if(hit)sample=new Map(sim.states);
+  }
+  assert.ok(sample,'a scenery bot should reach a fake waiting or error pose');
+  const clock=Date.now(), day=etMidnight(clock);
+  const row=m=>{const e=sample.get(m.botId);return {botId:m.botId,state:e?.state??'idle',updatedAt:e?.updatedAt??null,since:e?.since??e?.updatedAt??null,stale:!!e?.stale};};
+  const scenery=TEAM.filter(m=>m.scenery).map(row);
+  const active=TEAM.filter(isActiveBot).map(row);
+  const kind=r=>classify(r,clock,day).kind;
+  const total=c=>Object.values(c).reduce((a,b)=>a+b,0);
+  const activeCounts=filterCounts(active.map(kind),true);
+  const allCounts=filterCounts([...active,...scenery].map(kind),true);
+  assert.equal(total(activeCounts),10);
+  assert.ok(total(allCounts)>10);
+  const activeNeeds=needsOf(active,clock,true);
+  const allNeeds=needsOf([...active,...scenery],clock,true);
+  const sceneryIds=new Set(scenery.map(s=>s.botId));
+  for(const q of [...activeNeeds.queue,...activeNeeds.errors])assert.equal(sceneryIds.has(q.botId),false);
+  assert.ok([...allNeeds.queue,...allNeeds.errors].some(q=>sceneryIds.has(q.botId)));
+  const activeLine=summaryLine(10,active.map(kind),'ok',false,clock);
+  const inflated=summaryLine(10,[...active,...scenery].map(kind),'ok',false,clock);
+  assert.match(activeLine,/^10 bots/);
+  assert.notEqual(activeLine,inflated);
+  const quiet=active.map(()=>({updatedAt:clock-5*hour}));
+  assert.equal(feedHealth(quiet,clock-24*hour,clock).healthy,false);
+  assert.equal(feedHealth([...quiet,...scenery.map(s=>({updatedAt:s.updatedAt}))],clock-24*hour,clock).healthy,true);
+ }finally{sim.stop();}
 });
 await t('smaller active simulation pool does not overwrite a staged handoff before the walk can finish',async()=>{
  const {Simulation}=await import('../src/sim.ts');const sim=new Simulation(()=>{});

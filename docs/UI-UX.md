@@ -26,7 +26,7 @@
 
 ## Simulation
 - "Simulate work" button at the bottom.
-- While it runs: a "Simulation" label next to a "Stop simulation" button. Nothing is written to the server.
+- While it runs: a "Simulation" label next to a "Stop simulation" button. Every character moves, including scenery. Nothing is written to the server. Counts, waiting, filters, and the needs banner stay on the active bots.
 - `?simulate=1` starts it on load.
 
 ## Phone

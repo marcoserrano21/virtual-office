@@ -68,7 +68,7 @@ See `docs/WORKFLOWS.md`, section "Deploying". Short version: `npm run deploy` (b
 
 ## Try it without bots
 
-Hit "Simulate work" at the bottom, or open `/?simulate=1`. It plays a fake busy day in your browser only. There's a "Simulation" label the whole time so you never mix it up with the real thing.
+Hit "Simulate work" at the bottom, or open `/?simulate=1`. It plays a fake busy day in your browser only, and every character moves, scenery included. There's a "Simulation" label the whole time so you never mix it up with the real thing. Counts and lists stay on the 10 active bots. Nothing is sent to a bot.
 
 ## Demo
 

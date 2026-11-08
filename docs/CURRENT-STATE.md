@@ -2,7 +2,19 @@
 
 The one place to check what's live right now. If another doc disagrees with this page, this page wins. Older numbers in the other docs (CHANGELOG, perf-budget, TESTING, case-study, lighthouse) are history, kept so you can see how things changed.
 
-Updated Nov 7, 2026 ET. Consolidation v3 deployed to production Nov 7, 2026, 11:29 PM ET (details below). The 1.6.1 baseline further down is history.
+Updated Nov 8, 2026 ET.
+
+## 1.7.1 — BUILT, NOT YET DEPLOYED
+
+1.7.1 is built on this branch and is **not deployed**. Production is still the consolidation v3 deploy below (Cloudflare version `a920651a`, commit `004847e`, labelled 1.7.0 after the scenery-card follow-up). Do not treat 1.7.1 as live.
+
+What 1.7.1 changes, in the browser only:
+- Simulate work moves all 27 bots: the 10 active bots and the 17 scenery bots. Desk work, walking, fake meetings, and fake handoffs are visual.
+- The Simulation label stays visible while that loop runs. Stopping it restores real status. Scenery returns to the archival pose.
+- Counts, waiting, filters, banners, health, and blocked-on targets stay active-only while the simulation runs. Scenery poses are not statuses and do not add to those numbers.
+- No fetch, no status push, no worker change. Scenery pushes still get `403 SCENERY_BOT`. Naming a scenery bot in a real `blockedOn`, `meeting`, or `handoff` is still a 400.
+
+## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
 
 ## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
 
@@ -20,7 +32,7 @@ Scenery classification is active within the Serrano Studio office application. P
 - Branch `consolidation-v3`, based on `c0b9711` (1.6.1), merged into `master` for 1.7.0.
 - 10 active + 17 scenery = 27 bot entries, plus Marco. All IDs verified against existing profile folders, including sanctioned Levi ID `2647dacd-309c-4dea-b133-d10cf614db2d`. [Full roster](ROSTER.md).
 - Active hierarchy follows Directive v3: Killua/Lelouch → Marco; Levi/Frieren/Senku/Kurapika → Lelouch; Gojo → Frieren; Yor/Jin-Woo → Killua; Clip Bot → Gojo (no dotted duplicate). Killua remains Product.
-- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, routing and simulation. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
+- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, and routing. As of 1.7.1 (built, not deployed) scenery does take part in the in-browser simulation; that motion is not a status. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
 - Compatible Phase 1.2 canonical identity lookups and integrity tests were adapted, not merged wholesale. Older Clip Bot→Will assumptions were superseded. Yuta’s scenery profile copy was deliberately not rewritten.
 - Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
 - Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](SECURITY.md).
