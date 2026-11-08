@@ -2,7 +2,7 @@
 // Phase 1 HTTP checks against the LOCAL dev office (wrangler dev) only: the marco 403,
 // blocked with blockedOn (required), the blockedOn/state rule, GET /api/waiting and its
 // cache headers, 405s on the read endpoints, since keep and reset, the 429 limits, and
-// 25 bots at 30 a minute leaving room for a quiet bot while a noisy one is cut at 31
+// 9 active bots at 30 a minute leaving room for a quiet bot while a noisy one is cut at 31
 // (waits for a fresh minute). Phase 1.1: a never-pushed bot, usage and cron not moving
 // freshness, and an error replaced by a newer push, read back from /api/state.
 // Refuses any URL that is not localhost. Reads the throwaway STATUS_TOKEN from .dev.vars
@@ -38,7 +38,7 @@ await t('a marco push is refused with 403 and says why', async () => {
   assert.match((await r.json()).error, /Only bots push a status/);
 });
 await t('scenery status pushes are rejected with a clear code', async () => {
-  for (const k of ['chrome','denji','izuku']) {
+  for (const k of ['erwin','izuku','ayanokoji','denji','armin','chrome','fern','kafka','nanami','will','nami','tenya','nobara','mitsuri','momo','yuta','hange']) {
     const r=await post('/api/status',{botId:ids[k],state:'waiting',line:'Local test'});
     assert.equal(r.status,403);assert.equal((await r.json()).code,'SCENERY_BOT');
   }
@@ -81,7 +81,7 @@ await t('GET /api/waiting with the bearer lists waiting bots oldest first', asyn
   assert.equal(r.status, 200);
   const j = await r.json();
   const order = j.waiting.map((w) => w.botId);
-  assert.ok(order.indexOf(ids.yor) < order.indexOf(ids.kurapika), 'denji waited first');
+  assert.ok(order.indexOf(ids.yor) < order.indexOf(ids.kurapika), 'yor waited first');
   for (const w of j.waiting) for (const k of ['botId', 'name', 'line', 'since', 'ageMs', 'level']) assert.ok(k in w, k);
 });
 await t('a waiting keepalive keeps its start time', async () => {
@@ -130,7 +130,11 @@ async function getState() {
 }
 const botOf = (snap, id) => snap.bots.find((b) => b.botId === id);
 await t('a bot that never pushed comes back with updatedAt null, idle, not stale', async () => {
-  const b = botOf(await getState(), ids.lelouch);
+  const snap = await getState();
+  assert.equal(snap.bots.length, 10);
+  assert.ok(!snap.bots.some(b => [ids.chrome,ids.denji,ids.izuku].includes(b.botId)));
+  assert.ok(!snap.history.some(b => [ids.chrome,ids.denji,ids.izuku].includes(b.botId)));
+  const b = botOf(snap, ids.lelouch);
   assert.deepEqual([b.state, b.updatedAt, b.stale, b.line], ['idle', null, false, '']);
 });
 await t('a usage push and a cron heartbeat do not move lastPush or any bot update time', async () => {
