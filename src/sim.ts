@@ -114,8 +114,9 @@ export class Simulation {
   /** A simulated handoff: the bot goes to its manager's desk with a folder while the status holds. */
   handoff(botKey?: string, state: 'waiting' | 'done' = 'waiting') {
     if (!this.timer) return;
-    const pool = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId) && !this.handoffs.has(m.botId));
-    const m = botKey ? pool.find(m => m.key === botKey) : this.pick(pool);
+    const eligible = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId));
+    const pool = eligible.filter(m => !this.handoffs.has(m.botId));
+    const m = botKey ? eligible.find(m => m.key === botKey) : this.pick(pool);
     if (!m) return;
     const mgr = this.managerOf(m);
     if (!mgr) return;

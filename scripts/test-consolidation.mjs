@@ -87,4 +87,9 @@ await t('smaller active simulation pool does not overwrite a staged handoff befo
   for(let i=0;i<20;i++){sim.step();assert.deepEqual(sim.states.get(id('yor')).with,{mode:'handoff',ids:[id('killua')]});}
  }finally{sim.stop();}
 });
+await t('explicit simulated handoff replaces an already protected done handoff',async()=>{
+ const {Simulation}=await import('../src/sim.ts');const sim=new Simulation(()=>{});
+ try{sim.start(new Map());sim.handoff('yor','done');assert.equal(sim.states.get(id('yor')).state,'done');sim.handoff('yor','waiting');assert.equal(sim.states.get(id('yor')).state,'waiting');}
+ finally{sim.stop();}
+});
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;
