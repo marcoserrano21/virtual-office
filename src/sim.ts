@@ -1,4 +1,5 @@
 // In-browser "busy workday" for demos. Never talks to the API or the Durable Object.
+// Scenery bots move here too. That motion is fake: it never becomes a status, a count, or a push.
 import { TEAM, isActiveBot, byKey, type BotState, type TeamMember } from './team';
 import type { Effective } from './scene/agents';
 import type { With } from './with';
@@ -42,16 +43,23 @@ function rng(seed: number) {
   };
 }
 
+/** Direct reports a simulated meeting may name. Active hosts stay inside the active roster. */
+function reportsOf(managerKey: string, includeScenery: boolean): TeamMember[] {
+  return TEAM.filter((o) => o.reportsTo === managerKey && !o.lead && (includeScenery || isActiveBot(o)));
+}
+
 export class Simulation {
   states = new Map<string, Effective>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private r = rng(20261029);
   private ticks = 0;
   private handoffs = new Map<string, number>();
-  private bots = TEAM.filter(isActiveBot);
+  /** Everyone who paces the office. Marco stays put. Scenery is included, as motion only. */
+  private cast = TEAM.filter((m) => !m.lead);
   /** Simulated meeting in progress: who is in it, and the tick it ends. */
   private meeting: { ids: string[]; until: number } | null = null;
-  private managers = TEAM.filter((m) => isActiveBot(m) && TEAM.filter((o) => isActiveBot(o) && o.reportsTo === m.key).length >= 2);
+  /** Hosts with at least two reports. Scenery hosts run a fake sync; they are not a route. */
+  private managers = TEAM.filter((m) => !m.lead && reportsOf(m.key, true).length >= 2);
 
   constructor(private onChange: (botId: string, eff: Effective, fresh: boolean) => void) {}
 
@@ -95,7 +103,8 @@ export class Simulation {
     const mgr = managerKey ? this.managers.find(m => m.key === managerKey) : this.pick(this.managers);
     if (!mgr) return;
     this.endMeeting();
-    const reports = TEAM.filter((o) => o.reportsTo === mgr.key && isActiveBot(o)).slice(0, 3);
+    const reports = reportsOf(mgr.key, !!mgr.scenery).slice(0, 3);
+    if (!reports.length) return;
     const ids = [mgr.botId, ...reports.map((o) => o.botId)];
     for (const id of ids) this.set(id, 'working', MEET_LINE, { mode: 'meeting', ids: ids.filter((x) => x !== id) });
     this.meeting = { ids, until: this.ticks + MEETING_TICKS };
@@ -114,7 +123,7 @@ export class Simulation {
   /** A simulated handoff: the bot goes to its manager's desk with a folder while the status holds. */
   handoff(botKey?: string, state: 'waiting' | 'done' = 'waiting') {
     if (!this.timer) return;
-    const eligible = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId));
+    const eligible = this.cast.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId));
     const pool = eligible.filter(m => !this.handoffs.has(m.botId));
     const m = botKey ? eligible.find(m => m.key === botKey) : this.pick(pool);
     if (!m) return;
@@ -127,13 +136,21 @@ export class Simulation {
   private step() {
     this.ticks++;
     for (const [id, until] of this.handoffs) if (this.ticks >= until) this.handoffs.delete(id);
-    // Morning rush: get most of the team to their desks fast.
+    // Morning rush: the first tick sends the whole cast to a desk. Later ticks keep everyone in the mix.
     const moves = this.ticks <= 4 ? 4 : 1 + Math.floor(this.r() * 2);
     if (this.meeting && this.ticks >= this.meeting.until) this.endMeeting();
     else if (!this.meeting && this.ticks >= 6 && this.ticks % MEETING_EVERY === 6) this.meet();
     if (this.ticks > 4 && this.ticks % 7 === 3) this.handoff(undefined, this.r() < 0.5 ? 'waiting' : 'done');
+    if (this.ticks === 1) {
+      for (const m of this.cast) {
+        if (this.meeting?.ids.includes(m.botId) || this.handoffs.has(m.botId)) continue;
+        if ((this.states.get(m.botId)?.state ?? 'idle') !== 'working') {
+          this.set(m.botId, 'working', this.pick(LINES[m.department] ?? LINES.Product));
+        }
+      }
+    }
     for (let i = 0; i < moves; i++) {
-      const m = this.pick(this.bots);
+      const m = this.pick(this.cast);
       if (this.meeting?.ids.includes(m.botId) || this.handoffs.has(m.botId)) continue;
       const cur = this.states.get(m.botId)?.state ?? 'idle';
       const roll = this.r();

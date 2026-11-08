@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1, Nov 8, 2026 (built, not yet deployed)
+Simulate work moves every office character. The 10 active bots and the 17 scenery bots all get up. The motion stays in the browser.
+
+### Changed
+- **Scenery joins the fake busy day.** Pressing Simulate work sends scenery bots to their desks, and the same in-browser loop can walk them, sit them in a fake sync, or send them on a fake handoff. Stopping the simulation puts them back on the archival lounge pose.
+- **Operational views stay on the active 10.** Counts, the waiting list, filters, the needs banner, health, and blocked-on targets ignore scenery poses, including while the simulation is running. The Simulation label stays up the whole time. Nothing is fetched or pushed.
+
 ## 1.7.0, Nov 7, 2026 (consolidation v3)
 Team consolidation: 10 active bots and 17 scenery bots, plus Marco. The consolidation code (commit 004847e) went live Nov 7, 2026, 11:29 PM ET as Cloudflare version a920651a-a8a2-45a3-89f2-e8be1257fb22, still labelled 1.6.1. 1.7.0 is the follow-up that adds the wording fix and the version number.
 

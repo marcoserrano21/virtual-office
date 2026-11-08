@@ -233,6 +233,7 @@ export class Hud {
    * filter itself). No numbers at all until a snapshot arrived: a failed load is not zero.
    */
   counts(now = officeNow()) {
+    // Active bots only. A scenery pose during Simulate work must not add to these chips.
     const bots = this.agents.filter((a) => isActiveBot(a.member));
     const c = filterCounts(bots.map((a) => freshOf(a, now).kind), feedKnown(uiFlags.feed, uiFlags.demo));
     document.querySelectorAll<HTMLElement>('#panel-filters .fchip[data-filter]').forEach((b) => {
@@ -281,16 +282,20 @@ export class Hud {
     if (key === this.rosterKey) return;
     this.rosterKey = key;
     // Phase 1: errors on top, then waiting oldest first, then blocked, stale, working, done today, quiet last.
-    const rank = (a: BotAgent) => ({ f: freshOf(a, now), since: validTs(a.eff.since) ? a.eff.since : validTs(a.eff.updatedAt) ? a.eff.updatedAt : 0, botId: a.member.botId });
+    const rank = (a: BotAgent) => a.member.scenery
+      ? { f: { kind: 'none' as const, ageMs: null, level: 0 as const }, since: 0, botId: a.member.botId }
+      : { f: freshOf(a, now), since: validTs(a.eff.since) ? a.eff.since : validTs(a.eff.updatedAt) ? a.eff.updatedAt : 0, botId: a.member.botId };
     const list = this.agents.slice().sort((p, q) => (p.isLead ? -1 : q.isLead ? 1 : urgencyCompare(rank(p), rank(q))));
     $('roster-list').innerHTML = list.map((a) => {
       const m = a.member;
+      const archival = !!m.scenery;
       const st = a.isLead ? 'The human in charge' : stateLabel(a);
-      const upd = a.isLead ? '' : `, ${relTime(a.eff.updatedAt, now)}`;
+      const upd = a.isLead || archival ? '' : `, ${relTime(a.eff.updatedAt, now)}`;
+      const line = !archival && a.eff.line ? `. ${a.eff.line}` : '';
       return `<li><button type="button" data-bot="${esc(m.botId)}">
         <span class="dot s-${a.isLead ? 'lead' : dotOf(a, now)}" aria-hidden="true"></span>
         <span class="nm">${esc(m.name)}</span>
-        <span class="st">${esc(st)}${esc(upd)}${a.eff.line ? `. ${esc(a.eff.line)}` : ''}</span>
+        <span class="st">${esc(st)}${esc(upd)}${esc(line)}</span>
       </button></li>`;
     }).join('');
   }
@@ -302,6 +307,7 @@ export class Hud {
    */
   needs(now = officeNow()) {
     const el = $('needs');
+    // Same gate as the chips: scenery simulation states are not people waiting on Marco.
     const bots = this.agents.filter((a) => isActiveBot(a.member));
     const { errors, queue, label } = needsOf(bots.map((a) => ({ botId: a.member.botId, ...a.eff })), now, feedKnown(uiFlags.feed, uiFlags.demo));
     const key = [errors.map((e) => e.botId + e.since), queue.map((q) => q.botId + q.since), Math.floor(now / 60000)].join('|');
