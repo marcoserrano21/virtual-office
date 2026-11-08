@@ -29,7 +29,7 @@ Three secrets, all set with `wrangler secret put`, never in a file in this repo:
 
 ## Bot endpoints
 - Need the bearer token. Constant time compare.
-- Only active bot ids from `src/team.ts` may push operational status. Known scenery ids return `403` with code `SCENERY_BOT`; unknown ids remain `400`. Marco remains `403`. This 1.7.2 build has 11 active bots and 16 scenery bots. 1.7.2 is not deployed; production is still the 1.7.1 roster until a deploy.
+- Only active bot ids from `src/team.ts` may push operational status. Known scenery ids return `403` with code `SCENERY_BOT`; unknown ids remain `400`. Marco remains `403`. 1.7.2 has 11 active bots and 16 scenery bots, and is live (deployed Nov 8, 2026, 1:43 AM ET, Cloudflare version `e20fc3f7`). A live scenery push was verified to return `403 SCENERY_BOT`.
 - Body must be JSON under 2 KB. Lines are trimmed and capped at 60 characters.
 - Lines are shown as text, never as HTML.
 - Phase 1: a push for Marco's id gets a 403. He's the human lead and his status is never pushed, so nobody with the token can fake it.
@@ -57,7 +57,7 @@ The per-bot limit is the real control, and it's what limits a leaked token: 30 a
 - One shared bot token. A token holder can still impersonate any eligible active bot (but not Marco or a scenery id, and only so fast). Scenery rejection is membership validation, NOT identity verification. It does not solve active-bot impersonation. Per-bot credentials and stronger identity verification are future security work, outside this phase. It can also read `/api/waiting`. See RECOMMENDATIONS.
 - No 2FA. It is one password.
 
-## Roster boundary (1.7.2 built, not deployed)
+## Roster boundary (1.7.2, deployed Nov 8, 2026)
 
 Authentication architecture, cookie signing, token comparison, request validation and rate limits are unchanged. No secrets were committed. Remaining scenery status and history rows are retained, excluded from operational reads, and exempted from the existing history-pruning rule. Active history, including Ayanokoji now that he is active, keeps the pre-existing 8-day/3,000-row retention policy. Stored relationships are revalidated on read; references to scenery cannot start meetings/handoffs or name a blocked target.
 

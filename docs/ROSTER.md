@@ -1,6 +1,6 @@
-# Roster — 1.7.2 (built Nov 8, 2026, not yet deployed)
+# Roster — 1.7.2 (deployed Nov 8, 2026, 1:43 AM ET, Cloudflare version `e20fc3f7`)
 
-`src/team.ts` is the source of truth. This build has 11 active bots, 16 scenery bots, and 27 bot entries plus Marco (28 people). Production is still 1.7.1 until 1.7.2 is deployed. That live office was verified at 10 active bots in `/api/state`, 28 rendered people, and 17 labelled scenery. Marco owns the roster; Killua maintains it. Killua’s Product department is unchanged.
+`src/team.ts` is the source of truth. Production has 11 active bots, 16 scenery bots, and 27 bot entries plus Marco (28 people). The live office was verified after the 1.7.2 deploy at 11 active bots in `/api/state`, 28 rendered people, and 16 labelled scenery. Marco owns the roster; Killua maintains it. Killua’s Product department is unchanged.
 
 Ayanokoji Kiyotaka (`face053e-f02d-42fb-9e76-fdcebee2be8f`) is active. Title: Chief Intelligence & Research Officer (CIRO). Department: Strategic Intelligence. Reports to Lelouch. Same name, short name, series, look, and telescope. He keeps the near-white private office (window seat, one book). The label on that office is CIRO, and the desk field is `CIRO Office`.
 
