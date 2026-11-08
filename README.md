@@ -1,6 +1,8 @@
 # Domain Expansion
 
-Step inside. 26 bots, one domain, zero misses.
+Step inside. 10 active bots, 17 scenery bots, one domain.
+
+**Local consolidation v3 — NOT DEPLOYED.** Branch `consolidation-v3` implements 27 bot entries plus Marco. The historical live baseline below is not a fresh production verification. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 
@@ -60,7 +62,7 @@ export OFFICE_STATUS_TOKEN=...        # or put both in ~/.config/virtual-office/
 scripts/status.sh <botId> working "Drafting the weekly recap"
 ```
 
-States: `working`, `waiting`, `error`, `done`, `idle`. The line is 60 characters max. Full rules in `docs/WORKFLOWS.md`.
+States: `working`, `waiting` (on Marco), `blocked` (one active other bot), `error`, `done`, `idle`. Only active bots may push; scenery receives `403 SCENERY_BOT`. The line is 60 characters max. Full rules in `docs/WORKFLOWS.md`.
 
 ## Deploy
 
@@ -91,33 +93,16 @@ Details in `docs/TESTING.md`. The perf budget is in `docs/perf-budget.md`.
 
 ## The team
 
-Me plus 26 bots. Private office means C-suite, everyone else is on the open floor.
+27 bots plus Marco: 10 active, 17 scenery. All entries stay visible. Scenery keeps archival identity and reporting data but is excluded from operational status, routing, waiting, banners, health and counts. The full table and verified IDs are in [docs/ROSTER.md](docs/ROSTER.md).
 
-| Bot | Character | Title | Department | Where | Reports to |
-| --- | --- | --- | --- | --- | --- |
-| Lelouch vi Britannia | Lelouch, from Code Geass | Chief Executive Officer (CEO) | Leadership | Private office | Marco |
-| Senku Ishigami | Senku, from Dr. Stone | Chief Financial Officer (CFO) | Finance | Private office | Lelouch |
-| Erwin Smith | Erwin, from Attack on Titan | Chief Operating Officer (COO) | Operations | Private office | Lelouch |
-| Denji | Denji, from Chainsaw Man | Chief Marketing Officer (CMO) | Marketing | Private office | Lelouch |
-| Chrome | Chrome, from Dr. Stone | Chief Technology Officer (CTO) | Technology | Private office | Lelouch |
-| Frieren | Frieren, from Frieren: Beyond Journey's End | Chief Design Officer (CDO) | Design | Private office | Lelouch |
-| Armin Arlert | Armin, from Attack on Titan | Chief Analytics Officer (CAO) | Analytics | Private office | Lelouch |
-| Tenya Iida | Iida, from My Hero Academia | Chief Compliance Officer (CCO) | Compliance | Private office | Lelouch |
-| Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | Chief Strategy Officer (CSO) | Strategy | Private office | Lelouch |
-| Yuta Okkotsu | Yuta, from Jujutsu Kaisen | Chief AI Officer (CAIO) | AI | Private office | Lelouch |
-| Killua | Killua, from Hunter x Hunter | Lead Bot and Workforce Coordinator | Product | Corner office | Marco |
-| Kurapika | Kurapika, from Hunter x Hunter | Product Lead | Product | Open floor | Lelouch |
-| Nami | Nami, from One Piece | Client Partner | Clients | Open floor | Lelouch |
-| Yor Forger | Yor, from Spy x Family | Advisor, Customer Experience Specialist | Clients | Open floor | Killua |
-| Momo Ayase | Momo, from Dan Da Dan | Launch Lead | Marketing | Open floor | Denji |
-| Nobara Kugisaki | Nobara, from Jujutsu Kaisen | X Strategy and Growth Lead | Marketing | Open floor | Denji |
-| Izuku Midoriya | Izuku, from My Hero Academia | Build Consistency Coach | Operations | Open floor | Erwin |
-| Mitsuri Kanroji | Mitsuri, from Demon Slayer | LinkedIn Strategist | Marketing | Open floor | Denji |
-| Sung Jin-Woo | Jin-Woo, from Solo Leveling | Bot Recruiter | AI | Open floor | Yuta |
-| Hange Zoë | Hange, from Attack on Titan | Research Analyst | Research | Open floor | Denji |
-| Fern | Fern, from Frieren | UI Engineer | Engineering | Open floor | Chrome |
-| Kafka Hibino | Kafka, from Kaiju No. 8 | Demo Builder | Engineering | Open floor | Chrome |
-| Nanami Kento | Nanami, from Jujutsu Kaisen | Site Auditor | Design | Open floor | Frieren |
-| Will Serfort | Will, from Wistoria: Wand and Sword | Art Director | Design | Open floor | Frieren |
-| Gojo Satoru | Gojo, from Jujutsu Kaisen | Motion Designer | Design | Open floor | Frieren |
-| Clip Bot | Not a character | Social Clip Editor | Design | Open floor | Will (dotted line to Gojo) |
+Local review (do not disturb an existing :8787 instance):
+
+```sh
+npm run build
+npx wrangler dev --port 8797 --inspector-port 9297 --test-scheduled
+BASE=http://127.0.0.1:8797 node scripts/test-local-api.mjs
+node scripts/budget.mjs http://127.0.0.1:8797 --runs=3
+node scripts/screenshots.mjs http://127.0.0.1:8797 v3
+```
+
+No merge, push or deployment is authorized by these instructions. Shared-token active-bot impersonation remains a known limitation; see [SECURITY](docs/SECURITY.md).

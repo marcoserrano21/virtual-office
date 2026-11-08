@@ -2,7 +2,19 @@
 
 The one place to check what's live right now. If another doc disagrees with this page, this page wins. Older numbers in the other docs (CHANGELOG, perf-budget, TESTING, case-study, lighthouse) are history, kept so you can see how things changed.
 
-Last updated: Nov 2, 2026, 5:35 PM ET.
+Local consolidation notes updated: Nov 7, 2026 ET. Live baseline last verified: Nov 2, 2026, 5:35 PM ET.
+
+## Local consolidation v3 — NOT DEPLOYED (Nov 7, 2026 ET)
+
+- Branch `consolidation-v3`, worktree `/home/box/vo-v3`, based on `c0b9711` (1.6.1). No merge, push, production request, status push to production or deploy performed.
+- 10 active + 17 scenery = 27 bot entries, plus Marco. All IDs verified against existing profile folders, including sanctioned Levi ID `2647dacd-309c-4dea-b133-d10cf614db2d`. [Full roster](ROSTER.md).
+- Active hierarchy follows Directive v3: Killua/Lelouch → Marco; Levi/Frieren/Senku/Kurapika → Lelouch; Gojo → Frieren; Yor/Jin-Woo → Killua; Clip Bot → Gojo (no dotted duplicate). Killua remains Product.
+- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, routing and simulation. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
+- Compatible Phase 1.2 canonical identity lookups and integrity tests were adapted, not merged wholesale. Older Clip Bot→Will assumptions were superseded. Yuta’s scenery profile copy was deliberately not rewritten.
+- Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
+- Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](SECURITY.md).
+- Verification is local/offline only, on isolated port 8797. See TESTING for final results. No fresh live verification was attempted. The live baseline below is historical evidence from Nov 2, not a claim this branch is deployed.
+- Routine pausing and profile-file consolidation are separate workstreams, not proven by this repo’s scenery field.
 
 ## What's live
 | | |

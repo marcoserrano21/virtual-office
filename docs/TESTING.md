@@ -198,3 +198,12 @@ Deployed from commit d160fe5, Cloudflare version 39d4ad0c-56ac-42fe-937e-196efbb
 - Phone turned to 0, 90, 180 and 270: 0 furniture or bots on the lettering bands at every angle, and the walls fold at 90 and 180.
 - A real one finger drag turned the view (0 to 283 degrees) without opening a card. Tapping Senku after that opened the right card. The compass took it back to 0.
 - Screenshots: `screenshots/v131-live-*`.
+
+
+## Consolidation v3 (local branch, NOT DEPLOYED)
+
+`test:unit` now includes adapted Phase 1.2 canonical-roster tests and isolated SQLite-backed OfficeState tests. They cover 10/17/27 counts, original identity/looks/metadata, archival relationships, active reports-to, Levi, unique finite desks, active-only routing and demos, scenery waiting/error/history/today/health exclusion, preserved stored rows and archived history, old lifecycle behavior, explicit simulation guards, and client approval wording. The Cloudflare DurableObject base class is shimmed in the SQLite tests; SQL queries and actual OfficeState methods execute unchanged against Node SQLite. This is not live Durable Object verification.
+
+`test-local-api.mjs` runs ONLY on localhost, with BASE explicitly set to :8797. Legacy scenery senders in positive cases were replaced by approved active bots. Full-load rate case is now 9 active busy bots ×30 plus one quiet bot, with the same per-bot 31st-request rejection and usage cap. Unit counter tests still cover arbitrary 40-bot load without an office-wide cap.
+
+Screenshots and budget scripts use headless Chrome + SwiftShader. Results are local proxies, not real-device or production claims. Office budget is strictly fewer than 100 draws and no more than 3,000 ms; 60 draws applies only to new client builds, not this office.

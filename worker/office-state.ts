@@ -7,7 +7,7 @@ import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 
-// Read-side operational view only. All existing status/history rows stay stored.
+// Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
 const ACTIVE_IDS = [...ACTIVE_BOT_IDS];
 const OPERATIONAL = `bot_id IN (${ACTIVE_IDS.map(() => '?').join(', ')})`;
 
