@@ -1,0 +1,41 @@
+// Local-only browser regressions with hostile archival rows injected into the read response.
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { TEAM, byKey } from '../src/team.ts';
+const base=process.env.BASE||'http://127.0.0.1:8797';
+if(!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw new Error('localhost only');
+const pw=readFileSync(new URL('../.dev.vars',import.meta.url),'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g,'');
+const browser=await chromium.launch({executablePath:existsSync('/usr/bin/google-chrome')?'/usr/bin/google-chrome':undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const results=[];let n=0,fails=0;
+for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phone',viewport:{width:390,height:844},isMobile:true,hasTouch:true}]){
+ const ctx=await browser.newContext(view),page=await ctx.newPage();let pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
+ await page.goto(base+'/login');await page.fill('#pw',pw);
+ await Promise.all([page.waitForURL(u=>u.pathname==='/'),page.click('button[type=submit]')]);
+ const now=Date.now(),id=k=>byKey(k).botId;
+ const bots=TEAM.filter(m=>!m.lead).map(m=>({botId:m.botId,state:'idle',line:'',updatedAt:null,since:null,stale:false,with:null}));
+ for(const [key,state,h] of [['chrome','error',1],['denji','waiting',25],['yor','waiting',5],['levi','blocked',1]])Object.assign(bots.find(b=>b.botId===id(key)),{state,line:'Local injected fixture',updatedAt:now-h*3600000,since:now-h*3600000,with:key==='levi'?{mode:'blocked',ids:[id('gojo')]}:null});
+ const snap={now,bots,history:[{botId:id('chrome'),state:'error',from:'working',line:'Archive',at:now}],today:{since:now-86400000,done:[],error:[id('chrome')],waiting:[id('denji'),id('yor')]},historySince:now-86400000,usage:null,feed:{lastPush:now-3600000,lastUsagePush:null,lastHeartbeat:now,watchingSince:now-86400000,silentForMs:3600000,healthy:true}};
+ await page.route('**/api/state',r=>r.fulfill({json:snap}));
+ await page.goto(base+'/?perf=fixed');await page.waitForFunction(()=>window.__office?.ready(),null,{timeout:120000});
+ async function t(name,fn){n++;try{await fn();results.push({view:view.name,name,pass:true});console.log('ok',view.name,name);}catch(e){fails++;results.push({view:view.name,name,pass:false,error:e.message});console.log('FAIL',view.name,name,e.message);}}
+ await t('all 27 bots plus Marco rendered, including Levi and Chrome',async()=>{const rects=await page.evaluate(()=>window.__office.botRects());assert.equal(rects.length,28);assert.ok(rects.some(r=>r.name==='Levi'));assert.ok(rects.some(r=>r.name==='Chrome'));assert.equal(await page.locator('#tags .tag').count(),28);});
+ await t('roster labels 17 scenery entries and counts only 10 active',async()=>{assert.equal(await page.locator('#roster-list li').count(),28);assert.equal(await page.locator('#roster-list li').filter({hasText:'Scenery · archival'}).count(),17);assert.match(await page.locator('#summary').textContent(),/^10 bots/);});
+ await t('archival waiting/error cannot trigger active banner or feed',async()=>{const text=await page.locator('#needs').textContent();assert.ok(text.includes('Yor'));assert.ok(!text.includes('Chrome')&&!text.includes('Denji'));assert.ok(!(await page.locator('#feed-list').textContent()).includes('Chrome'));});
+ await t('filters exclude all scenery, including idle/no-update matches',async()=>{
+  await page.click('.toolbar [data-panel=filters]');
+  assert.equal(await page.locator('[data-filter=waiting] .n').textContent(),'1');assert.equal(await page.locator('[data-filter=error] .n').textContent(),'0');
+  await page.click('[data-filter=waiting]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),1);
+  await page.click('[data-filter=waiting]');await page.click('[data-filter=none]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),8);
+  await page.click('[data-filter=none]');await page.click('.toolbar [data-panel=filters]');
+ });
+ await t('simulation cannot activate explicitly selected scenery bots',async()=>{
+  await page.click('#sim-btn');await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('kafka');});
+  const rects=await page.evaluate(()=>window.__office.botRects());for(const m of TEAM.filter(m=>m.scenery))assert.equal(rects.find(r=>r.botId===m.botId).state,'idle');
+  await page.click('#sim-btn');
+ });
+ await t('no browser runtime errors',async()=>assert.deepEqual(pageErrors,[]));
+ await ctx.close();
+}
+await browser.close();writeFileSync(new URL('../screenshots/v3-consolidation-browser.json',import.meta.url),JSON.stringify({base,results,passed:n-fails,total:n},null,2));
+console.log(`Browser consolidation: ${n-fails}/${n} passed (local)`);if(fails)process.exitCode=1;

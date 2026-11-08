@@ -110,5 +110,10 @@ t('active client, automation and dispatcher roles reflect v3 ownership and appro
  assert.match(byKey('senku').responsibilities.join(' '),/collected revenue/i);
  assert.match(byKey('gojo').role,/Clip Bot/);
 });
+t('local seed helper resolves canonical active keys rather than copied IDs',()=>{
+ const src=readFileSync(new URL('./seed-local.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+ assert.match(src,/byKey\(key\)/);assert.match(src,/isActiveBot/);
+});
 console.log(`\nRoster: ${count-fails}/${count} passed`);
 if(fails) process.exitCode=1;
