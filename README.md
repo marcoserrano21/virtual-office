@@ -2,7 +2,7 @@
 
 Step inside. 10 active bots, 17 scenery bots, one domain.
 
-**Local consolidation v3 — NOT DEPLOYED.** Branch `consolidation-v3` implements 27 bot entries plus Marco. The historical live baseline below is not a fresh production verification. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
+**Consolidation v3 — DEPLOYED Nov 7, 2026, 11:29 PM ET** (Cloudflare version `a920651a`, commit `004847e`; 1.7.0 adds the scenery card wording). 10 active bots and 17 scenery bots, plus Marco. Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 

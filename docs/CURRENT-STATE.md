@@ -2,11 +2,22 @@
 
 The one place to check what's live right now. If another doc disagrees with this page, this page wins. Older numbers in the other docs (CHANGELOG, perf-budget, TESTING, case-study, lighthouse) are history, kept so you can see how things changed.
 
-Local consolidation notes updated: Nov 7, 2026 ET. Live baseline last verified: Nov 2, 2026, 5:35 PM ET.
+Updated Nov 7, 2026 ET. Consolidation v3 deployed to production Nov 7, 2026, 11:29 PM ET (details below). The 1.6.1 baseline further down is history.
 
-## Local consolidation v3 — NOT DEPLOYED (Nov 7, 2026 ET)
+## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
 
-- Branch `consolidation-v3`, worktree `/home/box/vo-v3`, based on `c0b9711` (1.6.1). No merge, push, production request, status push to production or deploy performed.
+Production deploy of consolidation v3 (Marco approved, directive t86u): Cloudflare version `a920651a-a8a2-45a3-89f2-e8be1257fb22`, deployed Nov 7, 2026, 11:29 PM ET (2026-11-08T04:29:34Z) with `npm run deploy` from a clean `git archive` of commit `004847e` (004847eba3b2e56cc0fd53f92434cd9ba006ba61). Previous production version `7c1228a0-1719-44ea-ab9e-54ed8c94a7ca` (1.6.1). Durable Object point-in-time-recovery reference: 2026-11-08T04:28:38Z (OfficeState is SQLite-backed; Cloudflare keeps 30 days of PITR; the app has no restore endpoint, so using PITR needs a separately approved code change). An authenticated pre-deploy state snapshot was saved and hashed outside the repo. That build still said Version 1.6.1 in About; 1.7.0 adds the scenery card wording and the version bump, and is deployed separately (its version id is recorded in the deploy audit report).
+
+Production checks after the a920651a deploy, with evidence labels:
+- VERIFIED: `/api/state` returns exactly 10 active bots, Levi included; `/api/waiting`, history and today are active-only (waiting went from 3 to 1); the office renders 28 people with 17 labelled scenery; header "10 bots"; Levi's card reads Principal Full-Stack Engineer & QA Captain, reports to Lelouch; a status push as a scenery bot gets `403 SCENERY_BOT` and writes nothing; Killua `blockedOn`/`meeting` naming a scenery bot gets 400 and writes nothing; Killua working/done/idle pushes show correctly in state, history and today; all active history rows from the pre-deploy snapshot are still present; heartbeat cron ran on the new version and stays separate from bot pushes; Live/healthy derives from active pushes only; unauthenticated `/` is a 302 to /login and `/api/state`, `/api/waiting` are 401; no page or console errors on desktop and phone-size headless Chromium; deployed bundles are byte-identical to the archive build.
+- INFERRED: stored scenery status and history rows are preserved (no delete path in code; pruning is scoped to active IDs). They can no longer be read through any API, so this is not directly observed.
+- NOT VERIFIED: waiting thresholds (4h/24h/7 days) cannot be time-tested live; real-phone behavior (phone checks are viewport emulation only); platform routine state, including whether the usage refresh is enabled. The usage reading on the wall board was stale (read Nov 2, 1:07 PM ET) at deploy time and no reading was invented.
+
+Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled.
+
+### What the release contains
+
+- Branch `consolidation-v3`, based on `c0b9711` (1.6.1), merged into `master` for 1.7.0.
 - 10 active + 17 scenery = 27 bot entries, plus Marco. All IDs verified against existing profile folders, including sanctioned Levi ID `2647dacd-309c-4dea-b133-d10cf614db2d`. [Full roster](ROSTER.md).
 - Active hierarchy follows Directive v3: Killua/Lelouch → Marco; Levi/Frieren/Senku/Kurapika → Lelouch; Gojo → Frieren; Yor/Jin-Woo → Killua; Clip Bot → Gojo (no dotted duplicate). Killua remains Product.
 - All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, routing and simulation. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
@@ -14,10 +25,10 @@ Local consolidation notes updated: Nov 7, 2026 ET. Live baseline last verified: 
 - Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
 - Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](SECURITY.md).
 - Final local verification: 192/192 unit, 48/48 contrast, 19/19 API (:8798), 16/16 focused browser, 38/38 existing browser pass flags; typecheck/build pass. Final budget: max sampled 64 draws; office worst 2326 ms, demo worst 2388 ms. Initial demo load failure is retained in TESTING.
-- Verification is local/offline only, on isolated ports 8797 and 8798. See TESTING for final results. No fresh live verification was attempted. The live baseline below is historical evidence from Nov 2, not a claim this branch is deployed.
+- Pre-deploy verification was local/offline, on isolated ports 8797 and 8798 (see TESTING). Production checks are listed above with their labels; local results are not production proof.
 - Routine pausing and profile-file consolidation are separate workstreams, not proven by this repo’s scenery field.
 
-## Historical live baseline (verified Nov 2, not rechecked here)
+## Previous live baseline: 1.6.1 (verified Nov 2, superseded by the Nov 7 deploy)
 | | |
 |---|---|
 | Version | 1.6.1 (Phase 1.1: feed trust gaps closed) |

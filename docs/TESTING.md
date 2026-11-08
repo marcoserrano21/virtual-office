@@ -200,7 +200,13 @@ Deployed from commit d160fe5, Cloudflare version 39d4ad0c-56ac-42fe-937e-196efbb
 - Screenshots: `screenshots/v131-live-*`.
 
 
-## Consolidation v3 (local branch, NOT DEPLOYED)
+## Consolidation v3 (deployed Nov 7, 2026, 11:29 PM ET as Cloudflare version a920651a; local results below)
+
+The results in this section are local/offline and were the pre-deploy gate. Production checks after the deploy are in `docs/CURRENT-STATE.md` with VERIFIED / INFERRED / NOT VERIFIED labels.
+
+### 1.7.0 follow-up (Nov 7, 2026 ET; local/offline)
+
+Scenery cards now say "No operational status (scenery)" instead of "This bot has never sent a status"; active bots keep the old wording. New unit case in `scripts/test-phase11.mjs` (now 20) and a Chrome-card assertion in `scripts/test-consolidation-browser.mjs`. From a clean archive of the commit: typecheck pass, unit **193/193** (deploy 11, with 33, safe-next 37, freshness 50, status-view 19, Phase 1.1 20, roster 14, consolidation 9), contrast **48/48**, local Worker API **19/19** on a fresh :8798 state, focused desktop/phone browser **16/16**, build pass.
 
 `test:unit` now includes adapted Phase 1.2 canonical-roster tests and isolated SQLite-backed OfficeState tests. They cover 10/17/27 counts, original identity/looks/metadata, archival relationships, active reports-to, Levi, unique finite desks, active-only routing and demos, scenery waiting/error/history/today/health exclusion, preserved stored rows and archived history, old lifecycle behavior, explicit simulation guards, and client approval wording. The Cloudflare DurableObject base class is shimmed in the SQLite tests; SQL queries and actual OfficeState methods execute unchanged against Node SQLite. This is not live Durable Object verification.
 

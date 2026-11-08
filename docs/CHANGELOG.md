@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.0, Nov 7, 2026 (consolidation v3)
+Team consolidation: 10 active bots and 17 scenery bots, plus Marco. The consolidation code (commit 004847e) went live Nov 7, 2026, 11:29 PM ET as Cloudflare version a920651a-a8a2-45a3-89f2-e8be1257fb22, still labelled 1.6.1. 1.7.0 is the follow-up that adds the wording fix and the version number.
+
+### New
+- **Scenery classification.** Scenery bots stay rendered and searchable with an archival label, but are left out of operational status, waiting, health, counts, filters, routing and simulation. Their status pushes get `403 SCENERY_BOT`. Stored scenery records are kept; history pruning only touches active bots.
+- **Levi Ackerman**, Principal Full-Stack Engineer & QA Captain, reports to Lelouch, own Engineering desk.
+
+### Fixed
+- Scenery cards say "No operational status (scenery)" instead of "This bot has never sent a status", which was wrong for scenery bots that did push before the consolidation. Active bots keep the old wording.
+
+### Kept as is
+- Shared status token: any holder can push as any active bot. Documented in SECURITY; not individual bot authentication.
+- Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled.
+
 ## 1.6.1, Nov 2, 2026 (deployed Nov 2, 2026, 5:32 PM ET, Cloudflare version 7c1228a0-1719-44ea-ab9e-54ed8c94a7ca)
 Phase 1.1: closes the gaps left in 1.6.0's freshness work. The office never shows a guess as fact, and it says how old its own data is.
 

@@ -1,4 +1,8 @@
-# Consolidation v3 roster — LOCAL, NOT DEPLOYED
+# Consolidation v3 roster — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
+
+Live in production since Cloudflare version `a920651a-a8a2-45a3-89f2-e8be1257fb22` (commit `004847e`); 1.7.0 adds the scenery card wording. VERIFIED in production: 10 active bots in `/api/state`, 28 rendered people, 17 labelled scenery, Levi's title and reporting line. Scenery cards say "No operational status (scenery)" from 1.7.0.
+
+Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled.
 
 Canonical source: src/team.ts on consolidation-v3. 10 active bots, 17 scenery bots, 27 bot entries plus Marco. Marco owns the roster; Killua maintains it. Killua’s Product department is unchanged.
 
