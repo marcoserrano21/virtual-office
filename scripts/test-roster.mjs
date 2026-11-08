@@ -22,19 +22,39 @@ function t(name, fn) {
   try { fn(); console.log('ok  ', name); }
   catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message); }
 }
-const activeKeys = ['killua','lelouch','levi','frieren','gojo','senku','yor','jinwoo','kurapika','clipbot'];
-const managers = {killua:'marco',lelouch:'marco',levi:'lelouch',frieren:'lelouch',gojo:'frieren',senku:'lelouch',yor:'killua',jinwoo:'killua',kurapika:'lelouch',clipbot:'gojo'};
-t('27 bots plus Marco, with 10 active and 17 scenery and unique keys and IDs', () => {
+const activeKeys = ['killua','lelouch','levi','frieren','gojo','senku','yor','jinwoo','kurapika','clipbot','ayanokoji'];
+const managers = {killua:'marco',lelouch:'marco',levi:'lelouch',frieren:'lelouch',gojo:'frieren',senku:'lelouch',yor:'killua',jinwoo:'killua',kurapika:'lelouch',clipbot:'gojo',ayanokoji:'lelouch'};
+t('27 bots plus Marco, with 11 active and 16 scenery and unique keys and IDs', () => {
   assert.equal(TEAM.length, 28);
-  assert.equal(TEAM.filter(m => !m.lead && !m.scenery).length, 10);
-  assert.equal(TEAM.filter(m => m.scenery).length, 17);
+  assert.equal(TEAM.filter(m => !m.lead && !m.scenery).length, 11);
+  assert.equal(TEAM.filter(m => m.scenery).length, 16);
   assert.equal(new Set(TEAM.map(m => m.botId)).size, TEAM.length);
   assert.equal(new Set(TEAM.map(m => m.key)).size, TEAM.length);
   assert.deepEqual(TEAM.filter(m => !m.lead && !m.scenery).map(m=>m.key).sort(), activeKeys.sort());
 });
 t('original identities, departments, desks and looks retained', () => {
-  for (const old of baseline) for (const field of ['botId','name','shortName','from','look','department','desk'])
+  for (const old of baseline) for (const field of ['botId','name','shortName','from','look','department','desk']) {
+    if (old.key === 'ayanokoji' && (field === 'department' || field === 'desk')) continue;
     assert.deepEqual(byKey(old.key)[field], old[field], `${old.key}: ${field}`);
+  }
+});
+t('Ayanokoji is the active CIRO, same id, name, look and private office', () => {
+  const m = byKey('ayanokoji');
+  const old = baseline.find((x) => x.key === 'ayanokoji');
+  assert.equal(m.scenery, undefined);
+  assert.equal(m.botId, 'face053e-f02d-42fb-9e76-fdcebee2be8f');
+  assert.equal(m.botId, old.botId);
+  assert.equal(m.name, old.name);
+  assert.equal(m.shortName, old.shortName);
+  assert.equal(m.from, old.from);
+  assert.deepEqual(m.look, old.look);
+  assert.equal(m.accessory, 'telescope');
+  assert.equal(m.reportsTo, 'lelouch');
+  assert.equal(m.title, 'CIRO');
+  assert.equal(m.formal, 'Chief Intelligence & Research Officer');
+  assert.equal(m.department, 'Strategic Intelligence');
+  assert.equal(m.desk, 'CIRO Office');
+  assert.notEqual(m.desk, old.desk);
 });
 t('scenery archival reporting and profile copy retained', () => {
   for (const old of baseline.filter(m => m.key !== 'marco' && !activeKeys.includes(m.key))) {
@@ -85,10 +105,12 @@ t('all archival managers and secondary references resolve without cycles', () =>
 t('all IDs remain known, but operational roster contains only active bots plus human', () => {
   assert.deepEqual([...BOT_IDS].sort(),TEAM.map(m=>m.botId).sort());
   assert.deepEqual([...ROSTER.ids].sort(),TEAM.filter(m=>!m.scenery).map(m=>m.botId).sort());
-  assert.equal(ROSTER.managerOf.size,11);
+  assert.equal(ROSTER.managerOf.size, TEAM.filter(m=>!m.scenery).length);
+  assert.ok(ROSTER.ids.has(byKey('ayanokoji').botId));
 });
 t('demo uses active canonical keys with a valid blocked target and no scenery updates', () => {
-  const snap=demoSnapshot(); assert.equal(snap.bots.length,10);
+  const snap=demoSnapshot(); assert.equal(snap.bots.length,11);
+  assert.ok(snap.bots.some(b=>b.botId===byKey('ayanokoji').botId));
   assert.ok(snap.bots.every(b=>ROSTER.ids.has(b.botId)));
   assert.equal(snap.bots.find(b=>b.botId===byKey('clipbot').botId).updatedAt,null);
   assert.deepEqual(snap.bots.find(b=>b.botId===byKey('levi').botId).with.ids,[byKey('gojo').botId]);
@@ -100,7 +122,8 @@ t('demo identity independent of display name', () => {
 });
 t('Vite count is active-only from canonical roster, not formatting', () => {
   const plugin=viteConfig({mode:'production'}).plugins.find(p=>p.name==='bot-count');
-  assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'),'10');
+  assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'), String(TEAM.filter(m => !m.lead && !m.scenery).length));
+  assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'),'11');
 });
 t('active client, automation and dispatcher roles reflect v3 ownership and approval boundaries',()=>{
  assert.equal(byKey('killua').title,'Lead Dispatcher & Operations Hub');

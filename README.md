@@ -1,14 +1,14 @@
 # Domain Expansion
 
-Step inside. 10 active bots, 17 scenery bots, one domain.
+Step inside. 11 active bots, 16 scenery bots, one domain.
 
-**Consolidation v3 — DEPLOYED Nov 7, 2026, 11:29 PM ET** (Cloudflare version `a920651a`, commit `004847e`; 1.7.0 adds the scenery card wording; 1.7.1, live since Nov 8, 2026, 12:15 AM ET as `83607aaf`, lets Simulate work animate scenery too, visual only). 10 active bots and 17 scenery bots, plus Marco. Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
+**1.7.2 — built Nov 8, 2026, not yet deployed.** Ayanokoji Kiyotaka is an active Chief Intelligence & Research Officer (CIRO), Strategic Intelligence, reporting to Lelouch. Same bot id. This build has 11 active bots and 16 scenery bots, plus Marco. Production is still 1.7.1, live since Nov 8, 2026, 12:15 AM ET as Cloudflare version `83607aaf` (10 active, 17 scenery). Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
-Live now: 1.7.1, deployed Nov 8, 2026, 12:15 AM ET (Cloudflare version `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+Built now: 1.7.2, not yet deployed. Live production is still 1.7.1, deployed Nov 8, 2026, 12:15 AM ET (Cloudflare version `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 
@@ -70,7 +70,7 @@ See `docs/WORKFLOWS.md`, section "Deploying". Short version: `npm run deploy` (b
 
 ## Try it without bots
 
-Hit "Simulate work" at the bottom, or open `/?simulate=1`. It plays a fake busy day in your browser only, and every character moves, scenery included. There's a "Simulation" label the whole time so you never mix it up with the real thing. Counts and lists stay on the 10 active bots. Nothing is sent to a bot.
+Hit "Simulate work" at the bottom, or open `/?simulate=1`. It plays a fake busy day in your browser only, and every character moves, scenery included. There's a "Simulation" label the whole time so you never mix it up with the real thing. Counts and lists stay on the 11 active bots. Nothing is sent to a bot.
 
 ## Demo
 
@@ -93,7 +93,7 @@ Details in `docs/TESTING.md`. The perf budget is in `docs/perf-budget.md`.
 
 ## The team
 
-27 bots plus Marco: 10 active, 17 scenery. All entries stay visible. Scenery keeps archival identity and reporting data but is excluded from operational status, routing, waiting, banners, health and counts. The full table and verified IDs are in [docs/ROSTER.md](docs/ROSTER.md).
+27 bots plus Marco: 11 active, 16 scenery. All entries stay visible. Scenery keeps archival identity and reporting data but is excluded from operational status, routing, waiting, banners, health and counts. The full table and verified IDs are in [docs/ROSTER.md](docs/ROSTER.md).
 
 Local review (do not disturb an existing :8787 instance):
 

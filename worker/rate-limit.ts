@@ -9,12 +9,12 @@ export interface Rule { key: string; max: number; windowMs: number }
 
 export const WINDOW_MS = 60 * 1000;
 
-/** Bots on the roster, Marco left out. 10 active today. */
+/** Active bots on the roster, Marco left out. Count comes from src/team.ts. */
 export const BOT_COUNT = TEAM.filter(isActiveBot).length;
 const STATUS_PER_BOT = 30;
 /**
  * POST /api/status: 30 a minute per bot. This is also what limits a leaked token: 30 per bot
- * id, so 300 a minute at most across all 10 active bots. There is no office-wide cap (Marco, Nov 2). The
+ * id, so 30 times BOT_COUNT a minute at most across the active bots. There is no office-wide cap (Marco, Nov 2). The
  * last one, per bot x bots x 1.5, could never fire, and a flat 300 before it 429'd bots that
  * were under their own 30.
  * POST /api/usage: 10 a minute.

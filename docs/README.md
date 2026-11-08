@@ -1,12 +1,12 @@
 # Domain Expansion
 
-Step inside. 25 bots, one domain, zero misses.
+Step inside. 11 active bots, 16 scenery bots, one domain.
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
-Live now: 1.7.1, deployed Nov 8, 2026, 12:15 AM ET (Cloudflare version `83607aaf`). See [`CURRENT-STATE.md`](CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+Built now: 1.7.2, not yet deployed. Live production is still 1.7.1, deployed Nov 8, 2026, 12:15 AM ET (Cloudflare version `83607aaf`). See [`CURRENT-STATE.md`](CURRENT-STATE.md) for the current version, perf numbers and roster facts.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 
@@ -68,7 +68,7 @@ See `docs/WORKFLOWS.md`, section "Deploying". Short version: `npm run deploy` (b
 
 ## Try it without bots
 
-Hit "Simulate work" at the bottom, or open `/?simulate=1`. It plays a fake busy day in your browser only, and every character moves, scenery included. There's a "Simulation" label the whole time so you never mix it up with the real thing. Counts and lists stay on the 10 active bots. Nothing is sent to a bot.
+Hit "Simulate work" at the bottom, or open `/?simulate=1`. It plays a fake busy day in your browser only, and every character moves, scenery included. There's a "Simulation" label the whole time so you never mix it up with the real thing. Counts and lists stay on the 11 active bots. Nothing is sent to a bot.
 
 ## Demo
 
@@ -103,7 +103,7 @@ Me plus 25 bots. Private office means C-suite, everyone else is on the open floo
 | Frieren | Frieren, from Frieren: Beyond Journey's End | Chief Design Officer (CDO) | Design | Private office | Lelouch |
 | Armin Arlert | Armin, from Attack on Titan | Chief Analytics Officer (CAO) | Analytics | Private office | Lelouch |
 | Tenya Iida | Iida, from My Hero Academia | Chief Compliance Officer (CCO) | Compliance | Private office | Lelouch |
-| Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | Chief Strategy Officer (CSO) | Strategy | Private office | Lelouch |
+| Ayanokoji Kiyotaka | Ayanokoji, from Classroom of the Elite | Chief Intelligence & Research Officer (CIRO) | Strategic Intelligence | Private office (CIRO) | Lelouch |
 | Yuta Okkotsu | Yuta, from Jujutsu Kaisen | Chief AI Officer (CAIO) | AI | Private office | Lelouch |
 | Killua | Killua, from Hunter x Hunter | Lead Bot and Workforce Coordinator | Product | Corner office | Marco |
 | Kurapika | Kurapika, from Hunter x Hunter | Product Lead | Product | Open floor | Lelouch |

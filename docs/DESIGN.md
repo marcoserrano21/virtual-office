@@ -69,7 +69,7 @@ Same plan in all ten (walnut desk, lamp, low shelf, glass front, one painting). 
 | CFO | Senku | sage gray `#8f9a84`, charcoal trim | flasks on the shelf, a chalkboard of generic formulas and a flask sketch, a stone bust |
 | CTO | Chrome | earthy brown `#8a6e52`, dark wood trim | a workbench with tools, rocks on the shelf, wires along the floor |
 | CDO | Frieren | pale blue gray `#c9d4dd`, oak trim | grimoires with brass bands, a bed of small blue flowers under the window, the easel |
-| CSO | Ayanokoji | near white `#e4e4e6`, gray trim | almost empty: a window seat with one book |
+| CIRO | Ayanokoji | near white `#e4e4e6`, gray trim | almost empty: a window seat with one book |
 | CAIO | Yuta | dark blue `#25304a` | a sword stand, a ring in a small dish |
 | CAO | Armin | ocean blue `#4f7f9a`, oak trim | an ocean blue rug, piles of books, an invented sea chart |
 | CCO | Tenya | navy `#33405e`, brass trim | a desk organizer, labeled binders, a brushed steel plaque of five generic office rules, a clock |

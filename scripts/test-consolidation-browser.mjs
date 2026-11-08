@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { TEAM, byKey } from '../src/team.ts';
+const activeN = TEAM.filter(m => !m.lead && !m.scenery).length;
+const sceneryN = TEAM.filter(m => m.scenery).length;
+if (activeN !== 11 || sceneryN !== 16) throw new Error(`expected 11 active and 16 scenery, got ${activeN}/${sceneryN}`);
 const base=process.env.BASE||'http://127.0.0.1:8797';
 if(!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw new Error('localhost only');
 const pw=readFileSync(new URL('../.dev.vars',import.meta.url),'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g,'');
@@ -21,13 +24,13 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
  await page.waitForFunction(()=>document.querySelectorAll('#roster-list li').length===28);
  async function t(name,fn){n++;try{await fn();results.push({view:view.name,name,pass:true});console.log('ok',view.name,name);}catch(e){fails++;results.push({view:view.name,name,pass:false,error:e.message});console.log('FAIL',view.name,name,e.message);}}
  await t('all 27 bots plus Marco rendered, including Levi and Chrome',async()=>{const rects=await page.evaluate(()=>window.__office.botRects());assert.equal(rects.length,28);assert.ok(rects.some(r=>r.name==='Levi'));assert.ok(rects.some(r=>r.name==='Chrome'));assert.equal(await page.locator('#tags .tag').count(),28);});
- await t('roster labels 17 scenery entries and counts only 10 active',async()=>{assert.equal(await page.locator('#roster-list li').count(),28);assert.equal(await page.locator('#roster-list li').filter({hasText:'Scenery · archival'}).count(),17);assert.match(await page.locator('#summary').textContent(),/^10 bots/);});
+ await t('roster labels 16 scenery entries and counts only 11 active',async()=>{assert.equal(await page.locator('#roster-list li').count(),28);assert.equal(await page.locator('#roster-list li').filter({hasText:'Scenery · archival'}).count(),sceneryN);assert.match(await page.locator('#summary').textContent(),new RegExp(`^${activeN} bots`));});
  await t('archival waiting/error cannot trigger active banner or feed',async()=>{const text=await page.locator('#needs').textContent();assert.ok(text.includes('Yor'));assert.ok(!text.includes('Chrome')&&!text.includes('Denji'));assert.ok(!(await page.locator('#feed-list').textContent()).includes('Chrome'));});
  await t('filters exclude all scenery, including idle/no-update matches',async()=>{
   await page.click('.toolbar [data-panel=filters]');
   assert.equal(await page.locator('[data-filter=waiting] .n').textContent(),'1');assert.equal(await page.locator('[data-filter=error] .n').textContent(),'0');
   await page.click('[data-filter=waiting]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),1);
-  await page.click('[data-filter=waiting]');await page.click('[data-filter=none]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),8);
+  await page.click('[data-filter=waiting]');await page.click('[data-filter=none]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),activeN - 2);
   await page.click('[data-filter=none]');await page.click('.toolbar [data-panel=filters]');
  });
  await t('long active role cards fit; Levi and scenery cards remain accessible',async()=>{
@@ -41,12 +44,12 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
    await page.click('#card [data-close]');
   }
  });
- await t('simulation moves scenery visually while the active summary stays at 10 bots',async()=>{
+ await t('simulation moves scenery visually while the active summary stays at 11 bots',async()=>{
   const sceneryIds=TEAM.filter(m=>m.scenery).map(m=>m.botId);
   await page.click('#sim-btn');
   assert.equal(await page.locator('#sim-label').isHidden(),false);
   await page.waitForFunction(ids=>ids.every(id=>{const r=window.__office.botRects().find(x=>x.botId===id);return r&&r.state!=='idle';}),sceneryIds);
-  assert.match(await page.locator('#summary').textContent()??'',/^10 bots/);
+  assert.match(await page.locator('#summary').textContent()??'',new RegExp(`^${activeN} bots`));
   const needs=await page.$$eval('#needs [data-bot]',els=>els.map(e=>e.dataset.bot));
   for(const id of sceneryIds)assert.equal(needs.includes(id),false);
   await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('izuku');});

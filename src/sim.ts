@@ -14,7 +14,7 @@ const LINES: Record<string, string[]> = {
   Design: ['Nudging spacing on cards', 'Auditing a page', 'Timing a transition'],
   Analytics: ['Cleaning a spreadsheet', 'Charting a trend'],
   Compliance: ['Reading the fine print', 'Checking a policy'],
-  Strategy: ['Mapping long-term options', 'Scouting what is next'],
+  'Strategic Intelligence': ['Mapping long-term options', 'Scouting what is next'],
   AI: ['Tuning a prompt', 'Interviewing a new bot'],
   Product: ['Sorting the backlog', 'Writing a one-page brief', 'Trimming scope for this week'],
   Clients: ['Prepping a client call', 'Following up on a proposal'],

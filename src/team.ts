@@ -26,7 +26,7 @@ export type DeskZone =
   | 'Corner Office'
   | 'Killua Office'
   | 'CEO Office' | 'CMO Office' | 'COO Office' | 'CFO Office' | 'CTO Office'
-  | 'CDO Office' | 'CSO Office' | 'CAIO Office' | 'CAO Office' | 'CCO Office'
+  | 'CDO Office' | 'CIRO Office' | 'CAIO Office' | 'CAO Office' | 'CCO Office'
   | 'Marketing' | 'Product' | 'Operations' | 'Clients' | 'Engineering' | 'Design' | 'Bot Lab' | 'Scoop Station';
 
 export type Accessory =
@@ -286,8 +286,8 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'face053e-f02d-42fb-9e76-fdcebee2be8f', key: 'ayanokoji', scenery: true, name: 'Ayanokoji Kiyotaka', shortName: 'Ayanokoji', from: 'Classroom of the Elite',
-    title: 'CSO (Strategy)', formal: 'Chief Strategy Officer', pronouns: 'he', color: 'none', department: 'Strategy', desk: 'CSO Office', accessory: 'telescope', suite: true,
+    botId: 'face053e-f02d-42fb-9e76-fdcebee2be8f', key: 'ayanokoji', name: 'Ayanokoji Kiyotaka', shortName: 'Ayanokoji', from: 'Classroom of the Elite',
+    title: 'CIRO', formal: 'Chief Intelligence & Research Officer', pronouns: 'he', color: 'none', department: 'Strategic Intelligence', desk: 'CIRO Office', accessory: 'telescope', suite: true,
     look: { hair: '#5b4130', pieces: ['short', 'bangs'] },
     reportsTo: 'lelouch', worksWith: [],
     about: 'Thinks three to five years out: market research, which projects to back, and which to pause.',

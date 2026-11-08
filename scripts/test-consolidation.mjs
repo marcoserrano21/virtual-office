@@ -36,7 +36,7 @@ await t('historical scenery records stay in SQLite but not operational snapshots
  await o.setStatus(id('killua'),'working','Active work',now-hour*3);
  const before=sql.exec('SELECT * FROM status ORDER BY bot_id').toArray();
  const s=await o.snapshot(now),w=await o.waiting(now);
- assert.equal(s.bots.length,10); assert.ok(s.bots.every(b=>ROSTER.ids.has(b.botId)));
+ assert.equal(s.bots.length,11); assert.ok(s.bots.some(b=>b.botId===id('ayanokoji'))); assert.ok(s.bots.every(b=>ROSTER.ids.has(b.botId)));
  assert.equal(w.waiting.length,0);assert.equal(s.today.error.length,0);assert.equal(s.history.length,1);
  assert.equal(s.feed.lastPush,now-hour*3);assert.equal(s.feed.healthy,false);
  assert.deepEqual(sql.exec('SELECT * FROM status ORDER BY bot_id').toArray(),before);
@@ -61,7 +61,11 @@ await t('active waiting, error replacement, since, heartbeats and usage retain b
 await t('blocked, meeting and handoff reject scenery targets, retain valid active targets',()=>{
  for(const mode of ['blockedOn','meeting','handoff'])assert.equal(parseWith(`${mode}:${id('chrome')}`,id('levi'),ROSTER).ok,false);
  assert.equal(parseWith(`blockedOn:${id('gojo')}`,id('levi'),ROSTER).ok,true);
+ assert.equal(parseWith(`blockedOn:${id('ayanokoji')}`,id('levi'),ROSTER).ok,true);
+ assert.equal(parseWith(`meeting:${id('ayanokoji')}`,id('levi'),ROSTER).ok,true);
+ assert.equal(parseWith(`handoff:${id('lelouch')}`,id('ayanokoji'),ROSTER).ok,true);
  assert.equal(parseWith(`handoff:${id('lelouch')}`,id('levi'),ROSTER).ok,true);
+ assert.equal(parseWith(`blockedOn:${id('chrome')}`,id('ayanokoji'),ROSTER).ok,false);
  assert.equal(parseWith(`blockedOn:${id('levi')}`,id('levi'),ROSTER).ok,false);
  assert.equal(parseWith('blockedOn:marco',id('levi'),ROSTER).ok,false);
  assert.equal(parseWith(`blockedOn:${id('gojo')},${id('yor')}`,id('levi'),ROSTER).ok,false);
@@ -94,8 +98,8 @@ await t('simulation animates every scenery bot, including a scenery-only meeting
    assert.ok(st&&st.state!=='idle',`${m.key} should leave idle when Simulate work starts`);
    assert.ok(seen.has(m.botId),m.key);
   }
-  assert.equal(scenery.length,17);
-  assert.equal(active.length,10);
+  assert.equal(scenery.length,16);
+  assert.equal(active.length,11);
   sim.handoff('kafka');
   assert.deepEqual(sim.states.get(id('kafka')).with,{mode:'handoff',ids:[id('chrome')]});
   sim.meet('denji');
@@ -154,16 +158,16 @@ await t('scenery simulation states do not inflate active counts, waiting, filter
   const total=c=>Object.values(c).reduce((a,b)=>a+b,0);
   const activeCounts=filterCounts(active.map(kind),true);
   const allCounts=filterCounts([...active,...scenery].map(kind),true);
-  assert.equal(total(activeCounts),10);
-  assert.ok(total(allCounts)>10);
+  assert.equal(total(activeCounts),11);
+  assert.ok(total(allCounts)>11);
   const activeNeeds=needsOf(active,clock,true);
   const allNeeds=needsOf([...active,...scenery],clock,true);
   const sceneryIds=new Set(scenery.map(s=>s.botId));
   for(const q of [...activeNeeds.queue,...activeNeeds.errors])assert.equal(sceneryIds.has(q.botId),false);
   assert.ok([...allNeeds.queue,...allNeeds.errors].some(q=>sceneryIds.has(q.botId)));
-  const activeLine=summaryLine(10,active.map(kind),'ok',false,clock);
-  const inflated=summaryLine(10,[...active,...scenery].map(kind),'ok',false,clock);
-  assert.match(activeLine,/^10 bots/);
+  const activeLine=summaryLine(active.length,active.map(kind),'ok',false,clock);
+  const inflated=summaryLine(active.length,[...active,...scenery].map(kind),'ok',false,clock);
+  assert.match(activeLine,/^11 bots/);
   assert.notEqual(activeLine,inflated);
   const quiet=active.map(()=>({updatedAt:clock-5*hour}));
   assert.equal(feedHealth(quiet,clock-24*hour,clock).healthy,false);
@@ -180,5 +184,51 @@ await t('explicit simulated handoff replaces an already protected done handoff',
  const {Simulation}=await import('../src/sim.ts');const sim=new Simulation(()=>{});
  try{sim.start(new Map());sim.handoff('yor','done');assert.equal(sim.states.get(id('yor')).state,'done');sim.handoff('yor','waiting');assert.equal(sim.states.get(id('yor')).state,'waiting');}
  finally{sim.stop();}
+});
+await t('Ayanokoji stored history stays until the normal active prune, and a new push is counted',async()=>{
+ const {db,sql,o}=office();
+ const old=now-hour*24*20, recent=now-hour;
+ sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, 'working', NULL, ?, ?)`,id('ayanokoji'),'Old brief',old);
+ sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, 'working', NULL, ?, ?)`,id('ayanokoji'),'Recent brief',recent);
+ sql.exec(`INSERT INTO status (bot_id, state, line, updated_at, since_) VALUES (?, 'working', ?, ?, ?)`,id('ayanokoji'),'Recent brief',recent,recent);
+ sql.exec(`INSERT INTO history (bot_id, state, from_state, line, at) VALUES (?, 'waiting', NULL, ?, ?)`,id('denji'),'Archive',old);
+ const before=sql.exec('SELECT bot_id, line, at FROM history ORDER BY id').toArray();
+ const read=await o.snapshot(now);
+ assert.deepEqual(sql.exec('SELECT bot_id, line, at FROM history ORDER BY id').toArray(),before);
+ assert.equal(read.bots.find(b=>b.botId===id('ayanokoji')).line,'Recent brief');
+ assert.equal(read.feed.lastPush,recent);
+ await o.setStatus(id('killua'),'working','Active',now);
+ const left=sql.exec('SELECT bot_id, line FROM history').toArray();
+ assert.ok(left.some(r=>r.bot_id===id('ayanokoji')&&r.line==='Recent brief'));
+ assert.ok(left.some(r=>r.bot_id===id('denji')&&r.line==='Archive'));
+ assert.equal(left.filter(r=>r.line==='Old brief').length,0);
+ await o.setStatus(id('ayanokoji'),'waiting','Needs a source check',now+1000);
+ const w=await o.waiting(now+1000);
+ assert.ok(w.waiting.some(x=>x.botId===id('ayanokoji')));
+ const after=await o.snapshot(now+1000);
+ assert.equal(after.bots.find(b=>b.botId===id('ayanokoji')).state,'waiting');
+ assert.equal(after.feed.lastPush,now+1000);
+ assert.equal(sql.exec('SELECT line FROM history WHERE bot_id = ? AND line = ?',id('ayanokoji'),'Recent brief').toArray().length,1);
+ db.close();
+});
+await t('Ayanokoji status push is accepted and the other scenery bots still get 403',async()=>{
+ if(typeof crypto.subtle.timingSafeEqual!=='function') crypto.subtle.timingSafeEqual=(a,b)=>{const x=new Uint8Array(a),y=new Uint8Array(b);if(x.length!==y.length)return false;let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;};
+ const worker=(await import('../worker/index.ts')).default;
+ const calls=[];
+ const env={SITE_PASSWORD:'pw',SESSION_SECRET:'unit-test-secret',STATUS_TOKEN:'tok',OFFICE:{idFromName:()=>'office',get:()=>({pushStatus:async(_rules,botId,state,line)=>{calls.push({botId,state,line});return {ok:true};}})}};
+ const post=botId=>worker.fetch(new Request('https://office.test/api/status',{method:'POST',headers:{authorization:'Bearer tok','content-type':'application/json'},body:JSON.stringify({botId,state:'working',line:'Research note'})}),env);
+ const ok=await post(id('ayanokoji'));
+ assert.equal(ok.status,200);
+ assert.equal((await ok.json()).botId,id('ayanokoji'));
+ assert.deepEqual(calls,[{botId:id('ayanokoji'),state:'working',line:'Research note'}]);
+ const scenery=TEAM.filter(m=>m.scenery);
+ assert.equal(scenery.length,16);
+ assert.equal(ACTIVE_BOT_IDS.has(id('ayanokoji')),true);
+ for(const m of scenery){
+  const r=await post(m.botId);
+  assert.equal(r.status,403,m.key);
+  assert.equal((await r.json()).code,'SCENERY_BOT',m.key);
+ }
+ assert.equal(calls.length,1);
 });
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;

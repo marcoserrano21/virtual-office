@@ -1,10 +1,10 @@
-# Consolidation v3 roster — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
+# Roster — 1.7.2 (built Nov 8, 2026, not yet deployed)
 
-Live in production since Cloudflare version `a920651a-a8a2-45a3-89f2-e8be1257fb22` (commit `004847e`); 1.7.0 adds the scenery card wording. VERIFIED in production: 10 active bots in `/api/state`, 28 rendered people, 17 labelled scenery, Levi's title and reporting line. Scenery cards say "No operational status (scenery)" from 1.7.0.
+`src/team.ts` is the source of truth. This build has 11 active bots, 16 scenery bots, and 27 bot entries plus Marco (28 people). Production is still 1.7.1 until 1.7.2 is deployed. That live office was verified at 10 active bots in `/api/state`, 28 rendered people, and 17 labelled scenery. Marco owns the roster; Killua maintains it. Killua’s Product department is unchanged.
+
+Ayanokoji Kiyotaka (`face053e-f02d-42fb-9e76-fdcebee2be8f`) is active. Title: Chief Intelligence & Research Officer (CIRO). Department: Strategic Intelligence. Reports to Lelouch. Same name, short name, series, look, and telescope. He keeps the near-white private office (window seat, one book). The label on that office is CIRO, and the desk field is `CIRO Office`.
 
 Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled.
-
-Canonical source: src/team.ts on consolidation-v3. 10 active bots, 17 scenery bots, 27 bot entries plus Marco. Marco owns the roster; Killua maintains it. Killua’s Product department is unchanged.
 
 | Bot | Classification | Verified ID | Reports to | Placement |
 | --- | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Canonical source: src/team.ts on consolidation-v3. 10 active bots, 17 scenery bo
 | Frieren | Active | `86cffb9c-e754-467c-818c-855e5b04ead7` | Lelouch | CDO Office |
 | Armin Arlert | Scenery (archival) | `ff9222b8-fce0-48b9-a3a5-e59050bbf7c9` | Lelouch | CAO Office |
 | Tenya Iida | Scenery (archival) | `b2df8216-ffe8-478e-88da-554a04f58db6` | Lelouch | CCO Office |
-| Ayanokoji Kiyotaka | Scenery (archival) | `face053e-f02d-42fb-9e76-fdcebee2be8f` | Lelouch | CSO Office |
+| Ayanokoji Kiyotaka | Active | `face053e-f02d-42fb-9e76-fdcebee2be8f` | Lelouch | CIRO Office |
 | Yuta Okkotsu | Scenery (archival) | `57e245aa-6c12-48d3-8a92-8c53f9ed92b5` | Lelouch | CAIO Office |
 | Killua | Active | `7ddeb788-b1b2-4903-8730-18960736eaa5` | Marco | Killua Office |
 | Kurapika | Active | `e7d6687b-842f-4f23-98d1-dfd8018ac6c3` | Lelouch | Product |

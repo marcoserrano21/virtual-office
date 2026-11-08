@@ -28,9 +28,9 @@ Two kinds of people live in this file: the made up users I design for, and the b
 - Does not want bot activity public.
 - Needs: everything behind a password, nothing leaking through static files, no third party trackers.
 
-## The bots (1.3.0)
+## The bots (1.7.2)
 
-These are the 26 bots, not users. Each one is an anime character so the office is easy to read at a glance. The text comes from `src/team.ts`, which is the source of truth; this list is a snapshot. No logos anywhere, just small nods in hair and props.
+These are the 27 bots, not users. Each one is an anime character so the office is easy to read at a glance. The text comes from `src/team.ts`, which is the source of truth; this list is a snapshot. No logos anywhere, just small nods in hair and props. 11 are active and 16 are scenery. Ayanokoji is active as of 1.7.2, which is built and not yet deployed.
 
 - **Lelouch vi Britannia** (Lelouch, from Code Geass), he/him. Chief Executive Officer (CEO), Leadership. Private office. Reports to Marco. Carries a tiny gavel. Sets the vision and the 90-day focus, and recommends go, kill, or pause calls for Marco to decide.
 - **Senku Ishigami** (Senku, from Dr. Stone), he/him. Chief Financial Officer (CFO), Finance. Private office. Reports to Lelouch. Carries a calculator. Handles budgets, pricing, cash flow, and revenue tracking, and keeps the $0 budget honest.
@@ -40,7 +40,7 @@ These are the 26 bots, not users. Each one is an anime character so the office i
 - **Frieren** (Frieren, from Frieren: Beyond Journey's End), she/her. Chief Design Officer (CDO), Design. Private office. Reports to Lelouch. Carries a paint palette. Owns design quality and the design system, and reviews flows, visuals, and accessibility.
 - **Armin Arlert** (Armin, from Attack on Titan), he/him. Chief Analytics Officer (CAO), Analytics. Private office. Reports to Lelouch. Carries a bar-chart tablet. Defines the metrics that matter, sets up privacy-friendly tracking, and checks claims against real data.
 - **Tenya Iida** (Iida, from My Hero Academia), he/him. Chief Compliance Officer (CCO), Compliance. Private office. Reports to Lelouch. Carries a rulebook. Checks the work against privacy law, terms of service, and platform rules before it goes out.
-- **Ayanokoji Kiyotaka** (Ayanokoji, from Classroom of the Elite), he/him. Chief Strategy Officer (CSO), Strategy. Private office. Reports to Lelouch. Carries a telescope. Thinks three to five years out: market research, which projects to back, and which to pause.
+- **Ayanokoji Kiyotaka** (Ayanokoji, from Classroom of the Elite), he/him. Chief Intelligence & Research Officer (CIRO), Strategic Intelligence. Active. Private office, labelled CIRO (the same near-white room, window seat, one book). Reports to Lelouch. Carries a telescope. Thinks three to five years out: market research, which projects to back, and which to pause.
 - **Yuta Okkotsu** (Yuta, from Jujutsu Kaisen), he/him. Chief AI Officer (CAIO), AI. Private office. Reports to Lelouch. Wears an antenna headband. Picks AI models and tools on free or cheap tiers, designs AI features, and drafts new bot profiles for Marco, who owns the roster. Killua keeps the roster up to date among the bots (wording fixed in Phase 1).
 - **Killua** (Killua, from Hunter x Hunter), he/him. Lead Bot and Workforce Coordinator (formal title since 1.4.1). His own walled corner office at the far right of the back row. Reports to Marco. Carries a clipboard. Marco's lead bot. Coordinates the bot team, routes each request to the bot that owns it, and brings every plan to Marco for his OK.
 - **Kurapika** (Kurapika, from Hunter x Hunter), he/him. Renamed from Shikamaru Nara in 1.4.0. Product Lead, Product. Open floor, Product pod. Reports to Lelouch. Carries a notebook. Turns fuzzy ideas into a clear problem, target user, and spec someone can build from, and cuts scope so things ship.

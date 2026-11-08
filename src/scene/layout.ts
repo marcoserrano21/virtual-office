@@ -56,7 +56,7 @@ export const GLASS = { x: -12.5, z: -6.9, doorX0: -14.1, doorX1: -13.0 };
 // door gap on the right of the glass.
 export const OFFICE_W = 2.65;
 export const OFFICE_X0 = GLASS.x;
-export const OFFICE_ORDER: DeskZone[] = ['CEO Office', 'CMO Office', 'COO Office', 'CFO Office', 'CTO Office', 'CDO Office', 'CSO Office', 'CAIO Office', 'CAO Office', 'CCO Office'];
+export const OFFICE_ORDER: DeskZone[] = ['CEO Office', 'CMO Office', 'COO Office', 'CFO Office', 'CTO Office', 'CDO Office', 'CIRO Office', 'CAIO Office', 'CAO Office', 'CCO Office'];
 export const OFFICES = OFFICE_ORDER.map((id, i) => {
   const cx = OFFICE_X0 + OFFICE_W * (i + 0.5);
   return { id, cx, x0: cx - OFFICE_W / 2, x1: cx + OFFICE_W / 2, doorX0: cx + 0.42, doorX1: cx + 1.17 };

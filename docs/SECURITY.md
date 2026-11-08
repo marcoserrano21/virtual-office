@@ -29,7 +29,7 @@ Three secrets, all set with `wrangler secret put`, never in a file in this repo:
 
 ## Bot endpoints
 - Need the bearer token. Constant time compare.
-- Only active bot ids from `src/team.ts` may push operational status (local v3 change, NOT DEPLOYED). Known scenery ids return `403` with code `SCENERY_BOT`; unknown ids remain `400`. Marco remains `403`.
+- Only active bot ids from `src/team.ts` may push operational status. Known scenery ids return `403` with code `SCENERY_BOT`; unknown ids remain `400`. Marco remains `403`. This 1.7.2 build has 11 active bots and 16 scenery bots. 1.7.2 is not deployed; production is still the 1.7.1 roster until a deploy.
 - Body must be JSON under 2 KB. Lines are trimmed and capped at 60 characters.
 - Lines are shown as text, never as HTML.
 - Phase 1: a push for Marco's id gets a 403. He's the human lead and his status is never pushed, so nobody with the token can fake it.
@@ -43,7 +43,7 @@ Kept in the office Durable Object (`rate` table, `worker/rate-limit.ts`), so the
 | `POST /api/status` | 30 a minute per bot |
 | `POST /api/usage` | 10 a minute |
 
-The per-bot limit is the real control, and it's what limits a leaked token: 30 a minute per bot id, so 300 a minute at most across the 10 eligible active ids (local v3; the live 1.6.1 baseline has 26). There is no office-wide cap (dropped in 1.6.0, Marco's call on Nov 2): the last one, 1,170 a minute, could never fire. Over the limit is a 429 with a `Retry-After` header in seconds. A real bot sends a few statuses per task and a keepalive about once an hour, so it never gets close. The limits are there to stop a looping bot or a leaked token from flooding the office. Login has its own limit (below).
+The per-bot limit is the real control, and it's what limits a leaked token: 30 a minute per bot id, so 30 times the active roster at most (11 ids in this 1.7.2 build, 330 if every id is used). Production is still 1.7.1 until a deploy. The live 1.6.1 baseline had 26. There is no office-wide cap (dropped in 1.6.0, Marco's call on Nov 2): the last one, 1,170 a minute, could never fire. Over the limit is a 429 with a `Retry-After` header in seconds. A real bot sends a few statuses per task and a keepalive about once an hour, so it never gets close. The limits are there to stop a looping bot or a leaked token from flooding the office. Login has its own limit (below).
 
 ## Read only endpoint
 - `GET /api/waiting` (Phase 1) lists who's waiting on Marco, oldest first: bot id, name, line, start time, age, level. It accepts the bot bearer token or a logged in session, changes nothing, and is not rate limited. GET only (other methods get a 405 with `Allow: GET`, same for `/api/state`), and it sends `Cache-Control: private, no-store` with `Vary: Cookie, Authorization`. It shows the same lines the office already shows, nothing more.
@@ -57,8 +57,8 @@ The per-bot limit is the real control, and it's what limits a leaked token: 30 a
 - One shared bot token. A token holder can still impersonate any eligible active bot (but not Marco or a scenery id, and only so fast). Scenery rejection is membership validation, NOT identity verification. It does not solve active-bot impersonation. Per-bot credentials and stronger identity verification are future security work, outside this phase. It can also read `/api/waiting`. See RECOMMENDATIONS.
 - No 2FA. It is one password.
 
-## Consolidation v3 boundary (local, NOT DEPLOYED)
+## Roster boundary (1.7.2 built, not deployed)
 
-Authentication architecture, cookie signing, token comparison, request validation and rate limits are unchanged. No secrets were committed. Historical scenery status/history rows are retained, excluded from operational reads, and exempted from the existing history-pruning rule. Active history retains its pre-existing 8-day/3,000-row retention policy. Stored relationships are revalidated on read; references to scenery cannot start meetings/handoffs or name a blocked target.
+Authentication architecture, cookie signing, token comparison, request validation and rate limits are unchanged. No secrets were committed. Remaining scenery status and history rows are retained, excluded from operational reads, and exempted from the existing history-pruning rule. Active history, including Ayanokoji now that he is active, keeps the pre-existing 8-day/3,000-row retention policy. Stored relationships are revalidated on read; references to scenery cannot start meetings/handoffs or name a blocked target.
 
-The API operational snapshot contains only the ten active bots. Rendering uses the full canonical TEAM, so 17 scenery entries remain visually present with an archival label, not fake live status. `/api/waiting`, today lists, feed activity and feed health use active rows only. Office hibernation does not disable chat sessions or platform routines.
+The API operational snapshot contains the active bots (11 in this 1.7.2 build, including Ayanokoji). Rendering uses the full canonical TEAM, so 16 scenery entries remain visually present with an archival label, not fake live status. `/api/waiting`, today lists, feed activity and feed health use active rows only. Promoting Ayanokoji does not delete or rewrite stored history. Pruning still applies only to active bot ids, on a later status change, with the existing 8-day / 3,000-row rule. Office hibernation does not disable chat sessions or platform routines. 1.7.2 is not deployed.

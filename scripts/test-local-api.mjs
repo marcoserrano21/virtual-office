@@ -38,10 +38,15 @@ await t('a marco push is refused with 403 and says why', async () => {
   assert.match((await r.json()).error, /Only bots push a status/);
 });
 await t('scenery status pushes are rejected with a clear code', async () => {
-  for (const k of ['erwin','izuku','ayanokoji','denji','armin','chrome','fern','kafka','nanami','will','nami','tenya','nobara','mitsuri','momo','yuta','hange']) {
+  for (const k of ['erwin','izuku','denji','armin','chrome','fern','kafka','nanami','will','nami','tenya','nobara','mitsuri','momo','yuta','hange']) {
     const r=await post('/api/status',{botId:ids[k],state:'waiting',line:'Local test'});
     assert.equal(r.status,403);assert.equal((await r.json()).code,'SCENERY_BOT');
   }
+});
+await t('an Ayanokoji status push is accepted', async () => {
+  const r = await post('/api/status', { botId: ids.ayanokoji, state: 'working', line: 'Local test: source check' });
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.equal((await r.json()).botId, ids.ayanokoji);
 });
 await t('scenery blocked, meeting and handoff targets are rejected',async()=>{
   for(const mode of ['blockedOn','meeting','handoff']) {
@@ -131,7 +136,8 @@ async function getState() {
 const botOf = (snap, id) => snap.bots.find((b) => b.botId === id);
 await t('a bot that never pushed comes back with updatedAt null, idle, not stale', async () => {
   const snap = await getState();
-  assert.equal(snap.bots.length, 10);
+  assert.equal(snap.bots.length, 11);
+  assert.ok(snap.bots.some(b => b.botId === ids.ayanokoji));
   assert.ok(!snap.bots.some(b => [ids.chrome,ids.denji,ids.izuku].includes(b.botId)));
   assert.ok(!snap.history.some(b => [ids.chrome,ids.denji,ids.izuku].includes(b.botId)));
   const b = botOf(snap, ids.lelouch);

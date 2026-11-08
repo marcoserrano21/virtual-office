@@ -7,7 +7,7 @@
 |       25 bots · 3 working · 1 waiting on you · 21 idle                   |
 |                                                                          |
 |        __________________________________________________________        |
-|       / [Founder] |CEO|CMO|COO|CFO|CTO|CDO|CSO|CAIO|CAO|CCO|[Point  /|      |
+|       / [Founder] |CEO|CMO|COO|CFO|CTO|CDO|CIRO|CAIO|CAO|CCO|[Point /|      |
 |      /  Marco,    | ten C-suite offices, glass fronts      | Guard] / |      |
 |     /   usage bd  |                                        | Killua/  |      |
 |    /-------------+----------------------------------------+------/   |      |

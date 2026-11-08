@@ -258,7 +258,7 @@ function memCounter() {
 t('the limits are 30/min per bot and 10/min usage, with no office-wide cap', () => {
   assert.equal(LIMITS.statusPerBot, 30);
   assert.equal(BOT_COUNT, TEAM.filter((m) => !m.lead && !m.scenery).length);
-  assert.equal(BOT_COUNT, 10);
+  assert.equal(BOT_COUNT, 11);
   assert.equal('statusAll' in LIMITS, false);
   assert.deepEqual(statusRules('x').map((r) => r.key), ['status:x']);
   assert.equal(LIMITS.usage, 10);

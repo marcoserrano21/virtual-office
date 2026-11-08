@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.2, Nov 8, 2026 (built, not yet deployed)
+Ayanokoji Kiyotaka is an active bot. Same id `face053e-f02d-42fb-9e76-fdcebee2be8f`. This build has 11 active bots and 16 scenery bots, plus Marco.
+
+### Changed
+- **Active CIRO.** Title is Chief Intelligence & Research Officer (CIRO). Department is Strategic Intelligence. He still reports to Lelouch. Name, short name, series, look, telescope, and the private office stay. The office label changes from CSO to CIRO wherever it is shown, including the rug lettering and the desk field `CIRO Office`. The room is still the near-white office with a window seat and one book.
+- **Operational membership.** Active bots accept his status pushes. The other 16 scenery bots still get `403 SCENERY_BOT`. He is included in counts, filters, waiting, health, blocked-on targets, and meeting or handoff checks.
+- **History.** No migration and no delete. Stored rows stay put. Pruning is still the existing active-bot rule (8 days or 3,000 rows). It now includes him only because the roster flag makes him active, and it runs when a later status change is written.
+- **Simulate work** stays in the browser and still moves all 27 bots.
+
+### Not deployed
+1.7.2 is not on Cloudflare. `wrangler.toml` and secrets were not changed.
+
 ## 1.7.1, Nov 8, 2026 (deployed Nov 8, 2026, 12:15 AM ET, Cloudflare version 83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9)
 Simulate work moves every office character. The 10 active bots and the 17 scenery bots all get up. The motion stays in the browser.
 

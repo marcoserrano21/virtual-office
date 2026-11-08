@@ -4,6 +4,18 @@ The one place to check what's live right now. If another doc disagrees with this
 
 Updated Nov 8, 2026 ET.
 
+## 1.7.2 — BUILT, NOT YET DEPLOYED (Nov 8, 2026)
+
+1.7.2 is built and has not been deployed. Do not treat it as live. Production is still 1.7.1 (Cloudflare version `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, deployed Nov 8, 2026, 12:15 AM ET). No `wrangler deploy` was run for 1.7.2. `wrangler.toml` and secrets were not changed. There is no database migration and no history delete.
+
+What this build changes:
+- Ayanokoji Kiyotaka (`face053e-f02d-42fb-9e76-fdcebee2be8f`, key `ayanokoji`) is active. Same bot id, name, short name, series, look, telescope, and private office. The office was the near-white room with a window seat and one book. Its label is now CIRO, including the rug lettering and the desk field `CIRO Office`.
+- Title: Chief Intelligence & Research Officer (CIRO). Department: Strategic Intelligence. He still reports to Lelouch (`5c1e6083-51ca-4658-a742-e59d384ea663`). Profile copy (about, role, responsibilities, skills) is unchanged.
+- Roster in this build: 11 active bots, 16 scenery bots, 28 people including Marco. The live 1.7.1 office is still 10 active and 17 scenery until this ships.
+- His status pushes are accepted. The other 16 scenery bots still get `403 SCENERY_BOT`. He is included in active counts, filters, waiting, health, blocked-on targets, and meeting or handoff checks.
+- Stored rows are left in place. Opening the office does not rewrite them. History pruning is still limited to active bots, with the existing 8-day or 3,000-row rule, and it runs only when a later status change is written. Because he is active, that rule now includes his rows the same way it includes every other active bot. Scenery rows stay outside it.
+- Simulate work stays in the browser and still moves all 27 bots. Counts stay on the active roster.
+
 ## 1.7.1 — DEPLOYED (Nov 8, 2026, 12:15 AM ET)
 
 1.7.1 is live: Cloudflare version `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, deployed Nov 8, 2026, 12:15 AM ET (2026-11-08T05:15:12Z) with `npm run deploy` from a clean `git archive` of commit `aec490d` (aec490dc937f94df82af71cbbe3fff4206327ca0). Previous production version `1a721235-13d0-4154-892b-e63ca078fb47` (1.7.0, commit `e816e58`, deployed Nov 7, 2026, 11:41 PM ET). Durable Object point-in-time-recovery reference: 2026-11-08T05:14:59Z. An authenticated pre-deploy snapshot was saved and hashed outside the repo. `worker/` and `wrangler.toml` are unchanged from 1.7.0, so no API, storage or migration change.

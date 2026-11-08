@@ -63,7 +63,7 @@ const OFFICE_STYLE: Record<string, OfficeStyle> = {
   'CFO Office': { wall: '#8f9a84', trim: P.charcoal, chair: '#5a5f55', shelf: true, plant: true, books: false, wallPiece: 'chalkboard' },
   'CTO Office': { wall: '#8a6e52', trim: P.woodDark, chair: '#6b5a48', shelf: true, plant: false, books: false },
   'CDO Office': { wall: '#c9d4dd', trim: P.wood, chair: '#e3dfd6', shelf: true, plant: false, books: false },
-  'CSO Office': { wall: '#e4e4e6', trim: '#9a9a9e', chair: '#8a8a8e', shelf: false, plant: false, books: false },
+  'CIRO Office': { wall: '#e4e4e6', trim: '#9a9a9e', chair: '#8a8a8e', shelf: false, plant: false, books: false },
   'CAIO Office': { wall: '#25304a', trim: '#1a1f2c', chair: '#1f2433', shelf: true, plant: true, books: true },
   'CAO Office': { wall: '#4f7f9a', trim: P.wood, chair: '#d6c8a8', shelf: true, plant: true, books: true, wallPiece: 'seachart' },
   'CCO Office': { wall: '#33405e', trim: P.brass, chair: '#2b3346', shelf: true, plant: true, books: false, wallPiece: 'plaque' },
@@ -862,8 +862,8 @@ export async function buildWorld(): Promise<World> {
     }
   }
   {
-    // CSO, Ayanokoji: almost empty, white and gray, a window seat with one book
-    const o = office('CSO Office');
+    // CIRO, Ayanokoji: almost empty, white and gray, a window seat with one book
+    const o = office('CIRO Office');
     const x = o.cx, z = -11.72;
     B(1.0, 0.36, 0.42, '#d9d9db', x, 0.18, z);
     B(0.96, 0.06, 0.38, '#9a9a9e', x, 0.39, z);
