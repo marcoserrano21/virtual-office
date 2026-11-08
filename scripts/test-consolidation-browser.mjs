@@ -45,6 +45,13 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
   const rects=await page.evaluate(()=>window.__office.botRects());for(const m of TEAM.filter(m=>m.scenery))assert.equal(rects.find(r=>r.botId===m.botId).state,'idle');
   await page.click('#sim-btn');
  });
+ await t('active simulated meeting and explicit handoff reach their seats',async()=>{
+  await page.evaluate(()=>window.__office.simMeet('lelouch'));
+  await page.waitForFunction(()=>window.__office.gathering().filter(g=>g.kind==='meeting'&&!g.walking).length>=4,null,{timeout:60000});
+  await page.evaluate(()=>window.__office.simHandoff('yor'));
+  await page.waitForFunction(botId=>window.__office.gathering().some(g=>g.botId===botId&&g.kind==='visit'&&!g.walking),id('yor'),{timeout:60000});
+  await page.click('#sim-btn');
+ });
  await t('no browser runtime errors',async()=>assert.deepEqual(pageErrors,[]));
  await ctx.close();
 }
