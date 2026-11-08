@@ -2,13 +2,13 @@
 
 Step inside. 10 active bots, 17 scenery bots, one domain.
 
-**Consolidation v3 — DEPLOYED Nov 7, 2026, 11:29 PM ET** (Cloudflare version `a920651a`, commit `004847e`; 1.7.0 adds the scenery card wording). 10 active bots and 17 scenery bots, plus Marco. Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
+**Consolidation v3 — DEPLOYED Nov 7, 2026, 11:29 PM ET** (Cloudflare version `a920651a`, commit `004847e`; 1.7.0 adds the scenery card wording; 1.7.1, live since Nov 8, 2026, 12:15 AM ET as `83607aaf`, lets Simulate work animate scenery too, visual only). 10 active bots and 17 scenery bots, plus Marco. Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
-Live now: 1.6.1, deployed Nov 2, 2026. See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+Live now: 1.7.1, deployed Nov 8, 2026, 12:15 AM ET (Cloudflare version `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 

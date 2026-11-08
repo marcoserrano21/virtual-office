@@ -4,9 +4,18 @@ The one place to check what's live right now. If another doc disagrees with this
 
 Updated Nov 8, 2026 ET.
 
-## 1.7.1 — BUILT, NOT YET DEPLOYED
+## 1.7.1 — DEPLOYED (Nov 8, 2026, 12:15 AM ET)
 
-1.7.1 is built on this branch and is **not deployed**. Production is still the consolidation v3 deploy below (Cloudflare version `a920651a`, commit `004847e`, labelled 1.7.0 after the scenery-card follow-up). Do not treat 1.7.1 as live.
+1.7.1 is live: Cloudflare version `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, deployed Nov 8, 2026, 12:15 AM ET (2026-11-08T05:15:12Z) with `npm run deploy` from a clean `git archive` of commit `aec490d` (aec490dc937f94df82af71cbbe3fff4206327ca0). Previous production version `1a721235-13d0-4154-892b-e63ca078fb47` (1.7.0, commit `e816e58`, deployed Nov 7, 2026, 11:41 PM ET). Durable Object point-in-time-recovery reference: 2026-11-08T05:14:59Z. An authenticated pre-deploy snapshot was saved and hashed outside the repo. `worker/` and `wrangler.toml` are unchanged from 1.7.0, so no API, storage or migration change.
+
+Production checks after the 83607aaf deploy (headless Chromium, desktop 1440x900 and phone emulation 390x844):
+- VERIFIED: About reads "Version 1.7.1, Last deploy Sun, Nov 8, 12:15 AM ET". Deployed bundles are byte-identical to the archive build.
+- VERIFIED: 28 people rendered, 17 labelled scenery, header "10 bots". `/api/state` returns 10 active bots.
+- VERIFIED: pressing Simulate work puts all 17 scenery bots and all 10 active bots to work and moving; the header stays "10 bots"; no scenery bot enters the needs banner.
+- VERIFIED: during the simulation the page made no requests at all (no POST/PUT to `/api/*`). The only non-GET request in the whole session was the login POST.
+- VERIFIED: stopping the simulation returns scenery to idle and active bots to the same states as before. No page or console errors.
+- NOT VERIFIED live: scenery push `403 SCENERY_BOT` (no status POSTs were made in this round). INFERRED from the unchanged worker code, which returned 403 in the 1.7.0 checks.
+- NOT VERIFIED: real phone (emulation only).
 
 What 1.7.1 changes, in the browser only:
 - Simulate work moves all 27 bots: the 10 active bots and the 17 scenery bots. Desk work, walking, fake meetings, and fake handoffs are visual.
@@ -14,9 +23,7 @@ What 1.7.1 changes, in the browser only:
 - Counts, waiting, filters, banners, health, and blocked-on targets stay active-only while the simulation runs. Scenery poses are not statuses and do not add to those numbers.
 - No fetch, no status push, no worker change. Scenery pushes still get `403 SCENERY_BOT`. Naming a scenery bot in a real `blockedOn`, `meeting`, or `handoff` is still a 400.
 
-## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
-
-## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET)
+## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET; superseded by 1.7.0 and 1.7.1)
 
 Production deploy of consolidation v3 (Marco approved, directive t86u): Cloudflare version `a920651a-a8a2-45a3-89f2-e8be1257fb22`, deployed Nov 7, 2026, 11:29 PM ET (2026-11-08T04:29:34Z) with `npm run deploy` from a clean `git archive` of commit `004847e` (004847eba3b2e56cc0fd53f92434cd9ba006ba61). Previous production version `7c1228a0-1719-44ea-ab9e-54ed8c94a7ca` (1.6.1). Durable Object point-in-time-recovery reference: 2026-11-08T04:28:38Z (OfficeState is SQLite-backed; Cloudflare keeps 30 days of PITR; the app has no restore endpoint, so using PITR needs a separately approved code change). An authenticated pre-deploy state snapshot was saved and hashed outside the repo. That build still said Version 1.6.1 in About; 1.7.0 adds the scenery card wording and the version bump, and is deployed separately (its version id is recorded in the deploy audit report).
 
@@ -32,7 +39,7 @@ Scenery classification is active within the Serrano Studio office application. P
 - Branch `consolidation-v3`, based on `c0b9711` (1.6.1), merged into `master` for 1.7.0.
 - 10 active + 17 scenery = 27 bot entries, plus Marco. All IDs verified against existing profile folders, including sanctioned Levi ID `2647dacd-309c-4dea-b133-d10cf614db2d`. [Full roster](ROSTER.md).
 - Active hierarchy follows Directive v3: Killua/Lelouch → Marco; Levi/Frieren/Senku/Kurapika → Lelouch; Gojo → Frieren; Yor/Jin-Woo → Killua; Clip Bot → Gojo (no dotted duplicate). Killua remains Product.
-- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, and routing. As of 1.7.1 (built, not deployed) scenery does take part in the in-browser simulation; that motion is not a status. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
+- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, and routing. As of 1.7.1 (deployed Nov 8, 2026, 12:15 AM ET) scenery does take part in the in-browser simulation; that motion is not a status. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
 - Compatible Phase 1.2 canonical identity lookups and integrity tests were adapted, not merged wholesale. Older Clip Bot→Will assumptions were superseded. Yuta’s scenery profile copy was deliberately not rewritten.
 - Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
 - Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](SECURITY.md).
