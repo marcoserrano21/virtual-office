@@ -1,10 +1,10 @@
 // All the words Marco might want to tweak, in one place. Edit freely.
 // Keep it short and plain. No em dashes.
 
-import { TEAM } from './team';
+import { TEAM, isActiveBot } from './team';
 
 /** How many bots are on the team, from the roster in team.ts, so the copy stays true. */
-export const BOT_COUNT = TEAM.filter((m) => !m.lead).length;
+export const BOT_COUNT = TEAM.filter(isActiveBot).length;
 
 export const SITE_NAME = 'Domain Expansion';
 

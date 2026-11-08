@@ -94,6 +94,8 @@ export interface TeamMember {
   suite?: boolean;
   /** true for Marco: the human lead. No chat button, always in the corner office. */
   lead?: boolean;
+  /** Visual/archival presence only; not an operational team member. */
+  scenery?: boolean;
 }
 
 /** Shown wherever a bot's profile has no written job description yet. */
@@ -151,7 +153,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '4977c314-8069-418b-89c5-a5224c97b75d', key: 'erwin', name: 'Erwin Smith', shortName: 'Erwin', from: 'Attack on Titan',
+    botId: '4977c314-8069-418b-89c5-a5224c97b75d', key: 'erwin', scenery: true, name: 'Erwin Smith', shortName: 'Erwin', from: 'Attack on Titan',
     title: 'COO', formal: 'Chief Operating Officer', pronouns: 'he', color: 'blue', department: 'Operations', desk: 'COO Office', accessory: 'stopwatch', suite: true,
     look: { hair: '#d6b25e', pieces: ['short'] },
     reportsTo: 'lelouch', worksWith: ['nami'],
@@ -173,7 +175,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '7ec2b757-80c6-4261-8642-49d54957b383', key: 'denji', name: 'Denji', shortName: 'Denji', from: 'Chainsaw Man',
+    botId: '7ec2b757-80c6-4261-8642-49d54957b383', key: 'denji', scenery: true, name: 'Denji', shortName: 'Denji', from: 'Chainsaw Man',
     title: 'CMO', formal: 'Chief Marketing Officer', pronouns: 'he', color: 'red', department: 'Marketing', desk: 'CMO Office', accessory: 'megaphone', suite: true,
     look: { hair: '#e2b23e', pieces: ['short', 'bangs'] },
     reportsTo: 'lelouch', worksWith: [],
@@ -195,7 +197,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'f8886aaf-d993-4821-b114-f287cc7b7dea', key: 'chrome', name: 'Chrome', shortName: 'Chrome', from: 'Dr. Stone',
+    botId: 'f8886aaf-d993-4821-b114-f287cc7b7dea', key: 'chrome', scenery: true, name: 'Chrome', shortName: 'Chrome', from: 'Dr. Stone',
     title: 'CTO', formal: 'Chief Technology Officer', pronouns: 'he', color: 'gray', department: 'Technology', desk: 'CTO Office', accessory: 'wrench', suite: true,
     look: { hair: '#3a2a22', pieces: ['short', 'spiky'] },
     reportsTo: 'lelouch', worksWith: ['tenya', 'kurapika', 'gojo'],
@@ -239,7 +241,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'ff9222b8-fce0-48b9-a3a5-e59050bbf7c9', key: 'armin', name: 'Armin Arlert', shortName: 'Armin', from: 'Attack on Titan',
+    botId: 'ff9222b8-fce0-48b9-a3a5-e59050bbf7c9', key: 'armin', scenery: true, name: 'Armin Arlert', shortName: 'Armin', from: 'Attack on Titan',
     title: 'CAO (Analytics)', formal: 'Chief Analytics Officer', pronouns: 'he', color: 'yellow', department: 'Analytics', desk: 'CAO Office', accessory: 'bar-chart tablet', suite: true,
     look: { hair: '#e6c66a', pieces: ['bob', 'bangs'] },
     reportsTo: 'lelouch', worksWith: ['momo', 'kurapika'],
@@ -261,7 +263,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'b2df8216-ffe8-478e-88da-554a04f58db6', key: 'tenya', name: 'Tenya Iida', shortName: 'Iida', from: 'My Hero Academia',
+    botId: 'b2df8216-ffe8-478e-88da-554a04f58db6', key: 'tenya', scenery: true, name: 'Tenya Iida', shortName: 'Iida', from: 'My Hero Academia',
     title: 'CCO (Compliance)', formal: 'Chief Compliance Officer', pronouns: 'he', color: 'blue', department: 'Compliance', desk: 'CCO Office', accessory: 'rulebook', suite: true,
     look: { hair: '#22283a', pieces: ['short', 'glasses'] },
     reportsTo: 'lelouch', worksWith: ['chrome', 'yuta', 'nami'],
@@ -284,7 +286,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'face053e-f02d-42fb-9e76-fdcebee2be8f', key: 'ayanokoji', name: 'Ayanokoji Kiyotaka', shortName: 'Ayanokoji', from: 'Classroom of the Elite',
+    botId: 'face053e-f02d-42fb-9e76-fdcebee2be8f', key: 'ayanokoji', scenery: true, name: 'Ayanokoji Kiyotaka', shortName: 'Ayanokoji', from: 'Classroom of the Elite',
     title: 'CSO (Strategy)', formal: 'Chief Strategy Officer', pronouns: 'he', color: 'none', department: 'Strategy', desk: 'CSO Office', accessory: 'telescope', suite: true,
     look: { hair: '#5b4130', pieces: ['short', 'bangs'] },
     reportsTo: 'lelouch', worksWith: [],
@@ -305,7 +307,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '57e245aa-6c12-48d3-8a92-8c53f9ed92b5', key: 'yuta', name: 'Yuta Okkotsu', shortName: 'Yuta', from: 'Jujutsu Kaisen',
+    botId: '57e245aa-6c12-48d3-8a92-8c53f9ed92b5', key: 'yuta', scenery: true, name: 'Yuta Okkotsu', shortName: 'Yuta', from: 'Jujutsu Kaisen',
     title: 'CAIO (AI)', formal: 'Chief AI Officer', pronouns: 'he', color: 'black', department: 'AI', desk: 'CAIO Office', accessory: 'antenna headband', suite: true,
     look: { hair: '#1b1a20', pieces: ['short', 'bangs'] },
     reportsTo: 'lelouch', worksWith: [],
@@ -366,7 +368,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '9d221e68-159f-4e6c-bc5a-3692669e60df', key: 'nami', name: 'Nami', shortName: 'Nami', from: 'One Piece',
+    botId: '9d221e68-159f-4e6c-bc5a-3692669e60df', key: 'nami', scenery: true, name: 'Nami', shortName: 'Nami', from: 'One Piece',
     title: 'Client Partner', pronouns: 'she', color: 'none', department: 'Clients', desk: 'Clients', accessory: 'headset',
     look: { hair: '#e0782e', pieces: ['long', 'sides'] },
     reportsTo: 'lelouch', worksWith: ['erwin', 'senku', 'tenya'],
@@ -411,7 +413,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0', key: 'momo', name: 'Momo Ayase', shortName: 'Momo', from: 'Dan Da Dan',
+    botId: '9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0', key: 'momo', scenery: true, name: 'Momo Ayase', shortName: 'Momo', from: 'Dan Da Dan',
     title: 'Launch Lead', pronouns: 'she', color: 'red', department: 'Marketing', desk: 'Marketing', accessory: 'small trophy',
     look: { hair: '#8a5a36', hair2: '#b07a48', pieces: ['long', 'bangs'] },
     reportsTo: 'denji', worksWith: ['armin', 'nanami'],
@@ -433,7 +435,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '4e62b9d3-3633-44b7-9920-d815be7793c5', key: 'nobara', name: 'Nobara Kugisaki', shortName: 'Nobara', from: 'Jujutsu Kaisen',
+    botId: '4e62b9d3-3633-44b7-9920-d815be7793c5', key: 'nobara', scenery: true, name: 'Nobara Kugisaki', shortName: 'Nobara', from: 'Jujutsu Kaisen',
     title: 'X Strategy and Growth Lead', pronouns: 'she', color: 'gray', department: 'Marketing', desk: 'Marketing', accessory: 'bird on shoulder',
     look: { hair: '#b5643a', pieces: ['bob'] },
     reportsTo: 'denji', worksWith: [],
@@ -452,7 +454,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '6de33074-cad5-47b9-8f9a-e0d50d8f4ef0', key: 'izuku', name: 'Izuku Midoriya', shortName: 'Izuku', from: 'My Hero Academia',
+    botId: '6de33074-cad5-47b9-8f9a-e0d50d8f4ef0', key: 'izuku', scenery: true, name: 'Izuku Midoriya', shortName: 'Izuku', from: 'My Hero Academia',
     title: 'Build Consistency Coach', pronouns: 'he', color: 'green', department: 'Operations', desk: 'Operations', accessory: 'potted sprout',
     look: { hair: '#2e4a35', pieces: ['short', 'spiky'] },
     reportsTo: 'erwin', worksWith: [],
@@ -470,7 +472,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'c7e9eec1-0a91-4a46-b395-b022cbf47ab0', key: 'mitsuri', name: 'Mitsuri Kanroji', shortName: 'Mitsuri', from: 'Demon Slayer',
+    botId: 'c7e9eec1-0a91-4a46-b395-b022cbf47ab0', key: 'mitsuri', scenery: true, name: 'Mitsuri Kanroji', shortName: 'Mitsuri', from: 'Demon Slayer',
     title: 'LinkedIn Strategist', pronouns: 'she', color: 'blue', department: 'Marketing', desk: 'Marketing', accessory: 'magnifying glass',
     look: { hair: '#e78aa8', hair2: '#8fbf6a', pieces: ['long', 'bangs', 'sides'] },
     reportsTo: 'denji', worksWith: [],
@@ -490,7 +492,7 @@ export const TEAM: TeamMember[] = [
     botId: '9ebf2250-94ba-49f3-ac3a-4ee24ccfab7d', key: 'jinwoo', name: 'Sung Jin-Woo', shortName: 'Jin-Woo', from: 'Solo Leveling',
     title: 'Bot Recruiter', pronouns: 'he', color: 'gray', department: 'AI', desk: 'Bot Lab', accessory: 'binoculars',
     look: { hair: '#18171c', pieces: ['short', 'bangs'] },
-    reportsTo: 'yuta', worksWith: [],
+    reportsTo: 'killua', worksWith: [],
     about: 'Scouts bot templates and ideas that fill real gaps in the team, and never creates or changes a bot itself.',
     role: 'Scouts bot templates and ideas that fill real gaps in the team.',
     responsibilities: [
@@ -504,7 +506,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '32dccb3e-716d-4691-bfb4-14c99f3e3cf8', key: 'hange', name: 'Hange Zoë', shortName: 'Hange', from: 'Attack on Titan',
+    botId: '32dccb3e-716d-4691-bfb4-14c99f3e3cf8', key: 'hange', scenery: true, name: 'Hange Zoë', shortName: 'Hange', from: 'Attack on Titan',
     title: 'Research Analyst', pronouns: 'they', color: 'black', department: 'Research', desk: 'Scoop Station', accessory: 'notepad',
     look: { hair: '#6b4a32', pieces: ['short', 'pony', 'glasses'] },
     reportsTo: 'denji', worksWith: [],
@@ -525,7 +527,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '9a0beac9-176c-4652-b57b-5699eab0d92e', key: 'fern', name: 'Fern', shortName: 'Fern', from: 'Frieren',
+    botId: '9a0beac9-176c-4652-b57b-5699eab0d92e', key: 'fern', scenery: true, name: 'Fern', shortName: 'Fern', from: 'Frieren',
     title: 'UI Engineer', pronouns: 'she', color: 'red', department: 'Engineering', desk: 'Engineering', accessory: 'stylus',
     look: { hair: '#6e5390', pieces: ['long', 'sides', 'bangs'] },
     reportsTo: 'chrome', worksWith: ['frieren', 'gojo', 'kurapika'],
@@ -545,7 +547,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '9d0a0ff6-fa91-40c9-8ae3-b3d0e1fde785', key: 'kafka', name: 'Kafka Hibino', shortName: 'Kafka', from: 'Kaiju No. 8',
+    botId: '9d0a0ff6-fa91-40c9-8ae3-b3d0e1fde785', key: 'kafka', scenery: true, name: 'Kafka Hibino', shortName: 'Kafka', from: 'Kaiju No. 8',
     title: 'Demo Builder', pronouns: 'he', color: 'blue', department: 'Engineering', desk: 'Engineering', accessory: 'bookmark flag',
     look: { hair: '#2b2420', pieces: ['short'] },
     reportsTo: 'chrome', worksWith: [],
@@ -564,7 +566,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: 'c90ac185-c85a-40f3-983b-ae5fd36546d2', key: 'nanami', name: 'Nanami Kento', shortName: 'Nanami', from: 'Jujutsu Kaisen',
+    botId: 'c90ac185-c85a-40f3-983b-ae5fd36546d2', key: 'nanami', scenery: true, name: 'Nanami Kento', shortName: 'Nanami', from: 'Jujutsu Kaisen',
     title: 'Site Auditor', pronouns: 'he', color: 'yellow', department: 'Design', desk: 'Design', accessory: 'checklist',
     look: { hair: '#d8bb6a', pieces: ['short', 'glasses'] },
     reportsTo: 'frieren', worksWith: [],
@@ -583,7 +585,7 @@ export const TEAM: TeamMember[] = [
     ],
   },
   {
-    botId: '67a18f63-4726-428c-a366-d189241362d5', key: 'will', name: 'Will Serfort', shortName: 'Will', from: 'Wistoria: Wand and Sword',
+    botId: '67a18f63-4726-428c-a366-d189241362d5', key: 'will', scenery: true, name: 'Will Serfort', shortName: 'Will', from: 'Wistoria: Wand and Sword',
     title: 'Art Director', pronouns: 'he', color: 'blue', department: 'Design', desk: 'Design', accessory: 'swatch fan',
     look: { hair: '#2a2f3d', pieces: ['short', 'sides'] },
     reportsTo: 'frieren', worksWith: ['gojo', 'fern', 'denji', 'momo', 'nanami'],
@@ -630,13 +632,12 @@ export const TEAM: TeamMember[] = [
       { name: 'Reanimated', usedFor: 'Animation in Expo apps' },
     ],
   },
-  // Phase 1: Clip Bot. Not an anime character, so it has no `from`. Reports to Will, with
-  // a dotted line to Gojo for motion. The org chart draws only the Will line.
+  // Clip Bot stays active, reporting directly to Gojo (Directive v3).
   {
     botId: 'd950075f-4c90-4536-9dca-b4f8f7652817', key: 'clipbot', name: 'Clip Bot', shortName: 'Clip Bot', from: '',
     title: 'Social Clip Editor', pronouns: 'they', color: 'blue', department: 'Design', desk: 'Design', accessory: 'headset',
     look: { hair: '#3a8a96', pieces: ['short'] },
-    reportsTo: 'will', dottedTo: 'gojo', worksWith: [],
+    reportsTo: 'gojo', worksWith: [],
     about: 'Cuts captioned social clips from YouTube interviews and podcasts.',
     role: 'Cuts captioned social clips from YouTube interviews and podcasts: 16:9 highlights with karaoke captions and a source card, saved to a folder.',
     responsibilities: [
@@ -646,7 +647,23 @@ export const TEAM: TeamMember[] = [
     ],
     skills: [],
   },
+  {
+    botId: '2647dacd-309c-4dea-b133-d10cf614db2d', key: 'levi', name: 'Levi Ackerman', shortName: 'Levi', from: 'Attack on Titan',
+    title: 'Principal Full-Stack Engineer & QA Captain', pronouns: 'he', color: 'green', department: 'Engineering', desk: 'Engineering', accessory: 'checklist',
+    look: { hair: '#242329', pieces: ['short', 'bangs'] },
+    reportsTo: 'lelouch', worksWith: ['frieren', 'gojo', 'kurapika'],
+    about: 'Builds full-stack products and verifies their quality before release.',
+    role: 'Active engineering lead and QA captain. Reports to Lelouch; prepares implementation and verification for Marco’s approval before deployment.',
+    responsibilities: ['Builds and tests approved full-stack changes', 'Preserves security, accessibility and historical data', 'Reports evidence and blockers; never deploys without approval'],
+    skills: [{ name: 'Full-stack engineering', usedFor: 'Implementation and integration' }, { name: 'QA', usedFor: 'Regression tests and release evidence' }],
+  },
 ];
+
+/** Canonical operational membership; scenery remains in TEAM for rendering/history. */
+export const isActiveBot = (m: TeamMember) => !m.lead && !m.scenery;
+export const ACTIVE_TEAM = TEAM.filter(isActiveBot);
+export const ACTIVE_BOT_IDS: ReadonlySet<string> = new Set(ACTIVE_TEAM.map(m => m.botId));
+export const NON_OPERATIONAL_IDS: ReadonlySet<string> = new Set(TEAM.filter(m => !isActiveBot(m)).map(m => m.botId));
 
 export const BOT_IDS = new Set(TEAM.map((m) => m.botId));
 export const byKey = (key: string) => TEAM.find((m) => m.key === key);
@@ -656,8 +673,8 @@ export const byKey = (key: string) => TEAM.find((m) => m.key === key);
  * manager as a bot id, from reportsTo. Used to validate handoffs.
  */
 export const ROSTER = {
-  ids: BOT_IDS as ReadonlySet<string>,
-  managerOf: new Map<string, string | null>(TEAM.map((m) => [m.botId, m.reportsTo ? byKey(m.reportsTo)?.botId ?? null : null])) as ReadonlyMap<string, string | null>,
+  ids: new Set(TEAM.filter(m => !m.scenery).map(m => m.botId)) as ReadonlySet<string>,
+  managerOf: new Map<string, string | null>(TEAM.filter(m => !m.scenery).map((m) => [m.botId, m.reportsTo ? byKey(m.reportsTo)?.botId ?? null : null])) as ReadonlyMap<string, string | null>,
   leads: new Set(TEAM.filter((m) => m.lead).map((m) => m.botId)) as ReadonlySet<string>,
 };
 
@@ -666,7 +683,7 @@ export const LEAD_IDS: ReadonlySet<string> = ROSTER.leads;
 
 /** Who reports to this bot, from everyone's reportsTo. */
 export function directReports(m: TeamMember): TeamMember[] {
-  return TEAM.filter((o) => o.reportsTo === m.key && !o.lead);
+  return TEAM.filter((o) => o.reportsTo === m.key && isActiveBot(o));
 }
 
 /** Close collaborators, from this bot's profile and from every profile that names it. */
@@ -674,7 +691,7 @@ export function collaborators(m: TeamMember): TeamMember[] {
   const keys = new Set(m.worksWith);
   for (const o of TEAM) if (o.worksWith.includes(m.key)) keys.add(o.key);
   keys.delete(m.key);
-  return [...keys].map(byKey).filter((x): x is TeamMember => !!x);
+  return [...keys].map(byKey).filter((x): x is TeamMember => !!x && isActiveBot(x));
 }
 
 export const LINE_MAX = 60;

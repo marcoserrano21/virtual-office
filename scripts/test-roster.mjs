@@ -1,0 +1,106 @@
+// Canonical roster integrity. The frozen fixture is from master c0b9711, not a second runtime roster.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+// The browser uses extensionless TS imports. Resolve those in Node for the real layout and demo.
+registerHooks({ resolve(spec, context, next) {
+  try { return next(spec, context); }
+  catch (e) {
+    if (e.code === 'ERR_MODULE_NOT_FOUND' && /^\.{1,2}\//.test(spec) && !/\.[a-z]+$/i.test(spec)) return next(spec + '.ts', context);
+    throw e;
+  }
+} });
+const { TEAM, BOT_IDS, ROSTER, byKey, directReports } = await import('../src/team.ts');
+const { SEATS, DESKS, MARCO_SEAT, KILLUA_ID, claimBreakSpot, KILLUA_SPOT, zoneById } = await import('../src/scene/layout.ts');
+const { demoSnapshot } = await import('../src/demo-data.ts');
+const { chainOf, canHandOff } = await import('../src/with.ts');
+const { default: viteConfig } = await import('../vite.config.ts');
+const baseline = JSON.parse(readFileSync(new URL('./fixtures/roster-c0b9711.json', import.meta.url), 'utf8'));
+let count = 0, fails = 0;
+function t(name, fn) {
+  count++;
+  try { fn(); console.log('ok  ', name); }
+  catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message); }
+}
+const activeKeys = ['killua','lelouch','levi','frieren','gojo','senku','yor','jinwoo','kurapika','clipbot'];
+const managers = {killua:'marco',lelouch:'marco',levi:'lelouch',frieren:'lelouch',gojo:'frieren',senku:'lelouch',yor:'killua',jinwoo:'killua',kurapika:'lelouch',clipbot:'gojo'};
+t('27 bots plus Marco, with 10 active and 17 scenery and unique keys and IDs', () => {
+  assert.equal(TEAM.length, 28);
+  assert.equal(TEAM.filter(m => !m.lead && !m.scenery).length, 10);
+  assert.equal(TEAM.filter(m => m.scenery).length, 17);
+  assert.equal(new Set(TEAM.map(m => m.botId)).size, TEAM.length);
+  assert.equal(new Set(TEAM.map(m => m.key)).size, TEAM.length);
+  assert.deepEqual(TEAM.filter(m => !m.lead && !m.scenery).map(m=>m.key).sort(), activeKeys.sort());
+});
+t('original identities, departments, desks and looks retained', () => {
+  for (const old of baseline) for (const field of ['botId','name','shortName','from','look','department','desk'])
+    assert.deepEqual(byKey(old.key)[field], old[field], `${old.key}: ${field}`);
+});
+t('scenery archival reporting and profile copy retained', () => {
+  for (const old of baseline.filter(m => m.key !== 'marco' && !activeKeys.includes(m.key))) {
+    assert.equal(byKey(old.key).scenery, true);
+    for (const field of ['reportsTo','dottedTo','title']) assert.deepEqual(byKey(old.key)[field], old[field], old.key);
+  }
+});
+t('approved reporting lines, no scenery routing manager or collaborator', () => {
+  for (const [key, manager] of Object.entries(managers)) {
+    const m=byKey(key); assert.ok(m, key); assert.equal(m.reportsTo, manager);
+    assert.equal(ROSTER.managerOf.get(m.botId), byKey(manager).botId);
+    assert.ok(directReports(byKey(manager)).includes(m));
+  }
+  assert.equal(byKey('clipbot').dottedTo, undefined);
+  assert.deepEqual(chainOf(byKey('clipbot').botId, ROSTER), ['gojo','frieren','lelouch','marco'].map(k=>byKey(k).botId));
+  assert.equal(canHandOff(byKey('clipbot').botId,byKey('gojo').botId,ROSTER), true);
+});
+t('Levi uses verified identity and supported character parts', () => {
+  const m=byKey('levi'); assert.ok(m);
+  assert.equal(m.botId,'2647dacd-309c-4dea-b133-d10cf614db2d');
+  assert.equal(m.title,'Principal Full-Stack Engineer & QA Captain');
+  assert.deepEqual(m.look.pieces,['short','bangs']); assert.equal(m.accessory,'checklist');
+});
+t('one finite, unique desk per bot, all inside their zones', () => {
+  assert.equal(SEATS.size,27); assert.equal(DESKS.length,27);
+  const positions=[...SEATS.values(), MARCO_SEAT].map(s=>`${s.pos.x},${s.pos.z}`);
+  assert.equal(new Set(positions).size,28);
+  for (const m of TEAM) {
+    const seat=m.lead?MARCO_SEAT:SEATS.get(m.botId), r=zoneById(m.desk).rect;
+    assert.ok(Number.isFinite(seat.pos.x)&&Number.isFinite(seat.pos.z),m.key);
+    assert.ok(seat.pos.x>=r.x0&&seat.pos.x<=r.x1&&seat.pos.z>=r.z0&&seat.pos.z<=r.z1,m.key);
+  }
+});
+t('Killua metadata and home spot unchanged; Izuku retained as Operations scenery', () => {
+  const k=byKey('killua'); assert.equal(k.department,'Product'); assert.equal(k.desk,'Killua Office');
+  assert.equal(KILLUA_ID,k.botId); assert.equal(claimBreakSpot(k.botId),KILLUA_SPOT);
+  const i=byKey('izuku'); assert.equal(i.department,'Operations'); assert.equal(i.scenery,true);
+});
+t('all archival managers and secondary references resolve without cycles', () => {
+  assert.deepEqual(TEAM.filter(m=>m.lead).map(m=>m.key),['marco']);
+  for (const m of TEAM) {
+    const seen=new Set([m.key]); let parent=m.reportsTo?byKey(m.reportsTo):null;
+    while(parent) {assert.ok(!seen.has(parent.key),m.key);seen.add(parent.key);parent=parent.reportsTo?byKey(parent.reportsTo):null;}
+    if(!m.lead) assert.ok(seen.has('marco'),m.key);
+    for(const key of [...m.worksWith,...(m.dottedTo?[m.dottedTo]:[])]) assert.ok(byKey(key),m.key);
+  }
+});
+t('all IDs remain known, but operational roster contains only active bots plus human', () => {
+  assert.deepEqual([...BOT_IDS].sort(),TEAM.map(m=>m.botId).sort());
+  assert.deepEqual([...ROSTER.ids].sort(),TEAM.filter(m=>!m.scenery).map(m=>m.botId).sort());
+  assert.equal(ROSTER.managerOf.size,11);
+});
+t('demo uses active canonical keys with a valid blocked target and no scenery updates', () => {
+  const snap=demoSnapshot(); assert.equal(snap.bots.length,10);
+  assert.ok(snap.bots.every(b=>ROSTER.ids.has(b.botId)));
+  assert.equal(snap.bots.find(b=>b.botId===byKey('clipbot').botId).updatedAt,null);
+  assert.deepEqual(snap.bots.find(b=>b.botId===byKey('levi').botId).with.ids,[byKey('gojo').botId]);
+});
+t('demo identity independent of display name', () => {
+  const m=byKey('gojo'),old=m.shortName;
+  try {m.shortName='Renamed Motion';assert.deepEqual(demoSnapshot().bots.find(b=>b.botId===byKey('levi').botId).with.ids,[m.botId]);}
+  finally {m.shortName=old;}
+});
+t('Vite count is active-only from canonical roster, not formatting', () => {
+  const plugin=viteConfig({mode:'production'}).plugins.find(p=>p.name==='bot-count');
+  assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'),'10');
+});
+console.log(`\nRoster: ${count-fails}/${count} passed`);
+if(fails) process.exitCode=1;

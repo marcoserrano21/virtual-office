@@ -6,7 +6,7 @@
 // Two walking aisles: A at z=-6.2 (back) and B at z=2.5 (front),
 // linked by two gaps through the open-plan pods at x=-10.1 and x=9.1.
 
-import { TEAM, type DeskZone } from '../team';
+import { TEAM, byKey, type DeskZone } from '../team';
 
 export interface P { x: number; z: number }
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
@@ -135,7 +135,7 @@ export const POD_DESK_X: Partial<Record<DeskZone, number[]>> = {
   Product: [-8.7],
   Operations: [-6.5],
   Clients: [-4.5, -3.1],
-  Engineering: [-0.9, 1.3],
+  Engineering: [-1.3, 0.1, 1.5],
   Design: spread(2.8, 8.6, 4), // Phase 1: four desks with Clip Bot
   'Bot Lab': [11.2],
   'Scoop Station': [5.3],
@@ -180,8 +180,9 @@ function deskSeat(zoneId: DeskZone, x: number, w: number): { desk: DeskSpec; sea
     const office = ALL_OFFICES.find((o) => o.id === zoneId);
     const killua = zoneId === KILLUA_OFFICE.id;
     const xs = killua ? [KILLUA_OFFICE.cx + 0.25] : office ? [office.cx - 0.3] : POD_DESK_X[zoneId] ?? [0];
+    if (ids.length > xs.length) throw new Error(`Desk capacity exceeded: ${zoneId}`);
     ids.forEach((id, i) => {
-      const { desk, seat } = deskSeat(zoneId, xs[i % xs.length], killua ? 1.55 : office ? 1.3 : 1.2);
+      const { desk, seat } = deskSeat(zoneId, xs[i], killua ? 1.55 : office ? 1.3 : 1.2);
       DESKS.push(desk);
       SEATS.set(id, seat);
     });
@@ -319,7 +320,7 @@ export const BREAK_SPOTS: BreakSpot[] = [];
  * Killua's own armchair, in his corner office. He takes his breaks there instead of the
  * lounge, so his avatar is always in his office unless he is walking a handoff to Marco.
  */
-export const KILLUA_ID = '7ddeb788-b1b2-4903-8730-18960736eaa5';
+export const KILLUA_ID = byKey('killua')!.botId;
 export const KILLUA_CHAIR = { x: FLOOR.x1 - 0.75, z: -8.85, facing: -Math.PI / 2 };
 const killuaDoor = (KILLUA_OFFICE.doorX0 + KILLUA_OFFICE.doorX1) / 2;
 export const KILLUA_SPOT: BreakSpot = {

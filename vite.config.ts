@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
+import { TEAM, isActiveBot } from './src/team.ts';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -19,8 +20,7 @@ function sampleIds(): Plugin {
 
 /** Bot count for index.html, counted from team.ts (every entry except Marco's lead entry). */
 function botCount(): Plugin {
-  const src = readFileSync(new URL('./src/team.ts', import.meta.url), 'utf8');
-  const n = (src.match(/^\s+botId: '/gm) ?? []).length - 1;
+  const n = TEAM.filter(isActiveBot).length;
   return { name: 'bot-count', transformIndexHtml: (html) => html.replaceAll('%BOT_COUNT%', String(n)) };
 }
 

@@ -1,0 +1,487 @@
+[
+  {
+    "key": "marco",
+    "botId": "marco",
+    "name": "Marco",
+    "shortName": "Marco",
+    "from": "",
+    "title": "The GOAT",
+    "department": "Corner Office",
+    "desk": "Corner Office",
+    "reportsTo": null
+  },
+  {
+    "key": "lelouch",
+    "botId": "5c1e6083-51ca-4658-a742-e59d384ea663",
+    "name": "Lelouch vi Britannia",
+    "shortName": "Lelouch",
+    "from": "Code Geass",
+    "title": "CEO",
+    "department": "Leadership",
+    "desk": "CEO Office",
+    "reportsTo": "marco",
+    "look": {
+      "hair": "#1d1b24",
+      "pieces": [
+        "short",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "senku",
+    "botId": "85b4a122-4d20-495d-a348-bcddaa0ac3cc",
+    "name": "Senku Ishigami",
+    "shortName": "Senku",
+    "from": "Dr. Stone",
+    "title": "CFO",
+    "department": "Finance",
+    "desk": "CFO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#d9e2cf",
+      "hair2": "#86b05a",
+      "pieces": [
+        "short",
+        "spiky"
+      ]
+    }
+  },
+  {
+    "key": "erwin",
+    "botId": "4977c314-8069-418b-89c5-a5224c97b75d",
+    "name": "Erwin Smith",
+    "shortName": "Erwin",
+    "from": "Attack on Titan",
+    "title": "COO",
+    "department": "Operations",
+    "desk": "COO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#d6b25e",
+      "pieces": [
+        "short"
+      ]
+    }
+  },
+  {
+    "key": "denji",
+    "botId": "7ec2b757-80c6-4261-8642-49d54957b383",
+    "name": "Denji",
+    "shortName": "Denji",
+    "from": "Chainsaw Man",
+    "title": "CMO",
+    "department": "Marketing",
+    "desk": "CMO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#e2b23e",
+      "pieces": [
+        "short",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "chrome",
+    "botId": "f8886aaf-d993-4821-b114-f287cc7b7dea",
+    "name": "Chrome",
+    "shortName": "Chrome",
+    "from": "Dr. Stone",
+    "title": "CTO",
+    "department": "Technology",
+    "desk": "CTO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#3a2a22",
+      "pieces": [
+        "short",
+        "spiky"
+      ]
+    }
+  },
+  {
+    "key": "frieren",
+    "botId": "86cffb9c-e754-467c-818c-855e5b04ead7",
+    "name": "Frieren",
+    "shortName": "Frieren",
+    "from": "Frieren: Beyond Journey's End",
+    "title": "CDO",
+    "department": "Design",
+    "desk": "CDO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#dcdfe4",
+      "pieces": [
+        "twin",
+        "bangs",
+        "sides"
+      ]
+    }
+  },
+  {
+    "key": "armin",
+    "botId": "ff9222b8-fce0-48b9-a3a5-e59050bbf7c9",
+    "name": "Armin Arlert",
+    "shortName": "Armin",
+    "from": "Attack on Titan",
+    "title": "CAO (Analytics)",
+    "department": "Analytics",
+    "desk": "CAO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#e6c66a",
+      "pieces": [
+        "bob",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "tenya",
+    "botId": "b2df8216-ffe8-478e-88da-554a04f58db6",
+    "name": "Tenya Iida",
+    "shortName": "Iida",
+    "from": "My Hero Academia",
+    "title": "CCO (Compliance)",
+    "department": "Compliance",
+    "desk": "CCO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#22283a",
+      "pieces": [
+        "short",
+        "glasses"
+      ]
+    }
+  },
+  {
+    "key": "ayanokoji",
+    "botId": "face053e-f02d-42fb-9e76-fdcebee2be8f",
+    "name": "Ayanokoji Kiyotaka",
+    "shortName": "Ayanokoji",
+    "from": "Classroom of the Elite",
+    "title": "CSO (Strategy)",
+    "department": "Strategy",
+    "desk": "CSO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#5b4130",
+      "pieces": [
+        "short",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "yuta",
+    "botId": "57e245aa-6c12-48d3-8a92-8c53f9ed92b5",
+    "name": "Yuta Okkotsu",
+    "shortName": "Yuta",
+    "from": "Jujutsu Kaisen",
+    "title": "CAIO (AI)",
+    "department": "AI",
+    "desk": "CAIO Office",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#1b1a20",
+      "pieces": [
+        "short",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "killua",
+    "botId": "7ddeb788-b1b2-4903-8730-18960736eaa5",
+    "name": "Killua",
+    "shortName": "Killua",
+    "from": "Hunter x Hunter",
+    "title": "Lead Bot and Workforce Coordinator",
+    "department": "Product",
+    "desk": "Killua Office",
+    "reportsTo": "marco",
+    "look": {
+      "hair": "#e9e7ee",
+      "pieces": [
+        "short",
+        "spiky"
+      ]
+    }
+  },
+  {
+    "key": "kurapika",
+    "botId": "e7d6687b-842f-4f23-98d1-dfd8018ac6c3",
+    "name": "Kurapika",
+    "shortName": "Kurapika",
+    "from": "Hunter x Hunter",
+    "title": "Product Lead",
+    "department": "Product",
+    "desk": "Product",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#e3c27a",
+      "pieces": [
+        "bob",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "nami",
+    "botId": "9d221e68-159f-4e6c-bc5a-3692669e60df",
+    "name": "Nami",
+    "shortName": "Nami",
+    "from": "One Piece",
+    "title": "Client Partner",
+    "department": "Clients",
+    "desk": "Clients",
+    "reportsTo": "lelouch",
+    "look": {
+      "hair": "#e0782e",
+      "pieces": [
+        "long",
+        "sides"
+      ]
+    }
+  },
+  {
+    "key": "yor",
+    "botId": "b4a94468-c129-4fe9-9058-188a8dc095ed",
+    "name": "Yor Forger",
+    "shortName": "Yor",
+    "from": "Spy x Family",
+    "title": "Advisor",
+    "department": "Clients",
+    "desk": "Clients",
+    "reportsTo": "killua",
+    "look": {
+      "hair": "#1f1c22",
+      "pieces": [
+        "long",
+        "sides",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "momo",
+    "botId": "9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0",
+    "name": "Momo Ayase",
+    "shortName": "Momo",
+    "from": "Dan Da Dan",
+    "title": "Launch Lead",
+    "department": "Marketing",
+    "desk": "Marketing",
+    "reportsTo": "denji",
+    "look": {
+      "hair": "#8a5a36",
+      "hair2": "#b07a48",
+      "pieces": [
+        "long",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "nobara",
+    "botId": "4e62b9d3-3633-44b7-9920-d815be7793c5",
+    "name": "Nobara Kugisaki",
+    "shortName": "Nobara",
+    "from": "Jujutsu Kaisen",
+    "title": "X Strategy and Growth Lead",
+    "department": "Marketing",
+    "desk": "Marketing",
+    "reportsTo": "denji",
+    "look": {
+      "hair": "#b5643a",
+      "pieces": [
+        "bob"
+      ]
+    }
+  },
+  {
+    "key": "izuku",
+    "botId": "6de33074-cad5-47b9-8f9a-e0d50d8f4ef0",
+    "name": "Izuku Midoriya",
+    "shortName": "Izuku",
+    "from": "My Hero Academia",
+    "title": "Build Consistency Coach",
+    "department": "Operations",
+    "desk": "Operations",
+    "reportsTo": "erwin",
+    "look": {
+      "hair": "#2e4a35",
+      "pieces": [
+        "short",
+        "spiky"
+      ]
+    }
+  },
+  {
+    "key": "mitsuri",
+    "botId": "c7e9eec1-0a91-4a46-b395-b022cbf47ab0",
+    "name": "Mitsuri Kanroji",
+    "shortName": "Mitsuri",
+    "from": "Demon Slayer",
+    "title": "LinkedIn Strategist",
+    "department": "Marketing",
+    "desk": "Marketing",
+    "reportsTo": "denji",
+    "look": {
+      "hair": "#e78aa8",
+      "hair2": "#8fbf6a",
+      "pieces": [
+        "long",
+        "bangs",
+        "sides"
+      ]
+    }
+  },
+  {
+    "key": "jinwoo",
+    "botId": "9ebf2250-94ba-49f3-ac3a-4ee24ccfab7d",
+    "name": "Sung Jin-Woo",
+    "shortName": "Jin-Woo",
+    "from": "Solo Leveling",
+    "title": "Bot Recruiter",
+    "department": "AI",
+    "desk": "Bot Lab",
+    "reportsTo": "yuta",
+    "look": {
+      "hair": "#18171c",
+      "pieces": [
+        "short",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "hange",
+    "botId": "32dccb3e-716d-4691-bfb4-14c99f3e3cf8",
+    "name": "Hange Zoë",
+    "shortName": "Hange",
+    "from": "Attack on Titan",
+    "title": "Research Analyst",
+    "department": "Research",
+    "desk": "Scoop Station",
+    "reportsTo": "denji",
+    "look": {
+      "hair": "#6b4a32",
+      "pieces": [
+        "short",
+        "pony",
+        "glasses"
+      ]
+    }
+  },
+  {
+    "key": "fern",
+    "botId": "9a0beac9-176c-4652-b57b-5699eab0d92e",
+    "name": "Fern",
+    "shortName": "Fern",
+    "from": "Frieren",
+    "title": "UI Engineer",
+    "department": "Engineering",
+    "desk": "Engineering",
+    "reportsTo": "chrome",
+    "look": {
+      "hair": "#6e5390",
+      "pieces": [
+        "long",
+        "sides",
+        "bangs"
+      ]
+    }
+  },
+  {
+    "key": "kafka",
+    "botId": "9d0a0ff6-fa91-40c9-8ae3-b3d0e1fde785",
+    "name": "Kafka Hibino",
+    "shortName": "Kafka",
+    "from": "Kaiju No. 8",
+    "title": "Demo Builder",
+    "department": "Engineering",
+    "desk": "Engineering",
+    "reportsTo": "chrome",
+    "look": {
+      "hair": "#2b2420",
+      "pieces": [
+        "short"
+      ]
+    }
+  },
+  {
+    "key": "nanami",
+    "botId": "c90ac185-c85a-40f3-983b-ae5fd36546d2",
+    "name": "Nanami Kento",
+    "shortName": "Nanami",
+    "from": "Jujutsu Kaisen",
+    "title": "Site Auditor",
+    "department": "Design",
+    "desk": "Design",
+    "reportsTo": "frieren",
+    "look": {
+      "hair": "#d8bb6a",
+      "pieces": [
+        "short",
+        "glasses"
+      ]
+    }
+  },
+  {
+    "key": "will",
+    "botId": "67a18f63-4726-428c-a366-d189241362d5",
+    "name": "Will Serfort",
+    "shortName": "Will",
+    "from": "Wistoria: Wand and Sword",
+    "title": "Art Director",
+    "department": "Design",
+    "desk": "Design",
+    "reportsTo": "frieren",
+    "look": {
+      "hair": "#2a2f3d",
+      "pieces": [
+        "short",
+        "sides"
+      ]
+    }
+  },
+  {
+    "key": "gojo",
+    "botId": "b46a36d2-0fed-45a0-9fad-a1ee55478c8a",
+    "name": "Gojo Satoru",
+    "shortName": "Gojo",
+    "from": "Jujutsu Kaisen",
+    "title": "Motion Designer",
+    "department": "Design",
+    "desk": "Design",
+    "reportsTo": "frieren",
+    "look": {
+      "hair": "#f1f1f3",
+      "pieces": [
+        "short",
+        "spiky",
+        "band"
+      ]
+    }
+  },
+  {
+    "key": "clipbot",
+    "botId": "d950075f-4c90-4536-9dca-b4f8f7652817",
+    "name": "Clip Bot",
+    "shortName": "Clip Bot",
+    "from": "",
+    "title": "Social Clip Editor",
+    "department": "Design",
+    "desk": "Design",
+    "reportsTo": "will",
+    "dottedTo": "gojo",
+    "look": {
+      "hair": "#3a8a96",
+      "pieces": [
+        "short"
+      ]
+    }
+  }
+]
