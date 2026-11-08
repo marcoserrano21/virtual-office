@@ -80,17 +80,19 @@ What the low tier does differently:
 
 | | high | medium | low |
 |---|---|---|---|
-| Pixel ratio cap | 1.5 | 1.25 | 1.0 |
+| Pixel ratio while moving | 1.5 | 1.25 (phones never above this) | 1.0 |
+| Pixel ratio while still | up to 3, limited by the screen | up to 3, limited by the screen | up to 3, limited by the screen |
 | Antialiasing | on | on | off |
 | Frame cap while moving | 60 fps | 60 fps | 30 fps |
 | Slow idle tick | 333 ms | 500 ms | 1,000 ms |
 | Ambient loops (look-busy at desks, relaxing on breaks) | on | on | **off**, bots hold a still pose |
 | Art and living wall texture | 1024 px | 1024 px | **512 px** |
-| Rug texture detail | 112 px per m | 88 | 64 |
+| Rug texture detail | 128 px per m, packed down if the atlas would pass 4096 | 112, same cap | 96 |
+| Anisotropic filtering | 8 | 8 | 4 |
 
 Bots on the low tier still go to the right place for their real status (desk when working or waiting, lounge, cafe or library nook when idle), they just do not fidget. Nothing about status changes between tiers.
 
-At runtime the frame monitor watches busy frames. If they average slower than about 30 fps it steps down one tier (which also turns the ambient loops off), and on the low tier it can drop the pixel ratio to 0.75 of the cap. The art texture is chosen at load, so a runtime step down keeps the texture it already has.
+At runtime the frame monitor watches busy frames. If they average slower than about 30 fps it steps down one tier (which also turns the ambient loops off), and on the low tier it can drop the pixel ratio to 0.75 of the cap. That trim applies to the still picture too. The art texture is chosen at load, so a runtime step down keeps the texture it already has. A browser that does not report memory (Safari, Firefox) is not treated as a 4 GB device; few cores, or a memory number that is actually small, still start on a lower tier.
 
 Ambient poses are recomputed at most 10 times a second, and only drawn on the slow idle tick when nothing else moves, so they never keep the page drawing on their own. When the tab is hidden nothing is drawn at all.
 

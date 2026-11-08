@@ -8,7 +8,23 @@ export let MAX_ANISO = 1;
 /** Pixels per world unit for rug textures. Set from the quality tier before the world is built. */
 export let RUG_PPU = 96;
 let ART_PX = 1024;
-export function setTextureQuality(maxAniso: number, rugPpu: number, artPx = 1024) { MAX_ANISO = maxAniso; RUG_PPU = rugPpu; ART_PX = artPx; }
+/** Research wall, TV and usage-board storage scales. Set before those canvases are created. */
+export let SCREEN_SCALE = 0.5;
+export let TV_SCALE = 1;
+export let USAGE_SCALE = 1024 / 1400;
+export function setTextureQuality(
+  maxAniso: number,
+  rugPpu: number,
+  artPx = 1024,
+  detail: { screen?: number; tv?: number; usage?: number } = {},
+) {
+  MAX_ANISO = maxAniso;
+  RUG_PPU = rugPpu;
+  ART_PX = artPx;
+  if (detail.screen) SCREEN_SCALE = detail.screen;
+  if (detail.tv) TV_SCALE = detail.tv;
+  if (detail.usage) USAGE_SCALE = detail.usage;
+}
 
 /** Font stacks used when drawing text into canvases. Must match style.css. */
 export const SANS = "'Source Sans 3', system-ui, sans-serif";
@@ -610,10 +626,11 @@ export class UsageBoard {
   private key = '';
   /** Called after the board is redrawn, so the render loop can show it. */
   onDraw: () => void = () => undefined;
-  /** Drawn in a 1400 x 760 layout, stored at 1024 px wide. */
-  static readonly SCALE = 1024 / 1400;
+  /** Layout size. The stored canvas is this times USAGE_SCALE (1 on high and medium). */
+  static readonly LAYOUT_W = 1400;
+  static readonly LAYOUT_H = 760;
   constructor() {
-    const { c } = canvas(1024, Math.round(760 * UsageBoard.SCALE));
+    const { c } = canvas(Math.round(UsageBoard.LAYOUT_W * USAGE_SCALE), Math.round(UsageBoard.LAYOUT_H * USAGE_SCALE));
     this.canvas = c;
     this.texture = toTexture(c);
     this.draw(null);
@@ -625,9 +642,9 @@ export class UsageBoard {
     this.texture.needsUpdate = true;
     this.onDraw();
     const g = this.canvas.getContext('2d', CPU_2D)!;
-    g.setTransform(UsageBoard.SCALE, 0, 0, UsageBoard.SCALE, 0, 0);
-    const W = 1400;
-    const H = 760;
+    g.setTransform(USAGE_SCALE, 0, 0, USAGE_SCALE, 0, 0);
+    const W = UsageBoard.LAYOUT_W;
+    const H = UsageBoard.LAYOUT_H;
     g.fillStyle = '#2f3a33';
     g.fillRect(0, 0, W, H);
     // chalkboard grain
