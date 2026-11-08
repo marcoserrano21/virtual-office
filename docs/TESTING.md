@@ -207,3 +207,23 @@ Deployed from commit d160fe5, Cloudflare version 39d4ad0c-56ac-42fe-937e-196efbb
 `test-local-api.mjs` runs ONLY on localhost, with BASE explicitly set to :8797. Legacy scenery senders in positive cases were replaced by approved active bots. Full-load rate case is now 9 active busy bots ×30 plus one quiet bot, with the same per-bot 31st-request rejection and usage cap. Unit counter tests still cover arbitrary 40-bot load without an office-wide cap.
 
 Screenshots and budget scripts use headless Chrome + SwiftShader. Results are local proxies, not real-device or production claims. Office budget is strictly fewer than 100 draws and no more than 3,000 ms; 60 draws applies only to new client builds, not this office.
+
+### Final verification results (Nov 7, 2026 ET; local/offline only)
+
+| Check | Passed | Failed | Evidence |
+| --- | ---: | ---: | --- |
+| Unit (deploy 11, with 33, safe-next 37, freshness 50, status-view 19, Phase 1.1 19, roster 14, consolidation 9) | 192 | 0 | `/home/box/v3-unit-final.log` |
+| Contrast | 48 | 0 | `/home/box/v3-contrast-final.log` |
+| Local Worker API on fresh :8798 state | 19 | 0 | `/home/box/v3-api-final.log` |
+| Focused desktop/phone consolidation browser cases | 16 | 0 | `/home/box/v3-consolidation-browser-verified.log` |
+| Existing full browser harness reported pass flags (plus its invariant checks) | 38 | 0 | `screenshots/v3-verified-report.json`; script exit 0 |
+| TypeScript, both projects | pass | 0 errors | `/home/box/v3-typecheck.log` |
+| Office + demo production builds | pass | 0 errors | `/home/box/v3-build-final.log`; three existing demo font URL build-time warnings |
+
+Final budget (run alone, headless Chrome/SwiftShader, phone 390×844 @3x, 4× CPU, localhost): sampled max **64 draw calls**, office loads **2121/2326/2077 ms**, demo loads **2388/2104/2122 ms**. Both budget gates passed (under 100 draws and under 3,000 ms). The first run had one 3135 ms demo load and failed that load gate; it remains recorded in `/home/box/v3-budget.log`. The final isolated run is `/home/box/v3-budget-final.log`. No real-device or production performance claim.
+
+Initial browser runs caught a missing waiting fixture and simulated handoff churn. Seed fixtures were made active-only and applied before the final run. The smaller active simulation pool could overwrite a staged handoff before arrival; fake visitors now have a 24-tick (40.8-second) hold, and explicit staging may replace an automatic handoff. These changes are **simulation-only**, never real status freshness timers. Targeted regressions and final desktop/phone arrival checks pass. A focused test also waits for the existing one-second roster DOM hydration before asserting its count.
+
+The 17 complete scenery roster objects were independently compared with master: all fields unchanged except the added scenery flag (`/home/box/v3-archive-verification.log`). Profile instruction files and platform routine state are outside this executor’s repository workstream; no routine-inactivity claim is implied.
+
+To rerun focused cases: `BASE=http://127.0.0.1:8797 node scripts/test-consolidation-browser.mjs`. Seed before the existing screenshot harness: `BASE=http://127.0.0.1:8797 node scripts/seed-local.mjs`. Never point local fixtures at production.

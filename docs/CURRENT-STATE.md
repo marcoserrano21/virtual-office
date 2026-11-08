@@ -13,10 +13,11 @@ Local consolidation notes updated: Nov 7, 2026 ET. Live baseline last verified: 
 - Compatible Phase 1.2 canonical identity lookups and integrity tests were adapted, not merged wholesale. Older Clip Bot→Will assumptions were superseded. Yuta’s scenery profile copy was deliberately not rewritten.
 - Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
 - Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](SECURITY.md).
-- Verification is local/offline only, on isolated port 8797. See TESTING for final results. No fresh live verification was attempted. The live baseline below is historical evidence from Nov 2, not a claim this branch is deployed.
+- Final local verification: 192/192 unit, 48/48 contrast, 19/19 API (:8798), 16/16 focused browser, 38/38 existing browser pass flags; typecheck/build pass. Final budget: max sampled 64 draws; office worst 2326 ms, demo worst 2388 ms. Initial demo load failure is retained in TESTING.
+- Verification is local/offline only, on isolated ports 8797 and 8798. See TESTING for final results. No fresh live verification was attempted. The live baseline below is historical evidence from Nov 2, not a claim this branch is deployed.
 - Routine pausing and profile-file consolidation are separate workstreams, not proven by this repo’s scenery field.
 
-## What's live
+## Historical live baseline (verified Nov 2, not rechecked here)
 | | |
 |---|---|
 | Version | 1.6.1 (Phase 1.1: feed trust gaps closed) |
@@ -56,7 +57,7 @@ Heads up: the worst load this run is the office at 2,797 ms, 203 ms under the li
 ## Tests for 1.6.1
 On the branch and again on `master` after the merge: `npm run typecheck` and `npm run build` pass; `npm run test:unit` passes (deploy stamp, `with` 33 of 33, `safeNext` 37 of 37, freshness 50 of 50, status view 19 of 19, `scripts/test-phase11.mjs` 19 of 19); `npm run test:contrast` passes (48 of 48); `scripts/test-local-api.mjs` 17 of 17 against a local `wrangler dev` on port 8797 with a fresh state folder. Screenshots of the 1.6.1 UI are `screenshots/p11-*` (local, before the release) and `screenshots/live161-*` (live, after it). They are not committed.
 
-## Roster facts
+## Roster facts for the historical live 1.6.1 baseline
 - Marco plus 26 bots (Clip Bot is new in 1.6.0, in Design, reporting to Will with a dotted line to Gojo). The roster lives in `src/team.ts`.
 - Marco is the top. He's the only entry with no manager (`reportsTo: null`), on purpose.
 - Lelouch (CEO) and Killua (Lead Bot and Workforce Coordinator) report to Marco. The other C-suite report to Lelouch.
