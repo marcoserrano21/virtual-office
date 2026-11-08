@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.3, Nov 8, 2026 (not deployed)
+
+The still picture is drawn at the screen's own pixel density. While the camera moves or people walk, including during Simulate work, it drops back to the cheaper picture so frame time stays where it was.
+
+### Changed
+- **Still vs moving.** Phones were capped at 1.25x (often 1x on the low tier) and then stretched to a 2x or 3x screen. Desktops were capped at 1.5x, or 1.25x on the medium tier. A still view now follows the screen, up to 3x. Motion keeps the old cap, and phones still stay at 1.25x or below while something is moving.
+- **Browsers that hide memory.** Safari and Firefox don't report `deviceMemory`. That gap was treated as 4 GB, so every iPhone started on the low tier (no antialiasing, 1x, 512 px art) and a many-core Mac could not reach the high tier. Missing memory is no longer treated as a small device. A reported small memory, or very few cores, still starts low, and the frame monitor can still step down.
+- **Textures you actually read.** Anisotropic filtering is 8 on high and medium, so rug lettering holds up when the floor is seen at a slant. Rugs are stored finer (the atlas still stops at 4096 px, so a very close zoom can show the weave). Research screens, the lounge TVs, and the usage board are stored with more pixels. The low tier still uses the 512 px art atlas and no multisample antialiasing.
+
+### Not deployed
+1.7.3 has not been deployed. Production remains 1.7.2.
+
 ## 1.7.2, Nov 8, 2026 (live as Cloudflare version b650e7aa-5601-4769-ba90-e78a390fba6b, redeployed from master Nov 8, 2026, 3:28 AM ET)
 Ayanokoji Kiyotaka is an active bot. Same id `face053e-f02d-42fb-9e76-fdcebee2be8f`. This build has 11 active bots and 16 scenery bots, plus Marco.
 

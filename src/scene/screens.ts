@@ -1,7 +1,7 @@
 // Decorative research screens. Purely ambient: no numbers, no axis labels,
 // nothing that could be mistaken for a real metric.
 import * as THREE from 'three';
-import { toTexture, rng, CPU_2D } from './textures';
+import { toTexture, rng, CPU_2D, SCREEN_SCALE, TV_SCALE } from './textures';
 
 const BG = '#23211e';
 const GRID = 'rgba(239,230,216,0.06)';
@@ -38,20 +38,24 @@ const LINES = [
 ];
 
 /**
- * All three research screens share one small canvas (an atlas), so they cost one texture
- * upload and one draw call. Each panel is laid out at 640 x 400 and stored at half size.
+ * All three research screens share one canvas (an atlas), so they cost one texture
+ * upload and one draw call. Each panel is laid out at 640 x 400. The tier picks how
+ * much of that layout is actually stored (half on a weak device, full on a sharp one).
  */
 export class ResearchWall {
-  static readonly PW = 320;
-  static readonly PH = 200;
+  readonly pw: number;
+  readonly ph: number;
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
   panels: Screen[] = [new ChartScreen(), new MapScreen(), new TerminalScreen()];
   constructor() {
+    const scale = Math.min(1, Math.max(0.5, SCREEN_SCALE));
+    this.pw = Math.round(640 * scale);
+    this.ph = Math.round(400 * scale);
     this.canvas = document.createElement('canvas');
-    this.canvas.width = ResearchWall.PW * 3;
-    this.canvas.height = ResearchWall.PH;
+    this.canvas.width = this.pw * 3;
+    this.canvas.height = this.ph;
     this.g = this.canvas.getContext('2d', CPU_2D)!;
     this.texture = toTexture(this.canvas);
     // Redrawn a few times a second: skip mipmaps so each upload stays cheap.
@@ -60,9 +64,9 @@ export class ResearchWall {
   }
   frame(t: number) {
     const g = this.g;
-    const s = ResearchWall.PW / 640;
+    const s = this.pw / 640;
     for (let i = 0; i < 3; i++) {
-      g.setTransform(s, 0, 0, s, i * ResearchWall.PW, 0);
+      g.setTransform(s, 0, 0, s, i * this.pw, 0);
       g.fillStyle = BG;
       g.fillRect(0, 0, 640, 400);
       this.panels[i].g = g;
@@ -177,25 +181,32 @@ export class TerminalScreen extends Screen {
  * per frame, and the pictures are just calm moving shapes (no fake numbers or news).
  */
 export class TvFeed {
-  static readonly PW = 128;
-  static readonly PH = 72;
+  /** Layout size. The canvas is this times TV_SCALE, so the picture stays the same and the pixels get finer. */
+  static readonly LAYOUT_W = 128;
+  static readonly LAYOUT_H = 72;
   static readonly COUNT = 3;
+  readonly pw: number;
+  readonly ph: number;
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
   constructor() {
+    const scale = Math.min(2, Math.max(1, TV_SCALE));
+    this.pw = Math.round(TvFeed.LAYOUT_W * scale);
+    this.ph = Math.round(TvFeed.LAYOUT_H * scale);
     this.canvas = document.createElement('canvas');
-    this.canvas.width = TvFeed.PW * TvFeed.COUNT;
-    this.canvas.height = TvFeed.PH;
+    this.canvas.width = this.pw * TvFeed.COUNT;
+    this.canvas.height = this.ph;
     this.g = this.canvas.getContext('2d', CPU_2D)!;
     this.texture = toTexture(this.canvas);
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
   }
   frame(t: number) {
-    const g = this.g, W = TvFeed.PW, H = TvFeed.PH;
+    const g = this.g;
+    const W = TvFeed.LAYOUT_W, H = TvFeed.LAYOUT_H, s = this.pw / W;
     for (let i = 0; i < TvFeed.COUNT; i++) {
-      g.setTransform(1, 0, 0, 1, i * W, 0);
+      g.setTransform(s, 0, 0, s, i * this.pw, 0);
       g.save();
       g.beginPath(); g.rect(0, 0, W, H); g.clip();
       if (i === 0) this.court(g, t, W, H);

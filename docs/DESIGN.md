@@ -119,11 +119,11 @@ The office should feel alive without lying. So bots move a little, but the motio
 ## Keeping it light
 Accessibility wins over performance when they conflict (contrast, Reduce motion, readable tags). Performance still has to stay above average and work on a cheap laptop or an old phone, and it still wins over looks.
 - The page picks a quality level when it opens (high, medium, or low) from the number of CPU cores and the memory the browser reports, then checks the real frame speed in the first second and steps down if it is slow.
-- Sharpness is capped: 1.5x on desktop, 1.25x on phones and medium, 1x on low.
+- Sharpness while you are looking: up to the screen's own pixels (capped at 3x). Sharpness while something moves: 1.5x on high, 1.25x on medium and on phones, 1x on low.
 - It only draws when something changes. Moving the camera or a bot walking gets smooth frames. Otherwise it redraws a few times a second for the research screens and rack lights, then once a second after 8 seconds of quiet.
 - Nothing is drawn when the tab is hidden or the office is scrolled out of view.
 - All the furniture that never moves is merged into a handful of meshes, and all the bots share a few instanced meshes.
-- On the low tier: no ambient loops, a 512 px art atlas, sharpness 1x and a 30 fps cap. See perf-budget.md.
+- On the low tier: no ambient loops, a 512 px art atlas, no multisample antialiasing, and a 30 fps cap while something moves. The still picture can still use the screen's pixels. See perf-budget.md.
 
 ## Walls in the 360 view (decision, 1.3.1)
 Since 1.3.1 you can turn the office all the way around. The catch is that the room has two tall outer walls (back and left) plus the C-suite glass and the shared walls between offices, and from behind they'd block the whole floor. I looked at three ways to handle that:

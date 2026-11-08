@@ -7,7 +7,7 @@ import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
 import { Avatar } from './scene/bot';
-import { detectTier, FrameMonitor, TIERS, isMobileDevice, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
+import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { fetchState, AuthError, type Snapshot } from './api';
@@ -63,19 +63,39 @@ async function boot() {
   let set = TIERS[tier];
   const mobile = isMobileDevice();
   let dprScale = 1;
-  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, mobile ? Math.min(set.dprCap, 1.25) : set.dprCap) * dprScale;
+  // Still pictures use a sharper buffer. Motion (orbit, walking, Simulate work) stays on the cheap cap.
+  let stillSharp = false;
+  const pixelRatio = (still = stillSharp) => pixelRatioFor({
+    device: window.devicePixelRatio || 1,
+    settings: set,
+    mobile,
+    still,
+    dprScale,
+  });
   document.documentElement.dataset.tier = tier;
 
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Default power preference: let laptops stay on the integrated GPU (quieter, cooler).
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: set.antialias, powerPreference: 'default', stencil: false });
-  renderer.setPixelRatio(pixelRatio());
-  document.documentElement.dataset.dpr = String(renderer.getPixelRatio());
+  const applyPixels = (still: boolean) => {
+    stillSharp = still;
+    const next = pixelRatio(still);
+    const changed = Math.abs(renderer.getPixelRatio() - next) >= 0.02;
+    if (changed) {
+      renderer.setPixelRatio(next);
+      renderer.setSize(innerWidth, innerHeight, false);
+    }
+    document.documentElement.dataset.dpr = String(renderer.getPixelRatio());
+    document.documentElement.dataset.sharp = still ? '1' : '0';
+  };
+  applyPixels(false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = false; // contact shadows are painted into the floor instead
-  setTextureQuality(Math.min(4, renderer.capabilities.getMaxAnisotropy()), set.rugPpu, set.artPx);
+  setTextureQuality(Math.min(set.aniso, renderer.capabilities.getMaxAnisotropy()), set.rugPpu, set.artPx, {
+    screen: set.screen, tv: set.tv, usage: set.usage,
+  });
   Avatar.ambientOn = set.ambientLoops;
 
   const scene = new THREE.Scene();
@@ -209,7 +229,7 @@ async function boot() {
   // GPU supports it), so the first frame is not one long task.
   try { await renderer.compileAsync(scene, camera); } catch { /* first render compiles instead */ }
   mark('compiled');
-  addEventListener('resize', () => { if (intro) { fly = null; endIntro(); } fitCamera(); kick(); });
+  addEventListener('resize', () => { if (intro) { fly = null; endIntro(); } fitCamera(); applyPixels(stillSharp); kick(); });
 
   // Any camera change, including the damped glide after letting go, keeps frames coming.
   controls.addEventListener('change', () => kick());
@@ -764,10 +784,8 @@ async function boot() {
     set = TIERS[next];
     Avatar.ambientOn = set.ambientLoops;
     dprScale = scale;
-    renderer.setPixelRatio(pixelRatio());
-    renderer.setSize(innerWidth, innerHeight, false);
+    applyPixels(stillSharp);
     document.documentElement.dataset.tier = tier;
-    document.documentElement.dataset.dpr = String(renderer.getPixelRatio());
   });
 
   const paused = () => document.hidden || !onScreen;
@@ -826,6 +844,8 @@ async function boot() {
   const frame = (now: number) => {
     raf = 0;
     if (paused()) return;
+    // Motion gets the small buffer before this frame is drawn, so a walk never renders at still-size.
+    if (stillSharp) applyPixels(false);
     const flying = stepFly(now);
     const moving = controls.update();
     const walking = step(now, 0.5);
@@ -857,6 +877,8 @@ async function boot() {
     const now = performance.now();
     const walking = step(now, 0.5);
     if (walking || now < busyUntil) { kick(); return; }
+    // Nothing is moving: spend the idle tick on a sharper picture. The next walk drops it again.
+    if (!stillSharp) applyPixels(true);
     // Time-of-day check rides on this slow tick, never on its own timer.
     lighting.tick(Date.now(), now - lastLight);
     lastLight = now;
