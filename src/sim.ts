@@ -88,8 +88,9 @@ export class Simulation {
    */
   meet(managerKey?: string) {
     if (!this.timer) return;
+    const mgr = managerKey ? this.managers.find(m => m.key === managerKey) : this.pick(this.managers);
+    if (!mgr) return;
     this.endMeeting();
-    const mgr = (managerKey && byKey(managerKey)) || this.pick(this.managers);
     const reports = TEAM.filter((o) => o.reportsTo === mgr.key && isActiveBot(o)).slice(0, 3);
     const ids = [mgr.botId, ...reports.map((o) => o.botId)];
     for (const id of ids) this.set(id, 'working', MEET_LINE, { mode: 'meeting', ids: ids.filter((x) => x !== id) });
@@ -110,7 +111,8 @@ export class Simulation {
   handoff(botKey?: string, state: 'waiting' | 'done' = 'waiting') {
     if (!this.timer) return;
     const pool = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId));
-    const m = (botKey && byKey(botKey)) || this.pick(pool);
+    const m = botKey ? pool.find(m => m.key === botKey) : this.pick(pool);
+    if (!m) return;
     const mgr = this.managerOf(m);
     if (!mgr) return;
     this.set(m.botId, state, state === 'done' ? DONE_LINES[0] : this.pick(HANDOFF_LINES), { mode: 'handoff', ids: [mgr] });

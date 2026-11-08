@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { transformSync } from 'esbuild';
 registerHooks({
   resolve(spec,ctx,next) {
     if(spec==='cloudflare:workers') return {url:'test:cloudflare',shortCircuit:true};
     try{return next(spec,ctx);}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'&&/^\.{1,2}\//.test(spec)&& !/\.[a-z]+$/i.test(spec))return next(spec+'.ts',ctx);throw e;}
   },
-  load(url,ctx,next){if(url==='test:cloudflare')return {format:'module',source:'export class DurableObject {}',shortCircuit:true};return next(url,ctx);}
+  load(url,ctx,next){if(url.endsWith('/src/sim.ts'))return {format:'module',source:transformSync(readFileSync(new URL(url),'utf8'),{loader:'ts',format:'esm'}).code,shortCircuit:true};if(url==='test:cloudflare')return {format:'module',source:'export class DurableObject {}',shortCircuit:true};return next(url,ctx);}
 });
 const {OfficeState}=await import('../worker/office-state.ts');
 const {TEAM,ROSTER,byKey,directReports,collaborators}=await import('../src/team.ts');
@@ -73,5 +75,10 @@ await t('read-side defense excludes scenery from banners, filters and today list
  const needs=needsOf(snap.bots,now,true);assert.equal(needs.errors.length,0);assert.equal(needs.queue.length,1);
  const c=filterCounts(snap.bots.map(b=>classify(b,now,etMidnight(now)).kind),true);assert.equal(c.waiting,1);assert.equal(c.error,0);
  assert.deepEqual(snap.today.waiting,[id('yor')]);assert.deepEqual(snap.today.error,[]);
+});
+await t('simulation ignores explicit scenery meeting and handoff targets',async()=>{
+ const {Simulation}=await import('../src/sim.ts');const changes=[];const sim=new Simulation((id)=>changes.push(id));
+ try {sim.start(new Map());changes.length=0;sim.meet('chrome');sim.handoff('kafka');assert.equal(changes.length,0);}
+ finally{sim.stop();}
 });
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;
