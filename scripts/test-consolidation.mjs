@@ -81,4 +81,10 @@ await t('simulation ignores explicit scenery meeting and handoff targets',async(
  try {sim.start(new Map());changes.length=0;sim.meet('chrome');sim.handoff('kafka');assert.equal(changes.length,0);}
  finally{sim.stop();}
 });
+await t('smaller active simulation pool does not overwrite a staged handoff before the walk can finish',async()=>{
+ const {Simulation}=await import('../src/sim.ts');const sim=new Simulation(()=>{});
+ try{sim.start(new Map());for(let i=0;i<8;i++)sim.step();sim.meet('lelouch');sim.handoff('yor');
+  for(let i=0;i<20;i++){sim.step();assert.deepEqual(sim.states.get(id('yor')).with,{mode:'handoff',ids:[id('killua')]});}
+ }finally{sim.stop();}
+});
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;

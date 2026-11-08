@@ -31,6 +31,8 @@ const HANDOFF_LINES = ['Handing a draft up for review', 'Walking a plan over'];
 const MEETING_EVERY = 40;
 // long enough for someone in the far lounge to walk over and still sit down for a while
 const MEETING_TICKS = 26;
+// Keep a staged visitor stable long enough to cross the room (simulation only).
+const HANDOFF_TICKS = 24;
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -45,6 +47,7 @@ export class Simulation {
   private timer: ReturnType<typeof setInterval> | null = null;
   private r = rng(20261029);
   private ticks = 0;
+  private handoffs = new Map<string, number>();
   private bots = TEAM.filter(isActiveBot);
   /** Simulated meeting in progress: who is in it, and the tick it ends. */
   private meeting: { ids: string[]; until: number } | null = null;
@@ -58,6 +61,7 @@ export class Simulation {
     if (this.timer) return;
     this.states = new Map(initial);
     this.ticks = 0;
+    this.handoffs.clear();
     this.step();
     this.timer = setInterval(() => this.step(), 1700);
   }
@@ -110,16 +114,18 @@ export class Simulation {
   /** A simulated handoff: the bot goes to its manager's desk with a folder while the status holds. */
   handoff(botKey?: string, state: 'waiting' | 'done' = 'waiting') {
     if (!this.timer) return;
-    const pool = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId));
+    const pool = this.bots.filter((m) => this.managerOf(m) && !this.meeting?.ids.includes(m.botId) && !this.handoffs.has(m.botId));
     const m = botKey ? pool.find(m => m.key === botKey) : this.pick(pool);
     if (!m) return;
     const mgr = this.managerOf(m);
     if (!mgr) return;
+    this.handoffs.set(m.botId, this.ticks + HANDOFF_TICKS);
     this.set(m.botId, state, state === 'done' ? DONE_LINES[0] : this.pick(HANDOFF_LINES), { mode: 'handoff', ids: [mgr] });
   }
 
   private step() {
     this.ticks++;
+    for (const [id, until] of this.handoffs) if (this.ticks >= until) this.handoffs.delete(id);
     // Morning rush: get most of the team to their desks fast.
     const moves = this.ticks <= 4 ? 4 : 1 + Math.floor(this.r() * 2);
     if (this.meeting && this.ticks >= this.meeting.until) this.endMeeting();
@@ -127,7 +133,7 @@ export class Simulation {
     if (this.ticks > 4 && this.ticks % 7 === 3) this.handoff(undefined, this.r() < 0.5 ? 'waiting' : 'done');
     for (let i = 0; i < moves; i++) {
       const m = this.pick(this.bots);
-      if (this.meeting?.ids.includes(m.botId)) continue;
+      if (this.meeting?.ids.includes(m.botId) || this.handoffs.has(m.botId)) continue;
       const cur = this.states.get(m.botId)?.state ?? 'idle';
       const roll = this.r();
       const work = this.pick(LINES[m.department] ?? LINES.Product);
