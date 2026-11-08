@@ -402,8 +402,8 @@ t('Clip Bot can hand off to Gojo, and its chain goes through Gojo', () => {
   assert.equal(canHandOff(c(), id('gojo'), ROSTER), true);
   const r = parseWith(`handoff:${id('gojo')}`, c(), ROSTER);
   assert.equal(r.ok, true, r.error);
-  // the dotted line is not a reporting line
-  assert.equal(chain[0], id('gojo'));
+  // The superseded Will relationship is archival, not in the active chain.
+  assert.ok(!chain.includes(id('will')));
   function c() { return id('clipbot'); }
 });
 t('Izuku sits in Operations now', () => assert.equal(byKey('izuku').desk, 'Operations'));

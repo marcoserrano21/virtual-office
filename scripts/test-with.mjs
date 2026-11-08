@@ -47,7 +47,7 @@ t('empty ids after the prefix are rejected', () => { bad(parseWith('meeting:', i
 
 // ---- handoffs follow reportsTo ----
 t('handoff to direct manager', () => assert.deepEqual(okv(parseWith(`handoff:${id('lelouch')}`, id('levi'), ROSTER)), { mode: 'handoff', ids: [id('lelouch')] }));
-t('handoff up the chain (Momo to Lelouch to Marco)', () => {
+t('handoff up the chain (Levi to Lelouch to Marco)', () => {
   okv(parseWith(`handoff:${id('lelouch')}`, id('levi'), ROSTER));
   okv(parseWith('handoff:marco', id('levi'), ROSTER));
 });
@@ -61,11 +61,11 @@ t('Kafka archival Chrome relationship retained but excluded from operational rou
   assert.ok(!directReports(byKey('chrome')).includes(k));
 });
 t('no manager on record: any manager is fine', () => {
-  // Only Marco has no manager now, so test the rule on a roster where Kafka has none.
-  const kafka = byKey('levi');
-  const loose = { ids: ROSTER.ids, managerOf: new Map([...ROSTER.managerOf, [kafka.botId, null]]) };
-  okv(parseWith(`handoff:${id('lelouch')}`, kafka.botId, loose));
-  bad(parseWith(`handoff:${id('levi')}`, kafka.botId, loose));
+  // Only Marco has no manager now, so test the rule on a roster where Levi has none.
+  const bot = byKey('levi');
+  const loose = { ids: ROSTER.ids, managerOf: new Map([...ROSTER.managerOf, [bot.botId, null]]) };
+  okv(parseWith(`handoff:${id('lelouch')}`, bot.botId, loose));
+  bad(parseWith(`handoff:${id('levi')}`, bot.botId, loose));
 });
 t('chainOf walks reportsTo', () => assert.deepEqual(chainOf(id('gojo'), ROSTER), [id('frieren'), id('lelouch'), 'marco']));
 t('formatWith round trips', () => {
