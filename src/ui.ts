@@ -378,7 +378,7 @@ export class Card {
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
     q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
-    const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow() });
+    const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow(), scenery: !!a.member.scenery });
     q('[data-updated]').textContent = ct.updated;
     const blocked = known && timeOk && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;

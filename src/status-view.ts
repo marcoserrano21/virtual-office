@@ -127,13 +127,17 @@ export interface CardText { updated: string; note: string }
 /**
  * The card's "Last update" line and note. Only what the bot pushed: its line, or "No note."
  * A bot that never pushed says so, and a feed with nothing loaded says that instead.
+ * 1.7.0: scenery bots are left out of the operational feed on purpose, so their card never
+ * claims they "never sent a status" (some did, before consolidation); it says why there is none.
  */
-export function cardText(v: { feed: FeedState; demo: boolean; updatedAt: number | null; line: string; now: number }): CardText {
+export const SCENERY_CARD_TEXT: CardText = { updated: 'No operational status (scenery)', note: 'No operational status.' };
+export function cardText(v: { feed: FeedState; demo: boolean; updatedAt: number | null; line: string; now: number; scenery?: boolean }): CardText {
   if (!feedKnown(v.feed, v.demo)) {
     return v.feed === 'error'
       ? { updated: "Can't reach the office feed. Nothing has loaded yet.", note: 'Not loaded yet.' }
       : { updated: 'Loading the feed', note: 'Loading.' };
   }
+  if (v.scenery) return SCENERY_CARD_TEXT;
   if (v.updatedAt === null) return { updated: 'This bot has never sent a status', note: 'No update yet.' };
   if (!validTs(v.updatedAt)) return { updated: 'Last update time unknown', note: v.line || 'No note.' };
   return { updated: `Last update ${relTime(v.updatedAt, v.now)}, ${formatET(v.updatedAt)}`, note: v.line || 'No note.' };

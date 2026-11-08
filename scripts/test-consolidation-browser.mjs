@@ -35,6 +35,7 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
    const m=byKey(key);await page.evaluate(botId=>window.__office.openCard(botId),m.botId);
    await page.waitForFunction(botId=>window.__office.cardFor()===botId,m.botId);await page.waitForTimeout(150);
    const el=page.locator('#card');assert.ok((await el.textContent()).includes(m.title));
+   if(key==='chrome'){assert.equal((await el.locator('[data-updated]').textContent()).trim(),'No operational status (scenery)');assert.ok(!(await el.textContent()).includes('never sent a status'));}
    const fit=await el.evaluate(e=>{const r=e.getBoundingClientRect();return r.x>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1;});assert.ok(fit,key);
    if(['levi','chrome'].includes(key))await page.screenshot({path:new URL(`../screenshots/v3-final-${view.name}-${key}.png`,import.meta.url).pathname});
    await page.click('#card [data-close]');

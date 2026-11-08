@@ -202,6 +202,17 @@ t('card for a bot that never pushed: says so, no invented activity', () => {
   assert.equal(relTime(null, NOW), 'No update yet');
   assert.equal(summaryLine(1, ['none'], 'ok', false), '1 bots · 1 no update yet');
 });
+// ---------- 1.7.0: scenery card wording ----------
+t('scenery card says "No operational status (scenery)"; active bots keep the never-pushed wording', () => {
+  for (const feed of ['ok', 'stale']) {
+    assert.deepEqual(cardText({ feed, demo: false, updatedAt: null, line: '', now: NOW, scenery: true }), { updated: 'No operational status (scenery)', note: 'No operational status.' }, feed);
+    assert.deepEqual(cardText({ feed, demo: false, updatedAt: null, line: '', now: NOW, scenery: false }), { updated: 'This bot has never sent a status', note: 'No update yet.' }, feed);
+  }
+  // A stray archived row can't make a scenery card look live.
+  assert.equal(cardText({ feed: 'ok', demo: false, updatedAt: NOW - 1000, line: 'Old line', now: NOW, scenery: true }).updated, 'No operational status (scenery)');
+  // Feed failures still win, so the card never hides a broken feed.
+  assert.equal(cardText({ feed: 'error', demo: false, updatedAt: null, line: '', now: NOW, scenery: true }).updated, "Can't reach the office feed. Nothing has loaded yet.");
+});
 t('an idle bot with no line says "No note.", never a break or a place', () => {
   const c = cardText({ feed: 'ok', demo: false, updatedAt: at(HOUR), line: '', now: NOW });
   assert.equal(c.note, 'No note.');
