@@ -106,6 +106,7 @@ t('active client, automation and dispatcher roles reflect v3 ownership and appro
  assert.equal(byKey('killua').title,'Lead Dispatcher & Operations Hub');
  assert.equal(byKey('yor').title,'Client Partner & Outreach Lead');
  assert.equal(byKey('jinwoo').title,'Automation, Lead Scraper & Template Architect');
+ assert.match(byKey('jinwoo').about,/automations, lead research and reusable templates/);
  assert.match(byKey('yor').responsibilities.join(' '),/Draft prepared.*Awaiting Marco.*Approved.*Sent.*Follow-up required/);
  assert.match(byKey('senku').responsibilities.join(' '),/collected revenue/i);
  assert.match(byKey('gojo').role,/Clip Bot/);

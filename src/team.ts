@@ -495,7 +495,7 @@ export const TEAM: TeamMember[] = [
     title: 'Automation, Lead Scraper & Template Architect', pronouns: 'he', color: 'gray', department: 'AI', desk: 'Bot Lab', accessory: 'binoculars',
     look: { hair: '#18171c', pieces: ['short', 'bangs'] },
     reportsTo: 'killua', worksWith: [],
-    about: 'Scouts bot templates and ideas that fill real gaps in the team, and never creates or changes a bot itself.',
+    about: 'Prepares authorized automations, lead research and reusable templates; never independently contacts prospects or creates bots.',
     role: 'Prepares authorized automations, prospect research and reusable templates. Reports to Killua; no autonomous outreach, paid actions or bot creation.',
     responsibilities: [
       'Builds authorized automations and reusable templates',
