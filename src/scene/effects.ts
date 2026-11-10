@@ -85,7 +85,7 @@ export class WaitMarkers {
       g.arc(64, 56, 46, 0, Math.PI * 2);
       g.stroke();
       g.fillStyle = '#2e2723';
-      g.font = '700 64px "Source Sans 3", sans-serif';
+      g.font = '700 64px Satoshi, system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText('?', 64, 60);

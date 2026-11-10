@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.7.4, Nov 10, 2026 (not deployed)
+
+The studio name is Serrano Signal. The office is still called Domain Expansion. Brand color and Satoshi show up on the wordmark, the title, the accents, and the UI chrome. This build is not deployed.
+
+### Changed
+- **Name.** User-facing "Serrano Studio" is now "Serrano Signal": About Me, Marco's card, the lobby sign, and the current docs. Older changelog entries and the case study still say Serrano Studio on purpose.
+- **Wordmark.** Plain text "Serrano Signal", plus an empty logo slot. Placeholder until the owner supplies the logo file. Nothing is drawn in that slot.
+- **Color.** Terracotta #D85A38, charcoal #141416, and off-white #F7F6F3 on the UI chrome and the lobby sign. Raw terracotta on off-white is 3.57:1, so day text that needs the brand color uses #B14A2E (5.00:1 on #F7F6F3, 5.40:1 on white). Night accent text keeps #D85A38 because the night panels stay near charcoal (4.59:1 on the lightest night panel, #18181A). The oak room palette is unchanged. Dots, the tab underline, and the logo-slot rule use the raw terracotta.
+- **Type.** Satoshi, from the Indian Type Foundry under the ITF Free Font License, replaces Source Sans 3 and Source Serif 4 for the UI and the canvas lettering. Three official woff2 files, self-hosted, unmodified. See `public/fonts/Satoshi-LICENSE.txt`. Satoshi has no 600, so semibold UI uses the Medium file.
+- **Version.** 1.7.4. Not deployed. Production stays 1.7.2. 1.7.3 (the still picture) is still unreleased under this.
+
+### Measured (offline, local)
+`npm run test:budget` against local `wrangler dev` on this machine, Nov 10, 2026. Headless Chrome, SwiftShader, 390 x 844 at 3x, CPU slowed 4x, local network. Not a phone, and not the live site.
+
+| | 1.7.3 (master a13dcc3) | 1.7.4 |
+|---|---|---|
+| Most draw calls | 62 (overview 62) | 66 (overview 66) |
+| Office load, 3 runs | 2,809 / 2,414 / 2,417 ms | 2,373 / 2,395 / 2,372 ms |
+| Demo load, 3 runs | 2,558 / 2,452 / 2,488 ms | 2,463 / 2,194 / 2,609 ms |
+
+Both pass (under 100 draws, every load at or under 3,000 ms). The sign is painted into the existing art atlas. Vite production JS stayed about the same: office bundle 772.02 kB (gzip 214.68 kB) before, 772.05 kB (gzip 214.59 kB) after. CSS 29.04 kB (gzip 6.67 kB) before, 29.25 kB (gzip 6.66 kB) after. Self-hosted font files went from 52,896 bytes (three Source files) to 76,440 bytes (three Satoshi files).
+
+### Not deployed
+1.7.4 has not been deployed. Production remains 1.7.2.
+
 ## 1.7.3, Nov 8, 2026 (not deployed)
 
 The still picture is drawn at the screen's own pixel density. While the camera moves or people walk, including during Simulate work, it drops back to the cheaper picture so frame time stays where it was.

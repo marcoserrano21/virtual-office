@@ -20,7 +20,7 @@ import { Hud, type Filter } from './ui/hud';
 import { officeNow, setServerClock, withoutLeads, onFetch, FETCH_START, type FetchStatus } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
-import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
+import { SITE_NAME, HOOK, DEMO_BANNER, WORDMARK } from './copy';
 import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
@@ -40,6 +40,7 @@ async function boot() {
   mark('boot');
   uiFlags.demo = DEMO;
   document.title = DEMO ? `${SITE_NAME} · demo` : SITE_NAME;
+  document.getElementById('wordmark')!.textContent = WORDMARK;
   document.getElementById('site-name')!.textContent = SITE_NAME;
   document.getElementById('hook')!.textContent = HOOK;
   if (DEMO) {
@@ -52,9 +53,10 @@ async function boot() {
   document.documentElement.dataset.reduceMotion = reduce ? '1' : '0';
   // Fonts first so canvas lettering uses the real faces.
   await Promise.all([
-    document.fonts.load('400 64px "Source Sans 3"'),
-    document.fonts.load('600 64px "Source Sans 3"'),
-    document.fonts.load('600 64px "Source Serif 4"'),
+    document.fonts.load('400 64px Satoshi'),
+    document.fonts.load('500 64px Satoshi'),
+    document.fonts.load('600 64px Satoshi'),
+    document.fonts.load('700 64px Satoshi'),
   ]).catch(() => undefined);
   mark('fonts');
 
@@ -331,7 +333,7 @@ async function boot() {
 
   // ---------- arrival (1.5.0) ----------
   // After sign-in the camera starts at the main door, looking at the glass doors and the
-  // "Serrano Studio" sign, then glides up and back into the usual overview. Once per tab
+  // "Serrano Signal" sign, then glides up and back into the usual overview. Once per tab
   // session, never with reduce motion, and never in the fixed-perf test mode unless asked
   // (?intro=1 plays it, ?intro=hold stops on the first frame for a screenshot).
   const INTRO_MS = 2200;
