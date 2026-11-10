@@ -1,7 +1,7 @@
 # UI and UX
 
 ## Header
-- Title, a small three color mark, and a one line summary like "23 bots · 3 working · 1 waiting on you · 19 idle".
+- Title, the Serrano Signal wordmark, an empty logo slot (placeholder until the owner supplies the logo file), and a one line summary like "23 bots · 3 working · 1 waiting on you · 19 idle".
 - The feed warning shows up here only when something is actually wrong (see ARCHITECTURE).
 - Sign out on the right.
 
@@ -13,7 +13,7 @@
 
 ## Bot card
 - Killua's card says "Lead Bot and Workforce Coordinator", and so does his office rug, on two lines. Click or tap him in his corner office to open it.
-- My card says "Founder, Serrano Studio · Final say on every bot".
+- My card says "Founder, Serrano Signal · Final say on every bot".
 - The card always shows the bot's real pushed status, even when the bot is relaxing in the lounge or looking busy at a desk (see "Ambient motion, not status" below).
 - Click a bot. A card shows name, the formal title (Chief Design Officer rather than CDO; tags keep the short form), department, state, the line (typed out), and when it last changed in Eastern time.
 - "Open chat" opens the bot in the Grok Bot app.

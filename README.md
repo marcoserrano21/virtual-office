@@ -2,7 +2,7 @@
 
 Step inside. 11 active bots, 16 scenery bots, one domain.
 
-**1.7.2 — live, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; first 1.7.2 deploy was `e20fc3f7` at 1:43 AM ET).** Ayanokoji Kiyotaka is an active Chief Intelligence & Research Officer (CIRO), Strategic Intelligence, reporting to Lelouch. Same bot id. The office has 11 active bots and 16 scenery bots, plus Marco. It replaced 1.7.1 (Cloudflare version `83607aaf`, 10 active, 17 scenery). Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
+**1.7.2 — live, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; first 1.7.2 deploy was `e20fc3f7` at 1:43 AM ET).** Ayanokoji Kiyotaka is an active Chief Intelligence & Research Officer (CIRO), Strategic Intelligence, reporting to Lelouch. Same bot id. The office has 11 active bots and 16 scenery bots, plus Marco. It replaced 1.7.1 (Cloudflare version `83607aaf`, 10 active, 17 scenery). Scenery classification is active within the Serrano Signal office application. Platform-level routines and other independent agent activity have not been verified or disabled. See [roster](docs/ROSTER.md) and [current state](docs/CURRENT-STATE.md).
 
 A little 3D office where my bots hang out. When one of them is busy, it walks to its desk. When it needs me, it sits there with a "waiting on Marco" tag. When it finishes something, it walks a folder over to my glass corner office and then goes to chill on the couch. When nothing is going on, everyone sits still in the lounge.
 

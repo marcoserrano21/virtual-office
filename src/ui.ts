@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TEAM, ACTIVE_TEAM, isActiveBot, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
-import { ABOUT_ME } from './copy';
+import { ABOUT_ME, WORDMARK } from './copy';
 import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
 import { etMidnight } from './time';
 import { feedKnown, feedWords, filterOfKind, officeNow, summaryLine, cardText, relTime, type Filter, type FeedState } from './status-view';
@@ -497,7 +497,7 @@ export class Card {
       <div class="eyebrow">About me</div>
       <h2 id="card-name">${esc(ABOUT_ME.name)}</h2>
       <div class="title">${esc(m.title)}</div>
-      <div class="sub">Founder, Serrano Studio · Final say on every bot</div>
+      <div class="sub">Founder, ${esc(WORDMARK)} · Final say on every bot</div>
       <p class="headline">${esc(ABOUT_ME.headline)}</p>
       <div class="meta"><span class="chip status"><span class="dot" style="background:var(--s-lead)"></span>In charge</span></div>`;
     const panels = {

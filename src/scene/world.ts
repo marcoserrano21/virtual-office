@@ -1134,7 +1134,7 @@ export async function buildWorld(): Promise<World> {
 
   // ---- main door and lobby (1.5.0) ----
   // A small stone lobby on the +z side, in front of the Scoop Station: glass double doors with
-  // brass pulls, the "Serrano Studio" sign above them, a reception desk, a door mat, plants
+  // brass pulls, the "Serrano Signal" sign above them, a reception desk, a door mat, plants
   // and a bench. Kept low (fascia top 2.55) and deep enough (3.2 m) that it never hides the
   // Scoop Station lettering from the default camera. Everything bakes except the glass,
   // which is one extra transparent draw call (see docs/perf-budget.md).

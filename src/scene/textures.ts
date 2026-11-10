@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Zone } from './layout';
 import { formatET } from '../time';
+import { WORDMARK } from '../copy';
 // Moved to time.ts in 1.1 so node can test the pill text; re-exported for the old callers.
 export { formatET };
 
@@ -26,9 +27,10 @@ export function setTextureQuality(
   if (detail.usage) USAGE_SCALE = detail.usage;
 }
 
-/** Font stacks used when drawing text into canvases. Must match style.css. */
-export const SANS = "'Source Sans 3', system-ui, sans-serif";
-export const SERIF = "'Source Serif 4', Georgia, serif";
+/** Font stacks used when drawing text into canvases. Must match style.css.
+ *  Satoshi is the only house face. There is no separate serif. */
+export const SANS = "'Satoshi', system-ui, sans-serif";
+export const SERIF = "'Satoshi', system-ui, sans-serif";
 
 // Texture canvases are drawn once (or rarely) and then uploaded to WebGL. Asking for a
 // CPU-backed 2D context keeps all that drawing off the GPU process, so it is done the
@@ -556,14 +558,15 @@ export function artAtlas(): ArtAtlas {
 
 /** Non-motif atlas pieces (1.5.0). All original: lettering in the house serif, simple shapes. */
 const EXTRA: Record<string, Painter> = {
-  // "Serrano Studio" in brass on a deep walnut fascia (contrast about 7:1)
+  // "Serrano Signal" in off-white on charcoal, terracotta rule. Words are about 17:1.
+  // placeholder until owner supplies logo file: text only, no drawn mark.
   sign: (g, w, h) => {
-    g.fillStyle = '#2b211b'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#8c6d45'; g.lineWidth = 3; g.strokeRect(10, 10, w - 20, h - 20);
-    g.fillStyle = '#e6c98f'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `500 ${Math.round(h * 0.5)}px "Source Serif 4", Georgia, serif`;
-    if ('letterSpacing' in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '6px';
-    g.fillText('Serrano Studio', w / 2, h * 0.53);
+    g.fillStyle = '#141416'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#d85a38'; g.lineWidth = 3; g.strokeRect(10, 10, w - 20, h - 20);
+    g.fillStyle = '#f7f6f3'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `700 ${Math.round(h * 0.42)}px ${SERIF}`;
+    if ('letterSpacing' in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '4px';
+    g.fillText(WORDMARK, w / 2, h * 0.53);
   },
   // generic chalk formulas and a little flask sketch on slate green
   chalkboard: (g, w, h, r) => {

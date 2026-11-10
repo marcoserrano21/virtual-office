@@ -65,6 +65,18 @@ First run against the live site instead of local `wrangler dev`: `npm run test:b
 
 Both pass, but the worst office load (2,896 ms) is only 104 ms under the line. Loads are slower than the local 1.5.0 numbers above, which makes sense since this one goes over the real network. The overview read 64 draw calls here vs 60 in the local 1.5.0 run; 1.5.1 doesn't change any 3D code, so I haven't pinned down why yet. Worth a look on the next run. Still well under 100.
 
+## Where 1.7.4 stands (measured Nov 10, 2026, offline, local `wrangler dev`, not deployed)
+
+Same proxy as the automated check: headless Chrome, SwiftShader, 390 x 844 at 3x, CPU slowed 4x, local network. 1.7.3 is master `a13dcc3`, measured first on this machine. 1.7.4 was measured after, same command (`npm run test:budget` against `http://127.0.0.1:8787`, 3 runs). These are not live-site numbers and not a real phone.
+
+| | Rule | 1.7.3, this machine | 1.7.4 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 62 (overview 62, open floor 49, C-suite 30, lounge 52, Killua's office 31, Meeting Room 46, Library 42, turned 180 degrees 55, simulation 61) | 66 (overview 66, open floor 49, C-suite 30, lounge 52, Killua's office 31, Meeting Room 46, Library 42, turned 180 degrees 55, simulation 61) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,809 / 2,414 / 2,417 ms | 2,373 / 2,395 / 2,372 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,558 / 2,452 / 2,488 ms | 2,463 / 2,194 / 2,609 ms |
+
+Both pass. The rename does not add a mesh. The lobby sign is still painted into the one art atlas. The overview sample read 66 draws after and 62 before. A second look at the 1.7.4 overview, three frames in a row, also read 66. Vite's office JS was 772.02 kB (gzip 214.68 kB) before and 772.05 kB (gzip 214.59 kB) after. CSS was 29.04 kB (gzip 6.67 kB) before and 29.25 kB (gzip 6.66 kB) after. The three self-hosted font files grew from 52,896 bytes to 76,440 bytes.
+
 ## Accessibility first, then speed
 When accessibility and performance pull in different directions, accessibility wins. In practice:
 - Every UI text color pair is AA or better in day and night (lowest 5.44:1), and `npm run test:contrast` fails the run if one drops below 4.5:1.

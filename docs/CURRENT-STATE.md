@@ -2,7 +2,11 @@
 
 The one place to check what's live right now. If another doc disagrees with this page, this page wins. Older numbers in the other docs (CHANGELOG, perf-budget, TESTING, case-study, lighthouse) are history, kept so you can see how things changed.
 
-Updated Nov 8, 2026 ET.
+Updated Nov 10, 2026 ET.
+
+## 1.7.4 — built, not deployed
+
+1.7.4 renames the studio to Serrano Signal and puts the brand colors and Satoshi on the wordmark and the UI chrome. The office is still called Domain Expansion. The logo slot is empty until the owner supplies the file. It is not deployed. Production remains 1.7.2 below. 1.7.3 (the still picture) is also not deployed.
 
 ## 1.7.3 — built, not deployed
 
@@ -52,7 +56,7 @@ Production checks after the a920651a deploy, with evidence labels:
 - INFERRED: stored scenery status and history rows are preserved (no delete path in code; pruning is scoped to active IDs). They can no longer be read through any API, so this is not directly observed.
 - NOT VERIFIED: waiting thresholds (4h/24h/7 days) cannot be time-tested live; real-phone behavior (phone checks are viewport emulation only); platform routine state, including whether the usage refresh is enabled. The usage reading on the wall board was stale (read Nov 2, 1:07 PM ET) at deploy time and no reading was invented.
 
-Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled.
+Scenery classification is active within the Serrano Signal office application. Platform-level routines and other independent agent activity have not been verified or disabled.
 
 ### What the release contains
 

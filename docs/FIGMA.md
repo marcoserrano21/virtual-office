@@ -12,6 +12,8 @@ The office view in the wireframes is a flat sketch of the 3D room, not a render.
 
 Not in the file yet: name tags (normal, hovered, waiting).
 
+Out of date in the file as of 1.7.4: the app wordmark is Serrano Signal, the UI face is Satoshi, and the chrome is terracotta #D85A38, charcoal #141416, and off-white #F7F6F3. This Figma file was not edited for that.
+
 Out of date in the file as of 1.1.1: the Bot Roster card and the Design System bot card sample still say Goji, not Killua, and the cards don't have the one line about each bot yet. I hit the Figma plan's tool call limit before I could change them. `src/team.ts` has the right names and lines.
 
 ## Pending from 1.2.0 (round 2)

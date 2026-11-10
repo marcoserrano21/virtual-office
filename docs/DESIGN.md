@@ -29,7 +29,7 @@ Room colors (`src/scene/materials.ts`, `P`):
 | leather | #8a5a3c | Marco's armchair: the founder's one rich material. |
 | ink | #2b2622 | Text, the whiteboard marks and fine lines: warm near black, never pure black. |
 
-UI colors (`src/style.css`) follow the same family: paper #f1ebe1 (day) and #27241f (night) backgrounds, ink #2b2622, muted text #655a50 (day) and #b8ac9c (night), accent text #94492f (day) and #f0a58e (night), lake #5f8294. State colors stay small and quiet: working #6f8f5f, waiting #c9a227, error #b0523c, done #5f8294, idle #a99d90. Every UI text pair is checked by `npm run test:contrast` against WCAG AA (4.5:1 for body text, per W3C "Understanding SC 1.4.3"). The lowest pairs are muted text on the base at 5.66:1 (day) and muted text on a field at 5.44:1 (night).
+UI chrome (`src/style.css`) uses the Serrano Signal brand: off-white #F7F6F3, charcoal #141416, terracotta #D85A38. Day panels are #F7F6F3 with white fields. Night panels stay near charcoal (#141416, #161618, #18181A) so the brand terracotta still clears 4.5:1 as text (4.59:1 on #18181A). Raw terracotta on off-white is 3.57:1, so day brand text (the wordmark, accent ink) uses #B14A2E, which is 5.00:1 on #F7F6F3 and 5.40:1 on white. Dots, the tab underline, and the empty logo slot use the raw #D85A38. State colors stay small and quiet: working #6f8f5f, waiting #b86e14, error #b0523c, done #5f8294, idle #a99d90. Every UI text pair is checked by `npm run test:contrast` against WCAG AA (4.5:1 for body text, per W3C "Understanding SC 1.4.3"). On the 1.7.4 palette the lowest day pair is accent text on a panel at 5.00:1, and the lowest night pair is accent text on a field at 4.59:1. The room palette above is unchanged.
 
 ### What the research says, and how it is used
 - **Wood, in moderation.** Browning, Ryan and Clancy (*14 Patterns of Biophilic Design*, 2014) summarize Tsunetsugu, Miyazaki and Sato (2007): a room with a moderate wood ratio (about 45% coverage) felt comfortable and lowered diastolic blood pressure, while about 90% coverage lowered brain activity, which they say could be restorative in a spa but counterproductive where high cognitive function is expected. So: oak floor, desks and shelves, plaster walls, not wood everywhere.
@@ -51,7 +51,7 @@ UI colors (`src/style.css`) follow the same family: paper #f1ebe1 (day) and #272
 - **Founder office (Marco).** The most prominent space: the widest office, the usage board, the largest living wall, the founder artwork (one small swatch per series in a quiet grid), a leather armchair and the warmest lamp.
 - **Killua's corner office.** A walled corner office at the far right of the back row, one step above the C-suite and below the founder office: wider than a C-suite office, a lake blue rug and armchair, his feature painting, a living wall, a tall plant, a desk lamp, a floor lamp and a window. He relaxes in his own armchair when his status is idle.
 - **C-suite.** Ten walled offices with glass fronts. Walnut desk, lamp, low shelf, one painting each. Since 1.5.0 each one also has a personality, see "Offices" below.
-- **Lobby and main door (1.5.0).** A small stone lobby on the front edge, in front of the Scoop Station: glass double doors with brass pulls, "Serrano Studio" in brass on a walnut fascia (about 7:1 contrast), a reception desk with a lamp, a door mat, a bench and two plants. The side walls stay low and the fascia tops out at 2.55 m so the lobby reads as a room without hiding the Scoop Station lettering from the default camera.
+- **Lobby and main door (1.5.0, wordmark updated 1.7.4).** A small stone lobby on the front edge, in front of the Scoop Station: glass double doors with brass pulls, "Serrano Signal" in off-white on a charcoal fascia with a terracotta rule (the words are about 17:1), a reception desk with a lamp, a door mat, a bench and two plants. The sign is text only. The logo file is not in the repo, so nothing is drawn in its place. The side walls stay low and the fascia tops out at 2.55 m so the lobby reads as a room without hiding the Scoop Station lettering from the default camera.
 - **Open floor.** Pods by department, unchanged in plan.
 - **Lounge.** Simple slab sofas around oak coffee tables, two floor lamps, plants, and a gallery wall with one small framed motif per series, hung in two rows between the left wall windows.
 - **Cafe** (was Break Room). A coffee bar with an oak top, a sage front and a brass rail, an espresso machine, mugs, a fridge, and stools at a round table.
@@ -93,11 +93,10 @@ Same plan in all ten (walnut desk, lamp, low shelf, glass front, one painting). 
 - Neutral tone mapping so colors stay true.
 
 ## Type
-- Source Serif 4 (semibold) for the title, card names, and the loading text.
-- Source Sans 3 (regular and semibold) for everything else, including the name tags.
-- They are one family from the same type designer, made to be used together. Source Sans is very clear at small sizes on phones, and the serif matches its proportions, so the pair feels calm instead of fancy.
-- Only three files, served from this site with font swap, so text shows right away.
-- Name tags are 12px on desktop and 11px on phones, in semibold.
+- Satoshi (Indian Type Foundry) for the wordmark, the title, the UI, the name tags, and the canvas lettering. One family, no separate serif.
+- Regular (400), Medium (500), and Bold (700). Satoshi has no 600, so semibold UI uses the Medium file. The wordmark and the office title use Bold.
+- Three official woff2 files, served from this site with font swap, so text shows right away. License note: `public/fonts/Satoshi-LICENSE.txt` (ITF Free Font License). The fallback stack is Satoshi, then system-ui.
+- Name tags are 12px on desktop and 11px on phones, in semibold (the Medium file).
 - Carpet lettering is spaced out capitals, a shade darker than the rug, like it was woven in.
 
 ## Bots

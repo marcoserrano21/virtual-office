@@ -1,0 +1,31 @@
+Satoshi
+Designed by Deni Anggara for the Indian Type Foundry.
+Copyright 2017-2021 Indian Type Foundry. All rights reserved.
+
+License name: ITF Free Font License (FFL), Version 2.0, 17 Aug 2026.
+This is the Fontshare closed-source license. It is not the SIL Open Font License.
+Official license: https://www.fontshare.com/licenses/itf-ffl
+Font family: https://www.fontshare.com/fonts/satoshi
+
+What it permits: personal and commercial use, free of charge, with no time limit,
+in any media, including websites and applications. Self-hosting on your own servers
+with CSS @font-face is explicitly allowed. Credit is optional.
+
+What it does not permit: modifying the font files (including subsetting or format
+conversion), and redistributing them as a font download or through another font
+service. Third parties who want the fonts get their own copy from Fontshare.
+
+These three files are the official WOFF2 webfonts from the Fontshare CSS API,
+saved unchanged on Nov 10, 2026:
+https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap
+
+- satoshi-400.woff2  PostScript name Satoshi-Regular, OS/2 weight 400
+- satoshi-500.woff2  PostScript name Satoshi-Medium, OS/2 weight 500
+- satoshi-700.woff2  PostScript name Satoshi-Bold, OS/2 weight 700
+  (the name table subfamily string says Semi-bold; the file was not edited)
+
+Satoshi has no 600 cut. style.css points font-weight 600 at the official Medium
+file so existing semibold UI does not jump to Bold. The wordmark and the office
+title use the Bold file at font-weight 700.
+
+They are stored here so this office can serve its own UI and wordmark.

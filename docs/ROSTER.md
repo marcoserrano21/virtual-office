@@ -4,7 +4,7 @@
 
 Ayanokoji Kiyotaka (`face053e-f02d-42fb-9e76-fdcebee2be8f`) is active. Title: Chief Intelligence & Research Officer (CIRO). Department: Strategic Intelligence. Reports to Lelouch. Same name, short name, series, look, and telescope. He keeps the near-white private office (window seat, one book). The label on that office is CIRO, and the desk field is `CIRO Office`.
 
-Scenery classification is active within the Serrano Studio office application. Platform-level routines and other independent agent activity have not been verified or disabled.
+Scenery classification is active within the Serrano Signal office application. Platform-level routines and other independent agent activity have not been verified or disabled.
 
 | Bot | Classification | Verified ID | Reports to | Placement |
 | --- | --- | --- | --- | --- |
