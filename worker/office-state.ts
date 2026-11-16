@@ -6,6 +6,7 @@ import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
+import type { DashboardResponse, DashboardSnapshot } from '../src/dashboard-model';
 
 // Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
 const ACTIVE_IDS = [...ACTIVE_BOT_IDS];
@@ -124,6 +125,9 @@ export class OfficeState extends DurableObject<Env> {
         ), updated_at)
         WHERE since_ IS NULL`);
     }
+    // 1.8.0: the dashboard snapshot (one row, replaced by every sync). Already validated and
+    // cleaned by the Worker (src/dashboard-model.ts) before it gets here.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS dashboard (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, received_at INTEGER NOT NULL)`);
     // Phase 1: push rate limit counters, one row per key per one-minute window.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rate (key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win))`);
     // watchingSince: when this office first came online. Used as the feed
@@ -168,6 +172,24 @@ export class OfficeState extends DurableObject<Env> {
     const r = this.rate(rules, now);
     if (r.ok) await this.setUsage(reading, now);
     return r;
+  }
+
+  /** 1.8.0: rate check, then replace the dashboard snapshot. One Durable Object request. */
+  async pushDashboard(rules: Rule[], snap: DashboardSnapshot, now: number): Promise<RateResult> {
+    const r = this.rate(rules, now);
+    if (r.ok) this.sql.exec(`INSERT INTO dashboard (id, body, received_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, received_at = excluded.received_at`, JSON.stringify(snap), now);
+    return r;
+  }
+
+  /** 1.8.0: the latest dashboard snapshot, or null when no sync has run yet. */
+  async dashboard(now: number): Promise<DashboardResponse> {
+    const row = this.sql.exec<{ body: string; received_at: number }>(`SELECT body, received_at FROM dashboard WHERE id = 1`).toArray()[0];
+    if (!row) return { now, snapshot: null, receivedAt: null };
+    try {
+      return { now, snapshot: JSON.parse(row.body) as DashboardSnapshot, receivedAt: row.received_at };
+    } catch {
+      return { now, snapshot: null, receivedAt: null };
+    }
   }
 
   /** Every push replaces `with`: a push without it clears any meeting, handoff or blockedOn. */

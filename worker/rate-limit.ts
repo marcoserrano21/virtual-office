@@ -30,6 +30,9 @@ export function statusRules(botId: string): Rule[] {
   return [{ key: `status:${botId}`, max: LIMITS.statusPerBot, windowMs: WINDOW_MS }];
 }
 export const usageRules: Rule[] = [{ key: 'usage', max: LIMITS.usage, windowMs: WINDOW_MS }];
+/** 1.8.0: POST /api/dashboard. A sync posts one snapshot a run; 6 a minute only stops a loop. */
+export const DASHBOARD_PER_MIN = 6;
+export const dashboardRules: Rule[] = [{ key: 'dashboard', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
 
 export interface Counter {
   /** hits so far for key in the window that starts at windowStart */
