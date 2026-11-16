@@ -6,7 +6,8 @@
           v                                         v
   +--------------------------------------------------------------+
   |                  Cloudflare Worker (worker/index.ts)          |
-  |  /login  /logout  /api/status  /api/usage  /api/state  files |
+  |  /login /logout /api/status /api/usage /api/state            |
+  |  /api/dashboard (1.8.0)  /dashboard  files                    |
   +-------------------------------+------------------------------+
                                   | RPC
                                   v
@@ -32,6 +33,7 @@ One Durable Object instance holds everything:
 - `heartbeat`: last cron tick.
 - `login_fail`: failed logins per IP for rate limiting.
 - `rate` (Phase 1): push counts per key per one-minute window, for the bot endpoint rate limits. Rows older than 10 minutes are cleared.
+- `dashboard` (1.8.0): one row, the latest dashboard snapshot (JSON) and when it arrived. Written only by `POST /api/dashboard` with the bearer token, read by `GET /api/dashboard` with a session. See `docs/DASHBOARD.md`.
 - `status.since_` (Phase 1): when the bot's current state began. A push in the same state keeps it, a new state resets it. Added with `ALTER TABLE`, and older rows fall back to `updated_at`.
 
 Only known bot ids from `src/team.ts` are accepted. Unknown ids get a 400.

@@ -4,6 +4,12 @@ The one place to check what's live right now. If another doc disagrees with this
 
 Updated Nov 10, 2026 ET.
 
+## 1.8.0 — on a branch, not deployed (Nov 16, 2026 ET)
+
+Branch `feature/1.8.0-office-life-dashboard`, opened as a PR. Personal space for walkers, an office already alive after the arrival glide, Yor at the front desk, ambient strolls, the `/dashboard` page and its sync. Not merged or deployed. See CHANGELOG and `docs/DASHBOARD.md`.
+
+Production, per the deploy record kept outside this repo: 1.7.4 from master `3be6783`, Cloudflare version `65ac48fe`. That deploy is not written up in this file yet; the 1.7.2 notes below are history.
+
 ## 1.7.4 — built, not deployed
 
 1.7.4 renames the studio to Serrano Signal and puts the brand colors and Satoshi on the wordmark and the UI chrome. The office is still called Domain Expansion. The logo slot is empty until the owner supplies the file. It is not deployed. Production remains 1.7.2 below. 1.7.3 (the still picture) is also not deployed.

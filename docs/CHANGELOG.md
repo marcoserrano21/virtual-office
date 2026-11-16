@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.8.0, Nov 16, 2026 (not deployed, PR only)
+
+Personal space on the floor, an office that is already alive when you arrive, Yor at the front desk, and a dashboard page for scorecards, prospects, messages and projects. Not deployed.
+
+### Added
+- **Personal space** (`src/scene/crowd.ts`). Every walker has a 0.3 m body and keeps a 0.6 m gap. Oncoming walkers keep right, a walker going the same way follows instead of passing through, at crossings whoever is already in the lane goes first, and a walker dodges and slows around anyone standing still. If someone waits too long, they get to pass. Visit and handoff spots are staggered rows, so a queue never stacks people on one spot. Pure functions, about 2 µs a frame for 28 people in node on this box (well under 0.01 ms), and it only runs while someone walks.
+- **Arrival.** After the Serrano Signal glide (now 3 s with a smoother ease), about half the scenery bots are at their desks with the busy pose and a dim screen, the rest are on break spread over the lounge, the cafe and the new library standing spots. Active bots still go wherever their real status puts them: work at a desk, idle on a break. Nothing about status is invented.
+- **Yor at the front desk.** Her home break spot is the reception desk, facing the doors, with a small greeting wave. Real work still sends her to her Clients desk.
+- **Ambient strolls** (`src/scene/ambient-life.ts`). Every 9 to 20 s on desktop (22 to 45 s on a phone), one idle or scenery bot walks to another break spot. At most two walkers at a time (one on a phone). Off with reduced motion, the low quality tier, the simulation, the intro and a hidden tab. Motion only: no status, tag or count changes.
+- **Dashboard** at `/dashboard` (see `docs/DASHBOARD.md`). Overview, Scorecards, Prospects, Communications, Projects. Phone-first, light, dark and high contrast. Data comes from `scripts/sync-dashboard.mjs`, which reads the briefs on the box and posts a cleaned snapshot to the new `POST /api/dashboard` (bearer token), stored in the Durable Object, never in git. Empty state when nothing is synced; an Example data banner for the fictional fixture.
+- **High contrast for the office**: `prefers-contrast: more` and `forced-colors` rules in `src/style.css`. A Dashboard link in the toolbar (hidden in `/demo`).
+- Tests: `scripts/test-crowd.mjs` (19), `scripts/test-dashboard.mjs` (20), `scripts/test-dashboard-api.mjs` (12, local only), dashboard pairs in `scripts/contrast.mjs`.
+
+### Changed
+- Local test scripts default to port 8797 instead of 8787.
+- `.gitignore` keeps new screenshot runs out of git.
+- Version 1.8.0.
+
 ## 1.7.4, Nov 10, 2026 (not deployed)
 
 The studio name is Serrano Signal. The office is still called Domain Expansion. Brand color and Satoshi show up on the wordmark, the title, the accents, and the UI chrome. This build is not deployed.

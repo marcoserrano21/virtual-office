@@ -8,7 +8,7 @@ A little 3D office where my bots hang out. When one of them is busy, it walks to
 
 The C-suite each get a small private office with a glass front along the back wall. Everyone else sits on the open floor in pods by department. Click anyone to open their profile card: who they are, their role, what they handle, who they work with and what they use.
 
-Live production is 1.7.2, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; previous `e20fc3f7`, the first 1.7.2 deploy at 1:43 AM ET; 1.7.1 was `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
+**1.8.0 is on a branch (PR), not deployed.** Production is 1.7.4 per the last deploy record (Cloudflare `65ac48fe`). Older note: production was 1.7.2, redeployed from master Nov 8, 2026, 3:28 AM ET (Cloudflare version `b650e7aa`; previous `e20fc3f7`, the first 1.7.2 deploy at 1:43 AM ET; 1.7.1 was `83607aaf`). See [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) for the current version, perf numbers and roster facts.
 
 It runs on one Cloudflare Worker with one Durable Object. The front end is Three.js, built with Vite, and served by the same Worker. The whole site sits behind one password, except `/demo`, which runs on sample data.
 
@@ -28,6 +28,9 @@ It runs on one Cloudflare Worker with one Durable Object. The front end is Three
 | `worker/` | The Worker, the Durable Object, login page, session crypto. |
 | `scripts/status.sh`, `scripts/status.mjs` | How a bot reports its status. |
 | `scripts/usage.sh` | Post a usage reading to the wall board. |
+| `src/dashboard/`, `dashboard.html`, `src/dashboard-model.ts` | 1.8.0 dashboard page (`/dashboard`) and its snapshot model. See [`docs/DASHBOARD.md`](docs/DASHBOARD.md). |
+| `scripts/sync-dashboard.mjs` | Builds the dashboard snapshot from the briefs on the box and posts it (localhost unless `--remote`). |
+| `src/scene/crowd.ts`, `src/scene/ambient-life.ts` | 1.8.0 personal space for walkers and the ambient strolls. |
 | `scripts/screenshots.mjs` | Playwright check: logs in, takes screenshots, does the idle pixel diff, tag overlap, tap, round 2 and round 3 (offices, profile card tabs and keys) checks, and the demo checks. |
 | `scripts/budget.mjs` | The perf budget check. Fails if a phone frame hits 100 draw calls or a phone load with the CPU slowed 4x goes over 3 seconds. Rules in `docs/perf-budget.md`. |
 | `scripts/test-deployed.mjs` | Unit test for the deploy time stamp in the About panel. |
