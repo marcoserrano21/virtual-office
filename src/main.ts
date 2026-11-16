@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import './style.css';
 import { TEAM, ROSTER, NON_OPERATIONAL_IDS, isActiveBot } from './team';
 import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
@@ -10,7 +9,6 @@ import { Avatar } from './scene/bot';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
-import { steer } from './scene/crowd';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, type Snapshot } from './api';
 import { Tags, Card, summaryText, uiFlags, filterOfAgent } from './ui';
@@ -33,6 +31,12 @@ const MAX_TARGET_RADIUS = 13;
 const FRESH_DONE_MS = 2 * 60 * 1000;
 /** The public /demo build runs on made-up sample data only. */
 const DEMO = import.meta.env.MODE === 'demo';
+/** 1.8.0: the first poll reuses the request boot.ts started while the 3D code downloaded. */
+function takeFirstState(): Promise<Snapshot> {
+  const p = window.__voFirstState;
+  window.__voFirstState = undefined;
+  return p ?? fetchState();
+}
 /** Quiet hours for sound, ET: no chime and no room tone. */
 const quietHours = () => { const h = etHour(Date.now()); return h >= 22 || h < 8; };
 
@@ -446,7 +450,8 @@ async function boot() {
 
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
-    summary.textContent = summaryText(agents);
+    // boot.ts may already show the real counts; keep them until the first poll lands here
+    if (!(uiFlags.feed === 'unknown' && summary.dataset.owner === 'boot')) { summary.textContent = summaryText(agents); summary.dataset.owner = 'main'; }
     hud.needs();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
@@ -602,7 +607,7 @@ async function boot() {
     if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
       // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
-      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), NON_OPERATIONAL_IDS);
+      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await takeFirstState(), NON_OPERATIONAL_IDS);
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
       setFetch(true);
