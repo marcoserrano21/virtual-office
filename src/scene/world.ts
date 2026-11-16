@@ -7,7 +7,7 @@ import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY, RECEPTION_DESK,
   type DeskSpec, type Rect,
 } from './layout';
 
@@ -39,7 +39,7 @@ function rbox(w: number, h: number, d: number, color: string | THREE.Material, r
   const m = typeof color === 'string' ? mat(color) : color;
   // A 3 cm round-over is about a pixel at the default zoom, but RoundedBoxGeometry costs
   // 108 triangles to a plain box's 12. Small radii get a plain box, so the baked floor
-  // stays cheap for phones (see docs/perf-budget.md).
+  // stays cheap for phones (see docs/CURRENT-STATE.md, Perf budget).
   if (r <= 0.03 && seg === 1) return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)), m);
 }
@@ -54,7 +54,7 @@ function tint(color: string, k: number) {
 
 const METAL = P.charcoal;
 
-/** 1.5.0: per-office palette and props (docs/DESIGN.md, "Offices"). */
+/** 1.5.0: per-office palette and props (the 1.5.0 changelog entry; full notes: git show f9209e6:docs/DESIGN.md). */
 interface OfficeStyle { wall: string; trim: string; chair: string; shelf: boolean; plant: boolean; books: boolean; wallPiece?: string }
 const OFFICE_STYLE: Record<string, OfficeStyle> = {
   'CEO Office': { wall: '#3b2f4a', trim: '#241d2b', chair: '#2a2230', shelf: true, plant: false, books: true },
@@ -280,7 +280,7 @@ function tableLamp() {
 
 /**
  * Every piece of art and every living-wall panel samples one atlas through one material,
- * so all of it bakes into a single draw call (see docs/perf-budget.md).
+ * so all of it bakes into a single draw call (see docs/CURRENT-STATE.md, Perf budget).
  */
 let ART_MAT: THREE.Material | null = null;
 function artPlane(w: number, h: number, key: string) {
@@ -613,7 +613,7 @@ export async function buildWorld(): Promise<World> {
   const back = wallRun(W + 0.3, backWins, plaster, sky);
   back.position.set(CX, 0, FLOOR.z0 - 0.15);
   // Each outer wall lives in its own group with everything hung on it, so the cutaway can
-  // fold the whole wall down in one go (see docs/DESIGN.md, "Walls in the 360 view").
+  // fold the whole wall down in one go (see git show f9209e6:docs/DESIGN.md, "Walls in the 360 view").
   const backWall = new THREE.Group(), leftWall = new THREE.Group(), rightWall = new THREE.Group(), suite = new THREE.Group();
   for (const g of [backWall, leftWall, rightWall, suite]) { g.userData.dynamic = true; g.userData.keep = true; root.add(g); }
   backWall.add(back);
@@ -737,7 +737,7 @@ export async function buildWorld(): Promise<World> {
   }
   await pause();
 
-  // ---- C-suite offices (1.5.0): one personality per office, see docs/DESIGN.md "Offices" ----
+  // ---- C-suite offices (1.5.0): one personality per office, see git show f9209e6:docs/DESIGN.md "Offices" ----
   // Every prop is plain Lambert geometry, so it bakes into the existing draw calls. Props stay
   // out of the visitor band (z -9.4 to -7), off the owner's path to the door (x cx+0.4 to
   // cx+1.2, z above -10.85) and below the windows (sill at 0.85).
@@ -1137,7 +1137,7 @@ export async function buildWorld(): Promise<World> {
   // brass pulls, the "Serrano Signal" sign above them, a reception desk, a door mat, plants
   // and a bench. Kept low (fascia top 2.55) and deep enough (3.2 m) that it never hides the
   // Scoop Station lettering from the default camera. Everything bakes except the glass,
-  // which is one extra transparent draw call (see docs/perf-budget.md).
+  // which is one extra transparent draw call (see docs/CURRENT-STATE.md, Perf budget).
   {
     const L = LOBBY, lw = L.x1 - L.x0, ld = L.z1 - L.z0, lcx = (L.x0 + L.x1) / 2, lcz = (L.z0 + L.z1) / 2;
     const STONE = '#d8d1c5', STONE2 = '#cdc5b7';
@@ -1185,7 +1185,8 @@ export async function buildWorld(): Promise<World> {
     B(1.7, 0.012, 0.85, '#3b3632', lcx, 0.008, gz - 0.55);
     B(1.5, 0.004, 0.68, '#5a524a', lcx, 0.016, gz - 0.55);
     // reception desk on the left, facing the doors (front panel toward +z), oak top, a lamp
-    const rx = L.x0 + 0.95, rz = L.z0 + 1.4;
+    // 1.8.0: the same spot layout.ts uses for Yor's place beside it (RECEPTION_SPOT)
+    const rx = RECEPTION_DESK.x, rz = RECEPTION_DESK.z;
     B(1.2, 0.5, 0.42, P.woodDark, rx, 0.25, rz);
     B(1.26, 0.035, 0.5, P.wood, rx, 0.52, rz - 0.02);
     B(1.2, 0.08, 0.3, P.woodDark, rx, 0.58, rz + 0.12);

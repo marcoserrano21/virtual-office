@@ -2,11 +2,17 @@ import type * as THREE from 'three';
 import type { BotState, TeamMember } from '../team';
 import { Avatar } from './bot';
 import type { With, Gathering } from '../with';
-import { SEATS, MARCO_SEAT, HANDOFF_SPOTS, MEETING_SEATS, visitSpot, claimBreakSpot, releaseBreakSpot, pathBetween, type Seat, type BreakSpot, type P } from './layout';
+import { SEATS, MARCO_SEAT, MEETING_SEATS, visitSpot, handoffSpot, claimBreakSpot, claimOtherBreakSpot, releaseBreakSpot, hasHomeSpot, openFloorAt, pathBetween, AISLE_A, AISLE_B, type Seat, type BreakSpot, type P } from './layout';
+import { crowdBody, roomOnSegment, steer, type CrowdBody } from './crowd';
+import type { Pose } from './bot';
 
 const SPEED = 1.7;
 const TURN = 10;
 const HANDOFF_MS = 2400;
+/** How fast a sidestep eases in or out (per second). Gentle enough to read as a drift, not a hop. */
+const SIDE_EASE = 5;
+/** Most visitors or handoffs that can queue at one desk; past this a slot is reused. */
+const MAX_SLOTS = 9;
 
 export interface Effective {
   state: BotState;
@@ -59,10 +65,31 @@ export class BotAgent {
   private timer: ReturnType<typeof setTimeout> | null = null;
   walking = false;
   readonly isLead: boolean;
+  /** 1.8.0: personal space. Read and written by steer() in crowd.ts once per frame. */
+  readonly body: CrowdBody;
+  /** Where the walk is along its path. The body is drawn here plus a small sidestep. */
+  private rail: P = { x: 0, z: 0 };
+  private segFrom: P = { x: 0, z: 0 };
+  /** Waypoints passed on the current walk (for a mid-walk reroute). */
+  private walked: P[] = [];
+  /** Current sidestep in world x/z, eased toward the crowd's target so it never jumps. */
+  private ox = 0;
+  private oz = 0;
+  /**
+   * 1.8.0, scenery only: a scenery bot with no status may sit at its own desk as part of
+   * the room (a quiet desk loop, laptop dim), instead of on a break. Scenery can't push a
+   * status, so this is decor, never a status. Active bots only sit at a desk for real work.
+   */
+  deskIdle = false;
+  private static ranks = 0;
+  private static sceneryN = 0;
 
   constructor(public member: TeamMember, world: THREE.Object3D) {
     this.avatar = new Avatar(member, world);
     this.isLead = !!member.lead;
+    this.body = crowdBody(BotAgent.ranks++);
+    // Every other scenery bot starts at its desk, so the floor reads as a workplace.
+    if (member.scenery) this.deskIdle = BotAgent.sceneryN++ % 2 === 0;
     this.at = this.isLead ? MARCO_SEAT : claimBreakSpot(member.botId);
     this.place(this.at);
     if (this.isLead) {
@@ -70,8 +97,52 @@ export class BotAgent {
       this.avatar.placeAccessory(MARCO_SEAT.deskItem!);
       this.avatar.setPose('rest', MARCO_SEAT);
     } else {
-      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'relax', this.at);
+      this.avatar.setPose(this.breakPose(), this.at);
     }
+  }
+
+  /**
+   * 1.8.0: after the first placement, hand out break spots again, only to the bots that are
+   * really on a break. Every bot claims a spot when it is built, before any status is known,
+   * so without this the spots of bots who went to their desks stay out of the rotation and
+   * the library (last in the order) never gets anyone.
+   */
+  static respreadBreaks(agents: BotAgent[]): void {
+    const onBreak = agents.filter((a) => !a.isLead && !a.walking && a.spot === 'lounge' && !hasHomeSpot(a.member.botId));
+    for (const a of onBreak) releaseBreakSpot(a.member.botId);
+    for (const a of onBreak) {
+      a.at = claimBreakSpot(a.member.botId);
+      a.key = 'lounge';
+      a.place(a.at);
+      a.seatPose();
+    }
+  }
+
+  /**
+   * 1.8.0: advance every bot by dt. The walk and the crowd rules run in fixed slices of at
+   * most 1/60 s (up to 8 per frame), so a phone at 20 fps keeps the same personal space as
+   * a desktop at 60; the stride animation still runs once per frame. Returns true while
+   * anyone walks.
+   */
+  static stepAll(agents: readonly BotAgent[], crowd: readonly CrowdBody[], dt: number): boolean {
+    const n = Math.min(8, Math.max(1, Math.ceil(dt * 60 - 1e-6)));
+    const h = dt / n;
+    let walking = false;
+    for (let k = 0; k < n; k++) {
+      let any = false;
+      for (const a of agents) if (a.walking) { any = true; break; }
+      if (any && h > 0) steer(crowd, h);
+      walking = false;
+      const last = k === n - 1;
+      for (const a of agents) if (a.update(h, last ? dt : 0)) walking = true;
+    }
+    return walking;
+  }
+
+  /** The pose for the break spot the bot is on: Yor greets at the front desk, others stand or relax. */
+  private breakPose(): Pose {
+    const b = this.at as BreakSpot;
+    return b.area === 'Reception' ? 'greet' : b.stand ? 'stand' : 'relax';
   }
 
   get root() { return this.avatar.root; }
@@ -92,6 +163,10 @@ export class BotAgent {
   private place(s: Seat) {
     this.avatar.root.position.set(s.pos.x, 0, s.pos.z);
     this.avatar.root.rotation.y = s.facing;
+    this.rail.x = s.pos.x; this.rail.z = s.pos.z;
+    this.ox = 0; this.oz = 0;
+    const b = this.body;
+    b.x = s.pos.x; b.z = s.pos.z; b.walking = false; b.hx = 0; b.hz = 0; b.speed = 1; b.side = 0; b.off = 0; b.wait = 0; b.pass = 0;
   }
 
   private deskSeat(): Seat { return SEATS.get(this.member.botId)!; }
@@ -100,10 +175,11 @@ export class BotAgent {
     const s = this.eff.state;
     if (this.spot === 'desk') {
       this.avatar.placeAccessory(this.at.deskItem ?? null);
-      this.avatar.setPose(deskPose(this.eff), this.at);
+      // Scenery at its desk with no status: the quiet look-busy loop (it holds still with Reduce motion).
+      this.avatar.setPose(this.sceneryAtDesk ? 'busy' : deskPose(this.eff), this.at);
     } else if (this.spot === 'lounge') {
       this.avatar.placeAccessory(null);
-      this.avatar.setPose((this.at as BreakSpot).stand ? 'stand' : 'relax', this.at);
+      this.avatar.setPose(this.breakPose(), this.at);
     } else if (this.spot === 'meeting') {
       this.avatar.placeAccessory(null);
       this.avatar.carryFolder(false);
@@ -115,11 +191,18 @@ export class BotAgent {
     }
   }
 
-  /** Claim a free slot at a host's desk (or Marco's), for a visit or a done handoff. */
+  /** True for a scenery bot sitting at its desk as decor (no status). */
+  get sceneryAtDesk(): boolean { return !!this.member.scenery && this.spot === 'desk' && this.eff.state === 'idle'; }
+
+  /**
+   * Claim a free slot at a host's desk (or Marco's), for a visit or a done handoff.
+   * 1.8.0: when the three places are taken, the next visitor queues a row back
+   * (visitSpot / handoffSpot) instead of a random slot on top of someone else.
+   */
   private claimSlot(host: string, prefer = -1): number {
-    const n = host === 'marco' ? HANDOFF_SPOTS.length : 3;
-    let idx = prefer >= 0 && !handoffBusy.has(`${host}:${prefer}`) ? prefer : [...Array(n).keys()].find((i) => !handoffBusy.has(`${host}:${i}`));
-    if (idx === undefined) idx = Math.floor(Math.random() * n);
+    let idx = prefer >= 0 && !handoffBusy.has(`${host}:${prefer}`) ? prefer : -1;
+    for (let i = 0; idx < 0 && i < MAX_SLOTS; i++) if (!handoffBusy.has(`${host}:${i}`)) idx = i;
+    if (idx < 0) idx = (prefer >= 0 ? prefer : 0) % MAX_SLOTS;
     handoffBusy.add(`${host}:${idx}`);
     this.handoffKey = `${host}:${idx}`;
     return idx;
@@ -146,7 +229,7 @@ export class BotAgent {
       const w = this.eff.with;
       const host = w?.mode === 'handoff' && w.ids[0] ? w.ids[0] : 'marco';
       const idx = this.claimSlot(host);
-      const seat = (host === 'marco' ? HANDOFF_SPOTS[idx] : visitSpot(host, idx)) ?? HANDOFF_SPOTS[idx % HANDOFF_SPOTS.length];
+      const seat = (host === 'marco' ? handoffSpot(idx) : visitSpot(host, idx)) ?? handoffSpot(idx);
       return { spot: 'handoff', seat, key: `handoff:${host}:${idx}` };
     }
     if (want === 'lounge') return { spot: 'lounge', seat: claimBreakSpot(this.member.botId), key: 'lounge' };
@@ -173,7 +256,8 @@ export class BotAgent {
       ? this.gather?.kind === 'meeting' ? 'meeting' : this.gather?.kind === 'visit' ? 'visit' : 'desk'
       : next.state === 'done' && opts.fresh && !opts.instant && prev.state !== 'done'
         ? 'handoff'
-        : 'lounge';
+        // 1.8.0: a scenery bot with no status may sit at its desk as decor (see deskIdle)
+        : this.member.scenery && this.deskIdle && next.state === 'idle' ? 'desk' : 'lounge';
 
     if (opts.instant) {
       this.cancel();
@@ -188,7 +272,10 @@ export class BotAgent {
       return;
     }
     const go = () => this.goTo(want);
-    if (this.walking || this.spot === 'handoff') this.queued = go;
+    // 1.8.0: a new meeting or visit turns a walk around right away (via the nearest aisle)
+    // instead of finishing the old walk first, so a handoff never waits on a cross-office trip.
+    if (this.walking && !this.timer && (want === 'meeting' || want === 'visit') && this.rerouteStart()) go();
+    else if (this.walking || this.spot === 'handoff') this.queued = go;
     else go();
   }
 
@@ -197,6 +284,7 @@ export class BotAgent {
     this.onArrive = null;
     this.queued = null;
     this.walking = false;
+    this.body.walking = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.avatar.carryFolder(false);
@@ -204,7 +292,7 @@ export class BotAgent {
   }
 
   private goTo(want: Spot) {
-    if (want === this.spot && want !== 'handoff' && (want === 'desk' || want === 'lounge' || this.key === this.peekKey(want))) {
+    if (!this.detour.length && want === this.spot && want !== 'handoff' && (want === 'desk' || want === 'lounge' || this.key === this.peekKey(want))) {
       this.seatPose();
       return;
     }
@@ -212,11 +300,58 @@ export class BotAgent {
     if (this.spot === 'visit' || this.spot === 'handoff') this.releaseSlot();
     if (want !== 'lounge') releaseBreakSpot(this.member.botId);
     if (want === 'visit' && this.gather?.kind === 'visit') this.claimSlot(this.gather.host, this.gather.slot);
-    const t = this.resolve(want);
+    this.walkTo(this.resolve(want));
+  }
+
+  /**
+   * Mid-walk: stop the current walk where it is and make the next walk start from an aisle
+   * point, along floor the bot has already walked or was about to walk. Already in the aisle:
+   * from right here. Still leaving a room: on to the aisle first. Already heading into a
+   * room: back out the way it came. Returns false when there is no walk to turn around.
+   */
+  private rerouteStart(): boolean {
+    if (!this.walking || !this.path.length) return false;
+    const aisle = (p: P) => (Math.abs(p.z - AISLE_A) < 1e-3 ? 'A' : Math.abs(p.z - AISLE_B) < 1e-3 ? 'B' : null);
+    const here = { x: this.rail.x, z: this.rail.z };
+    let lead: P[] = [];
+    let pivot: P | null = null;
+    const along = aisle(this.segFrom);
+    if (along && aisle(this.path[0]) === along) pivot = here;
+    else {
+      let back = -1;
+      for (let i = this.walked.length - 1; i >= 0; i--) if (aisle(this.walked[i])) { back = i; break; }
+      if (back >= 0) {
+        lead = this.walked.slice(back + 1).reverse();
+        pivot = this.walked[back];
+      } else {
+        const fwd = this.path.findIndex((p) => aisle(p));
+        if (fwd < 0) return false;
+        lead = this.path.slice(0, fwd);
+        pivot = this.path[fwd];
+      }
+    }
+    // drop the old walk: its target slot (a handoff or visit place) goes back in the pool
+    this.onArrive = null;
+    this.queued = null;
+    this.releaseSlot();
+    this.detour = [...lead, pivot];
+    this.at = { pos: { ...pivot }, facing: 0, seatH: 0, exit: [], aisle: aisle(pivot)! };
+    return true;
+  }
+  /** Leg to walk before the planned path (set by rerouteStart, used once by walkTo). */
+  private detour: P[] = [];
+
+  /** Walk to a resolved target, then settle into its pose (or present a handoff and move on). */
+  private walkTo(t: Target) {
     const target = t.seat;
     this.avatar.carryFolder(t.spot === 'handoff' || t.spot === 'visit');
-    this.path = pathBetween(this.at, target);
+    const lead = this.detour;
+    this.detour = [];
+    this.path = [...lead, ...pathBetween(this.at, target)].filter((p, i, a) => i === 0 || Math.hypot(p.x - a[i - 1].x, p.z - a[i - 1].z) > 1e-3);
+    this.walked = [];
+    this.segFrom = { x: this.rail.x, z: this.rail.z };
     this.walking = true;
+    this.body.walking = true;
     this.avatar.placeAccessory(null);
     this.avatar.setPose('walk');
     this.onArrive = () => {
@@ -225,6 +360,7 @@ export class BotAgent {
       this.key = t.key;
       this.walking = false;
       this.place(target);
+      this.body.walking = false;
       if (t.spot === 'handoff') {
         this.avatar.setPose('present', target);
         this.timer = setTimeout(() => {
@@ -247,6 +383,30 @@ export class BotAgent {
     };
   }
 
+  /**
+   * 1.8.0, ambient life: a bot with nothing going on strolls somewhere else. An idle bot on
+   * a break moves to a free spot in another break area (lounge, cafe or library). A scenery
+   * bot may also swap between its desk and a break. Only idle bots, never one with real
+   * work, a gathering, a walk or a handoff in progress, and never Killua or Yor (their own
+   * spots). It never touches the status, the tag text or the card. pick(n) returns a
+   * number in [0, n). Returns true when a walk started.
+   */
+  stroll(pick: (n: number) => number): boolean {
+    if (this.isLead || this.walking || this.timer || this.queued || this.gather) return false;
+    if (this.eff.state !== 'idle' || hasHomeSpot(this.member.botId)) return false;
+    if (this.member.scenery && pick(3) < 1) {
+      this.deskIdle = this.spot !== 'desk';
+      this.goTo(this.deskIdle ? 'desk' : 'lounge');
+      return this.walking;
+    }
+    if (this.spot !== 'lounge') return false;
+    const next = claimOtherBreakSpot(this.member.botId, pick);
+    if (!next) return false;
+    BotAgent.wake();
+    this.walkTo({ spot: 'lounge', seat: next, key: 'lounge' });
+    return true;
+  }
+
   /** The key a gathering spot would have, without claiming anything. */
   private peekKey(want: Spot): string {
     if (want === 'meeting' && this.gather?.kind === 'meeting') return `meeting:${this.gather.seat}`;
@@ -254,36 +414,62 @@ export class BotAgent {
     return want;
   }
 
-  /** Advance one step. Returns true while the bot is walking (needs smooth frames). */
-  update(dt: number): boolean {
+  /**
+   * Advance one step. Returns true while the bot is walking (needs smooth frames).
+   * 1.8.0: the walk follows its path on a "rail", at the speed the crowd allows
+   * (body.speed), and the body is drawn on the rail plus an eased sidestep (body.side), so
+   * walkers keep their distance and still end exactly on their seat.
+   */
+  update(dt: number, animDt = dt): boolean {
+    const b = this.body;
     if (this.walking && this.path.length) {
       const pos = this.avatar.root.position;
-      let budget = SPEED * dt;
+      const rail = this.rail;
+      let budget = SPEED * dt * b.speed;
       while (budget > 0 && this.path.length) {
         const tgt = this.path[0];
-        const dx = tgt.x - pos.x, dz = tgt.z - pos.z;
+        const dx = tgt.x - rail.x, dz = tgt.z - rail.z;
         const d = Math.hypot(dx, dz);
         if (d <= budget) {
-          pos.x = tgt.x; pos.z = tgt.z;
+          rail.x = tgt.x; rail.z = tgt.z;
           budget -= d;
-          this.path.shift();
+          this.segFrom = this.path.shift()!;
+          this.walked.push(this.segFrom);
         } else {
-          pos.x += (dx / d) * budget;
-          pos.z += (dz / d) * budget;
+          rail.x += (dx / d) * budget;
+          rail.z += (dz / d) * budget;
           budget = 0;
-          const yaw = Math.atan2(dx, dz);
-          let diff = yaw - this.avatar.root.rotation.y;
+        }
+      }
+      if (this.path.length) {
+        const tgt = this.path[0];
+        const dx = tgt.x - rail.x, dz = tgt.z - rail.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1e-6) {
+          b.hx = dx / d; b.hz = dz / d;
+          let diff = Math.atan2(dx, dz) - this.avatar.root.rotation.y;
           diff = Math.atan2(Math.sin(diff), Math.cos(diff));
           this.avatar.root.rotation.y += diff * Math.min(1, TURN * dt);
         }
-      }
+        // the last stretch (into the seat) and every corner stay on the line
+        b.room = this.path.length === 1 ? 0 : Math.max(roomOnSegment(Math.hypot(rail.x - this.segFrom.x, rail.z - this.segFrom.z), d), openFloorAt(rail.x, rail.z));
+      } else b.room = 0;
+      // ease the sidestep in world space (right of heading is (-hz, hx)), so corners never jump
+      const k = Math.min(1, SIDE_EASE * dt);
+      this.ox += (-b.hz * b.side - this.ox) * k;
+      this.oz += (b.hx * b.side - this.oz) * k;
+      pos.x = rail.x + this.ox;
+      pos.z = rail.z + this.oz;
+      b.x = pos.x; b.z = pos.z;
+      b.off = -b.hz * this.ox + b.hx * this.oz;
       if (!this.path.length && this.onArrive) {
         const f = this.onArrive;
         this.onArrive = null;
         f();
       }
     }
-    this.avatar.update(dt);
+    // the stride slows with the walk, so a bot waiting its turn doesn't moonwalk in place
+    if (animDt > 0) this.avatar.update(this.walking ? animDt * Math.max(0.2, b.speed) : animDt);
     return this.walking;
   }
 }

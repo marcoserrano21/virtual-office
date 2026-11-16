@@ -3,7 +3,7 @@
 // Logs in, then measures from navigation to the loading screen going away, and prints:
 //   - the vo:* performance marks from boot (time since navigation start)
 //   - a CPU profile of the load, top functions by self time
-// node scripts/profile-load.mjs [baseUrl] [--view=desktop|phone] [--runs=3] [--profile=1]
+// node scripts/profile-load.mjs [baseUrl] [--view=desktop|phone] [--runs=3] [--profile=1] [--net=slow4g]
 import { chromium } from 'playwright';
 import { readFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -13,11 +13,12 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (n, d) => { const a = args.find((x) => x.startsWith(`--${n}=`)); return a ? a.split('=')[1] : d; };
-const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const VIEW = flag('view', 'desktop');
 const RUNS = Number(flag('runs', '3'));
 const PROFILE = flag('profile', '1') === '1';
 const QUERY = flag('query', '');
+const NET = flag('net', ''); // slow4g: 150 ms latency, 1.6 Mbps down (a phone on a weak signal)
 const CORES = Number(flag('cores', '0')); // fake navigator.hardwareConcurrency to try other tiers // e.g. tier=low: log in, then time a fresh load of /?tier=low
 const pw = () => readFileSync(join(root, '.dev.vars'), 'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g, '');
 const VIEWS = {
@@ -44,6 +45,7 @@ for (let run = 0; run < RUNS; run++) {
   await page.goto(`${base}/login`, { waitUntil: 'load' });
   await page.fill('#pw', pw());
   const cdp = await ctx.newCDPSession(page);
+  if (NET === 'slow4g') { await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 0.75e6 / 8 }); }
   if (PROFILE && run === 0) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
   if (QUERY) await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
   const t0 = Date.now();

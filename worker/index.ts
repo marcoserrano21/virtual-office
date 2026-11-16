@@ -1,6 +1,7 @@
 import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, type BotState } from '../src/team';
 import { parseWith, formatWith, withStateError } from '../src/with';
-import { statusRules, usageRules, type RateResult } from './rate-limit';
+import { statusRules, usageRules, dashboardRules, type RateResult } from './rate-limit';
+import { parseSnapshot, DASHBOARD_MAX_BYTES } from '../src/dashboard-model';
 import { SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, signSession, verifySession } from './crypto';
 import type { Env } from './env';
 import { loginPage } from './login-page';
@@ -19,6 +20,7 @@ const BASE_HEADERS: Record<string, string> = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
+const PUBLIC_ICONS = new Set(['/favicon.svg', '/favicon.ico', '/favicon-32x32.png', '/apple-touch-icon.png']);
 const APP_CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -113,7 +115,7 @@ function renderLogin(status: number, error?: string, next?: string): Response {
   const nonce = randomNonce();
   return withHeaders(new Response(loginPage({ nonce, error, next }), { status, headers: { 'content-type': 'text/html; charset=utf-8' } }), {
     'Cache-Control': 'no-store',
-    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   });
 }
 
@@ -186,6 +188,29 @@ async function handleUsagePush(req: Request, env: Env): Promise<Response> {
   return json({ ok: true, ...reading });
 }
 
+/**
+ * 1.8.0: POST /api/dashboard. Same bearer token as the status push. The body is a whole
+ * dashboard snapshot (up to 256 KB), validated and cleaned by src/dashboard-model.ts, and
+ * it replaces the previous one. Nothing is merged, so a sync is always the full truth.
+ */
+async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
+  if (!(await bearerOk(req, env))) return json({ error: 'unauthorized' }, 401);
+  if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
+  const len = Number(req.headers.get('content-length') ?? '0');
+  if (len > DASHBOARD_MAX_BYTES) return json({ error: `body must be under ${DASHBOARD_MAX_BYTES / 1024} KB` }, 413);
+  const text = await req.text();
+  if (new TextEncoder().encode(text).length > DASHBOARD_MAX_BYTES) return json({ error: `body must be under ${DASHBOARD_MAX_BYTES / 1024} KB` }, 413);
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return json({ error: 'body must be JSON' }, 400); }
+  const snap = parseSnapshot(raw);
+  if (!snap.ok) return json({ error: snap.error }, 400);
+  const now = Date.now();
+  const r = await office(env).pushDashboard(dashboardRules, snap.value, now);
+  if (!r.ok) return limited(r);
+  const v = snap.value;
+  return json({ ok: true, receivedAt: now, counts: { scorecards: v.scorecards.length, prospects: v.prospects.length, communications: v.communications.length, projects: v.projects.length }, example: v.example });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -200,6 +225,12 @@ export default {
     if (path === '/robots.txt') {
       // Private office, nothing to index. The demo is shared by link, not search.
       return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'public, max-age=86400' });
+    }
+    // Public: the favicons and brand mark, so the login page and browser tabs show them before sign-in.
+    if (PUBLIC_ICONS.has(path) || path.startsWith('/brand/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: BASE_HEADERS });
+      const res = await env.ASSETS.fetch(req);
+      return withHeaders(res, { 'Cache-Control': 'public, max-age=86400' });
     }
     if (path.startsWith('/fonts/')) {
       const res = await env.ASSETS.fetch(req);
@@ -219,6 +250,11 @@ export default {
       return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
     }
     if (path === '/api/status' && req.method === 'POST') return handleStatusPush(req, env);
+    // 1.8.0: the dashboard takes a POST from the sync (bearer) and a GET from the page (session).
+    if (path === '/api/dashboard' && req.method !== 'GET' && req.method !== 'POST') {
+      return withHeaders(json({ error: 'method not allowed, use GET or POST' }, 405), { Allow: 'GET, POST' });
+    }
+    if (path === '/api/dashboard' && req.method === 'POST') return handleDashboardPush(req, env);
     // Phase 1: read-only list of bots waiting on Marco, oldest first. A session or the
     // STATUS_TOKEN bearer works, so a routine can read it without a browser.
     if (path === '/api/waiting' && req.method === 'GET' && (await bearerOk(req, env))) {
@@ -244,6 +280,9 @@ export default {
     }
     if (path === '/api/state' && req.method === 'GET') {
       return json(await office(env).snapshot(Date.now()));
+    }
+    if (path === '/api/dashboard' && req.method === 'GET') {
+      return withHeaders(json(await office(env).dashboard(Date.now())), { 'Cache-Control': 'private, no-store' });
     }
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
 

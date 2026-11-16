@@ -7,7 +7,7 @@
 //   - CPU used by the whole browser process tree (main + renderer + GPU), in cores
 //   node scripts/perf.mjs [baseUrl] [label] [--throttle=4] [--seconds=10]
 import { chromium } from 'playwright';
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (n, d) => { const a = args.find((x) => x.startsWith(`--${n}=`)); return a ? a.split('=')[1] : d; };
 const pos = args.filter((x) => !x.startsWith('--'));
-const base = (pos[0] || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (pos[0] || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const label = pos[1] || 'run';
 const THROTTLE = Number(flag('throttle', '4'));
 const SECONDS = Number(flag('seconds', '10'));
@@ -203,6 +203,8 @@ for (const v of VIEWS) {
   results.views[v.name] = out;
   await ctx.close();
 }
-const f = join(root, 'screenshots', `perf-${label}.json`);
+const perfDir = process.env.SHOTS_DIR || '/tmp/office-shots/perf'; // never in the repo
+mkdirSync(perfDir, { recursive: true });
+const f = join(perfDir, `perf-${label}.json`);
 writeFileSync(f, JSON.stringify(results, null, 2));
 console.log('saved', f);

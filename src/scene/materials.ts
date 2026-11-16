@@ -22,7 +22,7 @@ export function glow(color: string, emissive: string, intensity: number, extra: 
  * 1.4.0 "oak and evening" palette. A calm base (warm plaster, white oak, linen), greens
  * for plants and living walls, and two small accents: terracotta and a muted lake blue.
  * Light, low-saturation colors cover the big surfaces; saturated colors stay small.
- * Reasoning and sources: docs/DESIGN.md and docs/decisions/0001-palette-and-layout-140.md.
+ * Reasoning and sources: docs/CURRENT-STATE.md (Design), git show f9209e6:docs/DESIGN.md, and docs/decisions/0001-palette-and-layout-140.md.
  * Every color in the room comes from this list (art motifs have their own small list).
  */
 export const P = {

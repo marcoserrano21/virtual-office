@@ -24,6 +24,39 @@ function botCount(): Plugin {
   return { name: 'bot-count', transformIndexHtml: (html) => html.replaceAll('%BOT_COUNT%', String(n)) };
 }
 
+/**
+ * 1.8.0: index.html loads a small boot script that imports the scene (main.ts and three.js)
+ * dynamically. Preload those chunks from the HTML so they download in parallel with boot,
+ * not one round trip after it.
+ */
+function preloadScene(): Plugin {
+  let base = '/';
+  return {
+    name: 'preload-scene',
+    configResolved(c) { base = c.base; },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const bundle = ctx.bundle, entry = ctx.chunk;
+        if (!bundle || !entry) return html;
+        const files = new Set<string>();
+        const walk = (f: string) => {
+          const c = bundle[f];
+          if (!c || c.type !== 'chunk' || files.has(f)) return;
+          files.add(f);
+          c.imports.forEach(walk);
+        };
+        for (const d of entry.dynamicImports) {
+          const c = bundle[d];
+          if (c && c.type === 'chunk' && /[\\/]src[\\/]main\.ts$/.test(c.facadeModuleId ?? '')) walk(d);
+        }
+        const extra = [...files].filter((f) => f !== entry.fileName && !html.includes(f));
+        return { html, tags: extra.map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `${base}${f}` }, injectTo: 'head' as const })) };
+      },
+    },
+  };
+}
+
 // `vite build` makes the private office in dist/. `vite build --mode demo` makes the
 // public sample-data demo in dist/demo/, served at /demo/.
 export default defineConfig(({ mode }) => {
@@ -31,7 +64,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     publicDir: demo ? false : 'public',
-    plugins: demo ? [sampleIds(), botCount()] : [botCount()],
+    plugins: demo ? [sampleIds(), botCount(), preloadScene()] : [botCount(), preloadScene()],
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
       // Written only by `npm run deploy`. Local builds show "Not deployed yet".
@@ -42,6 +75,12 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       outDir: demo ? 'dist/demo' : 'dist',
       emptyOutDir: true,
+      // 1.8.0: the private build has a second page, /dashboard. The public demo does not.
+      // 1.8.0: three.js is its own long-cached chunk, loaded after the small boot script.
+      rolldownOptions: {
+        ...(demo ? {} : { input: { main: 'index.html', dashboard: 'dashboard.html' } }),
+        output: { advancedChunks: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } },
+      },
     },
   };
 });

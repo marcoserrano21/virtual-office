@@ -1,7 +1,7 @@
 // Phase 1: rate limits for the bot push endpoints, kept in the office Durable Object so
 // they hold across every Worker instance. Fixed one-minute windows. Pure: the only import
 // is the roster (itself import free) and the clock is passed in, so scripts/test-freshness.mjs runs it straight from node with
-// an in-memory counter. Limits are documented in docs/SECURITY.md.
+// an in-memory counter. Limits are documented in docs/CURRENT-STATE.md (Security).
 
 import { TEAM, isActiveBot } from '../src/team.ts';
 
@@ -30,6 +30,9 @@ export function statusRules(botId: string): Rule[] {
   return [{ key: `status:${botId}`, max: LIMITS.statusPerBot, windowMs: WINDOW_MS }];
 }
 export const usageRules: Rule[] = [{ key: 'usage', max: LIMITS.usage, windowMs: WINDOW_MS }];
+/** 1.8.0: POST /api/dashboard. A sync posts one snapshot a run; 6 a minute only stops a loop. */
+export const DASHBOARD_PER_MIN = 6;
+export const dashboardRules: Rule[] = [{ key: 'dashboard', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
 
 export interface Counter {
   /** hits so far for key in the window that starts at windowStart */

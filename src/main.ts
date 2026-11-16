@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import './style.css';
 import { TEAM, ROSTER, NON_OPERATIONAL_IDS, isActiveBot } from './team';
 import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
@@ -10,6 +9,7 @@ import { Avatar } from './scene/bot';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
+import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, type Snapshot } from './api';
 import { Tags, Card, summaryText, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
@@ -31,6 +31,12 @@ const MAX_TARGET_RADIUS = 13;
 const FRESH_DONE_MS = 2 * 60 * 1000;
 /** The public /demo build runs on made-up sample data only. */
 const DEMO = import.meta.env.MODE === 'demo';
+/** 1.8.0: the first poll reuses the request boot.ts started while the 3D code downloaded. */
+function takeFirstState(): Promise<Snapshot> {
+  const p = window.__voFirstState;
+  window.__voFirstState = undefined;
+  return p ?? fetchState();
+}
 /** Quiet hours for sound, ET: no chime and no room tone. */
 const quietHours = () => { const h = etHour(Date.now()); return h >= 22 || h < 8; };
 
@@ -156,6 +162,9 @@ async function boot() {
   scene.add(bodies.group);
   const byId = new Map(agents.map((a) => [a.member.botId, a]));
   const hitboxes = agents.map((a) => a.avatar.hitbox);
+  // 1.8.0: personal space for walkers (crowd.ts) and the occasional stroll (ambient-life.ts)
+  const crowd = agents.map((a) => a.body);
+  const life = new AmbientLife(agents.filter((a) => !a.isLead), innerWidth < 640 ? PHONE_LIFE : DESKTOP_LIFE);
   mark('agents');
   await pause();
 
@@ -285,7 +294,7 @@ async function boot() {
   // Moves glide around the target on a sphere (not in a straight line), so a half turn
   // back to the start swings around the room instead of diving through it.
   type Sph = { az: number; polar: number; dist: number };
-  let fly: { t0: number; ms: number; fromT: THREE.Vector3; toT: THREE.Vector3; from: Sph; to: Sph } | null = null;
+  let fly: { t0: number; ms: number; fromT: THREE.Vector3; toT: THREE.Vector3; from: Sph; to: Sph; smooth?: boolean } | null = null;
   const sphNow = (): Sph => {
     const off = camera.position.clone().sub(controls.target);
     const dist = off.length();
@@ -324,7 +333,9 @@ async function boot() {
   const stepFly = (now: number) => {
     if (!fly) return false;
     const k = Math.min(1, (now - fly.t0) / fly.ms);
-    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    // 1.8.0: the arrival uses smootherstep (zero speed and zero acceleration at both ends),
+    // so the glide eases off the door and settles into the overview without a jolt.
+    const e = fly.smooth ? k * k * k * (k * (6 * k - 15) + 10) : k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
     const f = fly.from, t2 = fly.to;
     placeCamera(new THREE.Vector3().lerpVectors(fly.fromT, fly.toT, e), { az: f.az + (t2.az - f.az) * e, polar: f.polar + (t2.polar - f.polar) * e, dist: f.dist + (t2.dist - f.dist) * e });
     if (k >= 1) { fly = null; if (intro) endIntro(); }
@@ -336,7 +347,10 @@ async function boot() {
   // "Serrano Signal" sign, then glides up and back into the usual overview. Once per tab
   // session, never with reduce motion, and never in the fixed-perf test mode unless asked
   // (?intro=1 plays it, ?intro=hold stops on the first frame for a screenshot).
-  const INTRO_MS = 2200;
+  // 1.8.0: a little longer (2.2 s to 3 s) with a gentler curve, and a longer beat at the
+  // door so Yor, at the front desk just inside, is the first face you see.
+  const INTRO_MS = 3000;
+  const INTRO_BEAT_MS = 700;
   let intro: { minP: number; maxP: number; minD: number; maxD: number; maxR: number } | null = null;
   const introStart = () => ({ t: new THREE.Vector3((LOBBY.x0 + LOBBY.x1) / 2, 1.15, LOBBY.z1 - 1.4), q: { az: 0.1, polar: 1.25, dist: isPhone() ? 11 : 8.6 } });
   function endIntro() {
@@ -368,9 +382,9 @@ async function boot() {
     introGo = false;
     setTimeout(() => {
       if (!intro) return;
-      fly = { t0: performance.now(), ms: INTRO_MS, fromT: controls.target.clone(), toT: home.target.clone(), from: sphNow(), to: { az: home.az, polar: home.polar, dist: home.dist } };
+      fly = { t0: performance.now(), ms: INTRO_MS, fromT: controls.target.clone(), toT: home.target.clone(), from: sphNow(), to: { az: home.az, polar: home.polar, dist: home.dist }, smooth: true };
       kick(INTRO_MS + 100);
-    }, 450);
+    }, INTRO_BEAT_MS);
   }
   /** Skip straight to the overview (a tap, a key, or the compass during the arrival). */
   function skipIntro() {
@@ -436,7 +450,8 @@ async function boot() {
 
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
-    summary.textContent = summaryText(agents);
+    // boot.ts may already show the real counts; keep them until the first poll lands here
+    if (!(uiFlags.feed === 'unknown' && summary.dataset.owner === 'boot')) { summary.textContent = summaryText(agents); summary.dataset.owner = 'main'; }
     hud.needs();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
@@ -561,6 +576,7 @@ async function boot() {
       a.apply(eff, { instant, fresh, gather });
       if (fresh && !instant && was && was.state !== 'done') celebrate(a.member.botId);
     }
+    if (instant) BotAgent.respreadBreaks(agents);
     refreshUI();
   };
 
@@ -591,7 +607,7 @@ async function boot() {
     if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
     try {
       // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
-      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await fetchState(), NON_OPERATIONAL_IDS);
+      const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await takeFirstState(), NON_OPERATIONAL_IDS);
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
       setFetch(true);
@@ -669,7 +685,7 @@ async function boot() {
           const sx = (v.x * 0.5 + 0.5) * innerWidth, sy = (-v.y * 0.5 + 0.5) * innerHeight;
           x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
         }
-        return { botId: a.member.botId, name: a.member.shortName, state: a.eff.state, walking: a.walking, area: a.breakArea, x0, y0, x1, y1 };
+        return { botId: a.member.botId, name: a.member.shortName, state: a.eff.state, walking: a.walking, area: a.breakArea, scenery: !!a.member.scenery, x0, y0, x1, y1 };
       }),
       /** Static furniture sitting on a lettering band (should be empty). */
       bandViolations: () => world.bandViolations.slice(),
@@ -713,6 +729,10 @@ async function boot() {
       cardFor: () => card.botId,
       /** Open a bot's card the same way search and the Team tab do (fly there, then open). */
       openCard: (botId: string) => { if (byId.has(botId)) flyTo(botId); },
+      /** 1.8.0: every bot's floor position and whether it walks, for the personal-space checks. */
+      floor: () => agents.map((a) => ({ name: a.member.shortName, x: a.root.position.x, z: a.root.position.z, walking: a.walking, area: a.breakArea, atDesk: a.atDesk, scenery: !!a.member.scenery })),
+      /** 1.8.0: test-only, make every ambient stroll happen now (one call = one stroll attempt). */
+      strollNow: () => { for (const a of agents) if (!a.isLead && a.stroll(() => 0)) return a.member.shortName; return null; },
       /** World position of a bot, for close-up screenshots. */
       botPos: (botId: string) => { const a = byId.get(botId); return a ? { x: a.root.position.x, z: a.root.position.z } : null; },
       /** Draw calls in the last rendered frame (three's own counter). */
@@ -798,7 +818,8 @@ async function boot() {
       const s = a.eff.state;
       // Only a bot actually sitting at its own desk lights its laptop (not at a meeting or visit).
       const onDesk = a.atDesk && (s === 'working' || s === 'waiting' || s === 'blocked' || s === 'error');
-      const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : 0.0;
+      // 1.8.0: a scenery bot sitting at its desk as decor gets the dim screen, never the bright "working" one
+      const want = onDesk ? (s === 'working' && !a.eff.stale ? 0.55 : 0.28) : a.isLead ? 0.3 : !a.walking && a.sceneryAtDesk ? 0.28 : 0.0;
       if (world.setScreen(a.isLead ? 'marco' : a.member.botId, want, s === 'error')) changed = true;
     }
     return changed;
@@ -838,9 +859,9 @@ async function boot() {
     lastTick = now;
     t += dt;
     Avatar.advance(dt);
-    let walking = false;
-    for (const a of agents) if (a.update(dt)) walking = true;
-    return walking;
+    // personal space: only computed while someone walks (a still office costs nothing),
+    // in fixed slices so a slow frame never lets two walkers step through each other
+    return BotAgent.stepAll(agents, crowd, dt);
   };
 
   const frame = (now: number) => {
@@ -873,10 +894,14 @@ async function boot() {
     else scheduleAmbient();
   };
 
+  /** 1.8.0: strolls only when nothing else is going on and motion is welcome. */
+  const AMBIENT_TEST = params.get('ambient') === '1';
+  const lifeAllowed = () => (!PERF_FIXED || AMBIENT_TEST) && !reduce && Avatar.ambientOn && !sim.running && !intro && !!lastSnap && !paused();
   const ambientTick = () => {
     timer = 0;
     if (paused()) return;
     const now = performance.now();
+    life.tick(now, lifeAllowed());
     const walking = step(now, 0.5);
     if (walking || now < busyUntil) { kick(); return; }
     // Nothing is moving: spend the idle tick on a sharper picture. The next walk drops it again.

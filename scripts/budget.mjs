@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Perf budget check. FAILS (exit 1) when the phone breaks either rule in docs/perf-budget.md:
+// Perf budget check. FAILS (exit 1) when the phone breaks either rule in docs/CURRENT-STATE.md (Perf budget):
 //   - draw calls per phone frame must stay under 100 (max over several views and the simulation)
 //   - phone load with the CPU slowed 4x must finish within 3,000 ms (every run, not just the median)
 // This is a proxy, not a real device: headless Chrome with SwiftShader, a 390x844 phone viewport
@@ -17,7 +17,7 @@ const MAX_DRAWS = 100; // must be strictly under
 const MAX_LOAD_MS = 3000;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const RUNS = Number(args.find((x) => x.startsWith('--runs='))?.split('=')[1] ?? 3);
 const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base);
 // Password: SITE_PASSWORD from .dev.vars for localhost, OFFICE_SITE_PASSWORD from env for the

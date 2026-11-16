@@ -182,7 +182,12 @@ t('an old marco row never reaches the bots, history or today lists, and nothing 
 });
 t('main.ts runs every snapshot through withoutLeads', () => {
   const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(src, /withoutLeads\(DEMO \? .*fetchState\(\), NON_OPERATIONAL_IDS\)/);
+  assert.match(src, /withoutLeads\(DEMO \? .*(?:fetchState|takeFirstState)\(\), NON_OPERATIONAL_IDS\)/);
+  // 1.8.0: the first poll reuses boot.ts's early request, then falls back to fetchState
+  assert.match(src, /return p \?\? fetchState\(\);/);
+  const boot = readFileSync(new URL('../src/boot.ts', import.meta.url), 'utf8');
+  assert.match(boot, /ACTIVE_TEAM\.map/, 'the early summary counts only the active team');
+  assert.match(boot, /void import\('\.\/main'\)/, 'boot lazy-loads the scene');
 });
 console.log(`\n${n - fails}/${n} passed`);
 if (fails) process.exit(1);

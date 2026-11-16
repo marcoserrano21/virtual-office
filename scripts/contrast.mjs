@@ -92,6 +92,46 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(5)} ${label.padEnd(24)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
   }
 }
+// 1.8.0: the dashboard page (src/dashboard/dashboard.css), light, dark and high contrast.
+{
+  const dcss = readFileSync(join(root, 'src/dashboard/dashboard.css'), 'utf8');
+  const blockIn = (src, selector, from = 0) => {
+    const i = src.indexOf(selector + ' {', from);
+    if (i < 0) throw new Error('missing dashboard block ' + selector);
+    const vars = {};
+    for (const m of src.slice(i, src.indexOf('}', i)).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
+    return vars;
+  };
+  const light = blockIn(dcss, ':root');
+  const dark = { ...light, ...blockIn(dcss, 'html[data-theme="dark"]') };
+  const hc = dcss.indexOf('@media (prefers-contrast: more)');
+  const hcBoth = blockIn(dcss, ':root, html[data-theme="dark"]', hc);
+  const hcLight = { ...light, ...hcBoth, ...blockIn(dcss, ':root', hc + 40) };
+  const hcDark = { ...dark, ...hcBoth, ...blockIn(dcss, 'html[data-theme="dark"]', hc + 80) };
+  const resolve = (vars) => Object.fromEntries(Object.entries(vars).map(([k, val]) => [k, val.replace(/^var\(--([a-z0-9-]+)\)$/, (_, n) => vars[n] ?? val)]));
+  const DPAIRS = [
+    ['body text', 'ink', 'bg'], ['card text', 'ink', 'surface'], ['secondary', 'ink-2', 'surface'], ['muted on base', 'muted', 'bg'],
+    ['muted on card', 'muted', 'surface'], ['muted on tint', 'muted', 'surface-2'], ['accent text', 'accent-ink', 'bg'], ['accent on card', 'accent-ink', 'surface'],
+    ['button', 'bg', 'ink'], ['example banner', 'banner-ink', 'banner-bg'], ['awaiting chip', 'warn-ink', 'warn-bg'],
+    ['follow-up chip', 'alert-ink', 'alert-bg'], ['approved chip', 'ok-ink', 'ok-bg'], ['sent chip', 'info-ink', 'info-bg'], ['plain chip', 'plain-ink', 'plain-bg'],
+    ['error line', 'alert-ink', 'bg'],
+  ];
+  for (const [theme, raw] of [['dash light', light], ['dash dark', dark], ['dash hc lt', hcLight], ['dash hc dk', hcDark]]) {
+    const vars = resolve(raw);
+    for (const [label, fgK, bgK] of DPAIRS) {
+      let bg = parse(vars[bgK], vars);
+      if (bg[3] < 1) bg = over(bg, parse(vars.bg, vars));
+      const r = ratio(over(parse(vars[fgK], vars), bg), bg);
+      const min = theme.includes('hc') ? 7 : 4.5;
+      // high contrast asks for 7:1 (AAA) on the main text; tinted chips are replaced by outlines there
+      const applies = !theme.includes('hc') || ['body text', 'card text', 'secondary', 'muted on base', 'muted on card', 'button'].includes(label);
+      if (!applies) continue;
+      const ok = r >= min;
+      if (!ok) fail++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1${min === 7 ? ' (7:1)' : ''}`);
+    }
+  }
+}
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }
 if (fail) { console.error(`${fail} pair(s) below WCAG AA`); process.exit(1); }
