@@ -19,6 +19,7 @@ const BASE_HEADERS: Record<string, string> = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
+const PUBLIC_ICONS = new Set(['/favicon.svg', '/favicon.ico', '/favicon-32x32.png', '/apple-touch-icon.png']);
 const APP_CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -113,7 +114,7 @@ function renderLogin(status: number, error?: string, next?: string): Response {
   const nonce = randomNonce();
   return withHeaders(new Response(loginPage({ nonce, error, next }), { status, headers: { 'content-type': 'text/html; charset=utf-8' } }), {
     'Cache-Control': 'no-store',
-    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   });
 }
 
@@ -200,6 +201,12 @@ export default {
     if (path === '/robots.txt') {
       // Private office, nothing to index. The demo is shared by link, not search.
       return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'public, max-age=86400' });
+    }
+    // Public: the favicons and brand mark, so the login page and browser tabs show them before sign-in.
+    if (PUBLIC_ICONS.has(path) || path.startsWith('/brand/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: BASE_HEADERS });
+      const res = await env.ASSETS.fetch(req);
+      return withHeaders(res, { 'Cache-Control': 'public, max-age=86400' });
     }
     if (path.startsWith('/fonts/')) {
       const res = await env.ASSETS.fetch(req);

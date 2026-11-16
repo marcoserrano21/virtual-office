@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Zone } from './layout';
 import { formatET } from '../time';
 import { WORDMARK } from '../copy';
+import { MARK_VIEWBOX, MARK_RIDGE, MARK_SIGNAL, MARK_STROKE } from '../brand-mark';
 // Moved to time.ts in 1.1 so node can test the pill text; re-exported for the old callers.
 export { formatET };
 
@@ -558,15 +559,29 @@ export function artAtlas(): ArtAtlas {
 
 /** Non-motif atlas pieces (1.5.0). All original: lettering in the house serif, simple shapes. */
 const EXTRA: Record<string, Painter> = {
-  // "Serrano Signal" in off-white on charcoal, terracotta rule. Words are about 17:1.
-  // placeholder until owner supplies logo file: text only, no drawn mark.
+  // The Serrano Signal mark in terracotta, then "Serrano Signal" in off-white on charcoal,
+  // terracotta rule. Words are about 17:1. Mark geometry: src/brand-mark.ts.
   sign: (g, w, h) => {
     g.fillStyle = '#141416'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#d85a38'; g.lineWidth = 3; g.strokeRect(10, 10, w - 20, h - 20);
-    g.fillStyle = '#f7f6f3'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `700 ${Math.round(h * 0.42)}px ${SERIF}`;
+    let size = Math.round(h * 0.42);
+    g.font = `700 ${size}px ${SERIF}`;
     if ('letterSpacing' in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '4px';
-    g.fillText(WORDMARK, w / 2, h * 0.53);
+    const markH = h * 0.46, markW = (markH * MARK_VIEWBOX.w) / MARK_VIEWBOX.h, gap = h * 0.28;
+    let textW = g.measureText(WORDMARK).width;
+    const room = w - 60;
+    if (markW + gap + textW > room) { size = Math.floor((size * (room - markW - gap)) / textW); g.font = `700 ${size}px ${SERIF}`; textW = g.measureText(WORDMARK).width; }
+    const x0 = (w - (markW + gap + textW)) / 2;
+    if (typeof Path2D !== 'undefined') {
+      const k = markH / MARK_VIEWBOX.h;
+      g.save(); g.translate(x0, (h - markH) / 2 + h * 0.02); g.scale(k, k);
+      g.strokeStyle = '#d85a38'; g.lineWidth = MARK_STROKE; g.lineCap = 'butt';
+      g.lineJoin = 'miter'; g.miterLimit = 10; g.stroke(new Path2D(MARK_RIDGE));
+      g.lineJoin = 'round'; g.stroke(new Path2D(MARK_SIGNAL));
+      g.restore();
+    }
+    g.fillStyle = '#f7f6f3'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(WORDMARK, x0 + markW + gap, h * 0.53);
   },
   // generic chalk formulas and a little flask sketch on slate green
   chalkboard: (g, w, h, r) => {

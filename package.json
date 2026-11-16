@@ -11,7 +11,8 @@
     "lighthouse": "node scripts/lighthouse.mjs",
     "seed:local": "node scripts/seed-local.mjs",
     "deploy": "DEPLOYED_AT=$(node -e \"process.stdout.write(String(Date.now()))\") npm run build && wrangler deploy",
-    "test:unit": "node scripts/test-deployed.mjs && node scripts/test-with.mjs && node scripts/test-safe-next.mjs && node scripts/test-freshness.mjs && node scripts/test-status-view.mjs && node scripts/test-phase11.mjs && node scripts/test-roster.mjs && node scripts/test-consolidation.mjs",
+    "test:unit": "node scripts/test-deployed.mjs && node scripts/test-with.mjs && node scripts/test-safe-next.mjs && node scripts/test-freshness.mjs && node scripts/test-status-view.mjs && node scripts/test-phase11.mjs && node scripts/test-roster.mjs && node scripts/test-consolidation.mjs && node scripts/test-brand.mjs",
+    "test:brand": "node scripts/test-brand.mjs",
     "test:budget": "node scripts/budget.mjs",
     "test:contrast": "node scripts/contrast.mjs",
     "test": "npm run test:unit && npm run test:contrast && npm run test:budget && node scripts/screenshots.mjs"
