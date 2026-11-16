@@ -10,7 +10,10 @@
   <link rel="preload" href="/fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/satoshi-500.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/satoshi-700.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="icon" href="data:," />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+  <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
 </head>
 <body>
   <a class="skip" href="#roster-toggle">Skip to the bot list</a>
@@ -20,8 +23,8 @@
     <div id="demo-banner" class="demo-banner" role="note" hidden></div>
     <header class="hud-top">
       <div class="brand">
-        <!-- placeholder until owner supplies logo file -->
-        <div class="logo-slot" data-logo-slot="placeholder until owner supplies logo file" aria-hidden="true"></div>
+        <!-- Serrano Signal mark (src/brand-mark.ts). Decorative: the wordmark text beside it names the brand. -->
+        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
         <div>
           <p id="wordmark" class="wordmark">Serrano Signal</p>
           <h1 id="site-name">Domain Expansion</h1>

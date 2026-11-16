@@ -77,6 +77,10 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background
 /* header */
 .top { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 8px; max-width: 1200px; margin: 0 auto; }
 .wordmark { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-ink); }
+.brand { display: flex; gap: 12px; align-items: flex-start; }
+.logo-mark { width: 48px; height: auto; aspect-ratio: 190 / 96; margin-top: 3px; flex: none; color: var(--terra, #d85a38); }
+@media (prefers-contrast: more) { :root:not([data-theme="dark"]) .logo-mark { color: #b14a2e; } }
+@media (forced-colors: active) { .logo-mark { color: CanvasText; } }
 h1 { margin: 2px 0 0; font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
 .fresh { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .fresh.err { color: var(--alert-ink); }

@@ -1,7 +1,8 @@
 import { SITE_NAME, HOOK, LOGIN_SUB, WORDMARK } from '../src/copy';
+import { markSvg } from '../src/brand-mark';
 
 // Server-rendered login page. Its only external files are the self-hosted
-// fonts under /fonts, which are public on purpose.
+// fonts under /fonts and the favicons, which are public on purpose.
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -17,6 +18,10 @@ export function loginPage(opts: { nonce: string; error?: string; next?: string }
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#f7f6f3">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
 <title>${esc(SITE_NAME)} · sign in</title>
 <style nonce="${opts.nonce}">
 @font-face{font-family:Satoshi;src:url(/fonts/satoshi-400.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
@@ -28,7 +33,9 @@ export function loginPage(opts: { nonce: string; error?: string; next?: string }
 html,body{margin:0;height:100%}
 body{background:var(--paper);color:var(--ink);font-family:Satoshi,system-ui,sans-serif;display:grid;place-items:center;padding:24px}
 main{width:100%;max-width:380px}
-.logo-slot{width:36px;height:36px;border-radius:10px;margin-bottom:18px;box-shadow:inset 0 0 0 1.5px var(--terra)}
+.logo-mark{display:block;width:72px;height:auto;aspect-ratio:190/96;margin-bottom:18px;color:var(--terra);overflow:visible}
+@media (prefers-contrast:more){.logo-mark{color:#b14a2e}}
+@media (forced-colors:active){.logo-mark{color:CanvasText}}
 .wordmark{margin:0 0 8px;font-weight:700;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
 h1{font-family:Satoshi,system-ui,sans-serif;font-weight:700;font-size:40px;line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
 p.hook{margin:0 0 8px;font-size:17px;line-height:1.4;color:var(--ink)}
@@ -45,8 +52,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 </head>
 <body>
 <main>
-  <!-- placeholder until owner supplies logo file -->
-  <div class="logo-slot" data-logo-slot="placeholder until owner supplies logo file" aria-hidden="true"></div>
+  ${markSvg({ cls: 'logo-mark' })}
   <p class="wordmark">${esc(WORDMARK)}</p>
   <h1>${esc(SITE_NAME)}</h1>
   <p class="hook">${esc(HOOK)}</p>
