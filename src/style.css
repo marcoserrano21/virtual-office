@@ -495,7 +495,13 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 
 /* 1.8.0: the dashboard link is part of the private office only. */
 .dash-link { text-decoration: none; }
-html[data-demo="1"] .dash-link { display: none; }
+html[data-demo="1"] .dash-link, html[data-demo="1"] .dash-phone { display: none !important; }
+/* On a phone the toolbar is full: the dashboard link moves into Settings, so the feed pill keeps its words. */
+@media (max-width: 640px) {
+  .toolbar .dash-link { display: none; }
+  .settings .dash-phone { display: block; margin-top: var(--sp-4); color: var(--accent-ink); font-weight: 600; }
+  .settings .dash-phone + .signout { margin-top: var(--sp-2); }
+}
 
 /* 1.8.0 high contrast: solid panel edges, full-strength secondary text, no faint tints.
    Follows the system "increase contrast" setting, day and after hours. */
@@ -509,7 +515,7 @@ html[data-demo="1"] .dash-link { display: none; }
 /* Forced colors (Windows High Contrast): system colors, visible edges, and status dots that keep a shape. */
 @media (forced-colors: active) {
   .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .btn, .icon, .tag, .chip, .fchip { border: 1px solid CanvasText; }
-  .icon.on, .fchip[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .icon.on, .fchip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .dot { forced-color-adjust: none; border: 1px solid CanvasText; }
   :focus-visible { outline: 3px solid Highlight; }
 }

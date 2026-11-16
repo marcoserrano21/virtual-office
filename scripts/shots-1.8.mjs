@@ -71,7 +71,7 @@ for (const v of VIEWS) {
 
     if (!th.dashOnly) {
       // the arrival: play the intro and shoot the overview it lands on
-      await page.goto(`${base}/?perf=fixed&intro=1`, { waitUntil: 'load' });
+      await page.goto(`${base}/?perf=fixed&intro=1&light=${th.office}`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
       await page.waitForFunction(() => window.__office.intro() === null, null, { timeout: 30000 });
       await page.waitForTimeout(1500);
@@ -85,10 +85,17 @@ for (const v of VIEWS) {
       });
       report.checks[`${tag}-yor`] = yor;
       if (yor?.pos) {
-        await page.evaluate(({ x, z, d }) => window.__office.closeUp(x + 0.4, 0.9, z, d, 1.05, 25), { ...yor.pos, d: v.name === 'phone' ? 7 : 6 });
+        await page.evaluate(({ x, z, d }) => window.__office.closeUp(x, 0.9, z - 0.2, d, 0.6, 0), { ...yor.pos, d: v.name === 'phone' ? 8 : 6 });
         await page.waitForTimeout(1200);
         await save(page, `${tag}-2-yor-front-desk`);
         await page.evaluate(() => window.__office.fitView());
+      }
+      // where the dashboard link lives: the toolbar on desktop, Settings on a phone
+      if (th.name === 'light') {
+        if (v.name === 'phone') { await page.click('button[data-panel="settings"]'); await page.waitForTimeout(400); }
+        report.checks[`${tag}-dashboard-link-visible`] = await page.isVisible(v.name === 'phone' ? '.settings .dash-phone' : '.toolbar .dash-link');
+        await save(page, `${tag}-2b-dashboard-link`);
+        if (v.name === 'phone') await page.click('button[data-panel="settings"]');
       }
     }
 

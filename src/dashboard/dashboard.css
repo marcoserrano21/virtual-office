@@ -226,7 +226,7 @@ table.rows td.primary::before { display: none; }
 /* Windows High Contrast and other forced palettes: let the system colors through. */
 @media (forced-colors: active) {
   .btn, .seg button, .fchip, .chip, .kpi, .panel, .badge, table.rows tr, .banner, .field input, .field select { border: 1px solid CanvasText; forced-color-adjust: auto; }
-  .seg button[aria-pressed="true"], .fchip[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .seg button[aria-pressed="true"], .fchip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .tabs [role="tab"][aria-selected="true"] { border-bottom-color: Highlight; }
   .f-bar span, .meter span { background: Highlight; forced-color-adjust: none; }
   .f-bar, .meter { border: 1px solid CanvasText; }
