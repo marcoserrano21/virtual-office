@@ -101,16 +101,16 @@ for (const v of VIEWS) {
 
     // the dashboard with the example fixture (Overview, and Communications)
     await page.goto(`${base}/dashboard#overview`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.kpis, .empty-state', { timeout: 15000 });
+    await page.waitForSelector('.stats, .empty-state, .empty', { timeout: 15000 });
     await page.waitForTimeout(300);
     await save(page, `${tag}-3-dashboard-overview`, { fullPage: true });
     await page.goto(`${base}/dashboard#communications`, { waitUntil: 'networkidle' });
     await page.waitForSelector('table.rows, .empty', { timeout: 15000 });
     await save(page, `${tag}-4-dashboard-communications`, { fullPage: true });
+    await page.goto(`${base}/dashboard#prospects`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('table.rows, .empty', { timeout: 15000 });
+    await save(page, `${tag}-5-dashboard-prospects`, { fullPage: true });
     if (th.name === 'light') {
-      await page.goto(`${base}/dashboard#prospects`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('table.rows');
-      await save(page, `${tag}-5-dashboard-prospects`, { fullPage: true });
       await page.goto(`${base}/dashboard#scorecards`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.funnel');
       await save(page, `${tag}-6-dashboard-scorecards`, { fullPage: true });
