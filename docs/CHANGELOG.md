@@ -2,6 +2,15 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 1.8.1, Nov 16, 2026 (candidate, not merged, not deployed)
+
+Dashboard chrome: drop the highlighted borders that made the page look over-outlined. Production stays on 1.8.0 until Marco approves a merge and a deploy.
+
+### Changed
+- **No accent or card borders on `/dashboard`.** The terracotta left bar on "Needs you", the colored active-tab underline, outlined cards, pills, buttons, inputs and filter chips, hover border highlights, the dashed test-badge outline, and card shadows are gone in light and dark. Hierarchy comes from spacing, type weight and soft background tone (filled surfaces, selected tabs in heavier ink, selected filter chips as a solid ink fill). Neutral hairline separators stay between list and table rows, under the tab bar and above the footer.
+- **Accessibility kept.** Keyboard focus is still an outline-offset ring on `:focus-visible` only. High contrast (`prefers-contrast: more`) and forced colors keep plain ink or CanvasText separators so cards, chips and fields stay legible when tints drop out. Contrast pairs are unchanged (`npm run test:contrast`).
+- Version 1.8.1. Office 3D page and dashboard data logic are unchanged.
+
 ## 1.8.0, Nov 16, 2026 (candidate: PR #6, not merged, not deployed)
 
 Personal space on the floor, handoffs that arrive, an office that is already alive when you arrive, Yor at the front desk, the logo mark, a smaller first load, and a dashboard page for scorecards, prospects, messages and projects. Production stays 1.7.4.
