@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const base = (process.argv[2] || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const prefix = process.argv[3] || 'local';
-const outDir = join(root, 'screenshots');
+// Shots never go in the repo (Marco's rule, 1.8.0): /tmp/office-shots/<prefix>/ unless SHOTS_DIR says otherwise.
+const outDir = process.env.SHOTS_DIR || join('/tmp/office-shots', prefix);
 mkdirSync(outDir, { recursive: true });
 
 const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base);

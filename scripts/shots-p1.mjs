@@ -7,7 +7,8 @@ import { readFileSync, mkdirSync } from 'node:fs';
 const base = (process.argv[2] || 'http://127.0.0.1:8797').replace(/\/$/, '');
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base)) { console.error('local only'); process.exit(1); }
 const pw = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g, '');
-mkdirSync('screenshots', { recursive: true });
+const outDir = process.env.SHOTS_DIR || '/tmp/office-shots/p1'; // never in the repo
+mkdirSync(outDir, { recursive: true });
 const FERN = '9a0beac9-176c-4652-b57b-5699eab0d92e', CLIP = 'd950075f-4c90-4536-9dca-b4f8f7652817', KURAPIKA = 'e7d6687b-842f-4f23-98d1-dfd8018ac6c3';
 const out = [];
 const browser = await chromium.launch();
@@ -15,7 +16,7 @@ async function ready(page) {
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(2500);
 }
-async function shot(page, name) { const p = `screenshots/p1-${name}.png`; await page.screenshot({ path: p }); out.push(p); }
+async function shot(page, name) { const p = `${outDir}/p1-${name}.png`; await page.screenshot({ path: p }); out.push(p); }
 async function card(page, id, name) {
   await page.evaluate((i) => window.__office.openCard(i), id);
   await page.waitForTimeout(1800);

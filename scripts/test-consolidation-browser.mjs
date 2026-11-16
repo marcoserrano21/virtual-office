@@ -1,12 +1,13 @@
 // Local-only browser regressions with hostile archival rows injected into the read response.
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { TEAM, byKey } from '../src/team.ts';
 const activeN = TEAM.filter(m => !m.lead && !m.scenery).length;
 const sceneryN = TEAM.filter(m => m.scenery).length;
 if (activeN !== 11 || sceneryN !== 16) throw new Error(`expected 11 active and 16 scenery, got ${activeN}/${sceneryN}`);
 const base=process.env.BASE||'http://127.0.0.1:8797';
+const SHOTS=process.env.SHOTS_DIR||'/tmp/office-shots/v3'; mkdirSync(SHOTS,{recursive:true}); // never in the repo
 if(!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw new Error('localhost only');
 const pw=readFileSync(new URL('../.dev.vars',import.meta.url),'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g,'');
 const browser=await chromium.launch({executablePath:existsSync('/usr/bin/google-chrome')?'/usr/bin/google-chrome':undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
@@ -40,7 +41,7 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
    const el=page.locator('#card');assert.ok((await el.textContent()).includes(m.title));
    if(key==='chrome'){assert.equal((await el.locator('[data-updated]').textContent()).trim(),'No operational status (scenery)');assert.ok(!(await el.textContent()).includes('never sent a status'));}
    const fit=await el.evaluate(e=>{const r=e.getBoundingClientRect();return r.x>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1;});assert.ok(fit,key);
-   if(['levi','chrome'].includes(key))await page.screenshot({path:new URL(`../screenshots/v3-final-${view.name}-${key}.png`,import.meta.url).pathname});
+   if(['levi','chrome'].includes(key))await page.screenshot({path:`${SHOTS}/v3-final-${view.name}-${key}.png`});
    await page.click('#card [data-close]');
   }
  });
@@ -67,5 +68,5 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
  await t('no browser runtime errors',async()=>assert.deepEqual(pageErrors,[]));
  await ctx.close();
 }
-await browser.close();writeFileSync(new URL('../screenshots/v3-consolidation-browser.json',import.meta.url),JSON.stringify({base,results,passed:n-fails,total:n},null,2));
+await browser.close();writeFileSync(`${SHOTS}/v3-consolidation-browser.json`,JSON.stringify({base,results,passed:n-fails,total:n},null,2));
 console.log(`Browser consolidation: ${n-fails}/${n} passed (local)`);if(fails)process.exitCode=1;

@@ -1,6 +1,6 @@
 # Changelog
 
-Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`.
+Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
 ## 1.8.0, Nov 16, 2026 (candidate: PR #6, not merged, not deployed)
 
@@ -23,6 +23,7 @@ Personal space on the floor, handoffs that arrive, an office that is already ali
 ### Changed
 - **Dashboard redesign.** Token-based spacing and type scale in Satoshi, the brand palette (terracotta text #B14A2E by day), one card, table and badge style, tabular numbers, real empty states, a sticky tab bar (segmented on phones), sticky table headers on desktop. Light, dark, high contrast and forced colors kept; AA contrast; keyboard and reduced motion.
 - **First load split.** `src/boot.ts` is the new entry: the stylesheet, the first `/api/state` request and the header summary, in a 40.07 kB (14.61 kB gzip) script. The scene (`main`, 159.93 kB / 59.23 kB gzip) and three.js (580.95 kB / 144.97 kB gzip, its own long-cached chunk) are preloaded from the HTML and load in parallel. Before: one 779.77 kB (217.52 kB gzip) script. Phone with slow-4G throttling: the page is interactive (DOMContentLoaded) at about 770 ms instead of 1,660 ms, the real summary line shows at about 950 ms (before: only once the 3D office was up, about 2,300 ms), and the office is on screen at about 2,200 ms instead of 2,310 ms. Total bytes are the same.
+- **Screenshots out of the repo.** The 693 tracked screenshots and reports were removed from the tree with `git rm` (history not rewritten), `screenshots/` is gitignored, and every screenshot script writes to `/tmp/office-shots/<topic>/`.
 - **Docs.** 22 overlapping docs were merged into CURRENT-STATE.md and this file. README is a short pointer.
 - Local test scripts default to port 8797 instead of 8787.
 - Version 1.8.0.
@@ -562,7 +563,7 @@ First version.
 
 # Records moved here in 1.8.0
 
-These are the dated deploy, verification, perf and test records that used to live in CURRENT-STATE.md, perf-budget.md and TESTING.md. They are history, copied as they were. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0 (still in git history before that commit); new runs write to `/tmp/office-shots/`.
+These are the dated deploy, verification, perf and test records that used to live in CURRENT-STATE.md, perf-budget.md and TESTING.md. They are history, copied as they were. Paths under `screenshots/` name files removed from the working tree in 1.8.0 (`git show bba3394:screenshots/<file>`); new runs write to `/tmp/office-shots/`.
 
 ## Deploy and verification records (from CURRENT-STATE.md)
 
