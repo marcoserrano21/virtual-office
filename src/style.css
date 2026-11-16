@@ -492,3 +492,24 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 @media (max-width: 640px) {
   .needs { font-size: 12.5px; max-width: calc(100vw - 32px); }
 }
+
+/* 1.8.0: the dashboard link is part of the private office only. */
+.dash-link { text-decoration: none; }
+html[data-demo="1"] .dash-link { display: none; }
+
+/* 1.8.0 high contrast: solid panel edges, full-strength secondary text, no faint tints.
+   Follows the system "increase contrast" setting, day and after hours. */
+@media (prefers-contrast: more) {
+  :root { --ink-2: #141416; --muted: #2e2d2b; --line: rgba(20, 20, 22, 0.85); --accent-ink: #8a3820; --focus: #141416; --tag-bg: rgba(10, 10, 12, 0.95); }
+  html[data-theme="night"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
+  .toolbar, .pill, .panel, .card, .feed, .filters, .needs { box-shadow: 0 0 0 2px var(--line) !important; }
+  .tag { box-shadow: 0 0 0 1.5px #fbf7f0; }
+  :focus-visible { outline-width: 3px; }
+}
+/* Forced colors (Windows High Contrast): system colors, visible edges, and status dots that keep a shape. */
+@media (forced-colors: active) {
+  .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .btn, .icon, .tag, .chip, .fchip { border: 1px solid CanvasText; }
+  .icon.on, .fchip[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .dot { forced-color-adjust: none; border: 1px solid CanvasText; }
+  :focus-visible { outline: 3px solid Highlight; }
+}

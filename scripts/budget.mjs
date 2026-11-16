@@ -17,7 +17,7 @@ const MAX_DRAWS = 100; // must be strictly under
 const MAX_LOAD_MS = 3000;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (args.find((x) => !x.startsWith('--')) || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const RUNS = Number(args.find((x) => x.startsWith('--runs='))?.split('=')[1] ?? 3);
 const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base);
 // Password: SITE_PASSWORD from .dev.vars for localhost, OFFICE_SITE_PASSWORD from env for the

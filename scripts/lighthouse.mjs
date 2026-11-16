@@ -1,4 +1,4 @@
-// Lighthouse on the local preview (wrangler dev on 127.0.0.1:8787).
+// Lighthouse on the local preview (wrangler dev on 127.0.0.1:8797).
 // Runs mobile and desktop for the real office (logged in) and the public /demo.
 // The session cookie lives only in a temp file that is deleted at the end, and it is
 // stripped from the saved JSON. Nothing secret is printed.
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const base = process.env.BASE || 'http://127.0.0.1:8787';
+const base = process.env.BASE || 'http://127.0.0.1:8797';
 if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base)) throw new Error('local preview only');
 const date = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const outDir = join(root, 'docs', 'lighthouse');

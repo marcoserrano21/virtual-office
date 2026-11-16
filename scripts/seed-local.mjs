@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { byKey, isActiveBot } from '../src/team.ts';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8787';
+const BASE = process.env.BASE || 'http://127.0.0.1:8797';
 const host = new URL(BASE).hostname;
 if (!['127.0.0.1', 'localhost'].includes(host)) { console.error('seed-local only talks to localhost'); process.exit(1); }
 const token = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^STATUS_TOKEN\s*=\s*"?([^"\n]+)"?/m)?.[1];

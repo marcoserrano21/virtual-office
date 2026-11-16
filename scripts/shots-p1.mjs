@@ -4,7 +4,7 @@
 // Uses the local SITE_PASSWORD from .dev.vars (typed, never logged) and the /demo/ build.
 import { chromium } from 'playwright';
 import { readFileSync, mkdirSync } from 'node:fs';
-const base = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (process.argv[2] || 'http://127.0.0.1:8797').replace(/\/$/, '');
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(base)) { console.error('local only'); process.exit(1); }
 const pw = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^SITE_PASSWORD=(.*)$/m)[1].trim().replace(/^"|"$/g, '');
 mkdirSync('screenshots', { recursive: true });

@@ -42,6 +42,8 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       outDir: demo ? 'dist/demo' : 'dist',
       emptyOutDir: true,
+      // 1.8.0: the private build has a second page, /dashboard. The public demo does not.
+      rolldownOptions: demo ? undefined : { input: { main: 'index.html', dashboard: 'dashboard.html' } },
     },
   };
 });

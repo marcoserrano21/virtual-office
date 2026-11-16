@@ -1,0 +1,329 @@
+{
+  "version": 1,
+  "generatedAt": 1895238000000,
+  "example": true,
+  "scorecards": [
+    {
+      "week": "2030-01-21",
+      "funnel": {
+        "prospects": {
+          "week": 4,
+          "total": 11
+        },
+        "qualified": {
+          "week": 3,
+          "total": 7
+        },
+        "approved": {
+          "week": 2,
+          "total": 4
+        },
+        "sent": {
+          "week": 2,
+          "total": 3
+        },
+        "discovery": {
+          "week": 1,
+          "total": 1
+        },
+        "proposals": {
+          "week": 1,
+          "total": 1
+        },
+        "clients": {
+          "week": 0,
+          "total": 0
+        },
+        "delivered": {
+          "week": 0,
+          "total": 0
+        },
+        "revenue": {
+          "week": 0,
+          "total": 0
+        }
+      },
+      "hours": {
+        "used": 8,
+        "planned": 10,
+        "max": 15
+      },
+      "blocker": "Example: waiting on a reply from a sample client",
+      "next": "Example: prepare a discovery agenda",
+      "source": "example"
+    },
+    {
+      "week": "2030-01-14",
+      "funnel": {
+        "prospects": {
+          "week": 4,
+          "total": 7
+        },
+        "qualified": {
+          "week": 2,
+          "total": 4
+        },
+        "approved": {
+          "week": 1,
+          "total": 2
+        },
+        "sent": {
+          "week": 1,
+          "total": 1
+        },
+        "discovery": {
+          "week": 0,
+          "total": 0
+        },
+        "proposals": {
+          "week": 0,
+          "total": 0
+        },
+        "clients": {
+          "week": 0,
+          "total": 0
+        },
+        "delivered": {
+          "week": 0,
+          "total": 0
+        },
+        "revenue": {
+          "week": 0,
+          "total": 0
+        }
+      },
+      "hours": {
+        "used": 9,
+        "planned": 10,
+        "max": 15
+      },
+      "blocker": null,
+      "next": "Example: follow up with two sample prospects",
+      "source": "example"
+    },
+    {
+      "week": "2030-01-07",
+      "funnel": {
+        "prospects": {
+          "week": 3,
+          "total": 3
+        },
+        "qualified": {
+          "week": 2,
+          "total": 2
+        },
+        "approved": {
+          "week": 1,
+          "total": 1
+        },
+        "sent": {
+          "week": 0,
+          "total": 0
+        },
+        "discovery": {
+          "week": 0,
+          "total": 0
+        },
+        "proposals": {
+          "week": 0,
+          "total": 0
+        },
+        "clients": {
+          "week": 0,
+          "total": 0
+        },
+        "delivered": {
+          "week": 0,
+          "total": 0
+        },
+        "revenue": {
+          "week": 0,
+          "total": 0
+        }
+      },
+      "hours": {
+        "used": 6,
+        "planned": 10,
+        "max": 15
+      },
+      "blocker": "Example: no phone numbers on two sample sites",
+      "next": null,
+      "source": "example"
+    }
+  ],
+  "prospects": [
+    {
+      "id": "example-river-florist",
+      "name": "Example River Florist",
+      "area": "florist, Sampletown",
+      "status": "Outreach drafted",
+      "found": "2030-01-21",
+      "by": "Kurapika",
+      "note": "Example: no online ordering",
+      "confidence": "medium",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "sample-street-bakery",
+      "name": "Sample Street Bakery",
+      "area": "bakery, Sampletown",
+      "status": "Recommended",
+      "found": "2030-01-21",
+      "by": "Jin-Woo",
+      "note": "Example: menu is a photo",
+      "confidence": "medium to high",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "demo-dental-studio",
+      "name": "Demo Dental Studio",
+      "area": "dentist, Exampleville",
+      "status": "Not a fit",
+      "found": "2030-01-14",
+      "by": "Jin-Woo",
+      "note": "Example: already has booking",
+      "confidence": null,
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "placeholder-pet-grooming",
+      "name": "Placeholder Pet Grooming",
+      "area": "groomer, Exampleville",
+      "status": "Contacted",
+      "found": "2030-01-14",
+      "by": "Kurapika",
+      "note": null,
+      "confidence": "high",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "mock-bike-repair",
+      "name": "Mock Bike Repair",
+      "area": "bike shop, Sampletown",
+      "status": "In review",
+      "found": "2030-01-21",
+      "by": "Kurapika",
+      "note": null,
+      "confidence": "low to medium",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "fictional-tea-house",
+      "name": "Fictional Tea House",
+      "area": "cafe, Demo Heights",
+      "status": "New",
+      "found": "2030-01-21",
+      "by": "Jin-Woo",
+      "note": null,
+      "confidence": null,
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "sample-yoga-loft",
+      "name": "Sample Yoga Loft",
+      "area": "studio, Demo Heights",
+      "status": "Dropped",
+      "found": "2030-01-07",
+      "by": "Jin-Woo",
+      "note": "Example: closed for renovation",
+      "confidence": null,
+      "test": false,
+      "source": "example"
+    }
+  ],
+  "communications": [
+    {
+      "id": "example-river-florist-outreach",
+      "title": "Outreach draft",
+      "who": "Example River Florist",
+      "channel": "Contact form",
+      "status": "Awaiting Marco's approval",
+      "updated": "2030-01-21",
+      "by": "Yor",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "sample-street-bakery-outreach",
+      "title": "Outreach draft",
+      "who": "Sample Street Bakery",
+      "channel": "Email",
+      "status": "Draft prepared",
+      "updated": "2030-01-21",
+      "by": "Yor",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "placeholder-pet-grooming-followup",
+      "title": "Follow-up note",
+      "who": "Placeholder Pet Grooming",
+      "channel": "Email",
+      "status": "Follow-up required",
+      "updated": "2030-01-20",
+      "by": "Yor",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "placeholder-pet-grooming-outreach",
+      "title": "Outreach email",
+      "who": "Placeholder Pet Grooming",
+      "channel": "Email",
+      "status": "Sent",
+      "updated": "2030-01-15",
+      "by": "Yor",
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "mock-bike-repair-intro",
+      "title": "Intro message",
+      "who": "Mock Bike Repair",
+      "channel": "Contact form",
+      "status": "Approved",
+      "updated": "2030-01-19",
+      "by": "Yor",
+      "test": false,
+      "source": "example"
+    }
+  ],
+  "projects": [
+    {
+      "id": "placeholder-pet-grooming-booking",
+      "title": "Booking page",
+      "client": "Placeholder Pet Grooming",
+      "stage": "Proposal sent",
+      "updated": "2030-01-20",
+      "value": 1200,
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "example-river-florist-orders",
+      "title": "Order form",
+      "client": "Example River Florist",
+      "stage": "Scoping",
+      "updated": "2030-01-21",
+      "value": null,
+      "test": false,
+      "source": "example"
+    },
+    {
+      "id": "sample-portfolio-refresh",
+      "title": "Portfolio refresh",
+      "client": "Sample Client LLC",
+      "stage": "Delivered",
+      "updated": "2030-01-10",
+      "value": 800,
+      "test": false,
+      "source": "example"
+    }
+  ]
+}

@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8787';
+const BASE = process.env.BASE || 'http://127.0.0.1:8797';
 if (!['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname)) { console.error('test-local-api only talks to localhost'); process.exit(1); }
 const token = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^STATUS_TOKEN\s*=\s*"?([^"\n]+)"?/m)?.[1];
 if (!token) { console.error('no STATUS_TOKEN in .dev.vars'); process.exit(1); }

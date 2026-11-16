@@ -239,6 +239,12 @@ const FUNNEL_LABELS = [
   ['delivered', /projects? delivered/i],
   ['revenue', /revenue/i],
 ];
+/** "Nov 9, 2026" -> "2026-11-09" (a calendar day, read as UTC so it never shifts). */
+function isoDay(s) {
+  if (!s) return null;
+  const t = Date.parse(`${s.replace(/\./, '')} UTC`);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+}
 const numOrNull = (s) => {
   if (s === undefined || s === null) return null;
   const t = String(s).trim().toLowerCase();
@@ -257,21 +263,28 @@ export function parseScorecard(file, text) {
   if (file.endsWith('.json')) {
     try { const j = JSON.parse(text); return j && typeof j === 'object' && j.week ? [j] : []; } catch { return []; }
   }
-  const week = /week of\s+(\d{4}-\d{2}-\d{2})/i.exec(text)?.[1] ?? dateOf(file);
+  const week = /week of\s+(\d{4}-\d{2}-\d{2})/i.exec(text)?.[1] ?? isoDay(/week of\s+([A-Z][a-z]+\.? \d{1,2},? \d{4})/i.exec(text)?.[1]) ?? dateOf(file);
   if (!week) return [];
   const funnel = {};
   for (const [k] of FUNNEL_LABELS) funnel[k] = { week: null, total: null };
+  const seen = new Set();
   for (const raw of text.split(/\r?\n/)) {
+    // only the numbered funnel lines or table rows, so "Open client items: ..." never counts
+    if (!/^\s*(\d+[.)]?\s+|\|)/.test(raw)) continue;
     const l = raw.replace(/^\s*\d+[.)]?\s+/, '').trim();
     for (const [k, re] of FUNNEL_LABELS) {
-      if (!re.test(l)) continue;
+      if (seen.has(k) || !re.test(l)) continue;
       if (k === 'sent' && !/sent/i.test(l)) continue;
       if (k === 'approved' && /sent/i.test(l)) continue;
       if (k === 'proposals' && /delivered|clients/i.test(l)) continue;
       if (k === 'clients' && /delivered|projects/i.test(l)) continue;
       if (k === 'qualified' && /prospects/i.test(l) && !/^qualified/i.test(l)) continue;
-      const cells = l.includes('|') ? l.split('|').map((c) => c.trim()).filter(Boolean).slice(1) : (l.split(/:\s*/)[1] ?? '').split(/\s*\/\s*|\s*,\s*/);
+      // "Revenue collected: $0 / $1,250", "1 Prospects identified 3 / 3" or a table row
+      const m = re.exec(l);
+      const rest = l.includes(':') ? l.slice(l.indexOf(':') + 1) : l.slice(m.index + m[0].length).replace(/^[^\d$?a-z]*?(?=[\d$?]|unknown)/i, '');
+      const cells = l.includes('|') ? l.split('|').map((c) => c.trim()).filter(Boolean).slice(1) : rest.split(/\s*\/\s*/);
       funnel[k] = { week: numOrNull(cells[0]), total: numOrNull(cells[1]) };
+      seen.add(k);
       break;
     }
   }

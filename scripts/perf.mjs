@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (n, d) => { const a = args.find((x) => x.startsWith(`--${n}=`)); return a ? a.split('=')[1] : d; };
 const pos = args.filter((x) => !x.startsWith('--'));
-const base = (pos[0] || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (pos[0] || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const label = pos[1] || 'run';
 const THROTTLE = Number(flag('throttle', '4'));
 const SECONDS = Number(flag('seconds', '10'));

@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const base = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const base = (process.argv[2] || 'http://127.0.0.1:8797').replace(/\/$/, '');
 const prefix = process.argv[3] || 'local';
 const outDir = join(root, 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -117,7 +117,7 @@ for (const v of VIEWS) {
     return t.text === u.text && t.cls === u.cls && (!t.shown || !u.shown || (t.x === u.x && t.y === u.y));
   });
   // where bots are has to follow the real status: idle bots are on a break, never at a desk
-  const idleAtDesk = bots.filter((r) => r.name !== 'Marco' && r.state === 'idle' && !r.area).map((r) => r.name);
+  const idleAtDesk = bots.filter((r) => r.name !== 'Marco' && r.state === 'idle' && !r.area && !r.scenery).map((r) => r.name);
   // and the ambient loops have to actually run: some bot's pixels change over 2.5 s
   const ambientBots = bots.filter((r) => r.name !== 'Marco' && (r.area || r.state === 'waiting')).map(scale);
   await page.waitForTimeout(1500);
