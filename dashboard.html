@@ -17,32 +17,47 @@
 <body>
   <a class="skip" href="#panel">Skip to the dashboard</a>
   <header class="top">
-    <div class="brand">
-      <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
-      <div class="brand-text">
-      <p class="wordmark">Serrano Signal</p>
-      <h1>Dashboard</h1>
-      <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
+    <div class="wrap head-row">
+      <div class="brand">
+        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
+        <div class="brand-text">
+          <p class="wordmark">Serrano Signal</p>
+          <h1>Dashboard</h1>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="refresh" class="btn" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
+        <a class="btn" href="/"><span>Office</span></a>
+        <details class="menu" id="menu">
+          <summary class="btn" aria-label="Display and account"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
+          <div class="menu-pop">
+            <p class="label" id="theme-l">Theme</p>
+            <div class="seg" role="group" aria-labelledby="theme-l">
+              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div>
+            <a href="/logout">Sign out</a>
+          </div>
+        </details>
       </div>
     </div>
-    <div class="actions">
-      <div class="seg" role="group" aria-label="Theme">
-        <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
-        <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
-        <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
-      </div>
-      <button id="refresh" class="btn ghost" type="button">Refresh</button>
-      <a class="btn ghost" href="/">Office</a>
-      <a class="link" href="/logout">Sign out</a>
+    <div class="wrap">
+      <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
+      <div id="banner"></div>
     </div>
   </header>
-  <div id="banner"></div>
-  <nav class="tabs-wrap" aria-label="Dashboard sections">
-    <div id="tabs" class="tabs" role="tablist"></div>
-    <label id="test-toggle" class="switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
+  <nav class="nav" aria-label="Dashboard sections">
+    <div class="wrap">
+      <div id="tabs" class="tabs" role="tablist"></div>
+      <label id="test-toggle" class="switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
+    </div>
   </nav>
-  <main id="panel" class="panel-host" role="tabpanel" tabindex="-1"></main>
-  <footer class="foot"><p>Read-only. Shows only what the bots wrote down and synced. Times are Eastern (ET).</p></footer>
+  <main class="wrap">
+    <label id="test-toggle-phone" class="switch switch-phone" hidden><input id="show-test-phone" type="checkbox" /> <span>Show test rows (<span id="test-n-phone">0</span>)</span></label>
+    <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
+  </main>
+  <footer class="wrap"><p class="foot">Read-only. Shows only what the bots wrote down and synced. Times are Eastern (ET).</p></footer>
   <script type="module" src="/src/dashboard/main.ts"></script>
 </body>
 </html>

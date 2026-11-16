@@ -5,13 +5,13 @@
 // LOCAL ONLY (refuses anything but localhost, and port 8787). Reads SITE_PASSWORD from
 // .dev.vars without printing it. Post the fixture first:
 //   node scripts/sync-dashboard.mjs --fixture --post --local-dev-vars
-//   node scripts/shots-1.8.mjs http://127.0.0.1:8797 /workspace/audit/office-1.8
+//   node scripts/shots-1.8.mjs http://127.0.0.1:8797 /tmp/office-shots/1.8.0-review
 import { chromium } from 'playwright';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const base = (process.argv[2] || 'http://127.0.0.1:8797').replace(/\/$/, '');
-const out = process.argv[3] || '/workspace/audit/office-1.8';
+const out = process.argv[3] || '/tmp/office-shots/1.8.0-review';
 const u = new URL(base);
 if (!['127.0.0.1', 'localhost'].includes(u.hostname) || u.port === '8787') { console.error('local only, and not port 8787'); process.exit(1); }
 mkdirSync(out, { recursive: true });

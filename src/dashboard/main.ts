@@ -2,7 +2,7 @@
 // a refresh every minute while the tab is visible. Rendering is in view.ts.
 import './dashboard.css';
 import type { DashboardResponse } from '../dashboard-model';
-import { TABS, exampleBanner, freshness, noData, tabBody, testCount, type TabId, type ViewState } from './view';
+import { TABS, esc, exampleBanner, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
@@ -45,7 +45,14 @@ function tabFromHash(): TabId {
 
 function renderTabs() {
   const nav = $('tabs');
-  nav.innerHTML = TABS.map((t) => `<a role="tab" id="tab-${t.id}" href="#${t.id}" aria-controls="panel" aria-selected="${st.tab === t.id}" tabindex="${st.tab === t.id ? 0 : -1}">${t.label}</a>`).join('');
+  const counts = tabCounts(data?.snapshot ?? null, st.showTest);
+  nav.innerHTML = TABS.map((t) => {
+    const c = counts[t.id];
+    const n = c ? ` <span class="tab-n${c.tone ? ` ${c.tone}` : ''}"><span class="sr-only">(</span>${esc(c.n)}<span class="sr-only">${t.id === 'overview' ? ' need you' : ''})</span></span>` : '';
+    return `<a role="tab" id="tab-${t.id}" href="#${t.id}" aria-controls="panel" aria-selected="${st.tab === t.id}" tabindex="${st.tab === t.id ? 0 : -1}">${t.label}${n}</a>`;
+  }).join('');
+  // keep the active tab in view on phones (the bar scrolls sideways)
+  nav.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
 }
 
 function render(focusPanel = false) {
@@ -57,12 +64,13 @@ function render(focusPanel = false) {
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
   const tc = s ? testCount(s) : 0;
-  const testToggle = $('test-toggle');
-  testToggle.hidden = !tc;
-  $<HTMLInputElement>('show-test').checked = st.showTest;
-  $('test-n').textContent = String(tc);
-  if (!data && !loadError) panel.innerHTML = `<p class="empty">Loading the dashboard…</p>`;
-  else if (!s) panel.innerHTML = loadError ? `<p class="empty">Could not load the dashboard. <button type="button" class="btn" id="retry">Try again</button></p>` : noData();
+  for (const sfx of ['', '-phone']) {
+    $(`test-toggle${sfx}`).hidden = !tc;
+    $<HTMLInputElement>(`show-test${sfx}`).checked = st.showTest;
+    $(`test-n${sfx}`).textContent = String(tc);
+  }
+  if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">Loading the dashboard…</p></div>`;
+  else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">Could not load the dashboard</p><p>The office did not answer. Check the connection, then try again.</p><button type="button" class="btn" id="retry">Try again</button></div>` : noData();
   else panel.innerHTML = tabBody(s, st);
   if (focusPanel) panel.focus({ preventScroll: true });
 }
@@ -104,7 +112,11 @@ panel.addEventListener('change', (e) => {
   const t = e.target as HTMLSelectElement;
   if (t.id === 'week-select') { st.week = t.value; render(); $<HTMLSelectElement>('week-select').focus(); }
 });
-$<HTMLInputElement>('show-test').addEventListener('change', (e) => { st.showTest = (e.target as HTMLInputElement).checked; render(); });
+for (const id of ['show-test', 'show-test-phone']) $<HTMLInputElement>(id).addEventListener('change', (e) => { st.showTest = (e.target as HTMLInputElement).checked; render(); });
+// the display menu closes on Escape and when you click outside it
+const menu = $<HTMLDetailsElement>('menu');
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary')?.focus(); } });
+document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target as Node)) menu.open = false; });
 $('refresh').addEventListener('click', () => void load());
 
 // ---------- data ----------

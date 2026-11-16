@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { parseSnapshot, cleanText, summarize, DASHBOARD_MAX_ROWS } from '../src/dashboard-model.ts';
 import { classifyStatus, latestStatus, parseProspectLog, parseScorecard, buildSnapshot, slug, tidyArea } from './lib/dashboard-parse.mjs';
 import { snapshotFrom } from './sync-dashboard.mjs';
-import { esc, overview, prospects, communications, projects, scorecards, tabBody, exampleBanner, noData, freshness, fmtTime } from '../src/dashboard/view.ts';
+import { COMM_STATUSES } from '../src/dashboard-model.ts';
+import { esc, badge, COMM_TONE, overview, prospects, communications, projects, scorecards, tabBody, exampleBanner, noData, freshness, fmtTime } from '../src/dashboard/view.ts';
 
 let n = 0, fails = 0;
 function t(name, fn) {
@@ -165,10 +166,18 @@ t('the example banner shows only for example data', () => {
   assert.equal(exampleBanner({ ...ex, example: false }), '');
   assert.equal(exampleBanner(null), '');
 });
+t('every message status has one badge tone and keeps its words', () => {
+  const tones = Object.values(COMM_TONE);
+  assert.deepEqual(Object.keys(COMM_TONE), [...COMM_STATUSES]);
+  assert.equal(new Set(tones).size, tones.length, 'five statuses, five tones');
+  assert.match(badge("Awaiting Marco's approval", COMM_TONE["Awaiting Marco's approval"]), /class="badge tone-warn".*Awaiting Marco&#39;s approval/);
+});
 t('overview shows the counts, the needs list and the revenue meter from the scorecard', () => {
   const html = overview(ex, st);
-  assert.match(html, /Awaiting your approval<\/span><span class="kpi-value">1</);
-  assert.match(html, /Follow-ups due<\/span><span class="kpi-value">1</);
+  // Needs you comes first, with its tally, before the numbers at a glance
+  assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="glance-h"'), 'Needs you is the first section');
+  assert.match(html, /1 awaiting your approval</);
+  assert.match(html, /1 follow-up due</);
   assert.match(html, /Example River Florist/);
   assert.match(html, /role="meter"/);
   const none = overview(parseSnapshot(base()).value, st);
