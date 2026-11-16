@@ -107,7 +107,7 @@ export function steer(bodies: readonly CrowdBody[], dt: number): number {
       const ahead = px * a.hx + pz * a.hz;
       const lat = px * rx + pz * rz;
       const alat = lat < 0 ? -lat : lat;
-      if (ahead > 0 && alat < 0.42 && d < 0.46 && (!b.walking || b.rank < a.rank || b.pass <= 0)) close = true;
+      if (b.walking && ahead > 0 && alat < 0.42 && d < 0.46 && (b.rank < a.rank || b.pass <= 0)) close = true;
       if (moving && facing < -0.5) {
         // coming the other way, in or near my lane (or already alongside): keep right
         if (ahead > -GAP && ahead < ONCOMING && alat < GAP + 2 * KEEP_RIGHT) keepRight = KEEP_RIGHT;
