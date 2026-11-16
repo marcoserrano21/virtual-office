@@ -26,6 +26,21 @@ function password() {
   throw new Error('no password available');
 }
 
+/**
+ * Local only: push one test status, so a check sets up its own state instead of relying on
+ * whatever an earlier test left behind. Reads the throwaway STATUS_TOKEN from .dev.vars and
+ * never prints it. Lines say "Local test".
+ */
+async function pushLocal(botId, state, line) {
+  if (!isLocal) return false;
+  const f = join(root, '.dev.vars');
+  const token = existsSync(f) ? readFileSync(f, 'utf8').match(/^STATUS_TOKEN\s*=\s*"?([^"\n]+)"?/m)?.[1] : null;
+  if (!token) return false;
+  const res = await fetch(`${base}/api/status`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ botId, state, line }) });
+  return res.ok;
+}
+const KURAPIKA_ID = 'e7d6687b-842f-4f23-98d1-dfd8018ac6c3';
+
 function diff(a, b, rects, skip = []) {
   const A = PNG.sync.read(a), B = PNG.sync.read(b);
   let full = 0, masked = 0, maskedTotal = 0, maskedNoTv = 0, maskedNoTvTotal = 0;
@@ -435,6 +450,8 @@ for (const v of VIEWS) {
   console.log(`[${v.name}] round 3:`, JSON.stringify({ keyboard: r3.keyboard, noRatings: r3.noRatings, tabs: Object.fromEntries(Object.entries(r3.cards).map(([k2, c]) => [k2, c.tabs.length])) }));
 
   // ---- round 2 UI: feed, filters, search, waiting card, About Me, after hours ----
+  // the waiting card check sets its own state: Kurapika waiting, pushed fresh (local only)
+  const kurapikaSet = await pushLocal(KURAPIKA_ID, 'waiting', 'Local test: spec ready for review');
   await page.evaluate(() => window.__office.focus(0, 0, 1));
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
@@ -476,7 +493,7 @@ for (const v of VIEWS) {
     ask: !!document.querySelector('#card .ask'),
     href: document.querySelector('#card a.btn')?.getAttribute('href') ?? null,
   }));
-  r2.waiting = { ...waitingCard, pass: waitingCard.ask && /^grokbot:\/\/app\/v1\/agent\?id=/.test(waitingCard.href ?? '') };
+  r2.waiting = { ...waitingCard, stateSet: kurapikaSet, pass: waitingCard.ask && /^grokbot:\/\/app\/v1\/agent\?id=/.test(waitingCard.href ?? '') };
   if (!r2.waiting.pass) process.exitCode = 1;
   await shot(page, `${v.name}-11-waiting`);
   await page.click('#card [data-close]');
@@ -571,10 +588,11 @@ for (const v of VIEWS) {
     await page.evaluate(([x, z]) => window.__office.focus(x, z, 0.08), [walker.x, walker.z]);
     await page.waitForTimeout(700);
     await shot(page, `${v.name}-24-handoff-walk`);
+    const t0 = Date.now();
     for (let i = 0; i < 20; i++) {
       await page.waitForTimeout(1500);
       const g = (await page.evaluate(() => window.__office.gathering())).find((g) => g.kind === 'visit');
-      if (!g || !g.walking) { r6.handoffArrived = g || null; break; }
+      if (!g || !g.walking) { r6.handoffArrived = g || null; r6.handoffS = +((Date.now() - t0) / 1000 + 1.9).toFixed(1); break; }
     }
     if (r6.handoffArrived) {
       await page.evaluate(([x, z]) => window.__office.focus(x, z, 0.02), [r6.handoffArrived.x, r6.handoffArrived.z]);
@@ -586,7 +604,7 @@ for (const v of VIEWS) {
   r6.pass = seated >= 4 && !!walker && !!r6.handoffArrived;
   if (!r6.pass) process.exitCode = 1;
   report.results[v.name].withField = r6;
-  console.log(`[${v.name}] with field:`, JSON.stringify({ seated: r6.meeting.filter((g) => !g.walking).length, meetingDraws: r6.meetingDraws, walker: !!walker, arrived: !!r6.handoffArrived, pass: r6.pass }));
+  console.log(`[${v.name}] with field:`, JSON.stringify({ seated: r6.meeting.filter((g) => !g.walking).length, meetingDraws: r6.meetingDraws, walker: !!walker, arrived: !!r6.handoffArrived, handoffS: r6.handoffS ?? null, pass: r6.pass }));
   await page.click('#sim-btn');
   await ctx.close();
 }

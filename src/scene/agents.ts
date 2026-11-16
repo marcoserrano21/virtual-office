@@ -2,8 +2,8 @@ import type * as THREE from 'three';
 import type { BotState, TeamMember } from '../team';
 import { Avatar } from './bot';
 import type { With, Gathering } from '../with';
-import { SEATS, MARCO_SEAT, MEETING_SEATS, visitSpot, handoffSpot, claimBreakSpot, claimOtherBreakSpot, releaseBreakSpot, hasHomeSpot, openFloorAt, pathBetween, type Seat, type BreakSpot, type P } from './layout';
-import { crowdBody, roomOnSegment, type CrowdBody } from './crowd';
+import { SEATS, MARCO_SEAT, MEETING_SEATS, visitSpot, handoffSpot, claimBreakSpot, claimOtherBreakSpot, releaseBreakSpot, hasHomeSpot, openFloorAt, pathBetween, AISLE_A, AISLE_B, type Seat, type BreakSpot, type P } from './layout';
+import { crowdBody, roomOnSegment, steer, type CrowdBody } from './crowd';
 import type { Pose } from './bot';
 
 const SPEED = 1.7;
@@ -70,6 +70,8 @@ export class BotAgent {
   /** Where the walk is along its path. The body is drawn here plus a small sidestep. */
   private rail: P = { x: 0, z: 0 };
   private segFrom: P = { x: 0, z: 0 };
+  /** Waypoints passed on the current walk (for a mid-walk reroute). */
+  private walked: P[] = [];
   /** Current sidestep in world x/z, eased toward the crowd's target so it never jumps. */
   private ox = 0;
   private oz = 0;
@@ -114,6 +116,27 @@ export class BotAgent {
       a.place(a.at);
       a.seatPose();
     }
+  }
+
+  /**
+   * 1.8.0: advance every bot by dt. The walk and the crowd rules run in fixed slices of at
+   * most 1/60 s (up to 8 per frame), so a phone at 20 fps keeps the same personal space as
+   * a desktop at 60; the stride animation still runs once per frame. Returns true while
+   * anyone walks.
+   */
+  static stepAll(agents: readonly BotAgent[], crowd: readonly CrowdBody[], dt: number): boolean {
+    const n = Math.min(8, Math.max(1, Math.ceil(dt * 60 - 1e-6)));
+    const h = dt / n;
+    let walking = false;
+    for (let k = 0; k < n; k++) {
+      let any = false;
+      for (const a of agents) if (a.walking) { any = true; break; }
+      if (any && h > 0) steer(crowd, h);
+      walking = false;
+      const last = k === n - 1;
+      for (const a of agents) if (a.update(h, last ? dt : 0)) walking = true;
+    }
+    return walking;
   }
 
   /** The pose for the break spot the bot is on: Yor greets at the front desk, others stand or relax. */
@@ -249,7 +272,10 @@ export class BotAgent {
       return;
     }
     const go = () => this.goTo(want);
-    if (this.walking || this.spot === 'handoff') this.queued = go;
+    // 1.8.0: a new meeting or visit turns a walk around right away (via the nearest aisle)
+    // instead of finishing the old walk first, so a handoff never waits on a cross-office trip.
+    if (this.walking && !this.timer && (want === 'meeting' || want === 'visit') && this.rerouteStart()) go();
+    else if (this.walking || this.spot === 'handoff') this.queued = go;
     else go();
   }
 
@@ -266,7 +292,7 @@ export class BotAgent {
   }
 
   private goTo(want: Spot) {
-    if (want === this.spot && want !== 'handoff' && (want === 'desk' || want === 'lounge' || this.key === this.peekKey(want))) {
+    if (!this.detour.length && want === this.spot && want !== 'handoff' && (want === 'desk' || want === 'lounge' || this.key === this.peekKey(want))) {
       this.seatPose();
       return;
     }
@@ -277,11 +303,52 @@ export class BotAgent {
     this.walkTo(this.resolve(want));
   }
 
+  /**
+   * Mid-walk: stop the current walk where it is and make the next walk start from an aisle
+   * point, along floor the bot has already walked or was about to walk. Already in the aisle:
+   * from right here. Still leaving a room: on to the aisle first. Already heading into a
+   * room: back out the way it came. Returns false when there is no walk to turn around.
+   */
+  private rerouteStart(): boolean {
+    if (!this.walking || !this.path.length) return false;
+    const aisle = (p: P) => (Math.abs(p.z - AISLE_A) < 1e-3 ? 'A' : Math.abs(p.z - AISLE_B) < 1e-3 ? 'B' : null);
+    const here = { x: this.rail.x, z: this.rail.z };
+    let lead: P[] = [];
+    let pivot: P | null = null;
+    const along = aisle(this.segFrom);
+    if (along && aisle(this.path[0]) === along) pivot = here;
+    else {
+      let back = -1;
+      for (let i = this.walked.length - 1; i >= 0; i--) if (aisle(this.walked[i])) { back = i; break; }
+      if (back >= 0) {
+        lead = this.walked.slice(back + 1).reverse();
+        pivot = this.walked[back];
+      } else {
+        const fwd = this.path.findIndex((p) => aisle(p));
+        if (fwd < 0) return false;
+        lead = this.path.slice(0, fwd);
+        pivot = this.path[fwd];
+      }
+    }
+    // drop the old walk: its target slot (a handoff or visit place) goes back in the pool
+    this.onArrive = null;
+    this.queued = null;
+    this.releaseSlot();
+    this.detour = [...lead, pivot];
+    this.at = { pos: { ...pivot }, facing: 0, seatH: 0, exit: [], aisle: aisle(pivot)! };
+    return true;
+  }
+  /** Leg to walk before the planned path (set by rerouteStart, used once by walkTo). */
+  private detour: P[] = [];
+
   /** Walk to a resolved target, then settle into its pose (or present a handoff and move on). */
   private walkTo(t: Target) {
     const target = t.seat;
     this.avatar.carryFolder(t.spot === 'handoff' || t.spot === 'visit');
-    this.path = pathBetween(this.at, target);
+    const lead = this.detour;
+    this.detour = [];
+    this.path = [...lead, ...pathBetween(this.at, target)].filter((p, i, a) => i === 0 || Math.hypot(p.x - a[i - 1].x, p.z - a[i - 1].z) > 1e-3);
+    this.walked = [];
     this.segFrom = { x: this.rail.x, z: this.rail.z };
     this.walking = true;
     this.body.walking = true;
@@ -353,7 +420,7 @@ export class BotAgent {
    * (body.speed), and the body is drawn on the rail plus an eased sidestep (body.side), so
    * walkers keep their distance and still end exactly on their seat.
    */
-  update(dt: number): boolean {
+  update(dt: number, animDt = dt): boolean {
     const b = this.body;
     if (this.walking && this.path.length) {
       const pos = this.avatar.root.position;
@@ -367,6 +434,7 @@ export class BotAgent {
           rail.x = tgt.x; rail.z = tgt.z;
           budget -= d;
           this.segFrom = this.path.shift()!;
+          this.walked.push(this.segFrom);
         } else {
           rail.x += (dx / d) * budget;
           rail.z += (dz / d) * budget;
@@ -401,7 +469,7 @@ export class BotAgent {
       }
     }
     // the stride slows with the walk, so a bot waiting its turn doesn't moonwalk in place
-    this.avatar.update(this.walking ? dt * Math.max(0.2, b.speed) : dt);
+    if (animDt > 0) this.avatar.update(this.walking ? animDt * Math.max(0.2, b.speed) : animDt);
     return this.walking;
   }
 }

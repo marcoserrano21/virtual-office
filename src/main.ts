@@ -854,13 +854,9 @@ async function boot() {
     lastTick = now;
     t += dt;
     Avatar.advance(dt);
-    let walking = false;
-    for (const a of agents) if (a.walking) { walking = true; break; }
-    // personal space: only computed while someone walks (a still office costs nothing)
-    if (walking && dt > 0) steer(crowd, dt);
-    walking = false;
-    for (const a of agents) if (a.update(dt)) walking = true;
-    return walking;
+    // personal space: only computed while someone walks (a still office costs nothing),
+    // in fixed slices so a slow frame never lets two walkers step through each other
+    return BotAgent.stepAll(agents, crowd, dt);
   };
 
   const frame = (now: number) => {
