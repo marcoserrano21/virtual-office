@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Perf budget check. FAILS (exit 1) when the phone breaks either rule in docs/perf-budget.md:
+// Perf budget check. FAILS (exit 1) when the phone breaks either rule in docs/CURRENT-STATE.md (Perf budget):
 //   - draw calls per phone frame must stay under 100 (max over several views and the simulation)
 //   - phone load with the CPU slowed 4x must finish within 3,000 ms (every run, not just the median)
 // This is a proxy, not a real device: headless Chrome with SwiftShader, a 390x844 phone viewport

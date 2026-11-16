@@ -7,7 +7,7 @@
 // numbers, links, prices quoted to clients, or anything a bot made up. Every row comes
 // from a file a bot or Marco actually wrote; anything unknown stays null and the page
 // says "Unknown". The data lives in the office Durable Object, never in git.
-// Full description: docs/DASHBOARD.md.
+// Full description: docs/CURRENT-STATE.md (Dashboard).
 
 export const DASHBOARD_VERSION = 1;
 /** Largest snapshot the Worker accepts, in bytes. */

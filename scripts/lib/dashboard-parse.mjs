@@ -1,7 +1,7 @@
 // 1.8.0: turn the markdown files the bots write on the box into dashboard rows.
 // Pure: every function takes a file name and its text and returns plain objects, so
 // scripts/test-dashboard.mjs can feed it fictional fixtures. scripts/sync-dashboard.mjs does
-// the file reading. Rules (docs/DASHBOARD.md):
+// the file reading. Rules (docs/CURRENT-STATE.md (Dashboard)):
 //  - Only what a file actually says. No guessing a status: a file without a status line is
 //    "Draft prepared" for a message only if it is clearly a draft, otherwise it is skipped.
 //  - Short fields only: names, areas, a one-line note, statuses, dates. Never message bodies,

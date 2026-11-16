@@ -1,7 +1,7 @@
 // Phase 1: rate limits for the bot push endpoints, kept in the office Durable Object so
 // they hold across every Worker instance. Fixed one-minute windows. Pure: the only import
 // is the roster (itself import free) and the clock is passed in, so scripts/test-freshness.mjs runs it straight from node with
-// an in-memory counter. Limits are documented in docs/SECURITY.md.
+// an in-memory counter. Limits are documented in docs/CURRENT-STATE.md (Security).
 
 import { TEAM, isActiveBot } from '../src/team.ts';
 

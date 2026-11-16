@@ -1,125 +1,294 @@
 # Current state
 
-The one place to check what's live right now. If another doc disagrees with this page, this page wins. Older numbers in the other docs (CHANGELOG, perf-budget, TESTING, case-study, lighthouse) are history, kept so you can see how things changed.
+The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 10, 2026 ET.
+Updated Nov 16, 2026 ET.
 
-## 1.8.0 — on a branch, not deployed (Nov 16, 2026 ET)
+## Live vs candidate
 
-Branch `feature/1.8.0-office-life-dashboard`, opened as a PR. Personal space for walkers, an office already alive after the arrival glide, Yor at the front desk, ambient strolls, the `/dashboard` page and its sync. Not merged or deployed. See CHANGELOG and `docs/DASHBOARD.md`.
+| | Version | Where | Status |
+|---|---|---|---|
+| **Production (live)** | **1.7.4** | master `3be6783`, Cloudflare version `65ac48fe-af90-4587-99a8-7de008346916` | Deployed Nov 9, 2026, 10:11 PM ET. Previous version `5d76096b-4212-40ef-bd40-41a6ca426a6c`. |
+| **Candidate** | **1.8.0** | branch `feature/1.8.0-office-life-dashboard`, PR #6 | **Not merged, not deployed.** Needs Marco's OK for both. |
 
-Production, per the deploy record kept outside this repo: 1.7.4 from master `3be6783`, Cloudflare version `65ac48fe`. That deploy is not written up in this file yet; the 1.7.2 notes below are history.
+1.8.0 is the candidate, not live. Everything this doc says about 1.8.0 (the `/dashboard` page, personal space, ambient strolls, the boot split, the new logo mark) exists only on the branch until Marco approves a merge and a deploy. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 1.7.4.
 
-## 1.7.4 — built, not deployed
+### What is live (1.7.4)
+- The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
+- 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
+- Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
+- Brand: Serrano Signal wordmark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E. The logo slot is empty in 1.7.4.
 
-1.7.4 renames the studio to Serrano Signal and puts the brand colors and Satoshi on the wordmark and the UI chrome. The office is still called Domain Expansion. The logo slot is empty until the owner supplies the file. It is not deployed. Production remains 1.7.2 below. 1.7.3 (the still picture) is also not deployed.
+### What 1.8.0 adds (candidate)
+- **Personal space** for walkers (`src/scene/crowd.ts`) and a frame-rate independent crowd step (`BotAgent.stepAll`, fixed 60 Hz substeps).
+- **Handoffs that arrive.** A bot that gets a visit or meeting while walking turns at the nearest aisle point instead of finishing its walk first. With all 27 bots busy, Yor reaches Lelouch's desk in about 16 s (was never, in a 60 s test).
+- **An office that is already alive** after the arrival glide, Yor at the front desk, ambient strolls (`src/scene/ambient-life.ts`).
+- **`/dashboard`**: Needs you, scorecards, prospects, communications, projects (see "Dashboard" below).
+- **Logo mark and favicons** (from PR #7): the Serrano Signal mark in the office and dashboard headers, the login page and the lobby sign; `favicon.svg`, 32 px PNG, `.ico`, apple-touch icon.
+- **Smaller first load**: a 14.6 kB gzip boot script, the state request starts at once, three.js is its own cached chunk.
+- Screenshots are no longer kept in the repo. Review shots go to `/tmp/office-shots/<topic>/`.
 
-## 1.7.3 — built, not deployed
+## How it works
 
-1.7.3 sharpens the still picture (the framebuffer follows the screen, up to 3x, and drops back while the camera or the people move). It is not deployed. Production remains 1.7.2 below.
+```
+  bots (status.sh / status.mjs)                 browser
+          |  Bearer STATUS_TOKEN                    |  session cookie
+          v                                         v
+  +--------------------------------------------------------------+
+  |                  Cloudflare Worker (worker/index.ts)          |
+  |  /login /logout /api/status /api/usage /api/state /api/waiting|
+  |  /api/dashboard (1.8.0)  /dashboard (1.8.0)  static files      |
+  +-------------------------------+------------------------------+
+                                  | RPC
+                                  v
+                +-----------------------------------+
+                |  Durable Object "OfficeState"     |
+                |  SQLite: status, usage, heartbeat,|
+                |  login_fail, rate, dashboard      |
+                +-----------------------------------+
+                                  ^  every 5 min
+                           Cron trigger (heartbeat)
+```
 
-## 1.7.2 — DEPLOYED (production: Cloudflare version `b650e7aa`, Nov 8, 2026, 3:28 AM ET)
+### Requests
+- Every request goes through the Worker first (`run_worker_first = true`), so the JS, CSS and textures are not reachable without a session.
+- **Public:** `/login`, `/logout`, `/fonts/*` (the login page needs them), the brand mark and favicons (`/brand/*`, `/favicon.*`, `/apple-touch-icon.png`, 1.8.0), `/demo/`, and the bot endpoints, which check the bearer token instead.
+- **Needs a session:** everything else. Pages redirect to `/login`; API calls get a 401.
 
-Production is Cloudflare version `b650e7aa-5601-4769-ba90-e78a390fba6b`, redeployed from master (commit `ad23128`, same app code as `a859abe`) on Nov 8, 2026, 3:28 AM ET (2026-11-08T08:28:24Z) with `npm run deploy` from a clean `git archive`. Previous version: `e20fc3f7-bf55-4c67-815a-c533fea745ea`. PITR reference for this redeploy: 2026-11-08T08:28:18Z. Post-redeploy checks passed: login gate, 11 active / 16 scenery / 28 people, Ayanokoji's CIRO card, About shows 1.7.2, scenery push `403 SCENERY_BOT`, history intact against the pre-deploy backup, 0 console errors.
-
-History: 1.7.2 was first deployed Nov 8, 2026, 1:43 AM ET as Cloudflare version `e20fc3f7-bf55-4c67-815a-c533fea745ea` (previous `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, PITR reference 2026-11-08T06:43:17Z), with `npm run deploy` from a clean `git archive` of commit `a859abe` (PR #3). `wrangler.toml` and secrets were not changed. There is no database migration and no history delete.
-
-Production checks after the e20fc3f7 deploy (headless Chrome, desktop 1280x800 and phone emulation 390x844): 11 active, 16 scenery, 28 people; Ayanokoji's card shows Chief Intelligence & Research Officer, Strategic Intelligence, reports to Lelouch; his status push is accepted and a scenery push still gets `403 SCENERY_BOT`; all 10 stored history rows from the pre-deploy backup are still there; 0 console errors.
-
-What this build changes:
-- Ayanokoji Kiyotaka (`face053e-f02d-42fb-9e76-fdcebee2be8f`, key `ayanokoji`) is active. Same bot id, name, short name, series, look, telescope, and private office. The office was the near-white room with a window seat and one book. Its label is now CIRO, including the rug lettering and the desk field `CIRO Office`.
-- Title: Chief Intelligence & Research Officer (CIRO). Department: Strategic Intelligence. He still reports to Lelouch (`5c1e6083-51ca-4658-a742-e59d384ea663`). Profile copy (about, role, responsibilities, skills) is unchanged.
-- Roster: 11 active bots, 16 scenery bots, 28 people including Marco.
-- His status pushes are accepted. The other 16 scenery bots still get `403 SCENERY_BOT`. He is included in active counts, filters, waiting, health, blocked-on targets, and meeting or handoff checks.
-- Stored rows are left in place. Opening the office does not rewrite them. History pruning is still limited to active bots, with the existing 8-day or 3,000-row rule, and it runs only when a later status change is written. Because he is active, that rule now includes his rows the same way it includes every other active bot. Scenery rows stay outside it.
-- Simulate work stays in the browser and still moves all 27 bots. Counts stay on the active roster.
-
-## 1.7.1 — DEPLOYED (Nov 8, 2026, 12:15 AM ET; replaced by 1.7.2)
-
-1.7.1 is live: Cloudflare version `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, deployed Nov 8, 2026, 12:15 AM ET (2026-11-08T05:15:12Z) with `npm run deploy` from a clean `git archive` of commit `aec490d` (aec490dc937f94df82af71cbbe3fff4206327ca0). Previous production version `1a721235-13d0-4154-892b-e63ca078fb47` (1.7.0, commit `e816e58`, deployed Nov 7, 2026, 11:41 PM ET). Durable Object point-in-time-recovery reference: 2026-11-08T05:14:59Z. An authenticated pre-deploy snapshot was saved and hashed outside the repo. `worker/` and `wrangler.toml` are unchanged from 1.7.0, so no API, storage or migration change.
-
-Production checks after the 83607aaf deploy (headless Chromium, desktop 1440x900 and phone emulation 390x844):
-- VERIFIED: About reads "Version 1.7.1, Last deploy Sun, Nov 8, 12:15 AM ET". Deployed bundles are byte-identical to the archive build.
-- VERIFIED: 28 people rendered, 17 labelled scenery, header "10 bots". `/api/state` returns 10 active bots.
-- VERIFIED: pressing Simulate work puts all 17 scenery bots and all 10 active bots to work and moving; the header stays "10 bots"; no scenery bot enters the needs banner.
-- VERIFIED: during the simulation the page made no requests at all (no POST/PUT to `/api/*`). The only non-GET request in the whole session was the login POST.
-- VERIFIED: stopping the simulation returns scenery to idle and active bots to the same states as before. No page or console errors.
-- NOT VERIFIED live: scenery push `403 SCENERY_BOT` (no status POSTs were made in this round). INFERRED from the unchanged worker code, which returned 403 in the 1.7.0 checks.
-- NOT VERIFIED: real phone (emulation only).
-
-What 1.7.1 changes, in the browser only:
-- Simulate work moves all 27 bots: the 10 active bots and the 17 scenery bots. Desk work, walking, fake meetings, and fake handoffs are visual.
-- The Simulation label stays visible while that loop runs. Stopping it restores real status. Scenery returns to the archival pose.
-- Counts, waiting, filters, banners, health, and blocked-on targets stay active-only while the simulation runs. Scenery poses are not statuses and do not add to those numbers.
-- No fetch, no status push, no worker change. Scenery pushes still get `403 SCENERY_BOT`. Naming a scenery bot in a real `blockedOn`, `meeting`, or `handoff` is still a 400.
-
-## Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET; superseded by 1.7.0 and 1.7.1)
-
-Production deploy of consolidation v3 (Marco approved, directive t86u): Cloudflare version `a920651a-a8a2-45a3-89f2-e8be1257fb22`, deployed Nov 7, 2026, 11:29 PM ET (2026-11-08T04:29:34Z) with `npm run deploy` from a clean `git archive` of commit `004847e` (004847eba3b2e56cc0fd53f92434cd9ba006ba61). Previous production version `7c1228a0-1719-44ea-ab9e-54ed8c94a7ca` (1.6.1). Durable Object point-in-time-recovery reference: 2026-11-08T04:28:38Z (OfficeState is SQLite-backed; Cloudflare keeps 30 days of PITR; the app has no restore endpoint, so using PITR needs a separately approved code change). An authenticated pre-deploy state snapshot was saved and hashed outside the repo. That build still said Version 1.6.1 in About; 1.7.0 adds the scenery card wording and the version bump, and is deployed separately (its version id is recorded in the deploy audit report).
-
-Production checks after the a920651a deploy, with evidence labels:
-- VERIFIED: `/api/state` returns exactly 10 active bots, Levi included; `/api/waiting`, history and today are active-only (waiting went from 3 to 1); the office renders 28 people with 17 labelled scenery; header "10 bots"; Levi's card reads Principal Full-Stack Engineer & QA Captain, reports to Lelouch; a status push as a scenery bot gets `403 SCENERY_BOT` and writes nothing; Killua `blockedOn`/`meeting` naming a scenery bot gets 400 and writes nothing; Killua working/done/idle pushes show correctly in state, history and today; all active history rows from the pre-deploy snapshot are still present; heartbeat cron ran on the new version and stays separate from bot pushes; Live/healthy derives from active pushes only; unauthenticated `/` is a 302 to /login and `/api/state`, `/api/waiting` are 401; no page or console errors on desktop and phone-size headless Chromium; deployed bundles are byte-identical to the archive build.
-- INFERRED: stored scenery status and history rows are preserved (no delete path in code; pruning is scoped to active IDs). They can no longer be read through any API, so this is not directly observed.
-- NOT VERIFIED: waiting thresholds (4h/24h/7 days) cannot be time-tested live; real-phone behavior (phone checks are viewport emulation only); platform routine state, including whether the usage refresh is enabled. The usage reading on the wall board was stale (read Nov 2, 1:07 PM ET) at deploy time and no reading was invented.
-
-Scenery classification is active within the Serrano Signal office application. Platform-level routines and other independent agent activity have not been verified or disabled.
-
-### What the release contains
-
-- Branch `consolidation-v3`, based on `c0b9711` (1.6.1), merged into `master` for 1.7.0.
-- 10 active + 17 scenery = 27 bot entries, plus Marco. All IDs verified against existing profile folders, including sanctioned Levi ID `2647dacd-309c-4dea-b133-d10cf614db2d`. [Full roster](ROSTER.md).
-- Active hierarchy follows Directive v3: Killua/Lelouch → Marco; Levi/Frieren/Senku/Kurapika → Lelouch; Gojo → Frieren; Yor/Jin-Woo → Killua; Clip Bot → Gojo (no dotted duplicate). Killua remains Product.
-- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, and routing. As of 1.7.1 (deployed Nov 8, 2026, 12:15 AM ET) scenery does take part in the in-browser simulation; that motion is not a status. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
-- Compatible Phase 1.2 canonical identity lookups and integrity tests were adapted, not merged wholesale. Older Clip Bot→Will assumptions were superseded. Yuta’s scenery profile copy was deliberately not rewritten.
-- Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
-- Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](SECURITY.md).
-- Final local verification: 192/192 unit, 48/48 contrast, 19/19 API (:8798), 16/16 focused browser, 38/38 existing browser pass flags; typecheck/build pass. Final budget: max sampled 64 draws; office worst 2326 ms, demo worst 2388 ms. Initial demo load failure is retained in TESTING.
-- Pre-deploy verification was local/offline, on isolated ports 8797 and 8798 (see TESTING). Production checks are listed above with their labels; local results are not production proof.
-- Routine pausing and profile-file consolidation are separate workstreams, not proven by this repo’s scenery field.
-
-## Previous live baseline: 1.6.1 (verified Nov 2, superseded by the Nov 7 deploy)
-| | |
-|---|---|
-| Version | 1.6.1 (Phase 1.1: feed trust gaps closed) |
-| Cloudflare version id | 7c1228a0-1719-44ea-ab9e-54ed8c94a7ca |
-| Deployed | Nov 2, 2026, 5:32 PM ET (`npm run deploy`) |
-| Commit | 0ab3800 on `master` (merge of `phase1.1-gaps` at f2085e6, with `--no-ff`; a docs-only commit after it fills in this page) |
-| Tags | `v1.6.1` on 0ab3800 (this release), `v1.6.0` on 19ba28e (the rollback point; 1.6.0's deployed code was built from c83734b and 19ba28e adds docs only) |
-| Live URL | https://virtual-office.marcoserrano.workers.dev (password protected; only `/demo` is public, on sample data) |
-| Previous release | 1.6.0, deployed Nov 2, 2026, 4:50 PM ET, Cloudflare version 046f4b5d-de5d-462b-90b9-4df5907500c6, commit c83734b (tag `v1.6.0`) |
-
-Checked on the live site right after the deploy: `/` with no session is a 302 to `/login`, `/api/state` says 401 without a session and 200 with one (26 bots), the About panel says Version 1.6.1 and Last deploy Mon, Nov 2, 5:32 PM ET, `GET /api/waiting` says 401 without auth and 200 with the bearer token (`Cache-Control: private, no-store`, `Vary: Cookie, Authorization`), a `POST` to `/api/waiting` is a 405 with `Allow: GET`, and a status push for Marco's id is a 403 (stores nothing). The Live pill says "Last fetched" with a time in ET, and no break text appears on the page or in the shipped script. No other statuses were pushed.
-
-## What 1.6.1 changed
-- No made-up break text on cards, and no walk to break spots after a failed first poll.
-- The Live pill says when the page last fetched the state, apart from when a bot last pushed.
-- Loading, can't reach the feed with nothing loaded, and can't reach the feed showing the last known state are three separate states.
-- A malformed time counts as unknown, never fresh or working.
-- Marco kept all six items that rode along in 1.6.0 (Nov 2). The list is in `/workspace/audit/phase1.1-out-of-scope.md`, outside the repo.
-
-## Endpoints (since 1.6.0)
-- `GET /api/waiting`: read only, bearer token or session. Who's waiting on Marco, oldest first, with age and level. Any other method is a 405. The waiting-on-Marco routine is live and reads it, so changing or removing it breaks that routine.
-- `POST /api/status` takes `blocked` with `blockedOn:<botId>`, gives Marco's id a 403, and is limited to 30 a minute per bot (429 with `Retry-After`). No office-wide cap.
-- `POST /api/usage` is limited to 10 a minute.
-- `/api/state` is GET only (405 with `Allow: GET` otherwise).
-
-## Latest perf numbers
-Source: `npm run test:budget -- https://virtual-office.marcoserrano.workers.dev`, run against the live 1.6.1 site on Nov 2, 2026, about 5:33 PM ET. One run, it passed (exit 0). It's a phone proxy, not a real phone: headless Chrome with software WebGL (SwiftShader), 390 x 844 at 3x, CPU slowed 4x, real network from my machine to Cloudflare. Draw calls are sampled on `/demo/`.
-
-| | Rule | Measured |
+### Endpoints
+| Endpoint | Auth | What it does |
 |---|---|---|
-| Most draw calls in a phone view | under 100 | 65 (overview) |
-| Office load (Sign in to office on screen), 3 runs | 3,000 ms or less each | 2,797 / 2,237 / 2,339 ms |
-| Demo load (cold), 3 runs | 3,000 ms or less each | 2,587 / 2,291 / 2,298 ms |
+| `POST /api/status` | Bearer `STATUS_TOKEN` | A bot's status push (contract below). 30 a minute per bot. |
+| `POST /api/usage` | Bearer | A usage reading for the wall board. 10 a minute. |
+| `GET /api/state` | Session | The operational snapshot: active bots, history, today lists, usage, heartbeat, server `now`. |
+| `GET /api/waiting` | Bearer or session | Who's waiting on Marco, oldest first: `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, level 0/1/2 for fresh / past 4 h / past 24 h. Read only, `Cache-Control: private, no-store`, `Vary: Cookie, Authorization`. The live waiting-on-Marco routine reads it. |
+| `POST /api/dashboard` | Bearer (1.8.0) | Replaces the dashboard snapshot. 415 not JSON, 413 over 256 KB, 400 invalid with the reason, 429 over 6 a minute. |
+| `GET /api/dashboard` | Session only (1.8.0) | `{ now, snapshot, receivedAt }`, `snapshot` null until the first sync. |
+| `GET /dashboard` | Session (1.8.0) | The dashboard page. Not in `/demo`. |
 
-Heads up: the worst load this run is the office at 2,797 ms, 203 ms under the line. The 1.6.0 live run had 62 draws and a worst load of 2,884 ms (demo). Earlier perf numbers in the other docs come from local runs unless they say live.
+`/api/state` and `/api/waiting` are GET only (405 with `Allow: GET` otherwise).
 
-## Tests for 1.6.1
-On the branch and again on `master` after the merge: `npm run typecheck` and `npm run build` pass; `npm run test:unit` passes (deploy stamp, `with` 33 of 33, `safeNext` 37 of 37, freshness 50 of 50, status view 19 of 19, `scripts/test-phase11.mjs` 19 of 19); `npm run test:contrast` passes (48 of 48); `scripts/test-local-api.mjs` 17 of 17 against a local `wrangler dev` on port 8797 with a fresh state folder. Screenshots of the 1.6.1 UI are `screenshots/p11-*` (local, before the release) and `screenshots/live161-*` (live, after it). They are not committed.
+### Data (one Durable Object)
+- `status`: one row per bot: state, line, `with`, `updated_at`, `since_` (when the current state began; a push in the same state keeps it).
+- `usage`: the latest reading. `heartbeat`: last cron tick. `login_fail`: failed logins per IP. `rate`: push counts per key per one-minute window, cleared after 10 minutes.
+- History: active bots keep 8 days / 3,000 rows. Scenery rows are kept, excluded from operational reads and exempt from pruning.
+- `dashboard` (1.8.0): one row, the latest snapshot JSON and when it arrived.
+- Only known bot ids from `src/team.ts` are accepted. Stored relationships are rechecked on read, so a reference to scenery can't start a meeting or handoff or name a blocked target.
 
-## Roster facts for the historical live 1.6.1 baseline
-- Marco plus 26 bots (Clip Bot is new in 1.6.0, in Design, reporting to Will with a dotted line to Gojo). The roster lives in `src/team.ts`.
-- Marco is the top. He's the only entry with no manager (`reportsTo: null`), on purpose.
-- Lelouch (CEO) and Killua (Lead Bot and Workforce Coordinator) report to Marco. The other C-suite report to Lelouch.
-- Kafka Hibino (Demo Builder) reports to Chrome, the CTO (fixed in 1.5.1, it was blank before). So Chrome has two direct reports: Fern and Kafka. Kafka's handoff chain is Chrome, Lelouch, Marco.
-- Handoffs (the `with` field) only go to a manager in the sender's own chain. The Worker rejects anything else with a 400.
+### Front end
+- Three.js scene built by Vite into `dist/`, served as Worker assets. 1.8.0 entry is `src/boot.ts` (stylesheet, first `/api/state` request, early summary line), which then loads `src/main.ts` and the `three` chunk; both are preloaded from the HTML so they download in parallel.
+- Polls `/api/state` every 15 s. Ages use the server clock (`officeNow`), not the browser clock.
+- Quality tier from `src/perf.ts` (cores, memory, a quick frame check); it only steps down. Draws on demand: smooth frames only while the camera or a bot moves, slow ticks otherwise, nothing when hidden.
+- No real-time shadows. Static furniture is merged at load (`src/scene/bake.ts`); bots are instanced (`src/scene/bodies.ts`).
+- Who sits where in meetings and visits is one pure function, `planGatherings` in `src/with.ts`, sorted by bot id, so every viewer sees the same thing.
+- `/demo` is the same app built with `--mode demo` on `src/demo-data.ts`: never calls the API, no real bot ids, "Sample data. Not live." banner.
+- The simulation (`src/sim.ts`, "Simulate work" or `?simulate=1`) plays a fake busy day in the browser only and is labeled the whole time.
+
+### Code map
+| Path | What it is |
+|---|---|
+| `src/team.ts` | The roster: names, titles, departments, reporting lines, looks, bot ids, active vs scenery. Source of truth for the Worker and the page. |
+| `src/boot.ts`, `src/main.ts` | Entry (1.8.0) and the app: renderer, camera, polling, picking, simulation. |
+| `src/scene/` | Room, layout, bots, agents (walking), crowd, ambient life, textures, materials, screens, lighting. |
+| `src/ui.ts`, `src/ui/hud.ts` | Name tags, profile card, header summary; feed, filters, search, settings, help, About, screen-reader list. |
+| `src/freshness.ts`, `src/status-view.ts`, `src/with.ts` | Freshness thresholds, summary and needs lists, the `with` parser and gathering planner. Pure and unit tested. |
+| `src/copy.ts` | User-facing copy. `src/brand-mark.ts` the logo mark (1.8.0). |
+| `src/dashboard/`, `dashboard.html`, `src/dashboard-model.ts` | The dashboard page and its data model (1.8.0). |
+| `worker/` | Router and headers (`index.ts`), login page, session crypto, the Durable Object (`office-state.ts`), rate limits. |
+| `scripts/` | Status and usage push scripts, the dashboard sync, tests, perf and screenshot harnesses. |
+
+## Bot status contract
+
+This is what every active bot follows.
+
+```
+POST {OFFICE_URL}/api/status
+Authorization: Bearer {OFFICE_STATUS_TOKEN}
+Content-Type: application/json
+
+{ "botId": "<id from src/team.ts>", "state": "working", "line": "Drafting the weekly recap" }
+```
+
+Easiest way: `scripts/status.sh <botId> <state> "<line>" ["<with>"]` or `node scripts/status.mjs ...`. Both read `OFFICE_URL` and `OFFICE_STATUS_TOKEN` from the environment or `~/.config/virtual-office/env` and pass the token to curl on stdin.
+
+| Field | Rules |
+|---|---|
+| `botId` | An active bot in `src/team.ts`. Unknown: 400. Scenery: `403 SCENERY_BOT`. Marco: 403 (his status is never pushed). |
+| `state` | `working`, `waiting` (on Marco), `blocked` (on another bot), `error`, `done`, `idle`. |
+| `line` | Optional plain text, 60 characters max. No secrets, links or private details. Shown as text, never HTML. |
+| `with` | Optional. `meeting:<id>,<id>` (up to 5 other bots, each must name you back), `handoff:<id>` (one manager in your own reporting chain), or `blockedOn:<id>` (only with `blocked`, and `blocked` needs it; not yourself or Marco). Ids only, 300 characters max. The next push without it ends the meeting, handoff or block. |
+
+Body: a JSON object under 2 KB. Responses: 200 saved (echoes it with `updatedAt`), 400 bad body/bot/state/`with`, 401 bad token, 403 Marco or scenery, 429 over 30 a minute with `Retry-After`.
+
+| State | Send it when | What the office shows |
+|---|---|---|
+| `working` | You start a task, then about hourly on long jobs. | At its desk. After 2 h without a push: "Working (no update in 2+ hr)", back to the lounge. |
+| `waiting` | You need Marco to answer or approve. | At its desk with "waiting on Marco, 5 hr", in the Needs you banner, oldest first. Flagged past 4 h, red past 24 h. Never stale, but no push in 7 days is "No recent update", so resend hourly. |
+| `blocked` | Stuck on another bot. | At its desk with "blocked on <name>". The card says "not on you". |
+| `error` | Something broke and you stopped. | Red marker, top of the list and banner until a newer push. |
+| `done` | You finished. | Walks a folder to Marco's office (only if under 2 min old when seen), then the lounge. Counts for today (midnight to midnight ET). To finish a new task, send `working` first. |
+| `idle` | Nothing going on. | On a break in the lounge, cafe or library. |
+
+Meetings: bots sit at the Meeting Room table only when at least two are `working`, fresh, and name each other; mutual links chain into one group; six chairs, biggest group first, a group that doesn't fit stays at its desks. Handoffs: the bot walks to the manager's desk and stands there (three visitors per desk; no visits to a host in a meeting); a `done` with a handoff is a short walk over and back.
+
+Rules for bots: use your own id, never post for another bot, don't name bots you aren't working with, don't loop (a 429 means you are looping, so stop), and if the script fails keep working and mention it. Never print the token. List order in the office: error (newest first), waiting (oldest first), blocked, stale, working, done today, the rest. Thresholds live in `src/freshness.ts`; reasons in [decisions/0003-status-freshness.md](decisions/0003-status-freshness.md).
+
+Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With no reading it says "No reading yet". The header's "Live" badge counts bot status pushes only (not the heartbeat): "Live, last update Xm ago", "Feed quiet since ..." after 2 h, "Can't reach the feed" when the API fails.
+
+## Dashboard (1.8.0, candidate)
+
+`/dashboard` is a second page behind the same password. It shows what the bots already write down on the box, read only. Nothing on it sends, approves or changes anything.
+
+- **Overview:** "Needs you" first (messages awaiting Marco's approval, follow-ups due, approved but not sent), then At a glance (revenue, prospects in play, messages sent, open projects), then the weekly funnel.
+- **Scorecards, Prospects, Communications, Projects** tabs. Communications use exactly the five statuses: Draft prepared, Awaiting Marco's approval, Approved, Sent, Follow-up required. Statuses are always words plus a shape, never color only.
+- Phone first: segmented sticky tab bar, cards with a label per field. From 720 px: underline tabs and real tables with sticky headers. Light, dark and auto themes; high contrast (`prefers-contrast: more`, 7:1) and forced colors; reduced motion; full keyboard use. Times in ET; refreshes every minute while visible. Colors are checked by `npm run test:contrast`.
+
+### Rules
+- **No invented data.** Every row comes from a file a bot wrote. Missing numbers show as unknown, never 0. With nothing synced the page says "No dashboard data yet". Example rows appear only when the snapshot is flagged `example`, with an **Example data** banner on every tab.
+- **No private data in git.** The snapshot lives only in the Durable Object. The repo holds code and fictional fixtures (`scripts/fixtures/dashboard-example.json`, `scripts/fixtures/dashboard-briefs/`, every name marked EXAMPLE or TEST / FICTIONAL).
+- **Short fields only.** Names, areas, dates, statuses, a one-line note. Never message bodies. Links, emails and phone numbers are stripped twice (parser and Worker, `cleanText`). No street addresses.
+- **Test rows stay separate.** Anything from `briefs/simulation/` or headed TEST / FICTIONAL is `test: true`, never counted, hidden until "Show test rows".
+
+### Data model
+`src/dashboard-model.ts` is the single source of truth for the Worker, the page and the sync script.
+
+```
+DashboardSnapshot {
+  version: 1
+  generatedAt: ms
+  example: boolean                  // true only for the fictional fixture
+  scorecards: Scorecard[]           // newest week first, id = week (YYYY-MM-DD)
+  prospects: Prospect[]             // id, name, area, status, found, by, note, confidence, test, source
+  communications: Communication[]   // id, title, who, channel, status, updated, by, test, source
+  projects: Project[]               // id, title, client, stage, updated, value, test, source
+}
+```
+
+- Ids: lowercase letters, digits and dashes, unique per list.
+- Prospect status: New, In review, Recommended, Outreach drafted, Contacted, Not a fit, Dropped. Project stage: Scoping, Proposal, Proposal sent, Active, Delivered, Paused, Closed.
+- Limits: 256 KB per snapshot, 300 rows per list. Unknown keys are dropped; bad values are refused with the row and field.
+
+### Sync
+```sh
+node scripts/sync-dashboard.mjs                 # read /workspace/briefs, print counts only
+node scripts/sync-dashboard.mjs --print         # also print the snapshot JSON
+node scripts/sync-dashboard.mjs --out /tmp/dashboard.json   # save outside the repo (refuses a repo path)
+node scripts/sync-dashboard.mjs --fixture --post --local-dev-vars   # fictional fixture to a local server
+node scripts/sync-dashboard.mjs --post --remote # production: needs Marco's OK the first time
+```
+- Reads `OFFICE_URL` / `OFFICE_STATUS_TOKEN` like the status scripts and never prints the token. `--post` alone only talks to localhost; anything else needs `--remote`. `--local-dev-vars` uses the throwaway token in `.dev.vars`. `--briefs` and `--scorecards` change the folders (defaults `/workspace/briefs`, `/workspace/briefs/scorecards`).
+- Nothing runs it on a schedule. Production has never been synced.
+
+| List | Files | How |
+|---|---|---|
+| Scorecards | `briefs/scorecards/*.md` (one per week, format in `/workspace/strategy/weekly-scorecard-format.md`) or `*.json` in the Scorecard shape | Numbered funnel lines like `1 Prospects identified 4 / 6`, or table rows. `unknown` stays unknown. |
+| Prospects | `briefs/prospects/*prospect brief*`, `*weekly-prospect-brief*.md`, `recommended-log.md` | Merged by business name; the furthest stage wins, an EXCLUDED line always wins. A message makes it Outreach drafted, or Contacted once Sent. |
+| Communications | `briefs/prospects/*outreach*`, `*reply*`, `*review*`, same under `briefs/simulation/` | The latest status line wins. Negations ("Nothing sent") never count as sent. |
+| Projects | `<date>-<name>-scope.md` with `-proposal.md` or `-proposal-reply.md` | Proposal sent only when the proposal message says Sent. Value unknown unless a file states it. |
+
+## Security
+- Three secrets, set with `wrangler secret put`, never in a file in this repo: `SITE_PASSWORD`, `SESSION_SECRET`, `STATUS_TOKEN`. Local dev uses throwaway values in the gitignored `.dev.vars`. On the box, `OFFICE_URL` and `OFFICE_STATUS_TOKEN` live in `~/.config/virtual-office/env` (chmod 600). A missing secret makes the Worker answer 503 rather than run open.
+- Login: constant-time compare, same-origin POST only, 10 failures per IP in 15 min locks that IP for the window, HMAC-signed HttpOnly SameSite=Lax cookie (Secure on https) for 7 days, nonce for the login page's inline script.
+- Bot endpoints: bearer token, constant-time compare, active ids only, validation before the rate limit is counted. Limits are kept in the Durable Object so they hold across Worker instances; there is no office-wide cap.
+- Headers: strict CSP (self only), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` (not `no-referrer`, which made Chrome send `Origin: null` and broke the login check), locked-down `Permissions-Policy`, HSTS.
+- **Known gaps:** one shared bot token, so a holder can impersonate any active bot (not Marco or scenery) and read `/api/waiting`; scenery rejection is membership validation, not identity. No 2FA. Per-bot tokens are the next security step.
+
+## Roster
+`src/team.ts` is the source of truth; `scripts/test-roster.mjs` (part of `test:unit`) checks it. 27 bots plus Marco. Marco owns the roster; Killua maintains it. Scenery reporting lines are archival, not handoff targets. Active direct-report and collaborator lists exclude scenery.
+
+| Bot | Class | Bot id | Reports to | Placement |
+|---|---|---|---|---|
+| Lelouch vi Britannia | Active | `5c1e6083-51ca-4658-a742-e59d384ea663` | Marco | CEO Office |
+| Senku Ishigami | Active | `85b4a122-4d20-495d-a348-bcddaa0ac3cc` | Lelouch | CFO Office |
+| Erwin Smith | Scenery | `4977c314-8069-418b-89c5-a5224c97b75d` | Lelouch | COO Office |
+| Denji | Scenery | `7ec2b757-80c6-4261-8642-49d54957b383` | Lelouch | CMO Office |
+| Chrome | Scenery | `f8886aaf-d993-4821-b114-f287cc7b7dea` | Lelouch | CTO Office |
+| Frieren | Active | `86cffb9c-e754-467c-818c-855e5b04ead7` | Lelouch | CDO Office |
+| Armin Arlert | Scenery | `ff9222b8-fce0-48b9-a3a5-e59050bbf7c9` | Lelouch | CAO Office |
+| Tenya Iida | Scenery | `b2df8216-ffe8-478e-88da-554a04f58db6` | Lelouch | CCO Office |
+| Ayanokoji Kiyotaka | Active | `face053e-f02d-42fb-9e76-fdcebee2be8f` | Lelouch | CIRO Office |
+| Yuta Okkotsu | Scenery | `57e245aa-6c12-48d3-8a92-8c53f9ed92b5` | Lelouch | CAIO Office |
+| Killua | Active | `7ddeb788-b1b2-4903-8730-18960736eaa5` | Marco | Killua Office |
+| Kurapika | Active | `e7d6687b-842f-4f23-98d1-dfd8018ac6c3` | Lelouch | Product |
+| Nami | Scenery | `9d221e68-159f-4e6c-bc5a-3692669e60df` | Lelouch | Clients |
+| Yor Forger | Active | `b4a94468-c129-4fe9-9058-188a8dc095ed` | Killua | Clients |
+| Momo Ayase | Scenery | `9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0` | Denji | Marketing |
+| Nobara Kugisaki | Scenery | `4e62b9d3-3633-44b7-9920-d815be7793c5` | Denji | Marketing |
+| Izuku Midoriya | Scenery | `6de33074-cad5-47b9-8f9a-e0d50d8f4ef0` | Erwin | Operations |
+| Mitsuri Kanroji | Scenery | `c7e9eec1-0a91-4a46-b395-b022cbf47ab0` | Denji | Marketing |
+| Sung Jin-Woo | Active | `9ebf2250-94ba-49f3-ac3a-4ee24ccfab7d` | Killua | Bot Lab |
+| Hange Zoë | Scenery | `32dccb3e-716d-4691-bfb4-14c99f3e3cf8` | Denji | Scoop Station |
+| Fern | Scenery | `9a0beac9-176c-4652-b57b-5699eab0d92e` | Chrome | Engineering |
+| Kafka Hibino | Scenery | `9d0a0ff6-fa91-40c9-8ae3-b3d0e1fde785` | Chrome | Engineering |
+| Nanami Kento | Scenery | `c90ac185-c85a-40f3-983b-ae5fd36546d2` | Frieren | Design |
+| Will Serfort | Scenery | `67a18f63-4726-428c-a366-d189241362d5` | Frieren | Design |
+| Gojo Satoru | Active | `b46a36d2-0fed-45a0-9fad-a1ee55478c8a` | Frieren | Design |
+| Clip Bot | Active | `d950075f-4c90-4536-9dca-b4f8f7652817` | Gojo | Design |
+| Levi Ackerman | Active | `2647dacd-309c-4dea-b133-d10cf614db2d` | Lelouch | Engineering |
+
+Scenery classification is inside the office app only. It does not pause chats or platform routines, and nothing here claims scenery routines have stopped.
+
+## Design
+- **Brand:** Serrano Signal. Satoshi (ITF Free Font License, self-hosted, `public/fonts/`; no 600, semibold uses Medium). Terracotta #D85A38 for marks, dots and rules; #B14A2E for terracotta text on light backgrounds (5.00:1 on #F7F6F3); charcoal #141416; off-white #F7F6F3. The office's oak room palette is separate (`src/scene/materials.ts`, [decisions/0001](decisions/0001-palette-and-layout-140.md)).
+- **Room:** warm studio after hours. Moderate wood, plants and living walls, strong color kept small (reasons and sources in decision 0001 and the 1.4.0 changelog). C-suite offices with glass fronts along the back wall, the open floor in pods by department, shared rooms (lobby, cafe, Meeting Room, Library, lounge), Marco's glass corner office.
+- **Motion:** ambient motion is never status. Reduce motion stops all loops and glides. Idle tags never move.
+- **UI:** name tags are real page elements with the true status in their label; tags take turns so none overlap; the profile card is a side panel on desktop and a full-height sheet on phones; every UI text pair is AA or better (`npm run test:contrast`). Empty and error states say what is true ("No update yet", "Can't reach the office feed. Retrying.") rather than showing everyone idle.
+- **Figma:** [Domain Expansion design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office) (design system, wireframes, roster). It is behind the code: it still has Source fonts, the old names and no 1.7.4 brand colors. The code is the source of truth.
+
+## Perf budget
+Two hard rules for the office on a phone: **loads in 3 s or less** and **under 100 draw calls a frame**. A new feature fits or something else comes out. Accessibility wins when it conflicts with speed.
+
+- `npm run test:budget` (`scripts/budget.mjs`) fails when either breaks: draws sampled in nine phone views, and three office plus three demo loads with the CPU slowed 4x, every run at or under 3,000 ms. It is a proxy (headless Chrome, SwiftShader, 390 x 844 at 3x), not a phone.
+- Quality tiers (`src/perf.ts`): a phone with 4 cores or fewer, or 4 GB or less, starts on **low** (1.0 pixel ratio while moving, no antialiasing, 30 fps cap, no ambient loops, 512 px art). High and medium use 1.5 and 1.25 while moving; all tiers sharpen up to 3x the screen while still. The frame monitor steps down a tier if busy frames average under about 30 fps. `?tier=low` forces it.
+- How to stay inside it: merge new furniture into the shared meshes, put bots in the instanced meshes, put art on the one art atlas, and run the budget before and after anything that needs its own draw call.
+- Latest numbers: 1.7.4 offline local run, 66 draws, office loads 2,373 / 2,395 / 2,372 ms (CHANGELOG). 1.8.0 numbers are in the 1.8.0 changelog entry.
+
+## Run it locally
+```sh
+npm install
+# throwaway values only; .dev.vars is gitignored
+printf 'SITE_PASSWORD=pick-anything-local\nSESSION_SECRET=any-long-random-string\nSTATUS_TOKEN=another-random-string\n' > .dev.vars
+npm run build
+npx wrangler dev --port 8797 --ip 127.0.0.1 --test-scheduled --persist-to .tmp/wrangler-local
+BASE=http://127.0.0.1:8797 npm run seed:local     # a few test statuses, localhost only
+```
+Open http://127.0.0.1:8797. The scripts default to 8797. Don't use 8787 when another office may be running there. Test the cron with `curl "http://127.0.0.1:8797/__scheduled?cron=*/5+*+*+*+*"`.
+
+## Test
+| Command | What it checks |
+|---|---|
+| `npm run typecheck` | Front end and Worker. |
+| `npm run build` | Office, dashboard and `/demo`. |
+| `npm run test:unit` | Deploy stamp, `with` parser and planner, safe redirects, freshness, status view, phase 1.1, roster, consolidation, brand mark and favicons, crowd, handoff walk (60 Hz and 20 Hz), dashboard model, parsers and view. No server. Run the TS tests through the npm scripts; they need `scripts/lib/ts-hooks.mjs`. |
+| `npm run test:contrast` | Every UI text pair in the office and dashboard, light, dark and high contrast. |
+| `BASE=... node scripts/test-local-api.mjs` | Auth, validation, rate limits, freshness, waiting. Needs a **fresh** state folder and `wrangler dev --test-scheduled`; on a used state 3 tests fail. |
+| `BASE=... npm run test:dashboard-api` | Dashboard auth, limits and read-back. Localhost only, refuses 8787. |
+| `npm run test:budget [url]` | The perf budget. Local by default; with the live URL it reads `OFFICE_SITE_PASSWORD` from the environment and only runs the simulation on `/demo/`. |
+| `node scripts/screenshots.mjs [base] [prefix]` | The full browser suite, desktop 1440 x 900 and phone 390 x 844: login, overview, cards, simulation, idle diff, tag overlap, lettering, taps, gestures, full turn, panel fit, feed, filters, search, waiting, demo, offices, arrival, meetings and the handoff walk. Writes shots and `<prefix>-report.json` to `/tmp/office-shots/<prefix>/` (override with `SHOTS_DIR`) and exits non-zero on any failure. Known harness issue: the phone orbit-270 tap can hang under SwiftShader; it hangs on master too. |
+| `node scripts/shots-1.8.mjs [base] [dir]` | 1.8.0 review shots (dashboard and office, light, dark, high contrast), default `/tmp/office-shots/1.8.0-review`. |
+| `node scripts/perf.mjs`, `node scripts/profile-load.mjs [base] --view=desktop\|phone --runs=3 [--net=slow4g]` | Frame rate and CPU; time from Sign in to the office showing, with startup marks. |
+| `npm run lighthouse` | Lighthouse on the local office and demo. Reports go to `docs/lighthouse/` with the cookie scrubbed. |
+
+`?perf=fixed` turns off the automatic step-down and exposes the read-mostly test hook `window.__office` so shots are repeatable. Screenshots and previews never go in the repo: they go to `/tmp/office-shots/<topic>/`, and `screenshots/` is gitignored.
+
+Idle checks in the suite: tags must not move between two shots 1 s apart, idle bots must be on a break and not at a desk, the ambient loops must actually move, and with Reduce motion idle bots and tags must be pixel-still.
+
+## Deploy (needs Marco's OK)
+1. Merge the approved PR to master. Deploy from a clean `git archive` of that commit, after `npm ci`, typecheck, unit tests and build.
+2. Record the current version (`npx wrangler deployments list`) and a PITR reference time, and back up `/api/state` and `/api/waiting`.
+3. With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exported in the shell (never in a file): `npm run deploy`. It builds the office and `/demo`, stamps the deploy time for the About panel, and runs `wrangler deploy`.
+4. Secrets only when they change, piped so they never land in a file or history: `printf '%s' "$OFFICE_SITE_PASSWORD" | npx wrangler secret put SITE_PASSWORD`, `openssl rand -hex 32 | tr -d '\n' | npx wrangler secret put SESSION_SECRET`. A new `STATUS_TOKEN` goes straight into `~/.config/virtual-office/env` on every bot machine. A new `SESSION_SECRET` logs everyone out.
+5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
+
+## Roll back (needs Marco's OK)
+- Code: `npx wrangler rollback <previous version id>`. For the live 1.7.4 that is `5d76096b-4212-40ef-bd40-41a6ca426a6c`. After a 1.8.0 deploy it would be `65ac48fe-af90-4587-99a8-7de008346916`.
+- Data: rollbacks don't touch the Durable Object. 1.8.0 adds one `dashboard` table; older code ignores it. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy.
+- Then rerun the checks in step 5 and record it in CHANGELOG.
+
+## Open items
+- 1.8.0 is waiting on Marco's review, merge and deploy.
+- The dashboard has no scorecard files yet (`/workspace/briefs/scorecards/`), and no scheduled sync; a sync routine needs Marco's approval.
+- Per-bot tokens; a ping when a bot has waited a long time; usage readings on a schedule; the Figma file is behind the code.
+- Old worktrees on the box (`/home/box/vo-p0docs`, `vo-p12`, `vo-v3`) can be cleaned up with Marco's OK.
+
+The docs this file replaced in 1.8.0 (ARCHITECTURE, WORKFLOWS, BOT-STATUS-RULE, SECURITY, TESTING, perf-budget, DASHBOARD, ROSTER, DESIGN, UI-UX, FEATURES, COMPONENTS, FIGMA, WIREFRAMES, BLUEPRINT, PERSONAS, PHASES, TIMELINE, STRATEGY, MARKETING, RECOMMENDATIONS and docs/README) are in git history: `git show f9209e6:docs/<NAME>.md`.

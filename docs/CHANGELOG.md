@@ -1,21 +1,30 @@
 # Changelog
 
-## 1.8.0, Nov 16, 2026 (not deployed, PR only)
+Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`.
 
-Personal space on the floor, an office that is already alive when you arrive, Yor at the front desk, and a dashboard page for scorecards, prospects, messages and projects. Not deployed.
+## 1.8.0, Nov 16, 2026 (candidate: PR #6, not merged, not deployed)
+
+Personal space on the floor, handoffs that arrive, an office that is already alive when you arrive, Yor at the front desk, the logo mark, a smaller first load, and a dashboard page for scorecards, prospects, messages and projects. Production stays 1.7.4.
 
 ### Added
-- **Personal space** (`src/scene/crowd.ts`). Every walker has a 0.3 m body and keeps a 0.6 m gap. Oncoming walkers keep right, a walker going the same way follows instead of passing through, at crossings whoever is already in the lane goes first, and a walker dodges and slows around anyone standing still. If someone waits too long, they get to pass. Visit and handoff spots are staggered rows, so a queue never stacks people on one spot. Pure functions, about 2 µs a frame for 28 people in node on this box (well under 0.01 ms), and it only runs while someone walks.
-- **Arrival.** After the Serrano Signal glide (now 3 s with a smoother ease), about half the scenery bots are at their desks with the busy pose and a dim screen, the rest are on break spread over the lounge, the cafe and the new library standing spots. Active bots still go wherever their real status puts them: work at a desk, idle on a break. Nothing about status is invented.
+- **Personal space** (`src/scene/crowd.ts`). Every walker has a 0.3 m body and keeps a 0.6 m gap. Oncoming walkers keep right, a walker going the same way follows instead of passing through, at crossings whoever is already in the lane goes first, and a walker dodges and slows around anyone standing still. If someone waits too long, they get to pass. Visit and handoff spots are staggered rows, so a queue never stacks people on one spot. Pure functions, about 2 µs a frame for 28 people in node on this box, and it only runs while someone walks.
+- **Arrival.** After the Serrano Signal glide (now 3 s with a smoother ease), about half the scenery bots are at their desks with the busy pose and a dim screen, the rest are on break spread over the lounge, the cafe and the new library standing spots. Active bots still go wherever their real status puts them. Nothing about status is invented.
 - **Yor at the front desk.** Her home break spot is the reception desk, facing the doors, with a small greeting wave. Real work still sends her to her Clients desk.
-- **Ambient strolls** (`src/scene/ambient-life.ts`). Every 9 to 20 s on desktop (22 to 45 s on a phone), one idle or scenery bot walks to another break spot. At most two walkers at a time (one on a phone). Off with reduced motion, the low quality tier, the simulation, the intro and a hidden tab. Motion only: no status, tag or count changes.
-- **Dashboard** at `/dashboard` (see `docs/DASHBOARD.md`). Overview, Scorecards, Prospects, Communications, Projects. Phone-first, light, dark and high contrast. Data comes from `scripts/sync-dashboard.mjs`, which reads the briefs on the box and posts a cleaned snapshot to the new `POST /api/dashboard` (bearer token), stored in the Durable Object, never in git. Empty state when nothing is synced; an Example data banner for the fictional fixture.
+- **Ambient strolls** (`src/scene/ambient-life.ts`). Every 9 to 20 s on desktop (22 to 45 s on a phone), one idle or scenery bot walks to another break spot. At most two walkers at a time (one on a phone). Off with reduced motion, the low quality tier, the simulation, the intro and a hidden tab. Motion only.
+- **Dashboard** at `/dashboard` (see CURRENT-STATE, "Dashboard"). Needs you first, then At a glance and the funnel; Scorecards, Prospects, Communications, Projects tabs. Data comes from `scripts/sync-dashboard.mjs`, which posts a cleaned snapshot to the new `POST /api/dashboard` (bearer token), stored in the Durable Object, never in git. Empty state when nothing is synced; an Example data banner for the fictional fixture.
+- **Logo mark and favicons** (merged from PR #7, `fix/logo-favicon`): the redrawn Serrano Signal mark (`src/brand-mark.ts`, `public/brand/`) in the office and dashboard headers, the login page and the lobby sign; `favicon.svg`, `favicon-32x32.png`, `favicon.ico`, `apple-touch-icon.png`, public with a one-day cache. `scripts/test-brand.mjs` (42 checks).
 - **High contrast for the office**: `prefers-contrast: more` and `forced-colors` rules in `src/style.css`. A Dashboard link in the toolbar (hidden in `/demo`).
-- Tests: `scripts/test-crowd.mjs` (19), `scripts/test-dashboard.mjs` (20), `scripts/test-dashboard-api.mjs` (12, local only), dashboard pairs in `scripts/contrast.mjs`.
+- Tests: `scripts/test-crowd.mjs`, `scripts/test-handoff-walk.mjs` (new, a node harness with a fake clock and the real simulation), `scripts/test-dashboard.mjs` (21), `scripts/test-dashboard-api.mjs` (local only), dashboard pairs in `scripts/contrast.mjs`. `scripts/profile-load.mjs --net=slow4g`.
+
+### Fixed
+- **The handoff walk.** A visit that arrived while a bot was walking waited for the whole walk (and the 2.4 s handoff presentation) to finish, and the crowd step depended on the frame rate. Now the bot turns at the nearest aisle point and goes straight to the visit spot, and the crowd runs in fixed 60 Hz substeps (`BotAgent.stepAll`). With all 27 bots busy (node harness, 60 Hz): Yor arrives at Lelouch's desk in 16.3 s (before: she never settled within 60 s), 25 of 3,361 frames have an overlap (0.7%, before 221 of 6,212), closest gap 0.28 m (before 0.13 m). Same at 30, 20 and 10 Hz (14.2 to 16.4 s). In the browser suite the with-field walk takes about 22 s (was 43.7 s).
+- The waiting-card check in `scripts/screenshots.mjs` sets Kurapika's waiting status itself instead of relying on state left by an earlier run.
 
 ### Changed
+- **Dashboard redesign.** Token-based spacing and type scale in Satoshi, the brand palette (terracotta text #B14A2E by day), one card, table and badge style, tabular numbers, real empty states, a sticky tab bar (segmented on phones), sticky table headers on desktop. Light, dark, high contrast and forced colors kept; AA contrast; keyboard and reduced motion.
+- **First load split.** `src/boot.ts` is the new entry: the stylesheet, the first `/api/state` request and the header summary, in a 40.07 kB (14.61 kB gzip) script. The scene (`main`, 159.93 kB / 59.23 kB gzip) and three.js (580.95 kB / 144.97 kB gzip, its own long-cached chunk) are preloaded from the HTML and load in parallel. Before: one 779.77 kB (217.52 kB gzip) script. Phone with slow-4G throttling: the page is interactive (DOMContentLoaded) at about 770 ms instead of 1,660 ms, the real summary line shows at about 950 ms (before: only once the 3D office was up, about 2,300 ms), and the office is on screen at about 2,200 ms instead of 2,310 ms. Total bytes are the same.
+- **Docs.** 22 overlapping docs were merged into CURRENT-STATE.md and this file. README is a short pointer.
 - Local test scripts default to port 8797 instead of 8787.
-- `.gitignore` keeps new screenshot runs out of git.
 - Version 1.8.0.
 
 ## 1.7.4, Nov 10, 2026 (not deployed)
@@ -548,3 +557,374 @@ First version.
 - Phone view cut off the sides. The camera now looks down the long side of the office on phones.
 - Bots walked too slowly on slow machines because each frame's step was capped. Now they keep real time.
 - Usage board made bigger so it reads from the overview.
+
+---
+
+# Records moved here in 1.8.0
+
+These are the dated deploy, verification, perf and test records that used to live in CURRENT-STATE.md, perf-budget.md and TESTING.md. They are history, copied as they were. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0 (still in git history before that commit); new runs write to `/tmp/office-shots/`.
+
+## Deploy and verification records (from CURRENT-STATE.md)
+
+### 1.7.4 — built, not deployed
+
+1.7.4 renames the studio to Serrano Signal and puts the brand colors and Satoshi on the wordmark and the UI chrome. The office is still called Domain Expansion. The logo slot is empty until the owner supplies the file. It is not deployed. Production remains 1.7.2 below. 1.7.3 (the still picture) is also not deployed.
+
+### 1.7.3 — built, not deployed
+
+1.7.3 sharpens the still picture (the framebuffer follows the screen, up to 3x, and drops back while the camera or the people move). It is not deployed. Production remains 1.7.2 below.
+
+### 1.7.2 — DEPLOYED (production: Cloudflare version `b650e7aa`, Nov 8, 2026, 3:28 AM ET)
+
+Production is Cloudflare version `b650e7aa-5601-4769-ba90-e78a390fba6b`, redeployed from master (commit `ad23128`, same app code as `a859abe`) on Nov 8, 2026, 3:28 AM ET (2026-11-08T08:28:24Z) with `npm run deploy` from a clean `git archive`. Previous version: `e20fc3f7-bf55-4c67-815a-c533fea745ea`. PITR reference for this redeploy: 2026-11-08T08:28:18Z. Post-redeploy checks passed: login gate, 11 active / 16 scenery / 28 people, Ayanokoji's CIRO card, About shows 1.7.2, scenery push `403 SCENERY_BOT`, history intact against the pre-deploy backup, 0 console errors.
+
+History: 1.7.2 was first deployed Nov 8, 2026, 1:43 AM ET as Cloudflare version `e20fc3f7-bf55-4c67-815a-c533fea745ea` (previous `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, PITR reference 2026-11-08T06:43:17Z), with `npm run deploy` from a clean `git archive` of commit `a859abe` (PR #3). `wrangler.toml` and secrets were not changed. There is no database migration and no history delete.
+
+Production checks after the e20fc3f7 deploy (headless Chrome, desktop 1280x800 and phone emulation 390x844): 11 active, 16 scenery, 28 people; Ayanokoji's card shows Chief Intelligence & Research Officer, Strategic Intelligence, reports to Lelouch; his status push is accepted and a scenery push still gets `403 SCENERY_BOT`; all 10 stored history rows from the pre-deploy backup are still there; 0 console errors.
+
+What this build changes:
+- Ayanokoji Kiyotaka (`face053e-f02d-42fb-9e76-fdcebee2be8f`, key `ayanokoji`) is active. Same bot id, name, short name, series, look, telescope, and private office. The office was the near-white room with a window seat and one book. Its label is now CIRO, including the rug lettering and the desk field `CIRO Office`.
+- Title: Chief Intelligence & Research Officer (CIRO). Department: Strategic Intelligence. He still reports to Lelouch (`5c1e6083-51ca-4658-a742-e59d384ea663`). Profile copy (about, role, responsibilities, skills) is unchanged.
+- Roster: 11 active bots, 16 scenery bots, 28 people including Marco.
+- His status pushes are accepted. The other 16 scenery bots still get `403 SCENERY_BOT`. He is included in active counts, filters, waiting, health, blocked-on targets, and meeting or handoff checks.
+- Stored rows are left in place. Opening the office does not rewrite them. History pruning is still limited to active bots, with the existing 8-day or 3,000-row rule, and it runs only when a later status change is written. Because he is active, that rule now includes his rows the same way it includes every other active bot. Scenery rows stay outside it.
+- Simulate work stays in the browser and still moves all 27 bots. Counts stay on the active roster.
+
+### 1.7.1 — DEPLOYED (Nov 8, 2026, 12:15 AM ET; replaced by 1.7.2)
+
+1.7.1 is live: Cloudflare version `83607aaf-d3e5-45f1-86e4-a5f4b1e9d5e9`, deployed Nov 8, 2026, 12:15 AM ET (2026-11-08T05:15:12Z) with `npm run deploy` from a clean `git archive` of commit `aec490d` (aec490dc937f94df82af71cbbe3fff4206327ca0). Previous production version `1a721235-13d0-4154-892b-e63ca078fb47` (1.7.0, commit `e816e58`, deployed Nov 7, 2026, 11:41 PM ET). Durable Object point-in-time-recovery reference: 2026-11-08T05:14:59Z. An authenticated pre-deploy snapshot was saved and hashed outside the repo. `worker/` and `wrangler.toml` are unchanged from 1.7.0, so no API, storage or migration change.
+
+Production checks after the 83607aaf deploy (headless Chromium, desktop 1440x900 and phone emulation 390x844):
+- VERIFIED: About reads "Version 1.7.1, Last deploy Sun, Nov 8, 12:15 AM ET". Deployed bundles are byte-identical to the archive build.
+- VERIFIED: 28 people rendered, 17 labelled scenery, header "10 bots". `/api/state` returns 10 active bots.
+- VERIFIED: pressing Simulate work puts all 17 scenery bots and all 10 active bots to work and moving; the header stays "10 bots"; no scenery bot enters the needs banner.
+- VERIFIED: during the simulation the page made no requests at all (no POST/PUT to `/api/*`). The only non-GET request in the whole session was the login POST.
+- VERIFIED: stopping the simulation returns scenery to idle and active bots to the same states as before. No page or console errors.
+- NOT VERIFIED live: scenery push `403 SCENERY_BOT` (no status POSTs were made in this round). INFERRED from the unchanged worker code, which returned 403 in the 1.7.0 checks.
+- NOT VERIFIED: real phone (emulation only).
+
+What 1.7.1 changes, in the browser only:
+- Simulate work moves all 27 bots: the 10 active bots and the 17 scenery bots. Desk work, walking, fake meetings, and fake handoffs are visual.
+- The Simulation label stays visible while that loop runs. Stopping it restores real status. Scenery returns to the archival pose.
+- Counts, waiting, filters, banners, health, and blocked-on targets stay active-only while the simulation runs. Scenery poses are not statuses and do not add to those numbers.
+- No fetch, no status push, no worker change. Scenery pushes still get `403 SCENERY_BOT`. Naming a scenery bot in a real `blockedOn`, `meeting`, or `handoff` is still a 400.
+
+### Consolidation v3 — DEPLOYED (Nov 7, 2026, 11:29 PM ET; superseded by 1.7.0 and 1.7.1)
+
+Production deploy of consolidation v3 (Marco approved, directive t86u): Cloudflare version `a920651a-a8a2-45a3-89f2-e8be1257fb22`, deployed Nov 7, 2026, 11:29 PM ET (2026-11-08T04:29:34Z) with `npm run deploy` from a clean `git archive` of commit `004847e` (004847eba3b2e56cc0fd53f92434cd9ba006ba61). Previous production version `7c1228a0-1719-44ea-ab9e-54ed8c94a7ca` (1.6.1). Durable Object point-in-time-recovery reference: 2026-11-08T04:28:38Z (OfficeState is SQLite-backed; Cloudflare keeps 30 days of PITR; the app has no restore endpoint, so using PITR needs a separately approved code change). An authenticated pre-deploy state snapshot was saved and hashed outside the repo. That build still said Version 1.6.1 in About; 1.7.0 adds the scenery card wording and the version bump, and is deployed separately (its version id is recorded in the deploy audit report).
+
+Production checks after the a920651a deploy, with evidence labels:
+- VERIFIED: `/api/state` returns exactly 10 active bots, Levi included; `/api/waiting`, history and today are active-only (waiting went from 3 to 1); the office renders 28 people with 17 labelled scenery; header "10 bots"; Levi's card reads Principal Full-Stack Engineer & QA Captain, reports to Lelouch; a status push as a scenery bot gets `403 SCENERY_BOT` and writes nothing; Killua `blockedOn`/`meeting` naming a scenery bot gets 400 and writes nothing; Killua working/done/idle pushes show correctly in state, history and today; all active history rows from the pre-deploy snapshot are still present; heartbeat cron ran on the new version and stays separate from bot pushes; Live/healthy derives from active pushes only; unauthenticated `/` is a 302 to /login and `/api/state`, `/api/waiting` are 401; no page or console errors on desktop and phone-size headless Chromium; deployed bundles are byte-identical to the archive build.
+- INFERRED: stored scenery status and history rows are preserved (no delete path in code; pruning is scoped to active IDs). They can no longer be read through any API, so this is not directly observed.
+- NOT VERIFIED: waiting thresholds (4h/24h/7 days) cannot be time-tested live; real-phone behavior (phone checks are viewport emulation only); platform routine state, including whether the usage refresh is enabled. The usage reading on the wall board was stale (read Nov 2, 1:07 PM ET) at deploy time and no reading was invented.
+
+Scenery classification is active within the Serrano Signal office application. Platform-level routines and other independent agent activity have not been verified or disabled.
+
+#### What the release contains
+
+- Branch `consolidation-v3`, based on `c0b9711` (1.6.1), merged into `master` for 1.7.0.
+- 10 active + 17 scenery = 27 bot entries, plus Marco. All IDs verified against existing profile folders, including sanctioned Levi ID `2647dacd-309c-4dea-b133-d10cf614db2d`. [Full roster](CURRENT-STATE.md#roster).
+- Active hierarchy follows Directive v3: Killua/Lelouch → Marco; Levi/Frieren/Senku/Kurapika → Lelouch; Gojo → Frieren; Yor/Jin-Woo → Killua; Clip Bot → Gojo (no dotted duplicate). Killua remains Product.
+- All scenery stays rendered/searchable; archival reports-to and copy remain. Scenery is excluded from operational snapshots, waiting, banners, health, active counts/filters, and routing. As of 1.7.1 (deployed Nov 8, 2026, 12:15 AM ET) scenery does take part in the in-browser simulation; that motion is not a status. New pushes receive `403 SCENERY_BOT`. No migration deletes scenery data; existing active-history retention remains.
+- Compatible Phase 1.2 canonical identity lookups and integrity tests were adapted, not merged wholesale. Older Clip Bot→Will assumptions were superseded. Yuta’s scenery profile copy was deliberately not rewritten.
+- Status lifecycle code is unchanged: working stale >2h; waiting flagged 4h/red 24h; errors urgent until replaced; done by ET date; >7 days quiet for applicable non-errors. Heartbeat/usage remain separate from work updates.
+- Known security limitation: the shared status token can still impersonate another eligible active bot. Scenery rejection does not fix that. Per-bot credentials are future work; auth architecture unchanged. [Security](CURRENT-STATE.md#security).
+- Final local verification: 192/192 unit, 48/48 contrast, 19/19 API (:8798), 16/16 focused browser, 38/38 existing browser pass flags; typecheck/build pass. Final budget: max sampled 64 draws; office worst 2326 ms, demo worst 2388 ms. Initial demo load failure is retained in TESTING.
+- Pre-deploy verification was local/offline, on isolated ports 8797 and 8798 (see TESTING). Production checks are listed above with their labels; local results are not production proof.
+- Routine pausing and profile-file consolidation are separate workstreams, not proven by this repo’s scenery field.
+
+### Previous live baseline: 1.6.1 (verified Nov 2, superseded by the Nov 7 deploy)
+| | |
+|---|---|
+| Version | 1.6.1 (Phase 1.1: feed trust gaps closed) |
+| Cloudflare version id | 7c1228a0-1719-44ea-ab9e-54ed8c94a7ca |
+| Deployed | Nov 2, 2026, 5:32 PM ET (`npm run deploy`) |
+| Commit | 0ab3800 on `master` (merge of `phase1.1-gaps` at f2085e6, with `--no-ff`; a docs-only commit after it fills in this page) |
+| Tags | `v1.6.1` on 0ab3800 (this release), `v1.6.0` on 19ba28e (the rollback point; 1.6.0's deployed code was built from c83734b and 19ba28e adds docs only) |
+| Live URL | https://virtual-office.marcoserrano.workers.dev (password protected; only `/demo` is public, on sample data) |
+| Previous release | 1.6.0, deployed Nov 2, 2026, 4:50 PM ET, Cloudflare version 046f4b5d-de5d-462b-90b9-4df5907500c6, commit c83734b (tag `v1.6.0`) |
+
+Checked on the live site right after the deploy: `/` with no session is a 302 to `/login`, `/api/state` says 401 without a session and 200 with one (26 bots), the About panel says Version 1.6.1 and Last deploy Mon, Nov 2, 5:32 PM ET, `GET /api/waiting` says 401 without auth and 200 with the bearer token (`Cache-Control: private, no-store`, `Vary: Cookie, Authorization`), a `POST` to `/api/waiting` is a 405 with `Allow: GET`, and a status push for Marco's id is a 403 (stores nothing). The Live pill says "Last fetched" with a time in ET, and no break text appears on the page or in the shipped script. No other statuses were pushed.
+
+### What 1.6.1 changed
+- No made-up break text on cards, and no walk to break spots after a failed first poll.
+- The Live pill says when the page last fetched the state, apart from when a bot last pushed.
+- Loading, can't reach the feed with nothing loaded, and can't reach the feed showing the last known state are three separate states.
+- A malformed time counts as unknown, never fresh or working.
+- Marco kept all six items that rode along in 1.6.0 (Nov 2). The list is in `/workspace/audit/phase1.1-out-of-scope.md`, outside the repo.
+
+### Endpoints (since 1.6.0)
+- `GET /api/waiting`: read only, bearer token or session. Who's waiting on Marco, oldest first, with age and level. Any other method is a 405. The waiting-on-Marco routine is live and reads it, so changing or removing it breaks that routine.
+- `POST /api/status` takes `blocked` with `blockedOn:<botId>`, gives Marco's id a 403, and is limited to 30 a minute per bot (429 with `Retry-After`). No office-wide cap.
+- `POST /api/usage` is limited to 10 a minute.
+- `/api/state` is GET only (405 with `Allow: GET` otherwise).
+
+### Latest perf numbers
+Source: `npm run test:budget -- https://virtual-office.marcoserrano.workers.dev`, run against the live 1.6.1 site on Nov 2, 2026, about 5:33 PM ET. One run, it passed (exit 0). It's a phone proxy, not a real phone: headless Chrome with software WebGL (SwiftShader), 390 x 844 at 3x, CPU slowed 4x, real network from my machine to Cloudflare. Draw calls are sampled on `/demo/`.
+
+| | Rule | Measured |
+|---|---|---|
+| Most draw calls in a phone view | under 100 | 65 (overview) |
+| Office load (Sign in to office on screen), 3 runs | 3,000 ms or less each | 2,797 / 2,237 / 2,339 ms |
+| Demo load (cold), 3 runs | 3,000 ms or less each | 2,587 / 2,291 / 2,298 ms |
+
+Heads up: the worst load this run is the office at 2,797 ms, 203 ms under the line. The 1.6.0 live run had 62 draws and a worst load of 2,884 ms (demo). Earlier perf numbers in the other docs come from local runs unless they say live.
+
+### Tests for 1.6.1
+On the branch and again on `master` after the merge: `npm run typecheck` and `npm run build` pass; `npm run test:unit` passes (deploy stamp, `with` 33 of 33, `safeNext` 37 of 37, freshness 50 of 50, status view 19 of 19, `scripts/test-phase11.mjs` 19 of 19); `npm run test:contrast` passes (48 of 48); `scripts/test-local-api.mjs` 17 of 17 against a local `wrangler dev` on port 8797 with a fresh state folder. Screenshots of the 1.6.1 UI are `screenshots/p11-*` (local, before the release) and `screenshots/live161-*` (live, after it). They are not committed.
+
+### Roster facts for the historical live 1.6.1 baseline
+- Marco plus 26 bots (Clip Bot is new in 1.6.0, in Design, reporting to Will with a dotted line to Gojo). The roster lives in `src/team.ts`.
+- Marco is the top. He's the only entry with no manager (`reportsTo: null`), on purpose.
+- Lelouch (CEO) and Killua (Lead Bot and Workforce Coordinator) report to Marco. The other C-suite report to Lelouch.
+- Kafka Hibino (Demo Builder) reports to Chrome, the CTO (fixed in 1.5.1, it was blank before). So Chrome has two direct reports: Fern and Kafka. Kafka's handoff chain is Chrome, Lelouch, Marco.
+- Handoffs (the `with` field) only go to a manager in the sender's own chain. The Worker rejects anything else with a 400.
+
+
+## Perf measurements by release (from perf-budget.md)
+
+### Where 1.3.0 stands (measured Oct 30, 2026)
+| | Rule | 1.2.0 (round 2) | 1.3.0 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 74 (72 in the overview) | 57 (57 in the overview) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 1,826, 1,922, 1,989 ms | 1,865, 1,885, 1,921 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 1,856, 1,901, 1,884 ms | 1,830, 1,916, 2,007 ms |
+
+Both versions pass. The 1.2.0 column is the round 2 commit run through the same check. 1.3.0 has 2 more bots, 10 offices and a bigger floor and still uses fewer draw calls with load in the same range, because the extra stuff was paid for (see the CHANGELOG for what came out).
+
+### Where 1.3.1 stands (measured Oct 30, 2026)
+The machine was slower today than when I measured 1.3.0 above, so I ran 1.3.0 (ff7dfaf) and 1.3.1 back to back, three rounds each.
+
+| | Rule | 1.3.0, same machine today | 1.3.1 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 57 | 66 (start view), 52 to 63 turned around |
+| Office load, phone, 4x CPU, worst of 3 | 3,000 ms or less | 2,289 / 2,283 / 2,931 ms | 2,494 / 2,514 / 2,489 ms |
+| Demo load, phone, 4x CPU, worst of 3 | 3,000 ms or less | 2,391 / 2,622 / 2,325 ms | 2,418 / 2,519 / 2,542 ms |
+
+Both pass. 1.3.1 costs 9 draw calls for the folding walls and its office load is a bit slower (details in the CHANGELOG). That's the next thing to pay back.
+
+### Where 1.4.0 stands (measured Oct 30, 2026, local preview)
+| | Rule | 1.3.1, same machine today | 1.4.0 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 66 | 64 (overview 64, open floor 56, C-suite 33, lounge 45, Killua's office 39, Meeting Room 42, Library 41, turned 180 degrees 57, simulation 64) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,935 / 2,100 / 2,005 ms | 2,479 / 2,129 / 2,091 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,567 / 1,733 / 1,783 ms | 2,269 / 2,204 / 2,323 ms |
+
+Both pass. The new interior (Killua's office, the new rooms, 16 series paintings plus two feature pieces, three living walls) was paid for by merging all the art and living walls into one texture and one draw call, simpler sofas, and fewer small props (the full list of cuts is in the CHANGELOG). The budget check now samples nine views instead of five: overview, open floor, C-suite row, lounge, Killua's office, Meeting Room, Library, turned 180 degrees, and the simulation.
+
+### Where 1.5.0 stands (measured Nov 1, 2026 on local `wrangler dev`, before the deploy; 1.5.0 was deployed the same day)
+| | Rule | 1.4.0 | 1.5.0 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 64 | 60 (overview 60, open floor 48, C-suite 31, lounge 47, Killua's office 33, Meeting Room 44, Library 41, turned 180 degrees 53, simulation 60) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,479 / 2,129 / 2,091 ms | 2,404 / 2,474 / 2,452 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,269 / 2,204 / 2,323 ms | 2,472 / 2,547 / 2,456 ms |
+
+Both pass. The lobby costs one draw call (the door glass) and the ten offices' props bake into existing calls, so the phone overview went down from 64 to 60. Up close the lobby is 44 to 47 calls, the main door 38 or 39, and each office 23 to 32. Two earlier runs the same day: one passed (office 2,280 / 2,449 / 2,352 ms, demo 2,352 / 2,263 / 2,470 ms), and the first failed with a worst office load of 3,320 ms. Both earlier runs had an old headless Chrome from a stuck screenshot run still using about half a CPU in the background, so they measured a loaded machine; the table is from a clean rerun. Loads are 100 to 300 ms slower than 1.4.0 on this proxy (the bigger art atlas and the lobby). That's the next thing to pay back.
+
+### Where 1.5.1 stands, live (measured Nov 2, 2026, 2:48 PM to 2:49 PM ET, on the real site)
+First run against the live site instead of local `wrangler dev`: `npm run test:budget -- https://virtual-office.marcoserrano.workers.dev`, run right after the 1.5.1 deploy (Cloudflare version 179c8145-a3c7-4085-97ba-e4e717e80a59). No stray headless Chrome was running before it started. Same proxy as above (headless Chrome, SwiftShader, 390 x 844 at 3x, CPU slowed 4x), but the network is the real one from my machine to Cloudflare, not localhost. The office runs log in with the real password. The draw call views are sampled on `/demo/` like always, so they use sample data, and the simulation there never talks to the API. One run, exit code 0.
+
+| | Rule | 1.5.1 live |
+|---|---|---|
+| Most draw calls in a phone view | under 100 | 64 (overview 64, open floor 48, C-suite 31, lounge 47, Killua's office 33, Meeting Room 44, Library 41, turned 180 degrees 53, simulation 60) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,896 / 2,669 / 2,524 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,400 / 2,852 / 2,799 ms |
+
+Both pass, but the worst office load (2,896 ms) is only 104 ms under the line. Loads are slower than the local 1.5.0 numbers above, which makes sense since this one goes over the real network. The overview read 64 draw calls here vs 60 in the local 1.5.0 run; 1.5.1 doesn't change any 3D code, so I haven't pinned down why yet. Worth a look on the next run. Still well under 100.
+
+### Where 1.7.4 stands (measured Nov 10, 2026, offline, local `wrangler dev`, not deployed)
+
+Same proxy as the automated check: headless Chrome, SwiftShader, 390 x 844 at 3x, CPU slowed 4x, local network. 1.7.3 is master `a13dcc3`, measured first on this machine. 1.7.4 was measured after, same command (`npm run test:budget` against `http://127.0.0.1:8787`, 3 runs). These are not live-site numbers and not a real phone.
+
+| | Rule | 1.7.3, this machine | 1.7.4 |
+|---|---|---|---|
+| Most draw calls in a phone view | under 100 | 62 (overview 62, open floor 49, C-suite 30, lounge 52, Killua's office 31, Meeting Room 46, Library 42, turned 180 degrees 55, simulation 61) | 66 (overview 66, open floor 49, C-suite 30, lounge 52, Killua's office 31, Meeting Room 46, Library 42, turned 180 degrees 55, simulation 61) |
+| Office load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,809 / 2,414 / 2,417 ms | 2,373 / 2,395 / 2,372 ms |
+| Demo load, phone, 4x CPU, 3 runs | 3,000 ms or less | 2,558 / 2,452 / 2,488 ms | 2,463 / 2,194 / 2,609 ms |
+
+Both pass. The rename does not add a mesh. The lobby sign is still painted into the one art atlas. The overview sample read 66 draws after and 62 before. A second look at the 1.7.4 overview, three frames in a row, also read 66. Vite's office JS was 772.02 kB (gzip 214.68 kB) before and 772.05 kB (gzip 214.59 kB) after. CSS was 29.04 kB (gzip 6.67 kB) before and 29.25 kB (gzip 6.66 kB) after. The three self-hosted font files grew from 52,896 bytes to 76,440 bytes.
+
+
+## Screenshot suite results by release (from TESTING.md)
+
+1.6.1 results, Nov 2, 2026, about 5:20 to 5:34 PM ET: typecheck, build, `npm run test:unit` (deploy stamp, `with` 33/33, `safeNext` 37/37, freshness 50/50, status view 19/19, phase 1.1 19/19), `npm run test:contrast` (48/48) and `scripts/test-local-api.mjs` (17/17 on a local `wrangler dev`, port 8797, fresh state) all passed on the branch, then again on `master` after the merge. Live checks and the live budget run are in `docs/CURRENT-STATE.md`.
+
+1.6.0 results, Nov 2, 2026, about 4:45 to 4:52 PM ET: after Marco's calls (waiting gets "No recent update" after 7 days, office-wide cap dropped), typecheck, build, `npm run test:unit` (deploy stamp, `with` 33/33, `safeNext` 37/37, freshness 50/50, status view 19/19), `npm run test:contrast` and `scripts/test-local-api.mjs` (14/14 on a local `wrangler dev`, port 8797, fresh state) all passed on the branch, then again on `master` after the merge and after folding in PR #1. Live checks and the live budget run are in `docs/CURRENT-STATE.md`.
+
+Local results from Nov 2, 2026, about 4:35 PM ET, branch `phase1-status-freshness` after Armin's and Chrome's review fixes and the R1 backfill fix (not deployed, local only): typecheck and build pass. `npm run test:unit` passes: deploy stamp pass, `with` 33 of 33, `scripts/test-freshness.mjs` 47 of 47 (adds DST midnights, the exact 4h and 24h lines, future timestamps, since keep and reset, the Live badge at exactly 2h, the roster-sized office cap with 25 bots at 30 plus a quiet bot and a noisy bot's 31st, the read-side Marco filter, the PRAGMA check and the `since_` backfill from the start of the current run in history) and `scripts/test-status-view.mjs` 19 of 19 (chips by kind, the "No update" chip, no counts when the feed failed, summary, needs ordering and ties, clock skew, `withoutLeads`). `npm run test:contrast` passes. Against a local `wrangler dev` on 127.0.0.1:8797 with a fresh state folder, `scripts/test-local-api.mjs` passed 14 of 14 (adds blocked without blockedOn is a 400, a new state resets since, `/api/waiting` cache headers, 405 with `Allow: GET` on the read endpoints, and 25 bots x 30 in one minute with the quiet bot getting a 200 and the noisy bot's 31st a 429). Migration check on a temp port and folder: on master's code Denji pushed waiting then a waiting keepalive, and Kurapika went waiting, working, waiting, then a keepalive. Starting this branch on the same folder, `/api/waiting` gave Denji's first push and Kurapika's second waiting push as `since`, not the keepalives, and a keepalive after the upgrade kept it. Screenshots retaken: `screenshots/p1-*`, plus `p1-local-*-5-filter-chips` (chips read Working 2, Waiting 2, Blocked 1, Error 0, Idle 0, No update 21 on the seeded local office). Budget (local, `npm run test:budget -- http://127.0.0.1:8797`, the headless proxy, not a real phone): BUDGET OK, max 62 draws per phone frame (< 100), office loads 2526, 2451, 2176 ms and demo loads 2272, 1986, 2217 ms with the CPU at 4x, worst 2526 ms (<= 3000).
+
+Results from Nov 2, 2026, 1.5.1 (deployed 2:48 PM ET as Cloudflare version 179c8145-a3c7-4085-97ba-e4e717e80a59): `npm run test:unit` passes (deploy stamp pass, `with` parser and planner 33 of 33, including the new Kafka to Chrome handoff case), `npm run test:contrast` passes (every pair AA), typecheck and build pass. The budget check ran against the live site at 2:48 PM to 2:49 PM ET and passed: 64 draw calls max, office loads 2,896 / 2,669 / 2,524 ms, demo loads 2,400 / 2,852 / 2,799 ms. Details in `docs/perf-budget.md`. Live checks after the deploy: `/` sends you to `/login`, `/api/state` says 401 without a session, a wrong password stays on the login page, the right one opens the office, and the About panel says Version 1.5.1. The screenshot script was not rerun for 1.5.1.
+
+Local results from Nov 1, 2026, 1.5.0 (`screenshots/v150-report.json`, local `wrangler dev`, run before the deploy; 1.5.0 was deployed Nov 1, 2026 as Cloudflare version c53dde84-34a5-4c1c-bee5-c202c796ca55): the run exits 0, and everything passes on desktop and phone. Unit tests: deploy stamp pass, `with` parser and planner 32 of 32. Contrast: every pair AA. Idle: 0 tag pixels changed (desktop and phone), and with Reduce motion 0 pixels changed. Tag turns: desktop 4 hidden at the start, phone 10, every tag showed within 40 seconds, 0 overlapping samples. Full turn draw calls: desktop 65 / 54 / 58 / 61, phone 61 / 55 / 54 / 65. Every turn has 0 tag overlaps, nothing on the lettering, and its tap passes. The compass and `R` pass. Phone gestures, the glide stopping under Reduce motion, and the body tap pass. Close-ups:
+
+| | Desktop draw calls | Phone draw calls |
+| --- | --- | --- |
+| Lobby | 44 | 47 |
+| Main door | 39 | 38 |
+| Offices (CEO, CMO, COO, CFO, CTO, CDO, CIRO, CAIO, CAO, CCO) | 31, 29, 23, 23, 23, 23, 23, 23, 23, 26 | 32, 32, 32, 30, 30, 27, 27, 27, 27, 27 |
+| Meeting with 4 seated | 44 | 45 |
+
+The handoff walk and arrival pass on both. The arrival holds and skips, and the panels fit (15 panels at 320, 360, 390 and 430 wide, 0 with problems). The demo passes. The cards for Will and Momo pass, with no ratings. The first run of the day showed the meeting but no handoff walk, because the handoff used Nami, whose manager was in the meeting. The script didn't check for the walk back then, so the missing walk didn't fail the run. That run also froze for minutes in the CAO and CCO close-ups. The freeze was the render loop doubling (see `docs/CHANGELOG.md`, 1.5.0, Fixed). Both are fixed, and this run is after the fixes.
+
+Local results from Oct 30, 2026, 1.3.1 (`screenshots/v131-report.json`): the run exits 0, everything passes on desktop and phone. Tag turns are the same as 1.3.0 (desktop 3 hidden at the start, phone 13, every tag showed within 40 seconds, 0 overlapping samples). Phone gestures: one finger turned the view 61 degrees and kept the target, two fingers slid it, no card opened. Fit check: 15 panels at each of 320, 360, 390 and 430 wide, 0 with problems. Full turn:
+
+| Turned | Desktop draw calls | Desktop tags shown | Phone draw calls | Phone tags shown | Tag overlaps, lettering, bots on lettering | Tap after the turn |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 66 | 23 | 66 | 15 | 0, 0, 0 | pass |
+| 90 | 58 | 21 | 54 | 14 | 0, 0, 0 | pass |
+| 180 | 58 | 22 | 52 | 14 | 0, 0, 0 | pass |
+| 270 | 60 | 26 | 63 | 15 | 0, 0, 0 | pass |
+
+The compass brings the view back to 0 on both, and `R` does on desktop.
+
+Local results from Oct 30, 2026, 1.3.0 (`screenshots/v130-report.json`): all pass on desktop and phone, 0 tag overlaps, nothing on the lettering, one tap opens the right card, card keys pass, no ratings. Tag turns: desktop had 3 tags hidden at the start (Erwin, Armin, Iida), phone 13, and on both every tag showed within 40 seconds with 0 overlapping samples.
+
+Local results from Oct 30, 2026, 1.2.0 (`screenshots/local-report.json`): all pass, including round 2 and the demo checks, on desktop and phone, with 0 tag overlaps and nothing on the lettering.
+
+
+## Other test records (from TESTING.md)
+
+### The idle checks (1.4.0)
+Since 1.4.0 bots move on purpose even when nothing happens: working bots type, waiting bots do the look-busy loop at their desks, and idle bots relax in the lounge, the cafe or the library nook. That is ambient motion, not status. So the old "idle bots must be pixel-still" rule moved behind Reduce motion, and new checks make sure status never moves. Together they are stricter than before:
+
+- **Tags hold still.** Two snapshots 1 s apart: every name tag must have the same text, the same state classes, and the same position when it shows in both. The tag pixels, with bot bodies and TV pictures cut out, must not change at all (0 px).
+- **Place follows the real status.** No bot whose real pushed status is idle may be at a desk. Each idle bot must be on a break (lounge, cafe, library nook, or Killua in his own armchair).
+- **The loops must actually run.** Over 2.5 s, the pixels of the bots on a break and the waiting bots have to change. If nothing moved, the check fails.
+- **Reduce motion is strict.** With Reduce motion on, idle bots and every tag must be pixel-still (0 px), with only the TV pictures and working bots cut out. This is the pre-1.4.0 rule, now on the setting that promises it.
+
+Local results from Oct 30, 2026, 1.4.0 (`screenshots/v140-report.json`):
+
+| Check | Desktop 1440 x 900 | Phone 390 x 844 |
+|---|---|---|
+| Tag pixels changed, bots and TVs cut out | 0 of 15,650 | 0 of 37,394 |
+| Tag text, state and position identical | yes | yes |
+| Idle bots at a desk | 0 | 0 |
+| Ambient loops moving (20 bots) | 1,761 px changed | 931 px changed |
+| Reduce motion, idle bot and tag boxes | 0 of 48,581 | 0 of 56,719 |
+| Whole frame (TVs, screens, loops included) | 1,309 of 1,296,000 (0.10%) | 893 of 1,316,640 (0.07%) |
+| Tags hidden at start / never shown in 40 s / overlap samples | 4 / 0 / 0 | 11 / 0 / 0 |
+
+Real statuses in that run: 19 idle, 4 working, 1 waiting, 1 done, 1 error. Of the idle bots, 14 were in the lounge and 5 in the cafe.
+
+Turning the office all the way around, every 90 degrees, had 0 tag overlaps and nothing on the lettering at every stop. Draw calls per stop:
+
+| Turned | 0 | 90 | 180 | 270 |
+|---|---|---|---|---|
+| Desktop | 68 | 57 | 61 | 64 |
+| Phone | 64 | 58 | 57 | 68 |
+
+Everything else in `npm test` passed too: the unit checks, the contrast check (lowest 5.44:1), the budget (64 draws, slowest phone load 2,479 ms), tag and body taps (including Killua in his office), phone gestures, the Settings and card fit at 320, 360, 390 and 430 px wide (15 panels each, 0 problems), round 2 and round 3 keyboard checks, and the demo checks.
+
+### The idle diff
+The point: when everyone is idle, nothing should move. The script compares the two idle shots pixel by pixel. It reports the whole frame and, separately, the boxes around every bot and tag. The rest of the frame is allowed small changes from things that are supposed to move (research screens, TVs, server LEDs, the clock).
+
+Since 1.1.1 idle bots hang out near the TVs, so some bot and tag boxes cover a TV picture. The script also reports the bot and tag boxes with the TV pictures cut out, and that number must be zero.
+
+Since 1.3.0 the boxes of working bots are cut out of that number too. Working bots type at their desks on purpose, and behind a see-through tag that shows up as changed pixels. Idle bots still count.
+
+Local results from Oct 30, 2026, 1.3.1:
+
+| Size | Whole frame changed | Bot and tag boxes changed | Same, TV pictures and working bots cut out |
+| --- | --- | --- | --- |
+| Desktop | 201 of 1,296,000 px | 19 of 56,457 px | 0 of 51,324 px |
+| Phone | 62 of 1,316,640 px | 18 of 52,685 px | 0 of 49,486 px |
+
+Local results from Oct 30, 2026, 1.3.0:
+
+| Size | Whole frame changed | Bot and tag boxes changed | Same, TV pictures and working bots cut out |
+| --- | --- | --- | --- |
+| Desktop | 416 of 1,296,000 px | 16 of 56,457 px | 0 of 51,324 px |
+| Phone | 302 of 1,316,640 px | 96 of 52,685 px | 0 of 49,486 px |
+
+Local results from Oct 30, 2026, 1.2.0:
+
+| Size | Whole frame changed | Bot and tag boxes changed | Same, TV pictures cut out |
+| --- | --- | --- | --- |
+| Desktop | 252 of 1,296,000 px | 22 of 64,276 px | 0 of 62,915 px |
+| Phone | 56 of 1,316,640 px | 15 of 64,572 px | 0 of 63,892 px |
+
+Local results from Oct 29, 2026, 1.1.1:
+
+| Size | Whole frame changed | Bot and tag boxes changed | Same, TV pictures cut out |
+| --- | --- | --- | --- |
+| Desktop | 255 of 1,296,000 px | 16 of 66,272 px | 0 of 65,383 px |
+| Phone | 58 of 1,316,640 px | 30 of 56,570 px | 0 of 55,144 px |
+
+Earlier local results, 1.1.0:
+
+| Size | Whole frame changed | Bot and tag boxes changed |
+| --- | --- | --- |
+| Desktop | 687 of 1,296,000 px | 0 of 28,717 px |
+| Phone | 121 of 1,316,640 px | 0 of 26,778 px |
+
+Live results on https://virtual-office.marcoserrano.workers.dev, Oct 29, 2026 (full numbers in `screenshots/live-report.json`):
+
+| Size | Whole frame changed | Bot and tag boxes changed |
+| --- | --- | --- |
+| Desktop | 678 of 1,296,000 px | 0 of 28,717 px |
+| Phone | 110 of 1,316,640 px | 0 of 26,778 px |
+
+### Status push test
+1. Set Killua to idle, load the page, see Killua in the lounge.
+2. `scripts/status.sh 7ddeb788-b1b2-4903-8730-18960736eaa5 working "Testing the status push"`
+3. Within one poll (15 seconds), Killua walks to his desk. Since 1.4.0 that desk is in his own corner office at the far right of the back row, not the Product pod.
+
+Result locally: Killua started walking on the next poll and was seated at the desk 15 seconds after the push. Screenshot: `screenshots/local-desktop-6-goji-working.png`.
+
+Live: pushed Killua `idle` / "Office online" with `scripts/status.sh` (reading `~/.config/virtual-office/env`). `/api/state` returned it and the card (still named Goji back then) showed "Office online, last updated just now, Thu, Oct 29, 10:41 PM ET". Screenshot: `screenshots/live-desktop-6-goji-online.png`.
+
+New bots, Oct 30, 2026, 1.3.0, local: `npm run seed:local` pushed `working` for Gojo (`b46a36d2-0fed-45a0-9fad-a1ee55478c8a`) and Yor (`b4a94468-c129-4fe9-9058-188a8dc095ed`). Both got 200, and both show in the feed and walk to their desks (`screenshots/v130-desktop-2-overview.png`). The same pushes to an unpatched 1.2.0 (62bff04) got 400, which is why the server change from the live hotfix has to ship with this version.
+
+
+### Round 2 perf and Lighthouse (Oct 30, 2026)
+Perf: `screenshots/perf-v120.json` and `screenshots/perf-v120-idle-settled.json`, compared with a fresh run of 1.1.1 (commit 3269320) on the same machine the same day, `screenshots/perf-v111-rerun.json`. The table is in the CHANGELOG under 1.2.0.
+
+Lighthouse: `docs/lighthouse/2026-10-30.md`.
+
+#### 1.3.1 live check (Oct 30, 2026, about 9:40 AM ET)
+
+Deployed from commit d160fe5, Cloudflare version 39d4ad0c-56ac-42fe-937e-196efbbf5bec. Checked on the live site with a throwaway Playwright script (deleted after).
+
+- Login works. No console errors or page errors on desktop or phone.
+- /api/state lists Marco plus the 25 anime bots. Statuses came through as they were (14 waiting, 11 idle), and the header says the same.
+- About shows Version 1.3.1 and Last deploy Fri, Oct 30, 9:36 AM ET.
+- Phone Settings sits inside the screen (14 to 376 px on a 390 px screen) with no side scroll.
+- Phone turned to 0, 90, 180 and 270: 0 furniture or bots on the lettering bands at every angle, and the walls fold at 90 and 180.
+- A real one finger drag turned the view (0 to 283 degrees) without opening a card. Tapping Senku after that opened the right card. The compass took it back to 0.
+- Screenshots: `screenshots/v131-live-*`.
+
+
+### Consolidation v3 (deployed Nov 7, 2026, 11:29 PM ET as Cloudflare version a920651a; local results below)
+
+The results in this section are local/offline and were the pre-deploy gate. Production checks after the deploy are in `docs/CURRENT-STATE.md` with VERIFIED / INFERRED / NOT VERIFIED labels.
+
+#### 1.7.0 follow-up (Nov 7, 2026 ET; local/offline)
+
+Scenery cards now say "No operational status (scenery)" instead of "This bot has never sent a status"; active bots keep the old wording. New unit case in `scripts/test-phase11.mjs` (now 20) and a Chrome-card assertion in `scripts/test-consolidation-browser.mjs`. From a clean archive of the commit: typecheck pass, unit **193/193** (deploy 11, with 33, safe-next 37, freshness 50, status-view 19, Phase 1.1 20, roster 14, consolidation 9), contrast **48/48**, local Worker API **19/19** on a fresh :8798 state, focused desktop/phone browser **16/16**, build pass.
+
+`test:unit` now includes adapted Phase 1.2 canonical-roster tests and isolated SQLite-backed OfficeState tests. The 1.7.0 run covered 10 active / 17 scenery / 27 bots. As of 1.7.2 (built, not deployed) those tests expect 11 active and 16 scenery, with Ayanokoji active and the other scenery pushes still rejected. They also cover original identity/looks/metadata, archival relationships, active reports-to, Levi, unique finite desks, active-only routing and demos, scenery waiting/error/history/today/health exclusion, preserved stored rows and archived history, old lifecycle behavior, explicit simulation guards, and client approval wording. The Cloudflare DurableObject base class is shimmed in the SQLite tests; SQL queries and actual OfficeState methods execute unchanged against Node SQLite. This is not live Durable Object verification.
+
+`test-local-api.mjs` runs ONLY on localhost, with BASE explicitly set to :8797. Legacy scenery senders in positive cases were replaced by approved active bots. Full-load rate case is now 9 active busy bots ×30 plus one quiet bot, with the same per-bot 31st-request rejection and usage cap. Unit counter tests still cover arbitrary 40-bot load without an office-wide cap.
+
+Screenshots and budget scripts use headless Chrome + SwiftShader. Results are local proxies, not real-device or production claims. Office budget is strictly fewer than 100 draws and no more than 3,000 ms; 60 draws applies only to new client builds, not this office.
+
+#### Final verification results (Nov 7, 2026 ET; local/offline only)
+
+| Check | Passed | Failed | Evidence |
+| --- | ---: | ---: | --- |
+| Unit (deploy 11, with 33, safe-next 37, freshness 50, status-view 19, Phase 1.1 19, roster 14, consolidation 9) | 192 | 0 | `/home/box/v3-unit-final.log` |
+| Contrast | 48 | 0 | `/home/box/v3-contrast-final.log` |
+| Local Worker API on fresh :8798 state | 19 | 0 | `/home/box/v3-api-final.log` |
+| Focused desktop/phone consolidation browser cases | 16 | 0 | `/home/box/v3-consolidation-browser-verified.log` |
+| Existing full browser harness reported pass flags (plus its invariant checks) | 38 | 0 | `screenshots/v3-verified-report.json`; script exit 0 |
+| TypeScript, both projects | pass | 0 errors | `/home/box/v3-typecheck.log` |
+| Office + demo production builds | pass | 0 errors | `/home/box/v3-build-final.log`; three existing demo font URL build-time warnings |
+
+Final budget (run alone, headless Chrome/SwiftShader, phone 390×844 @3x, 4× CPU, localhost): sampled max **64 draw calls**, office loads **2121/2326/2077 ms**, demo loads **2388/2104/2122 ms**. Both budget gates passed (under 100 draws and under 3,000 ms). The first run had one 3135 ms demo load and failed that load gate; it remains recorded in `/home/box/v3-budget.log`. The final isolated run is `/home/box/v3-budget-final.log`. No real-device or production performance claim.
+
+Initial browser runs caught a missing waiting fixture and simulated handoff churn. Seed fixtures were made active-only and applied before the final run. The smaller active simulation pool could overwrite a staged handoff before arrival; fake visitors now have a 24-tick (40.8-second) hold, and explicit staging may replace an automatic handoff. These changes are **simulation-only**, never real status freshness timers. Targeted regressions and final desktop/phone arrival checks pass. A focused test also waits for the existing one-second roster DOM hydration before asserting its count.
+
+The 17 complete scenery roster objects were independently compared with master: all fields unchanged except the added scenery flag (`/home/box/v3-archive-verification.log`). Profile instruction files and platform routine state are outside this executor’s repository workstream; no routine-inactivity claim is implied.
+
+To rerun focused cases: `BASE=http://127.0.0.1:8797 node scripts/test-consolidation-browser.mjs`. Seed before the existing screenshot harness: `BASE=http://127.0.0.1:8797 node scripts/seed-local.mjs`. Never point local fixtures at production.
+

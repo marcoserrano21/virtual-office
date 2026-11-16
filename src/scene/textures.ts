@@ -85,7 +85,7 @@ export function woodFloor(): THREE.CanvasTexture {
   const { c, g } = canvas(S, S);
   const r = rng(7);
   const plankW = S / 28; // ~0.21 units
-  // 1.4.0: lighter, less orange white oak (DESIGN.md, "Materials")
+  // 1.4.0: lighter, less orange white oak (git show f9209e6:docs/DESIGN.md, "Materials")
   const tones = ['#d3b38f', '#d9bb98', '#cdac87', '#dcc09e', '#c8a682', '#d6b793'];
   for (let row = 0; row < 28; row++) {
     let x = -r() * S * 0.3;
@@ -307,7 +307,7 @@ export function fabricTexture(base: string, seed: number) {
  *
  * The motifs are ORIGINAL abstract compositions: a color pair and a simple geometric idea
  * loosely inspired by the mood of each bot's series. No official artwork, logos, symbols,
- * emblems or character images are copied or traced. See docs/DESIGN.md, "Art".
+ * emblems or character images are copied or traced. See docs/CURRENT-STATE.md, Design (full notes: git show f9209e6:docs/DESIGN.md, "Art").
  */
 type Painter = (g: CanvasRenderingContext2D, w: number, h: number, r: () => number) => void;
 

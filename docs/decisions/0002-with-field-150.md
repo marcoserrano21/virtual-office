@@ -26,5 +26,5 @@ Handoffs name exactly one bot, and it must be a manager in the sender's own `rep
 The door-to-overview glide is 2.2 s, once per tab session, never with Reduce motion, and skippable by any tap, key or the compass. Name tags wait until it ends, so they never float over the lobby.
 
 ## Costs
-- Draw calls: the lobby glass is one transparent draw call; the office props, lobby and rack LEDs bake into existing calls. Measured numbers are in `docs/perf-budget.md`.
+- Draw calls: the lobby glass is one transparent draw call; the office props, lobby and rack LEDs bake into existing calls. Measured numbers are in `docs/CHANGELOG.md` (perf records by release).
 - Storage: one nullable column (`with_`) on the status table, added with `ALTER TABLE` on start, so the live Durable Object keeps its rows.
