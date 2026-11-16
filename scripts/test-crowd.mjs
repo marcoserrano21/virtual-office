@@ -113,6 +113,7 @@ const agents = TEAM.map((m) => new BotAgent(m, world));
 const byId = new Map(agents.map((a) => [a.member.botId, a]));
 const idle = { state: 'idle', line: '', updatedAt: null, stale: false };
 for (const a of agents) a.apply({ ...idle }, { instant: true });
+BotAgent.respreadBreaks(agents); // main.ts does this after every first placement
 
 t('Yor stands at the front desk, facing the doors, when she has no real work', () => {
   const y = byId.get(YOR_ID);
@@ -133,6 +134,20 @@ t('about half the scenery sits at its own desk as decor, never with a bright scr
   assert.ok(atDesk.length >= Math.floor(sc.length / 2) - 1 && atDesk.length <= Math.ceil(sc.length / 2) + 1, `${atDesk.length}/${sc.length}`);
   assert.ok(atDesk.every((a) => a.sceneryAtDesk && a.eff.state === 'idle'));
   assert.ok(atDesk.every((a) => a.avatar.pose === 'busy'), 'quiet desk loop');
+});
+t('first load with most bots at work: the ones on a break still reach the library', () => {
+  // the real first load: every bot claimed a spot when built, then most went to a desk
+  const active = agents.filter((a) => !a.isLead && !a.member.scenery);
+  const workers = new Set(active.slice(0, Math.ceil(active.length / 2)));
+  const busy = { state: 'working', line: 'Simulated', updatedAt: Date.now(), stale: false };
+  for (const a of agents) a.apply(workers.has(a) ? { ...busy } : { ...idle }, { instant: true });
+  BotAgent.respreadBreaks(agents);
+  const onBreak = agents.filter((a) => a.breakArea && !['Reception', 'Killua Office'].includes(a.breakArea));
+  const areas = new Set(onBreak.map((a) => a.breakArea));
+  assert.ok(onBreak.length >= 8, `${onBreak.length} on a break`);
+  for (const area of ['Lounge', 'Cafe', 'Library']) assert.ok(areas.has(area), `someone in ${area} (${[...areas].join(', ')})`);
+  for (const a of agents) a.apply({ ...idle }, { instant: true });
+  BotAgent.respreadBreaks(agents);
 });
 t('nobody stands on anybody at the start', () => {
   const ps = agents.map((a) => ({ k: a.member.key, x: a.root.position.x, z: a.root.position.z }));

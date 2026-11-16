@@ -99,6 +99,23 @@ export class BotAgent {
     }
   }
 
+  /**
+   * 1.8.0: after the first placement, hand out break spots again, only to the bots that are
+   * really on a break. Every bot claims a spot when it is built, before any status is known,
+   * so without this the spots of bots who went to their desks stay out of the rotation and
+   * the library (last in the order) never gets anyone.
+   */
+  static respreadBreaks(agents: BotAgent[]): void {
+    const onBreak = agents.filter((a) => !a.isLead && !a.walking && a.spot === 'lounge' && !hasHomeSpot(a.member.botId));
+    for (const a of onBreak) releaseBreakSpot(a.member.botId);
+    for (const a of onBreak) {
+      a.at = claimBreakSpot(a.member.botId);
+      a.key = 'lounge';
+      a.place(a.at);
+      a.seatPose();
+    }
+  }
+
   /** The pose for the break spot the bot is on: Yor greets at the front desk, others stand or relax. */
   private breakPose(): Pose {
     const b = this.at as BreakSpot;

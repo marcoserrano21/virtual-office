@@ -571,6 +571,7 @@ async function boot() {
       a.apply(eff, { instant, fresh, gather });
       if (fresh && !instant && was && was.state !== 'done') celebrate(a.member.botId);
     }
+    if (instant) BotAgent.respreadBreaks(agents);
     refreshUI();
   };
 

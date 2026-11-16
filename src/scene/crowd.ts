@@ -92,6 +92,8 @@ export function steer(bodies: readonly CrowdBody[], dt: number): number {
     let speed = 1;
     let keepRight = 0;
     let dodge = 0;
+    // someone right against my chest: even an "excuse me" pass waits for them to step off
+    let close = false;
     for (let j = 0; j < n; j++) {
       if (j === i) continue;
       const b = bodies[j];
@@ -105,6 +107,7 @@ export function steer(bodies: readonly CrowdBody[], dt: number): number {
       const ahead = px * a.hx + pz * a.hz;
       const lat = px * rx + pz * rz;
       const alat = lat < 0 ? -lat : lat;
+      if (ahead > 0 && alat < 0.42 && d < 0.46 && (!b.walking || b.rank < a.rank || b.pass <= 0)) close = true;
       if (moving && facing < -0.5) {
         // coming the other way, in or near my lane (or already alongside): keep right
         if (ahead > -GAP && ahead < ONCOMING && alat < GAP + 2 * KEEP_RIGHT) keepRight = KEEP_RIGHT;
@@ -138,10 +141,12 @@ export function steer(bodies: readonly CrowdBody[], dt: number): number {
         const dir = lat > 0 ? -1 : 1; // they're on my right: go left, and the other way round
         const want = a.off + dir * need;
         if (Math.abs(want) > Math.abs(dodge)) dodge = want;
-        speed = Math.min(speed, a.room < 0.5 ? ramp(d) : Math.max(ramp(d), 0.2));
+        // a crossing walker stopped to let me by: clear its way briskly instead of creeping past
+        const givingWay = b.walking && facing > -0.5 && facing < 0.5 && alat >= 0.34;
+        if (!givingWay) speed = Math.min(speed, a.room < 0.5 ? ramp(d) : Math.max(ramp(d), 0.2));
       }
     }
-    if (a.pass > 0) { a.pass = Math.max(0, a.pass - dt); speed = Math.max(speed, 0.85); }
+    if (a.pass > 0) { a.pass = Math.max(0, a.pass - dt); if (!close) speed = Math.max(speed, 0.85); }
     else if (speed < 0.25) {
       a.wait += dt;
       if (a.wait >= PATIENCE) { a.pass = PASS_S; a.wait = 0; }
