@@ -14,6 +14,7 @@ Dashboard chrome: drop the highlighted borders that made the page look over-outl
 ### Fixed
 - **Field borders (WCAG 1.4.11).** Inputs and selects (prospect search, scorecard week select, and any other form field) keep a 1px `--control-line` border at 3:1 or better against the page and the field fill in light, dark and high contrast. Cards stay borderless.
 - **Desktop selected tab.** The active tab uses the same filled pill as the phone, not a weight-only change.
+- **Dark selected tab pill.** In dark mode the active pill (`--tab-pill` #36363c) is lighter than the tray (`--surface-2` #242428), the way the white pill sits on the beige tray in light mode. The previous `--surface` pill was darker than the tray (~1.1:1) and read as pressed in. Same on phone and desktop. Tab label contrast stays well above 4.5:1.
 
 ## 1.8.0, Nov 16, 2026 (candidate: PR #6, not merged, not deployed)
 

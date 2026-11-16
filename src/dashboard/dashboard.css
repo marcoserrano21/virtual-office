@@ -46,6 +46,8 @@
   --shadow: none;
   /* 1.4.11: field border, 3:1 vs --bg (6.36:1) and --surface (6.87:1) */
   --control-line: #5c5a57;
+  /* Selected tab pill: lighter than the tray, so it reads as raised. */
+  --tab-pill: #ffffff;
   --nav-bg: rgba(247, 246, 243, 0.94);
   /* space: 4px base */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px; --s-8: 48px;
@@ -91,6 +93,8 @@ html[data-theme="dark"] {
   --shadow: none;
   /* 1.4.11: field border, 3:1 vs --bg (6.31:1) and --surface (5.83:1) */
   --control-line: #9a978f;
+  /* Lighter than --surface-2 (#242428), unlike --surface which sat below the tray and read as pressed in. */
+  --tab-pill: #36363c;
   --nav-bg: rgba(20, 20, 22, 0.94);
 }
 
@@ -139,13 +143,13 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .banner { display: flex; gap: var(--s-2); align-items: baseline; margin-top: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); background: var(--banner-bg); color: var(--banner-ink); font-size: var(--t-sm); }
 .banner strong { font-weight: 700; }
 
-/* ---------- tab bar: sticky; a segmented control on phones, underlined tabs on desktop ---------- */
+/* ---------- tab bar: sticky segmented control; selected tab is a filled pill, lighter than the tray ---------- */
 .nav { position: sticky; top: 0; z-index: 20; background: var(--nav-bg); backdrop-filter: saturate(1.2) blur(8px); -webkit-backdrop-filter: saturate(1.2) blur(8px); border-bottom: 1px solid var(--line); margin-top: var(--s-3); }
 .nav .wrap { display: flex; align-items: center; gap: var(--s-3); min-height: var(--nav-h); }
 .tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 0 calc(-1 * var(--s-1)); border-radius: var(--r-pill); background: var(--surface-2); flex: 1 1 auto; scroll-snap-type: x proximity; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs [role="tab"] { flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-pill); color: var(--ink-2); font-weight: 600; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
-.tabs [role="tab"][aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: none; font-weight: 700; }
+.tabs [role="tab"][aria-selected="true"] { background: var(--tab-pill); color: var(--ink); box-shadow: none; font-weight: 700; }
 .tab-n { min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--plain-bg); color: var(--plain-ink); font-size: var(--t-xs); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .tab-n.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .switch { display: none; align-items: center; gap: var(--s-2); font-size: var(--t-sm); color: var(--ink-2); white-space: nowrap; }
