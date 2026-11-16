@@ -130,9 +130,21 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
       if (!ok) fail++;
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1${min === 7 ? ' (7:1)' : ''}`);
     }
+    // 1.8.1: input/select borders (WCAG 1.4.11 non-text, 3:1) against the page and the field fill
+    if (!vars['control-line']) throw new Error('missing --control-line in ' + theme);
+    for (const [label, fgK, bgK] of [['field border on page', 'control-line', 'bg'], ['field border on fill', 'control-line', 'surface']]) {
+      let bg = parse(vars[bgK], vars);
+      if (bg[3] < 1) bg = over(bg, parse(vars.bg, vars));
+      let fg = parse(vars[fgK], vars);
+      if (fg[3] < 1) fg = over(fg, bg);
+      const r = ratio(fg, bg);
+      const ok = r >= 3;
+      if (!ok) fail++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
+    }
   }
 }
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }
 if (fail) { console.error(`${fail} pair(s) below WCAG AA`); process.exit(1); }
-console.log('all UI text pairs meet WCAG AA (4.5:1) and the Phase 1 state dots meet 3:1');
+console.log('all UI text pairs meet WCAG AA (4.5:1); Phase 1 state dots and dashboard field borders meet 3:1');

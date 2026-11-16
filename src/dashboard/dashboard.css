@@ -2,10 +2,12 @@
    - tokens: space (--s-1..--s-8), type (--t-xs..--t-2xl), radius, the Serrano Signal palette
    - components: header, tab bar, section, card, stat, list item, badge, data table, empty state
    Hierarchy comes from spacing, type weight and soft background tone. No accent bars,
-   colored outlines, card borders or shadows in the default themes. Keyboard focus is an
-   outline-offset ring on :focus-visible only. High contrast and forced colors may keep
-   plain neutral separators for legibility. Text pairs are checked by scripts/contrast.mjs
-   (4.5:1, 7:1 in high contrast). */
+   colored outlines, card borders or shadows in the default themes. Inputs and selects
+   keep a 1px --control-line border at 3:1 or better (WCAG 1.4.11) against the page and
+   the field fill; cards stay borderless. Keyboard focus is an outline-offset ring on
+   :focus-visible only. High contrast and forced colors may keep plain neutral separators
+   for legibility. Text pairs and control borders are checked by scripts/contrast.mjs
+   (4.5:1 text, 7:1 in high contrast, 3:1 non-text). */
 @font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-500.woff2) format('woff2'); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-700.woff2) format('woff2'); font-weight: 700; font-display: swap; }
@@ -42,6 +44,8 @@
   --plain-ink: #3a3936;
   --plain-dot: #8a8781;
   --shadow: none;
+  /* 1.4.11: field border, 3:1 vs --bg (6.36:1) and --surface (6.87:1) */
+  --control-line: #5c5a57;
   --nav-bg: rgba(247, 246, 243, 0.94);
   /* space: 4px base */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px; --s-8: 48px;
@@ -85,6 +89,8 @@ html[data-theme="dark"] {
   --plain-ink: #e4e2dc;
   --plain-dot: #9a978f;
   --shadow: none;
+  /* 1.4.11: field border, 3:1 vs --bg (6.31:1) and --surface (5.83:1) */
+  --control-line: #9a978f;
   --nav-bg: rgba(20, 20, 22, 0.94);
 }
 
@@ -207,7 +213,7 @@ a.stat:hover { background: var(--surface-2); }
 /* toolbar: search and status filters */
 .toolbar { display: grid; gap: var(--s-3); }
 .field { display: grid; gap: var(--s-1); font-size: var(--t-xs); font-weight: 600; color: var(--muted); }
-.field input, .field select { font: 400 16px/1.2 var(--font); color: var(--ink); background: var(--surface-2); border: 0; border-radius: var(--r-sm); min-height: 44px; padding: 0 var(--s-3); width: 100%; }
+.field input, .field select { font: 400 16px/1.2 var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--r-sm); min-height: 44px; padding: 0 var(--s-3); width: 100%; }
 .chips { display: flex; gap: var(--s-2); overflow-x: auto; align-items: center; scrollbar-width: none; padding-bottom: 2px; }
 .chips::-webkit-scrollbar { display: none; }
 .fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-pill); border: 0; background: var(--surface-2); color: var(--ink-2); font: 600 var(--t-sm)/1 var(--font); cursor: pointer; }
@@ -257,11 +263,10 @@ table.rows .num { text-align: left; }
   .wrap { padding: 0 var(--s-6); }
   .logo-mark { width: 48px; }
   .brand h1 { font-size: var(--t-2xl); }
-  .tabs { background: transparent; padding: 0; margin: 0; border-radius: 0; gap: var(--s-1); align-self: stretch; }
-  .tabs [role="tab"] { border-radius: 0; min-height: var(--nav-h); padding: 0 var(--s-3); border-bottom: 0; margin-bottom: 0; }
-  .tabs [role="tab"][aria-selected="true"] { background: transparent; box-shadow: none; color: var(--ink); font-weight: 700; }
+  /* Same segmented track and filled selected pill as the phone; shrink-wrap so the track does not span the header. */
+  .tabs { flex: 0 1 auto; margin: 0; align-self: center; }
   .tabs [role="tab"]:hover { color: var(--ink); }
-  .switch { display: flex; }
+  .switch { display: flex; margin-left: auto; }
   .switch-phone { display: none; }
   .grid2 { grid-template-columns: 1fr 1fr; align-items: start; }
   .panel-host { padding-top: var(--s-6); }
@@ -287,7 +292,7 @@ table.rows .num { text-align: left; }
 
 /* High contrast: solid lines, no tints, text at full strength. */
 @media (prefers-contrast: more) {
-  :root, html[data-theme="dark"] { --line: var(--ink); --line-strong: var(--ink); --muted: var(--ink-2); --shadow: none; }
+  :root, html[data-theme="dark"] { --line: var(--ink); --line-strong: var(--ink); --muted: var(--ink-2); --shadow: none; --control-line: var(--ink); }
   :root { --ink-2: #141416; --accent-ink: #8a3820; --focus: #141416; --nav-bg: #f7f6f3; }
   html[data-theme="dark"] { --ink-2: #ffffff; --accent-ink: #f4a68f; --focus: #ffffff; --bg: #000000; --surface: #000000; --surface-2: #141416; --nav-bg: #000000; }
   .badge, .tab-n, .banner, .fchip { background: transparent !important; color: var(--ink) !important; border: 1.5px solid var(--ink); }
