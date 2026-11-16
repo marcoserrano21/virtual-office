@@ -7,7 +7,7 @@ import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY, RECEPTION_DESK,
   type DeskSpec, type Rect,
 } from './layout';
 
@@ -1185,7 +1185,8 @@ export async function buildWorld(): Promise<World> {
     B(1.7, 0.012, 0.85, '#3b3632', lcx, 0.008, gz - 0.55);
     B(1.5, 0.004, 0.68, '#5a524a', lcx, 0.016, gz - 0.55);
     // reception desk on the left, facing the doors (front panel toward +z), oak top, a lamp
-    const rx = L.x0 + 0.95, rz = L.z0 + 1.4;
+    // 1.8.0: the same spot layout.ts uses for Yor's place beside it (RECEPTION_SPOT)
+    const rx = RECEPTION_DESK.x, rz = RECEPTION_DESK.z;
     B(1.2, 0.5, 0.42, P.woodDark, rx, 0.25, rz);
     B(1.26, 0.035, 0.5, P.wood, rx, 0.52, rz - 0.02);
     B(1.2, 0.08, 0.3, P.woodDark, rx, 0.58, rz + 0.12);

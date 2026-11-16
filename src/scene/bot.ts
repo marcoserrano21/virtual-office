@@ -21,10 +21,12 @@ function hash(s: string) {
  *  - 'busy'  (real status waiting): the look-busy desk loop (mouse, glance, sip, a short
  *            burst of typing, lean back) while the bot waits on Marco.
  *  - 'relax' (idle, on a sofa, stool or armchair): an occasional sip and a look around.
+ *  - 'greet' (1.8.0, Yor at the front desk): standing tall, hands together, a look toward
+ *            the doors now and then and a small wave. Ambient only, never a status.
  * Reduce motion or a low-end device (Avatar.calm / Avatar.ambientOn) turns the extra loops
  * off: 'type' falls back to plain typing (as before 1.4.0) and the others hold still.
  */
-export type Pose = 'stand' | 'walk' | 'sit' | 'type' | 'rest' | 'present' | 'busy' | 'relax';
+export type Pose = 'stand' | 'walk' | 'sit' | 'type' | 'rest' | 'present' | 'busy' | 'relax' | 'greet';
 
 /** Length of one ambient desk loop in seconds. */
 const AMBIENT_CYCLE = 17;
@@ -165,6 +167,8 @@ export class Avatar {
     } else if (p === 'stand') {
       this.armL.rotation.z = 0.05;
       this.armR.rotation.z = -0.05;
+    } else if (p === 'greet') {
+      this.greetRest();
     }
     // keep hand-held items level
     this.handSlot.rotation.x = -this.armL.rotation.x;
@@ -210,12 +214,12 @@ export class Avatar {
         this.armR.rotation.x = -1.05 + Math.sin(this.phase + 2.1) * 0.06;
       } else this.working();
       return true;
-    } else if (this.pose === 'busy' || this.pose === 'relax') {
+    } else if (this.pose === 'busy' || this.pose === 'relax' || this.pose === 'greet') {
       // Still (Reduce motion or low tier): the pose is applied once and then left alone.
       const step = Avatar.still ? -2 : Math.floor(Avatar.clock / Avatar.POSE_STEP);
       if (step === this.poseStep) return false;
       this.poseStep = step;
-      if (this.pose === 'busy') this.ambient(); else this.relax();
+      if (this.pose === 'busy') this.ambient(); else if (this.pose === 'relax') this.relax(); else this.greet();
       return !Avatar.still;
     }
     return false;
@@ -289,6 +293,29 @@ export class Avatar {
       this.head.rotation.x = -0.12 * k;
     }
     this.handSlot.rotation.x = -this.armL.rotation.x;
+  }
+
+  /** Front desk, at rest: standing tall with the hands loosely together in front. */
+  private greetRest() {
+    this.head.rotation.set(0, 0, 0);
+    this.armL.rotation.set(-0.42, 0, 0.2);
+    this.armR.rotation.set(-0.42, 0, -0.2);
+    this.handSlot.rotation.x = -this.armL.rotation.x;
+  }
+
+  /** Front desk: a look toward the doors, a glance back at the room, and a small wave. */
+  private greet() {
+    this.greetRest();
+    if (Avatar.still) return;
+    const t = (Avatar.clock + this.offset) % (AMBIENT_CYCLE + 3);
+    if (t < 5) this.head.rotation.y = 0.3 * this.ease(t, 0, 5);
+    else if (t >= 7 && t < 9.5) {
+      // small wave with the right hand, elbow out, palm toward the doors
+      const k = this.ease(t, 7, 9.5);
+      this.armR.rotation.x = -0.42 - 2.1 * k;
+      this.armR.rotation.z = -0.2 - 0.25 * k + Math.sin(t * 9) * 0.18 * k;
+      this.head.rotation.x = -0.05 * k;
+    } else if (t >= 12 && t < 16) this.head.rotation.y = -0.35 * this.ease(t, 12, 16);
   }
 
   /** On a break: hands in the lap, a slow look around and now and then a sip. */

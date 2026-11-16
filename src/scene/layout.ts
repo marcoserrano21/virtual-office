@@ -220,7 +220,7 @@ export const COFFEE_TABLES = [
   { x: -10.25, z: 5.85 },
 ];
 export const SOFA_H = 0.24;
-export type BreakArea = 'Lounge' | 'Cafe' | 'Library' | 'Killua Office';
+export type BreakArea = 'Lounge' | 'Cafe' | 'Library' | 'Killua Office' | 'Reception';
 export interface BreakSpot extends Seat {
   area: BreakArea;
   /** stands instead of sitting */
@@ -297,6 +297,16 @@ const breakStand: BreakSpot[] = [
   standAt(-3.85, 7.85, -1.97, toFridgeLane(-3.85, 7.85)),
 ];
 
+// 1.8.0: standing spots in the library, browsing the low shelves and the tall bookcase, so
+// the library gets visitors too (before, only the two nook armchairs, and only when the
+// lounge and cafe were full). Exits go through the lane between the low shelves (x 15.35).
+const LIB_LANE = 15.35;
+const libraryStand: BreakSpot[] = [
+  { pos: { x: 13.85, z: 4.3 }, facing: Math.PI, seatH: 0, stand: true, area: 'Library', exit: [{ x: LIB_LANE, z: 4.3 }, { x: LIB_LANE, z: AISLE_B }], aisle: 'B' },
+  { pos: { x: 16.95, z: 4.3 }, facing: Math.PI, seatH: 0, stand: true, area: 'Library', exit: [{ x: LIB_LANE, z: 4.3 }, { x: LIB_LANE, z: AISLE_B }], aisle: 'B' },
+  { pos: { x: 16.75, z: 5.75 }, facing: Math.PI / 2, seatH: 0, stand: true, area: 'Library', exit: [{ x: LIB_LANE, z: 5.75 }, { x: LIB_LANE, z: AISLE_B }], aisle: 'B' },
+];
+
 /**
  * Every spot a bot can take a break in. The order spreads people out: the first few
  * picks land in different corners of the lounge and the cafe, and the reading
@@ -312,9 +322,10 @@ export const BREAK_SPOTS: BreakSpot[] = [];
     [sofaSeats[1][2], sofaSeats[1][0], sofaSeats[1][3], sofaSeats[1][1]],
     [loungeStand[0], loungeStand[1]],
     [sofaSeats[2][1], sofaSeats[2][3], sofaSeats[2][0], sofaSeats[2][2]],
+    // 1.8.0: the library joins the rotation (browsing first, then the nook armchairs)
+    [libraryStand[0], nookSeats[0], libraryStand[2], nookSeats[1], libraryStand[1]],
   ];
   for (let i = 0; groups.some((g) => i < g.length); i++) for (const g of groups) if (i < g.length) BREAK_SPOTS.push(g[i]);
-  BREAK_SPOTS.push(...nookSeats);
 }
 /**
  * Killua's own armchair, in his corner office. He takes his breaks there instead of the
@@ -327,8 +338,25 @@ export const KILLUA_SPOT: BreakSpot = {
   pos: { x: KILLUA_CHAIR.x - 0.08, z: KILLUA_CHAIR.z }, facing: KILLUA_CHAIR.facing, seatH: SOFA_H, area: 'Killua Office', aisle: 'A',
   exit: [{ x: KILLUA_CHAIR.x - 0.75, z: KILLUA_CHAIR.z }, { x: killuaDoor, z: KILLUA_CHAIR.z }, { x: killuaDoor, z: AISLE_A }],
 };
+/**
+ * 1.8.0: Yor's spot at the front desk. The reception desk sits in the lobby just inside the
+ * main doors (see world.ts, "main door and lobby"). Yor stands beside it, facing the doors,
+ * ready for whoever walks in. Like Killua's armchair, it is where she spends any time she
+ * isn't at her own desk for real work: a real working, waiting, blocked or error status
+ * still sends her to her Clients desk. Ambient placement only, never a status.
+ */
+export const YOR_ID = byKey('yor')!.botId;
+export const RECEPTION_DESK = { x: LOBBY.x0 + 0.95, z: LOBBY.z0 + 1.4, w: 1.2 };
+/** Walkway from the lobby into the floor: up the right of the research wall, past the Scoop Station desk. */
+const RECEPTION_LANE_X = 6.45;
+export const RECEPTION_SPOT: BreakSpot = {
+  pos: { x: RECEPTION_DESK.x + RECEPTION_DESK.w / 2 + 0.27, z: RECEPTION_DESK.z - 0.2 }, facing: 0.2, seatH: 0, stand: true, area: 'Reception', aisle: 'B',
+  exit: [{ x: 3.0, z: LOBBY.z0 + 0.3 }, { x: 3.0, z: 9.0 }, { x: RECEPTION_LANE_X, z: 9.0 }, { x: RECEPTION_LANE_X, z: AISLE_B }],
+};
 /** Bots with a break spot of their own. */
-const HOME_SPOTS = new Map<string, BreakSpot>([[KILLUA_ID, KILLUA_SPOT]]);
+const HOME_SPOTS = new Map<string, BreakSpot>([[KILLUA_ID, KILLUA_SPOT], [YOR_ID, RECEPTION_SPOT]]);
+/** True when a bot has a spot of its own (Killua's armchair, Yor's front desk). They don't stroll. */
+export const hasHomeSpot = (botId: string) => HOME_SPOTS.has(botId);
 
 /**
  * Reserved for the future web chat with Yor (1.4.0): a small two-seat table in the corner
@@ -340,7 +368,7 @@ export const YOR_CHAT_SPOT = { x: 8.4, z: 7.55 };
 export const MEETING_TABLE = { x: 10.45, z: 5.9, w: 2.2, d: 0.9 };
 
 /** Kept for code that wants every lounge-ish seat (the band check, tests). */
-export const LOUNGE_SEATS: Seat[] = [...BREAK_SPOTS, KILLUA_SPOT];
+export const LOUNGE_SEATS: Seat[] = [...BREAK_SPOTS, KILLUA_SPOT, RECEPTION_SPOT];
 
 const taken = new Map<BreakSpot, string>();
 /** Claim the best free break spot for a bot (or keep the one it already has). */
@@ -352,9 +380,46 @@ export function claimBreakSpot(botId: string): BreakSpot {
   taken.set(free, botId);
   return free;
 }
+/**
+ * 1.8.0, ambient life: move a bot on a break to a free spot in a different break area
+ * (lounge, cafe or library). pick(n) chooses among the n candidates (0..n-1), so callers
+ * decide the randomness and tests can pin it. Returns null (and keeps the old spot) when
+ * the bot has a home spot or nothing else is free.
+ */
+export function claimOtherBreakSpot(botId: string, pick: (n: number) => number): BreakSpot | null {
+  if (HOME_SPOTS.has(botId)) return null;
+  let cur: BreakSpot | null = null;
+  for (const [spot, id] of taken) if (id === botId) cur = spot;
+  const free = BREAK_SPOTS.filter((s) => !taken.has(s) && s.area !== cur?.area);
+  if (!free.length) return null;
+  const next = free[Math.max(0, Math.min(free.length - 1, Math.floor(pick(free.length))))];
+  if (cur) taken.delete(cur);
+  taken.set(next, botId);
+  return next;
+}
+/** Who holds which break spot, for tests. */
+export function breakSpotOf(botId: string): BreakSpot | null {
+  const home = HOME_SPOTS.get(botId);
+  if (home) return home;
+  for (const [spot, id] of taken) if (id === botId) return spot;
+  return null;
+}
 /** Give a bot's break spot back when it heads to its desk. */
 export function releaseBreakSpot(botId: string): void {
   for (const [spot, id] of taken) if (id === botId) taken.delete(spot);
+}
+
+/**
+ * 1.8.0: how much sideways room a walker has at a point, for the personal-space sidestep
+ * (crowd.ts). The two aisles and the two gaps between them are open floor, corners
+ * included, so walkers may drift up to MAX_SIDE there to pass each other. Anywhere else
+ * (lanes between furniture, doors) the walker's own segment decides.
+ */
+export function openFloorAt(x: number, z: number): number {
+  const onA = Math.abs(z - AISLE_A) < 0.06 && x > FLOOR.x0 + 0.8 && x < FLOOR.x1 - 0.8;
+  const onB = Math.abs(z - AISLE_B) < 0.06 && x > FLOOR.x0 + 0.8 && x < FLOOR.x1 - 0.8;
+  const inGap = GAPS.some((g) => Math.abs(x - g) < 0.06) && z > AISLE_A - 0.06 && z < AISLE_B + 0.06;
+  return onA || onB ? 0.85 : inGap ? 0.7 : 0;
 }
 
 /** Path between two seats via the aisles. */
@@ -400,21 +465,42 @@ export const MEETING_SEATS: Seat[] = [0, 0.7, -0.7].flatMap((dx) => {
   return [back, front];
 });
 
-/** Visitor offsets along the front of a host's desk. */
-const VISIT_DX = [0, -0.55, 0.55];
+/**
+ * Visitor places in front of a host's desk. 1.8.0: slot 0 stands at the middle of the desk,
+ * slots 1 and 2 a step back and to the sides. The old side-by-side row (0, -0.55, +0.55)
+ * put the outer visitors of two neighboring pod desks 0.3 apart, shoulder into shoulder.
+ * Slots past 2 (more visitors than places) queue one more row back instead of stacking.
+ */
+const VISIT_ROWS: { dx: number; dz: number }[] = [{ dx: 0, dz: 0 }, { dx: -0.33, dz: 0.6 }, { dx: 0.33, dz: 0.6 }];
+/** Each extra row of three sits this far further back (two of the staggered rows above). */
+const VISIT_ROW_STEP = 1.2;
+function visitOffset(slot: number): { dx: number; dz: number } {
+  const s = Math.max(0, Math.floor(slot));
+  const r = VISIT_ROWS[s % VISIT_ROWS.length];
+  return { dx: r.dx, dz: r.dz + Math.floor(s / VISIT_ROWS.length) * VISIT_ROW_STEP };
+}
+/** Where a bot stands to hand Marco a folder. Slots past the three by his desk queue a row back. */
+export function handoffSpot(slot: number): Seat {
+  const s = Math.max(0, Math.floor(slot));
+  const base = HANDOFF_SPOTS[s % HANDOFF_SPOTS.length];
+  const back = Math.floor(s / HANDOFF_SPOTS.length) * 0.62;
+  if (!back) return base;
+  return { ...base, pos: { x: base.pos.x, z: base.pos.z + back }, exit: base.exit };
+}
 
 /**
  * Where a visitor stands at a host's desk (slot 0 to 2), facing the host across the desk.
  * Marco's desk uses the existing handoff spots.
  */
 export function visitSpot(hostId: string, slot: number): Seat | null {
-  if (hostId === 'marco') return HANDOFF_SPOTS[slot % HANDOFF_SPOTS.length];
+  if (hostId === 'marco') return handoffSpot(slot);
   const host = SEATS.get(hostId);
   if (!host) return null;
   const desk = DESKS.find((d) => Math.abs(d.x - host.pos.x) < 1e-6 && Math.abs(d.z - (host.pos.z + CHAIR_OFF)) < 1e-6);
   if (!desk) return null;
-  const x = desk.x + VISIT_DX[slot % VISIT_DX.length];
-  const z = desk.z + 0.75;
+  const off = visitOffset(slot);
+  const x = desk.x + off.dx;
+  const z = desk.z + 0.75 + off.dz;
   const office = ALL_OFFICES.find((o) => o.id === desk.zone);
   if (office) {
     const door = (office.doorX0 + office.doorX1) / 2;
