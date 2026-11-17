@@ -37,7 +37,11 @@
               <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
               <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
             </div>
-            <a href="/logout">Sign out</a>
+            <p class="label">Account</p>
+            <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
+            <a class="menu-act" href="/logout">Sign out on this device</a>
+            <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
+            <p class="menu-note">Unlocks last 8 hours. Log out everywhere signs out every phone and computer at once.</p>
           </div>
         </details>
       </div>

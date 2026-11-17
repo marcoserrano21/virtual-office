@@ -124,7 +124,12 @@ async function load() {
   $('refresh').setAttribute('aria-busy', 'true');
   try {
     const r = await fetch('/api/dashboard', { credentials: 'same-origin', cache: 'no-store' });
-    if (r.status === 401) { location.href = `/login?next=${encodeURIComponent('/dashboard' + location.hash)}`; return; }
+    // 2.0: a 401 is either no session (sign in) or no dashboard step-up (unlock, 8 hours).
+    if (r.status === 401) {
+      const why = await r.json().catch(() => null) as { error?: string } | null;
+      location.href = why?.error === 'step_up' ? `/dashboard/unlock${location.hash}` : `/login?next=${encodeURIComponent('/dashboard')}`;
+      return;
+    }
     if (!r.ok) throw new Error(`status ${r.status}`);
     data = (await r.json()) as DashboardResponse;
     loadError = '';

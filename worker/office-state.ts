@@ -128,6 +128,8 @@ export class OfficeState extends DurableObject<Env> {
     // 1.8.0: the dashboard snapshot (one row, replaced by every sync). Already validated and
     // cleaned by the Worker (src/dashboard-model.ts) before it gets here.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS dashboard (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, received_at INTEGER NOT NULL)`);
+    // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS recovery_used (hash TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
     // Phase 1: push rate limit counters, one row per key per one-minute window.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rate (key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win))`);
     // watchingSince: when this office first came online. Used as the feed
@@ -296,8 +298,57 @@ export class OfficeState extends DurableObject<Env> {
     this.sql.exec(`INSERT INTO login_fail (ip, at) VALUES (?, ?)`, ip, now);
   }
 
-  async loginSucceeded(ip: string): Promise<void> {
+  /** Clears the IP's failures and returns the current session version to sign the new cookie with. */
+  async loginSucceeded(ip: string): Promise<number> {
     this.sql.exec(`DELETE FROM login_fail WHERE ip = ?`, ip);
+    return this.currentSessionVersion();
+  }
+
+  // ---------- 2.0: sessions and the dashboard step-up ----------
+
+  private currentSessionVersion(): number {
+    const v = Number(this.getMeta('sessionVersion') ?? '1');
+    return Number.isInteger(v) && v >= 1 ? v : 1;
+  }
+
+  /** The session version every cookie must carry. Starts at 1 (so 1.x cookies keep working). */
+  async sessionVersion(): Promise<number> {
+    return this.currentSessionVersion();
+  }
+
+  /** "Log out everywhere": bump the version, so every cookie signed before stops working at once. */
+  async revokeSessions(now: number): Promise<number> {
+    const next = this.currentSessionVersion() + 1;
+    this.setMeta('sessionVersion', String(next));
+    this.setMeta('sessionsRevokedAt', String(now));
+    return next;
+  }
+
+  /**
+   * TOTP replay guard: accept a matched time step only if it is newer than the last one used.
+   * Check and write happen in one Durable Object call, so two tabs cannot use the same code.
+   */
+  async useTotpStep(step: number): Promise<boolean> {
+    const last = Number(this.getMeta('totpLastStep') ?? '-1');
+    if (Number.isFinite(last) && step <= last) return false;
+    this.setMeta('totpLastStep', String(step));
+    return true;
+  }
+
+  async lastTotpStep(): Promise<number | null> {
+    return numOrNull(this.getMeta('totpLastStep'));
+  }
+
+  /** One-time recovery codes: true the first time a hash is used, false after that. */
+  async useRecoveryHash(hash: string, now: number): Promise<boolean> {
+    const seen = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM recovery_used WHERE hash = ?`, hash).one();
+    if (seen.n > 0) return false;
+    this.sql.exec(`INSERT INTO recovery_used (hash, at) VALUES (?, ?)`, hash, now);
+    return true;
+  }
+
+  async recoveryUsedCount(): Promise<number> {
+    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM recovery_used`).one().n;
   }
 }
 
