@@ -2,6 +2,20 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 1.8.1, Nov 16, 2026 (candidate, not merged, not deployed)
+
+Dashboard chrome: drop the highlighted borders that made the page look over-outlined. Production stays on 1.8.0 until Marco approves a merge and a deploy.
+
+### Changed
+- **No accent or card borders on `/dashboard`.** The terracotta left bar on "Needs you", the colored active-tab underline, outlined cards, pills, buttons and filter chips, hover border highlights, the dashed test-badge outline, and card shadows are gone in light and dark. Hierarchy comes from spacing, type weight and soft background tone (filled surfaces, selected tabs as the same filled pill on desktop and phone, selected filter chips as a solid ink fill). Neutral hairline separators stay between list and table rows, under the tab bar and above the footer.
+- **Accessibility kept.** Keyboard focus is still an outline-offset ring on `:focus-visible` only. High contrast (`prefers-contrast: more`) and forced colors keep plain ink or CanvasText separators so cards, chips and fields stay legible when tints drop out. `npm run test:contrast` also checks input and select borders at 3:1 (WCAG 1.4.11).
+- Version 1.8.1. Office 3D page and dashboard data logic are unchanged.
+
+### Fixed
+- **Field borders (WCAG 1.4.11).** Inputs and selects (prospect search, scorecard week select, and any other form field) keep a 1px `--control-line` border at 3:1 or better against the page and the field fill in light, dark and high contrast. Cards stay borderless.
+- **Desktop selected tab.** The active tab uses the same filled pill as the phone, not a weight-only change.
+- **Dark selected tab pill.** In dark mode the active pill (`--tab-pill` #36363c) is lighter than the tray (`--surface-2` #242428), the way the white pill sits on the beige tray in light mode. The previous `--surface` pill was darker than the tray (~1.1:1) and read as pressed in. Same on phone and desktop. Tab label contrast stays well above 4.5:1.
+
 ## 1.8.0, Nov 16, 2026 (candidate: PR #6, not merged, not deployed)
 
 Personal space on the floor, handoffs that arrive, an office that is already alive when you arrive, Yor at the front desk, the logo mark, a smaller first load, and a dashboard page for scorecards, prospects, messages and projects. Production stays 1.7.4.

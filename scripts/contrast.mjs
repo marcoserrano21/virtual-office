@@ -114,7 +114,7 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     ['muted on card', 'muted', 'surface'], ['muted on tint', 'muted', 'surface-2'], ['accent text', 'accent-ink', 'bg'], ['accent on card', 'accent-ink', 'surface'],
     ['button', 'bg', 'ink'], ['example banner', 'banner-ink', 'banner-bg'], ['awaiting chip', 'warn-ink', 'warn-bg'],
     ['follow-up chip', 'alert-ink', 'alert-bg'], ['approved chip', 'ok-ink', 'ok-bg'], ['sent chip', 'info-ink', 'info-bg'], ['plain chip', 'plain-ink', 'plain-bg'],
-    ['error line', 'alert-ink', 'bg'],
+    ['error line', 'alert-ink', 'bg'], ['selected tab', 'ink', 'tab-pill'],
   ];
   for (const [theme, raw] of [['dash light', light], ['dash dark', dark], ['dash hc lt', hcLight], ['dash hc dk', hcDark]]) {
     const vars = resolve(raw);
@@ -124,15 +124,35 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
       const r = ratio(over(parse(vars[fgK], vars), bg), bg);
       const min = theme.includes('hc') ? 7 : 4.5;
       // high contrast asks for 7:1 (AAA) on the main text; tinted chips are replaced by outlines there
-      const applies = !theme.includes('hc') || ['body text', 'card text', 'secondary', 'muted on base', 'muted on card', 'button'].includes(label);
+      const applies = !theme.includes('hc') || ['body text', 'card text', 'secondary', 'muted on base', 'muted on card', 'button', 'selected tab'].includes(label);
       if (!applies) continue;
       const ok = r >= min;
       if (!ok) fail++;
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1${min === 7 ? ' (7:1)' : ''}`);
     }
+    // 1.8.1: input/select borders (WCAG 1.4.11 non-text, 3:1) against the page and the field fill
+    if (!vars['control-line']) throw new Error('missing --control-line in ' + theme);
+    for (const [label, fgK, bgK] of [['field border on page', 'control-line', 'bg'], ['field border on fill', 'control-line', 'surface']]) {
+      let bg = parse(vars[bgK], vars);
+      if (bg[3] < 1) bg = over(bg, parse(vars.bg, vars));
+      let fg = parse(vars[fgK], vars);
+      if (fg[3] < 1) fg = over(fg, bg);
+      const r = ratio(fg, bg);
+      const ok = r >= 3;
+      if (!ok) fail++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
+    }
+    // Selected tab pill must be lighter than the tray (surface-2), or it reads as pressed in.
+    if (!vars['tab-pill']) throw new Error('missing --tab-pill in ' + theme);
+    const pill = parse(vars['tab-pill'], vars);
+    const tray = parse(vars['surface-2'], vars);
+    const pillOnTray = ratio(pill, tray);
+    const raised = L(pill) > L(tray);
+    if (!raised) fail++;
+    console.log(`${raised ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${'tab pill vs tray'.padEnd(19)} ${pillOnTray.toFixed(2)}:1 (${raised ? 'lighter' : 'darker than tray'})`);
   }
 }
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }
 if (fail) { console.error(`${fail} pair(s) below WCAG AA`); process.exit(1); }
-console.log('all UI text pairs meet WCAG AA (4.5:1) and the Phase 1 state dots meet 3:1');
+console.log('all UI text pairs meet WCAG AA (4.5:1); Phase 1 state dots and dashboard field borders meet 3:1');
