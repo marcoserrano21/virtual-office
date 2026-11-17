@@ -2,9 +2,16 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 1.8.1, Nov 16, 2026 (candidate, not merged, not deployed)
+## 2.0.0 (candidate, branch `feature/2.0-dashboard`, not merged, not deployed)
 
-Dashboard chrome: drop the highlighted borders that made the page look over-outlined. Production stays on 1.8.0 until Marco approves a merge and a deploy.
+Work in progress. Filled in as each phase lands. Production stays 1.8.1 until Marco approves a merge and a deploy.
+
+## 1.8.1, Nov 16, 2026 (live)
+
+Dashboard chrome: drop the highlighted borders that made the page look over-outlined.
+
+### Deployed
+- Nov 16, 2026, 7:27 PM ET, approved by Marco ("i approve"). PR #8 merged as `a9d0073`. Cloudflare version `4ade67c0-c5db-4469-a550-b33531ad7323` at 100%; previous `776f230e-e88a-4fc4-8d8e-fc1b16c961b4` (1.8.0). 26/26 HTTP checks, history intact (10/10 rows), real dashboard data present, light and dark on desktop and phone. Rollback not run.
 
 ### Changed
 - **No accent or card borders on `/dashboard`.** The terracotta left bar on "Needs you", the colored active-tab underline, outlined cards, pills, buttons and filter chips, hover border highlights, the dashed test-badge outline, and card shadows are gone in light and dark. Hierarchy comes from spacing, type weight and soft background tone (filled surfaces, selected tabs as the same filled pill on desktop and phone, selected filter chips as a solid ink fill). Neutral hairline separators stay between list and table rows, under the tab bar and above the footer.
@@ -16,9 +23,12 @@ Dashboard chrome: drop the highlighted borders that made the page look over-outl
 - **Desktop selected tab.** The active tab uses the same filled pill as the phone, not a weight-only change.
 - **Dark selected tab pill.** In dark mode the active pill (`--tab-pill` #36363c) is lighter than the tray (`--surface-2` #242428), the way the white pill sits on the beige tray in light mode. The previous `--surface` pill was darker than the tray (~1.1:1) and read as pressed in. Same on phone and desktop. Tab label contrast stays well above 4.5:1.
 
-## 1.8.0, Nov 16, 2026 (candidate: PR #6, not merged, not deployed)
+## 1.8.0, Nov 16, 2026 (deployed, superseded by 1.8.1)
 
-Personal space on the floor, handoffs that arrive, an office that is already alive when you arrive, Yor at the front desk, the logo mark, a smaller first load, and a dashboard page for scorecards, prospects, messages and projects. Production stays 1.7.4.
+Personal space on the floor, handoffs that arrive, an office that is already alive when you arrive, Yor at the front desk, the logo mark, a smaller first load, and a dashboard page for scorecards, prospects, messages and projects.
+
+### Deployed
+- Nov 16, 2026, 5:53 PM ET, approved by Marco. PR #6 merged as `7d0bcb6`. Cloudflare version `776f230e-e88a-4fc4-8d8e-fc1b16c961b4`; previous `65ac48fe-af90-4587-99a8-7de008346916` (1.7.4). 20/20 HTTP checks, history intact. First real dashboard sync Nov 16, 5:56 PM ET (1 scorecard, 9 prospects, 5 communications, 1 project).
 
 ### Added
 - **Personal space** (`src/scene/crowd.ts`). Every walker has a 0.3 m body and keeps a 0.6 m gap. Oncoming walkers keep right, a walker going the same way follows instead of passing through, at crossings whoever is already in the lane goes first, and a walker dodges and slows around anyone standing still. If someone waits too long, they get to pass. Visit and handoff spots are staggered rows, so a queue never stacks people on one spot. Pure functions, about 2 µs a frame for 28 people in node on this box, and it only runs while someone walks.

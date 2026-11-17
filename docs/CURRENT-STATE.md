@@ -2,31 +2,28 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 16, 2026 ET.
+Updated Nov 16, 2026, 11:30 PM ET.
 
 ## Live vs candidate
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **1.7.4** | master `3be6783`, Cloudflare version `65ac48fe-af90-4587-99a8-7de008346916` | Deployed Nov 9, 2026, 10:11 PM ET. Previous version `5d76096b-4212-40ef-bd40-41a6ca426a6c`. |
-| **Candidate** | **1.8.0** | branch `feature/1.8.0-office-life-dashboard`, PR #6 | **Not merged, not deployed.** Needs Marco's OK for both. |
+| **Production (live)** | **1.8.1** | master `a9d0073` (merge of PR #8), Cloudflare version `4ade67c0-c5db-4469-a550-b33531ad7323` | Deployed Nov 16, 2026, 7:27 PM ET. Previous version `776f230e-e88a-4fc4-8d8e-fc1b16c961b4` (1.8.0). |
+| **Candidate** | **2.0.0** | branch `feature/2.0-dashboard`, one PR to master | **Not merged, not deployed.** Needs Marco's OK for both. |
 
-1.8.0 is the candidate, not live. Everything this doc says about 1.8.0 (the `/dashboard` page, personal space, ambient strolls, the boot split, the new logo mark) exists only on the branch until Marco approves a merge and a deploy. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 1.7.4.
+2.0.0 is the candidate, not live. Everything this doc marks "2.0" (dashboard step-up, log out everywhere, optional TOTP, per-bot tokens, the detail drawer, KPI strip, kanban, command palette, charts, the freelancer shelf) exists only on the branch until Marco approves a merge and a deploy. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 1.8.1.
 
-### What is live (1.7.4)
+### What is live (1.8.1)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
 - 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
 - Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
-- Brand: Serrano Signal wordmark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E. The logo slot is empty in 1.7.4.
+- 1.8.0 (live since Nov 16, 5:53 PM ET): personal space for walkers, handoffs that arrive, ambient strolls, Yor at the front desk, the logo mark and favicons, the boot split, and `/dashboard` (Needs you, scorecards, prospects, communications, projects) with real synced data.
+- 1.8.1 (live since Nov 16, 7:27 PM ET): no accent or card borders on the dashboard; form fields keep a 3:1 border; the selected tab is a filled pill on desktop and phone.
+- Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
+- Production dashboard data: synced Nov 16, 5:56 PM ET (1 scorecard, 9 prospects, 5 communications, 1 project; test rows hidden by default). Nothing syncs it on a schedule yet.
 
-### What 1.8.0 adds (candidate)
-- **Personal space** for walkers (`src/scene/crowd.ts`) and a frame-rate independent crowd step (`BotAgent.stepAll`, fixed 60 Hz substeps).
-- **Handoffs that arrive.** A bot that gets a visit or meeting while walking turns at the nearest aisle point instead of finishing its walk first. With all 27 bots busy, Yor reaches Lelouch's desk in about 16 s (was never, in a 60 s test).
-- **An office that is already alive** after the arrival glide, Yor at the front desk, ambient strolls (`src/scene/ambient-life.ts`).
-- **`/dashboard`**: Needs you, scorecards, prospects, communications, projects (see "Dashboard" below).
-- **Logo mark and favicons** (from PR #7): the Serrano Signal mark in the office and dashboard headers, the login page and the lobby sign; `favicon.svg`, 32 px PNG, `.ico`, apple-touch icon.
-- **Smaller first load**: a 14.6 kB gzip boot script, the state request starts at once, three.js is its own cached chunk.
-- Screenshots are no longer kept in the repo. Review shots go to `/tmp/office-shots/<topic>/`.
+### What 2.0.0 adds (candidate)
+See "Dashboard" and "Security" below, and the 2.0.0 entry in CHANGELOG.
 
 ## How it works
 
@@ -88,7 +85,7 @@ Updated Nov 16, 2026 ET.
 | Path | What it is |
 |---|---|
 | `src/team.ts` | The roster: names, titles, departments, reporting lines, looks, bot ids, active vs scenery. Source of truth for the Worker and the page. |
-| `src/boot.ts`, `src/main.ts` | Entry (1.8.0) and the app: renderer, camera, polling, picking, simulation. |
+| `src/boot.ts`, `src/main.ts` | Entry and the app: renderer, camera, polling, picking, simulation. |
 | `src/scene/` | Room, layout, bots, agents (walking), crowd, ambient life, textures, materials, screens, lighting. |
 | `src/ui.ts`, `src/ui/hud.ts` | Name tags, profile card, header summary; feed, filters, search, settings, help, About, screen-reader list. |
 | `src/freshness.ts`, `src/status-view.ts`, `src/with.ts` | Freshness thresholds, summary and needs lists, the `with` parser and gathering planner. Pure and unit tested. |
@@ -135,7 +132,7 @@ Rules for bots: use your own id, never post for another bot, don't name bots you
 
 Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With no reading it says "No reading yet". The header's "Live" badge counts bot status pushes only (not the heartbeat): "Live, last update Xm ago", "Feed quiet since ..." after 2 h, "Can't reach the feed" when the API fails.
 
-## Dashboard (1.8.0, candidate)
+## Dashboard (live since 1.8.0)
 
 `/dashboard` is a second page behind the same password. It shows what the bots already write down on the box, read only. Nothing on it sends, approves or changes anything.
 
@@ -177,7 +174,7 @@ node scripts/sync-dashboard.mjs --fixture --post --local-dev-vars   # fictional 
 node scripts/sync-dashboard.mjs --post --remote # production: needs Marco's OK the first time
 ```
 - Reads `OFFICE_URL` / `OFFICE_STATUS_TOKEN` like the status scripts and never prints the token. `--post` alone only talks to localhost; anything else needs `--remote`. `--local-dev-vars` uses the throwaway token in `.dev.vars`. `--briefs` and `--scorecards` change the folders (defaults `/workspace/briefs`, `/workspace/briefs/scorecards`).
-- Nothing runs it on a schedule. Production has never been synced.
+- Nothing runs it on a schedule yet. Production was first synced Nov 16, 5:56 PM ET.
 
 | List | Files | How |
 |---|---|---|
@@ -233,7 +230,7 @@ Scenery classification is inside the office app only. It does not pause chats or
 - **Room:** warm studio after hours. Moderate wood, plants and living walls, strong color kept small (reasons and sources in decision 0001 and the 1.4.0 changelog). C-suite offices with glass fronts along the back wall, the open floor in pods by department, shared rooms (lobby, cafe, Meeting Room, Library, lounge), Marco's glass corner office.
 - **Motion:** ambient motion is never status. Reduce motion stops all loops and glides. Idle tags never move.
 - **UI:** name tags are real page elements with the true status in their label; tags take turns so none overlap; the profile card is a side panel on desktop and a full-height sheet on phones; every UI text pair is AA or better (`npm run test:contrast`). Empty and error states say what is true ("No update yet", "Can't reach the office feed. Retrying.") rather than showing everyone idle.
-- **Figma:** [Domain Expansion design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office) (design system, wireframes, roster). It is behind the code: it still has Source fonts, the old names and no 1.7.4 brand colors. The code is the source of truth.
+- **Figma:** [Domain Expansion design file](https://www.figma.com/design/hxlntQwIiOVfVGN7npWFOw/Virtual-Office) (design system, wireframes, roster). It is behind the code: it still has Source fonts, the old names and no Serrano Signal brand colors. The code is the source of truth.
 
 ## Perf budget
 Two hard rules for the office on a phone: **loads in 3 s or less** and **under 100 draw calls a frame**. A new feature fits or something else comes out. Accessibility wins when it conflicts with speed.
@@ -281,14 +278,13 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 1.7.4 that is `5d76096b-4212-40ef-bd40-41a6ca426a6c`. After a 1.8.0 deploy it would be `65ac48fe-af90-4587-99a8-7de008346916`.
+- Code: `npx wrangler rollback <previous version id>`. For the live 1.8.1 that is `776f230e-e88a-4fc4-8d8e-fc1b16c961b4` (1.8.0). After a 2.0.0 deploy it would be `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1).
 - Data: rollbacks don't touch the Durable Object. 1.8.0 adds one `dashboard` table; older code ignores it. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy.
 - Then rerun the checks in step 5 and record it in CHANGELOG.
 
 ## Open items
-- 1.8.0 is waiting on Marco's review, merge and deploy.
-- The dashboard has no scorecard files yet (`/workspace/briefs/scorecards/`), and no scheduled sync; a sync routine needs Marco's approval.
+- 2.0.0 is waiting on Marco's review, merge and deploy.
+- No scheduled dashboard sync yet; Marco approved a weekly routine, which runs `node scripts/sync-dashboard.mjs --post --remote`.
 - Per-bot tokens; a ping when a bot has waited a long time; usage readings on a schedule; the Figma file is behind the code.
-- Old worktrees on the box (`/home/box/vo-p0docs`, `vo-p12`, `vo-v3`) can be cleaned up with Marco's OK.
 
 The docs this file replaced in 1.8.0 (ARCHITECTURE, WORKFLOWS, BOT-STATUS-RULE, SECURITY, TESTING, perf-budget, DASHBOARD, ROSTER, DESIGN, UI-UX, FEATURES, COMPONENTS, FIGMA, WIREFRAMES, BLUEPRINT, PERSONAS, PHASES, TIMELINE, STRATEGY, MARKETING, RECOMMENDATIONS and docs/README) are in git history: `git show f9209e6:docs/<NAME>.md`.
