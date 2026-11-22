@@ -261,7 +261,7 @@ Two hard rules for the office on a phone: **loads in 3 s or less** and **under 1
 - `npm run test:budget` (`scripts/budget.mjs`) fails when either breaks: draws sampled in nine phone views, and three office plus three demo loads with the CPU slowed 4x, every run at or under 3,000 ms. It is a proxy (headless Chrome, SwiftShader, 390 x 844 at 3x), not a phone.
 - Quality tiers (`src/perf.ts`): a phone with 4 cores or fewer, or 4 GB or less, starts on **low** (1.0 pixel ratio while moving, no antialiasing, 30 fps cap, no ambient loops, 512 px art). High and medium use 1.5 and 1.25 while moving; all tiers sharpen up to 3x the screen while still. The frame monitor steps down a tier if busy frames average under about 30 fps. `?tier=low` forces it.
 - How to stay inside it: merge new furniture into the shared meshes, put bots in the instanced meshes, put art on the one art atlas, and run the budget before and after anything that needs its own draw call.
-- Latest numbers: 1.7.4 offline local run, 66 draws, office loads 2,373 / 2,395 / 2,372 ms (CHANGELOG). 1.8.0 numbers are in the 1.8.0 changelog entry.
+- Latest numbers: 1.7.4 offline local run, 66 draws, office loads 2,373 / 2,395 / 2,372 ms (CHANGELOG). 1.8.0 numbers are in the 1.8.0 changelog entry. 2.0.0 branch, Nov 22, 2026 (local, shared box): 62 to 66 draws; office loads 2,659 to 2,893 ms over five runs; one run failed on a 3,214 ms demo load right after a browser suite, and 1.8.1 failed one run at 3,065 ms the same morning, so the proxy's margin is thin on this box. The office code is unchanged in 2.0.
 
 ## Run it locally
 ```sh
