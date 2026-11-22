@@ -36,7 +36,7 @@ t('an empty snapshot is valid and summarizes to zeros and unknown revenue', () =
 });
 t('bad shapes are refused with a clear message', () => {
   const bad = [
-    [null, /JSON object/], [[], /JSON object/], [{ ...base(), version: 2 }, /version/], [{ ...base(), generatedAt: 'x' }, /generatedAt/],
+    [null, /JSON object/], [[], /JSON object/], [{ ...base(), version: 3 }, /version/], [{ ...base(), generatedAt: 'x' }, /generatedAt/],
     [{ ...base(), prospects: {} }, /must be a list/],
     [{ ...base(), prospects: [{ id: 'Bad Id', name: 'x', status: 'New' }] }, /id must be/],
     [{ ...base(), prospects: [{ id: 'a', name: '', status: 'New' }] }, /name is required/],
@@ -175,7 +175,7 @@ t('every message status has one badge tone and keeps its words', () => {
 t('overview shows the counts, the needs list and the revenue meter from the scorecard', () => {
   const html = overview(ex, st);
   // Needs you comes first, with its tally, before the numbers at a glance
-  assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="glance-h"'), 'Needs you is the first section');
+  assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'Needs you is the first section');
   assert.match(html, /1 awaiting your approval</);
   assert.match(html, /1 follow-up due</);
   assert.match(html, /Example River Florist/);

@@ -26,6 +26,7 @@
         </div>
       </div>
       <div class="actions">
+        <button id="open-palette" class="btn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd lbl" aria-hidden="true">Ctrl K</kbd><span class="sr-only lbl-phone">Search and commands</span></button>
         <button id="refresh" class="btn" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
         <a class="btn" href="/"><span>Office</span></a>
         <details class="menu" id="menu">
@@ -48,6 +49,7 @@
     </div>
     <div class="wrap">
       <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
+      <p id="announce" class="sr-only" aria-live="polite"></p>
       <div id="banner"></div>
     </div>
   </header>
@@ -61,7 +63,56 @@
     <label id="test-toggle-phone" class="switch switch-phone" hidden><input id="show-test-phone" type="checkbox" /> <span>Show test rows (<span id="test-n-phone">0</span>)</span></label>
     <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
   </main>
-  <footer class="wrap"><p class="foot">Read-only. Shows only what the bots wrote down and synced. Times are Eastern (ET).</p></footer>
+  <footer class="wrap"><p class="foot">Read only. Shows only what the bots wrote down and synced. Nothing here sends a message. Times are Eastern (ET).</p></footer>
+
+  <!-- 2.0: item detail. A right-side drawer on desktop, a full-height sheet on phones. -->
+  <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
+    <div class="drawer-panel">
+      <header class="drawer-head">
+        <div class="drawer-titles"><p class="drawer-kind" id="drawer-kind"></p><h2 id="drawer-title" tabindex="-1"></h2></div>
+        <button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="drawer-scroll">
+        <div id="drawer-info"></div>
+        <section class="drawer-text" aria-labelledby="drawer-text-h"><h3 id="drawer-text-h" class="sr-only">Synced text</h3><div id="drawer-body" aria-live="polite"></div></section>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 2.0: search and commands (Ctrl K or Cmd K) -->
+  <dialog id="palette" class="palette" aria-label="Search and commands">
+    <div class="palette-box">
+      <label for="palette-q" class="sr-only">Search items and commands</label>
+      <input id="palette-q" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search prospects, messages, files, or type a command" />
+      <ul id="palette-list" role="listbox" aria-label="Results"></ul>
+      <p class="palette-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close</p>
+    </div>
+  </dialog>
+
+  <!-- 2.0: the revenue goal (a stretch target, never a forecast) -->
+  <dialog id="goal" class="goal-dialog" aria-labelledby="goal-title">
+    <form id="goal-form" class="goal-box" novalidate>
+      <h2 id="goal-title">Revenue goal</h2>
+      <p class="note">A stretch target you set, not a forecast. Saved in the office, not in git. Every change is logged with its time.</p>
+      <label class="field"><span>Amount in dollars</span><input id="goal-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="goal-amount-h goal-err" /><span class="hint" id="goal-amount-h">Whole dollars, 1 to 1,000,000.</span></label>
+      <label class="field"><span>By date</span><input id="goal-date" name="date" type="date" min="2000-01-01" max="2100-12-31" required aria-describedby="goal-err" /></label>
+      <p id="goal-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary">Save goal</button><button type="button" class="btn" data-close>Cancel</button></div>
+      <details class="goal-log"><summary>Change log</summary><ul id="goal-log"></ul></details>
+    </form>
+  </dialog>
+
+  <!-- 2.0: chart patterns, so series differ by shape as well as colour -->
+  <svg width="0" height="0" class="sr-only" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="pat-a" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-a" width="6" height="6"/></pattern>
+      <pattern id="pat-b" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="p-b-bg" width="6" height="6"/><rect class="p-b" width="3" height="6"/></pattern>
+      <pattern id="pat-c" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-c-bg" width="6" height="6"/><circle class="p-c" cx="3" cy="3" r="1.6"/></pattern>
+      <pattern id="pat-d" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-d-bg" width="6" height="6"/><rect class="p-d" width="6" height="2"/></pattern>
+      <pattern id="pat-e" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-e-bg" width="6" height="6"/><rect class="p-e" width="2" height="6"/></pattern>
+      <pattern id="pat-unknown" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="p-u-bg" width="8" height="8"/><rect class="p-u" width="1.5" height="8"/></pattern>
+    </defs>
+  </svg>
   <script type="module" src="/src/dashboard/main.ts"></script>
 </body>
 </html>

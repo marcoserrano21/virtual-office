@@ -6,7 +6,7 @@ import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
-import type { DashboardResponse, DashboardSnapshot } from '../src/dashboard-model';
+import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 
 // Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
 const ACTIVE_IDS = [...ACTIVE_BOT_IDS];
@@ -128,6 +128,10 @@ export class OfficeState extends DurableObject<Env> {
     // 1.8.0: the dashboard snapshot (one row, replaced by every sync). Already validated and
     // cleaned by the Worker (src/dashboard-model.ts) before it gets here.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS dashboard (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, received_at INTEGER NOT NULL)`);
+    // 2.0: detail bodies for dashboard rows, replaced by every sync, served one at a time.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS dashboard_body (key TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT, text TEXT NOT NULL, links TEXT NOT NULL)`);
+    // 2.0: every change to the revenue goal, with when it happened.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS goal_log (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, date TEXT NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
     this.sql.exec(`CREATE TABLE IF NOT EXISTS recovery_used (hash TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
     // Phase 1: push rate limit counters, one row per key per one-minute window.
@@ -177,21 +181,72 @@ export class OfficeState extends DurableObject<Env> {
   }
 
   /** 1.8.0: rate check, then replace the dashboard snapshot. One Durable Object request. */
-  async pushDashboard(rules: Rule[], snap: DashboardSnapshot, now: number): Promise<RateResult> {
+  /**
+   * 1.8.0: rate check, then replace the dashboard snapshot. 2.0: the detail bodies are replaced
+   * in the same call (all old bodies go, so a file removed on the box disappears here too).
+   * The storage API runs the writes of one call atomically.
+   */
+  async pushDashboard(rules: Rule[], snap: DashboardSnapshot, now: number, bodies: ItemBody[] = []): Promise<RateResult> {
     const r = this.rate(rules, now);
-    if (r.ok) this.sql.exec(`INSERT INTO dashboard (id, body, received_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, received_at = excluded.received_at`, JSON.stringify(snap), now);
+    if (!r.ok) return r;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(`INSERT INTO dashboard (id, body, received_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, received_at = excluded.received_at`, JSON.stringify(snap), now);
+      this.sql.exec(`DELETE FROM dashboard_body`);
+      for (const b of bodies) this.sql.exec(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES (?, ?, ?, ?, ?)`, b.key, b.title, b.source, b.text, JSON.stringify(b.links));
+    });
     return r;
   }
 
-  /** 1.8.0: the latest dashboard snapshot, or null when no sync has run yet. */
+  /** 1.8.0: the latest dashboard snapshot, or null when no sync has run yet. 2.0: plus the goal. */
   async dashboard(now: number): Promise<DashboardResponse> {
+    const goal = this.readGoal();
     const row = this.sql.exec<{ body: string; received_at: number }>(`SELECT body, received_at FROM dashboard WHERE id = 1`).toArray()[0];
-    if (!row) return { now, snapshot: null, receivedAt: null };
+    if (!row) return { now, snapshot: null, receivedAt: null, goal };
     try {
-      return { now, snapshot: JSON.parse(row.body) as DashboardSnapshot, receivedAt: row.received_at };
+      return { now, snapshot: upgradeStored(JSON.parse(row.body) as DashboardSnapshot), receivedAt: row.received_at, goal };
     } catch {
-      return { now, snapshot: null, receivedAt: null };
+      return { now, snapshot: null, receivedAt: null, goal };
     }
+  }
+
+  /** 2.0: one detail body, or null when none was synced for that key. */
+  async dashboardItem(key: string): Promise<ItemResponse | null> {
+    const row = this.sql.exec<{ key: string; title: string; source: string | null; text: string; links: string }>(`SELECT key, title, source, text, links FROM dashboard_body WHERE key = ?`, key).toArray()[0];
+    if (!row) return null;
+    const at = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0]?.received_at ?? 0;
+    let links: string[] = [];
+    try { links = JSON.parse(row.links); } catch { /* none */ }
+    return { key: row.key, title: row.title, source: row.source, text: row.text, links, receivedAt: at };
+  }
+
+  // ---------- 2.0: the revenue goal ----------
+
+  private readGoal(): Goal {
+    const raw = this.getMeta('goal');
+    if (!raw) return { ...GOAL_DEFAULT };
+    try {
+      const g = JSON.parse(raw) as { amount: number; date: string; updatedAt: number };
+      return { amount: g.amount, date: g.date, updatedAt: g.updatedAt, isDefault: false };
+    } catch {
+      return { ...GOAL_DEFAULT };
+    }
+  }
+
+  /** Save a validated goal and log the change with its time. Keeps the last 200 changes. */
+  async setGoal(rules: Rule[], amount: number, date: string, now: number): Promise<RateResult & { goal?: Goal }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    this.ctx.storage.transactionSync(() => {
+      this.setMeta('goal', JSON.stringify({ amount, date, updatedAt: now }));
+      this.sql.exec(`INSERT INTO goal_log (amount, date, at) VALUES (?, ?, ?)`, amount, date, now);
+      this.sql.exec(`DELETE FROM goal_log WHERE id <= (SELECT MAX(id) FROM goal_log) - 200`);
+    });
+    return { ...r, goal: this.readGoal() };
+  }
+
+  async goal(): Promise<{ goal: Goal; changes: GoalChange[] }> {
+    const changes = this.sql.exec<{ amount: number; date: string; at: number }>(`SELECT amount, date, at FROM goal_log ORDER BY id DESC LIMIT 20`).toArray().map((c) => ({ amount: c.amount, date: c.date, at: c.at }));
+    return { goal: this.readGoal(), changes };
   }
 
   /** Every push replaces `with`: a push without it clears any meeting, handoff or blockedOn. */

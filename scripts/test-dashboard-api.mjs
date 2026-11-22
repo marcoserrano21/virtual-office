@@ -26,6 +26,7 @@ async function t(name, fn) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); }
 }
 const url = (p) => new URL(p, BASE);
+const ORIGIN = new URL(BASE).origin;
 const post = (body, headers = {}) => fetch(url('/api/dashboard'), { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body), redirect: 'manual' });
 
 let posts = 0;
@@ -46,9 +47,17 @@ await t('POST that is not JSON is 415', async () => {
   const r = await post('hello', { 'content-type': 'text/plain' });
   assert.equal(r.status, 415);
 });
-await t('POST over 256 KB is 413', async () => {
-  const r = await post(JSON.stringify({ ...fixture, pad: 'x'.repeat(300 * 1024) }));
+await t('POST over 2 MB is 413', async () => {
+  const r = await post(JSON.stringify({ ...fixture, pad: 'x'.repeat(2100 * 1024) }));
   assert.equal(r.status, 413);
+});
+await t('POST with rows over 256 KB (bodies aside) is 413', async () => {
+  const prospects = Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`, name: `Example ${i}`, status: 'New', note: 'n'.repeat(300), area: 'a'.repeat(80), source: `f${i}`.padEnd(200, 'x') }));
+  const communications = Array.from({ length: 300 }, (_, i) => ({ id: `c${i}`, title: 't'.repeat(200), status: 'Draft prepared', who: 'w'.repeat(120), channel: 'Email', source: `s${i}`.padEnd(200, 'x') }));
+  const r = await post({ ...fixture, generatedAt: Date.now(), prospects, communications, bodies: [] });
+  const body = await r.json();
+  assert.equal(r.status, 413, JSON.stringify(body).slice(0, 200));
+  assert.match(body.error, /rows must be under/);
 });
 await t('POST with broken JSON is 400', async () => {
   posts++;
@@ -79,7 +88,7 @@ await t('POST the example fixture is 200 and reads back with a session', async (
   const r = await post({ ...fixture, generatedAt: Date.now() });
   const body = await r.json();
   assert.equal(r.status, 200, JSON.stringify(body));
-  assert.deepEqual(body.counts, { scorecards: 3, prospects: 7, communications: 5, projects: 3 });
+  assert.deepEqual(body.counts, { scorecards: 3, prospects: 7, communications: 5, projects: 3, shelf: 4, bodies: fixture.bodies.length });
   assert.equal(body.example, true);
   const cookie = await login();
   const g = await fetch(url('/api/dashboard'), { headers: { cookie } });
@@ -93,6 +102,69 @@ await t('POST the example fixture is 200 and reads back with a session', async (
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<title>Dashboard/);
   assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+});
+// ---------- 2.0: item text and the revenue goal ----------
+await t('item text: an item with a body returns its sanitized text; others say no_body; bad keys are 400', async () => {
+  const cookie = await login();
+  const get = (k) => fetch(url(`/api/dashboard/item/${k}`), { headers: { cookie } });
+  const ok = await get('comm:example-river-florist-outreach');
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('cache-control') ?? '', /no-store/);
+  const item = await ok.json();
+  assert.equal(item.key, 'comm:example-river-florist-outreach');
+  assert.ok(item.text.length > 20);
+  assert.doesNotMatch(item.text, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, 'no emails');
+  const d = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
+  assert.equal(JSON.stringify(d).includes(item.text.slice(0, 40)), false, 'bodies are not in the list payload');
+  const none = await get('prospect:example-not-there');
+  assert.equal(none.status, 404);
+  assert.equal((await none.json()).error, 'no_body');
+  assert.equal((await get('..%2F..%2Fetc')).status, 400);
+  assert.equal((await get('comm:%E0%A4%A')).status, 400, 'a broken escape is a 400, not a crash');
+  assert.equal((await fetch(url('/api/dashboard/item/comm:example-river-florist-outreach'))).status, 401, 'signed out');
+  assert.equal((await fetch(url('/api/dashboard/item/comm:x'), { method: 'POST', headers: { cookie } })).status, 405);
+});
+await t('goal: signed out 401, office-only session 401 step_up', async () => {
+  assert.equal((await fetch(url('/api/dashboard/goal'))).status, 401);
+  const site = await siteLogin();
+  const r = await fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie: site, origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ amount: 9, date: '2027-01-01' }) });
+  assert.equal(r.status, 401);
+  assert.equal((await r.json()).error, 'step_up');
+  assert.equal((await fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { authorization: `Bearer ${token}`, origin: ORIGIN, 'content-type': 'application/json' }, body: '{"amount":9,"date":"2027-01-01"}' })).status, 401, 'the bot token cannot set it');
+});
+await t('goal: no Origin or another origin is 403, not JSON is 415, bad values are 400', async () => {
+  const cookie = await login();
+  const put = (body, headers = {}) => fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const noOrigin = await fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: '{"amount":9,"date":"2027-01-01"}' });
+  assert.equal(noOrigin.status, 403);
+  assert.equal((await put({ amount: 9, date: '2027-01-01' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await put('amount=9', { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
+  for (const bad of [{ amount: 0, date: '2027-06-30' }, { amount: -5, date: '2027-06-30' }, { amount: 12.5, date: '2027-06-30' }, { amount: 1000001, date: '2027-06-30' }, { amount: 'lots', date: '2027-06-30' }, { amount: 5000, date: '2027-02-30' }, { amount: 5000 }, '[1]', '{"amount":']) {
+    const r = await put(bad);
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await fetch(url('/api/dashboard/goal'), { method: 'DELETE', headers: { cookie, origin: ORIGIN } })).status, 405);
+});
+await t('goal: a change persists, every reader sees it, and it is logged with a time', async () => {
+  const cookie = await login();
+  const put = (body) => fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const before = Date.now();
+  const r = await put({ amount: '$7,500', date: '2027-09-30' });
+  const b = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(b));
+  assert.deepEqual([b.goal.amount, b.goal.date, b.goal.isDefault], [7500, '2027-09-30', false]);
+  const d = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
+  assert.equal(d.goal.amount, 7500, 'the dashboard payload reads the setting');
+  const g = await (await fetch(url('/api/dashboard/goal'), { headers: { cookie } })).json();
+  assert.equal(g.goal.date, '2027-09-30');
+  assert.equal(g.changes[0].amount, 7500);
+  assert.ok(g.changes[0].at >= before - 1000, 'logged with a time');
+  // back to the default amount and date, so local runs start the same
+  assert.equal((await put({ amount: 5000, date: '2027-06-30' })).status, 200);
+  const again = await (await fetch(url('/api/dashboard/goal'), { headers: { cookie } })).json();
+  assert.deepEqual([again.goal.amount, again.goal.date], [5000, '2027-06-30']);
+  assert.equal(again.changes[0].amount, 5000);
+  assert.equal(again.changes[1].amount, 7500);
 });
 // ---------- 2.0: dashboard step-up ----------
 await t('signed in to the office but not unlocked: /dashboard goes to the unlock page, the API says step_up', async () => {

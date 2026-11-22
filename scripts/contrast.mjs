@@ -115,6 +115,9 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     ['button', 'bg', 'ink'], ['example banner', 'banner-ink', 'banner-bg'], ['awaiting chip', 'warn-ink', 'warn-bg'],
     ['follow-up chip', 'alert-ink', 'alert-bg'], ['approved chip', 'ok-ink', 'ok-bg'], ['sent chip', 'info-ink', 'info-bg'], ['plain chip', 'plain-ink', 'plain-bg'],
     ['error line', 'alert-ink', 'bg'], ['selected tab', 'ink', 'tab-pill'],
+    // 2.0: drawer, palette, goal dialog, charts
+    ['primary button', 'on-accent', 'accent-ink'], ['error on card', 'alert-ink', 'surface'], ['link in drawer', 'accent-ink', 'bg'],
+    ['palette selected', 'ink', 'surface-2'], ['chart label', 'ink-2', 'surface'],
   ];
   for (const [theme, raw] of [['dash light', light], ['dash dark', dark], ['dash hc lt', hcLight], ['dash hc dk', hcDark]]) {
     const vars = resolve(raw);
@@ -142,6 +145,19 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
       if (!ok) fail++;
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
     }
+    // 2.0: chart series (non-text, 3:1) against the card and the bar track. High contrast draws every series in ink.
+    if (!theme.includes('hc')) {
+      for (const k of ['c-a', 'c-b', 'c-c', 'c-d', 'c-e', 'c-unk']) {
+        if (!vars[k]) throw new Error(`missing --${k} in ${theme}`);
+        for (const bgK of ['surface', 'surface-2']) {
+          const r = ratio(parse(vars[k], vars), parse(vars[bgK], vars));
+          const min = 3;
+          const ok = r >= min;
+          if (!ok) fail++;
+          console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${`chart ${k} on ${bgK}`.padEnd(19)} ${r.toFixed(2)}:1 (non-text, ${min}:1)`);
+        }
+      }
+    }
     // Selected tab pill must be lighter than the tray (surface-2), or it reads as pressed in.
     if (!vars['tab-pill']) throw new Error('missing --tab-pill in ' + theme);
     const pill = parse(vars['tab-pill'], vars);
@@ -151,6 +167,13 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     if (!raised) fail++;
     console.log(`${raised ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${'tab pill vs tray'.padEnd(19)} ${pillOnTray.toFixed(2)}:1 (${raised ? 'lighter' : 'darker than tray'})`);
   }
+}
+// 2.0: in high contrast every chart series is ink (patterns tell them apart)
+{
+  const dcss = readFileSync(join(root, 'src/dashboard/dashboard.css'), 'utf8');
+  const ok = /@media \(prefers-contrast: more\)\s*\{\s*html\[data-theme\], :root \{ --c-a: var\(--ink\); --c-b: var\(--ink\); --c-c: var\(--ink\); --c-d: var\(--ink\); --c-e: var\(--ink\); --c-unk: var\(--ink\)/.test(dcss);
+  if (!ok) fail++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} dash hc     chart series are ink`);
 }
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }

@@ -15,13 +15,14 @@
     "test:brand": "node scripts/test-brand.mjs",
     "test:budget": "node scripts/budget.mjs",
     "test:contrast": "node scripts/contrast.mjs",
-    "test": "npm run test:unit && npm run test:contrast && npm run test:budget && node scripts/screenshots.mjs",
+    "test": "npm run test:unit && npm run test:contrast && npm run build && npm run test:bundle && npm run test:budget && node scripts/screenshots.mjs",
     "test:crowd": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-crowd.mjs",
     "test:handoff": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-handoff-walk.mjs && HZ=20 node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-handoff-walk.mjs",
-    "test:dashboard": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard.mjs",
+    "test:dashboard": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard-2.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-sanitize.mjs",
     "test:dashboard-api": "node scripts/test-dashboard-api.mjs",
     "dashboard:sync": "node scripts/sync-dashboard.mjs",
-    "test:auth": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-auth.mjs"
+    "test:auth": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-auth.mjs",
+    "test:bundle": "node scripts/test-bundle.mjs"
   },
   "type": "module",
   "dependencies": {

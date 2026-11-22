@@ -1,7 +1,7 @@
 import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, type BotState } from '../src/team';
 import { parseWith, formatWith, withStateError } from '../src/with';
-import { statusRules, usageRules, dashboardRules, type RateResult } from './rate-limit';
-import { parseSnapshot, DASHBOARD_MAX_BYTES } from '../src/dashboard-model';
+import { statusRules, usageRules, dashboardRules, goalRules, type RateResult } from './rate-limit';
+import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
 import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession } from './crypto';
 import { identifyBearer, type Bearer } from './bot-tokens';
 import { normalizeRecovery, parseRecoveryHashes, totpKey, verifyTotp } from './totp';
@@ -278,8 +278,9 @@ async function handleUsagePush(req: Request, env: Env): Promise<Response> {
 
 /**
  * 1.8.0: POST /api/dashboard. Same bearer token as the status push. The body is a whole
- * dashboard snapshot (up to 256 KB), validated and cleaned by src/dashboard-model.ts, and
- * it replaces the previous one. Nothing is merged, so a sync is always the full truth.
+ * dashboard snapshot, validated and cleaned by src/dashboard-model.ts, and it replaces the
+ * previous one. Nothing is merged, so a sync is always the full truth. 2.0: up to 2 MB with
+ * the detail texts (bodies, sanitized again here), and the rows alone stay under 256 KB.
  */
 async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
   // 2.0: only the shared token (the sync script) may replace the dashboard, never a bot's own token.
@@ -291,13 +292,15 @@ async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
   if (new TextEncoder().encode(text).length > DASHBOARD_MAX_BYTES) return json({ error: `body must be under ${DASHBOARD_MAX_BYTES / 1024} KB` }, 413);
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return json({ error: 'body must be JSON' }, 400); }
-  const snap = parseSnapshot(raw);
-  if (!snap.ok) return json({ error: snap.error }, 400);
+  const ing = parseIngest(raw);
+  if (!ing.ok) return json({ error: ing.error }, 400);
+  const v = ing.value.snapshot;
+  // 2.0: the rows the page loads stay small; bodies are stored apart and loaded one at a time.
+  if (new TextEncoder().encode(JSON.stringify(v)).length > DASHBOARD_ROWS_MAX_BYTES) return json({ error: `rows must be under ${DASHBOARD_ROWS_MAX_BYTES / 1024} KB without bodies` }, 413);
   const now = Date.now();
-  const r = await office(env).pushDashboard(dashboardRules, snap.value, now);
+  const r = await office(env).pushDashboard(dashboardRules, v, now, ing.value.bodies);
   if (!r.ok) return limited(r);
-  const v = snap.value;
-  return json({ ok: true, receivedAt: now, counts: { scorecards: v.scorecards.length, prospects: v.prospects.length, communications: v.communications.length, projects: v.projects.length }, example: v.example });
+  return json({ ok: true, receivedAt: now, counts: { scorecards: v.scorecards.length, prospects: v.prospects.length, communications: v.communications.length, projects: v.projects.length, shelf: v.shelf.length, bodies: ing.value.bodies.length }, example: v.example });
 }
 
 export default {
@@ -404,6 +407,30 @@ export default {
     }
     if (path === '/api/dashboard' && req.method === 'GET') {
       return withHeaders(json(await office(env).dashboard(Date.now())), { 'Cache-Control': 'private, no-store' });
+    }
+    // 2.0: one item's sanitized text, loaded when its drawer opens.
+    if (path.startsWith('/api/dashboard/item/')) {
+      if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+      let key = '';
+      try { key = decodeURIComponent(path.slice('/api/dashboard/item/'.length)); } catch { /* bad escape */ }
+      if (!ITEM_KEY.test(key)) return json({ error: 'bad key' }, 400);
+      const item = await office(env).dashboardItem(key);
+      if (!item) return json({ error: 'no_body', detail: 'no text was synced for this item' }, 404);
+      return withHeaders(json(item), { 'Cache-Control': 'private, no-store' });
+    }
+    // 2.0: the revenue goal. GET reads it with its change log; PUT sets it (same-origin JSON).
+    if (path === '/api/dashboard/goal') {
+      if (req.method === 'GET') return withHeaders(json(await office(env).goal()), { 'Cache-Control': 'private, no-store' });
+      if (req.method !== 'PUT') return withHeaders(json({ error: 'method not allowed, use GET or PUT' }, 405), { Allow: 'GET, PUT' });
+      if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+      if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
+      const body = await readJson(req);
+      if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+      const g = parseGoalInput(body);
+      if (!g.ok) return json({ error: g.error }, 400);
+      const r = await office(env).setGoal(goalRules, g.value.amount, g.value.date, now);
+      if (!r.ok) return limited(r);
+      return json({ ok: true, goal: r.goal });
     }
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
 
