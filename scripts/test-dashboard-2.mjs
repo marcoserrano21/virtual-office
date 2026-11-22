@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT, GOAL_MAX, DASHBOARD_MAX_BODIES, ITEM_KEY } from '../src/dashboard-model.ts';
 import { bar, funnelChart, revenueChart, pipelineChart, messageMixChart, trendChart } from '../src/dashboard/charts.ts';
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
-import { overview, kpis, pipeline, analytics, shelf, tabBody, tabCounts, TABS } from '../src/dashboard/view.ts';
+import { overview, kpis, pipeline, analytics, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom } from './sync-dashboard.mjs';
 
 let n = 0, fails = 0;
@@ -186,6 +186,19 @@ t('every tab renders, including the new ones, for example and empty data', () =>
   }
   const c = tabCounts(exs, false);
   assert.ok('pipeline' in c && 'shelf' in c);
+});
+
+t('overview funnel: bars are running totals; an unknown total is hatched and never sets the scale', () => {
+  const c = exs.scorecards[0];
+  const blank = Object.fromEntries(Object.keys(c.funnel).map((k) => [k, { week: null, total: null }]));
+  const mixed = { ...c, funnel: { ...blank, prospects: { week: 40, total: null }, qualified: { week: 1, total: 2 }, approved: { week: 1, total: 1 } } };
+  const html = funnel(mixed);
+  const rows = html.split('<tr>').slice(2);
+  const row = (label) => rows.find((r) => r.includes(`>${label}<`)) ?? '';
+  assert.match(row('Prospects identified'), /bar-track unknown/);
+  assert.match(row('Qualified'), /width:100%/, 'the largest known total sets the scale, not a week value');
+  assert.match(row('Outreach approved by Marco'), /width:50%/);
+  assert.match(html, /Bars show the running total/);
 });
 
 // ---------- bodies builder on the fixture briefs ----------

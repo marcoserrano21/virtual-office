@@ -220,9 +220,10 @@ ${needList}
   return `<div class="stack">${hero}${kpis(s, st)}${charts}${funnelCard}</div>`;
 }
 
-/** The nine funnel stages: label, a bar scaled to the first stage, and aligned week / total columns. */
+/** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
 export function funnel(c: Scorecard): string {
-  const max = Math.max(1, ...FUNNEL.filter((f) => f.key !== 'revenue').map((f) => c.funnel[f.key].total ?? c.funnel[f.key].week ?? 0));
+  // bars show the running total, scaled to the largest known total (an unknown total never sets the scale)
+  const max = Math.max(1, ...FUNNEL.filter((f) => f.key !== 'revenue').map((f) => c.funnel[f.key].total ?? 0));
   const rows = FUNNEL.map((f) => {
     const v = c.funnel[f.key];
     const money = f.key === 'revenue';
@@ -233,7 +234,7 @@ export function funnel(c: Scorecard): string {
     return `<tr><th scope="row">${esc(f.label)}</th><td class="bar" aria-hidden="true"><span class="bar-track${unknown ? ' unknown' : ''}">${unknown ? '' : `<span style="width:${w}%"></span>`}</span></td><td class="num">${esc(wk)}</td><td class="num">${esc(tot)}</td></tr>`;
   }).join('');
   return `<table class="funnel"><caption class="sr-only">Funnel: this week and running total</caption><thead><tr><th scope="col"><span class="sr-only">Stage</span></th><th scope="col" class="bar"><span class="sr-only">Share</span></th><th scope="col" class="num">Week</th><th scope="col" class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="note">A question mark means the scorecard says unknown.</p>`;
+<p class="note">Bars show the running total. A hatched bar or a question mark means the scorecard says unknown.</p>`;
 }
 
 // ---------- scorecards ----------
