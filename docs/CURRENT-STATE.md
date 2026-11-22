@@ -2,7 +2,7 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 16, 2026, 11:30 PM ET.
+Updated Nov 22, 2026, 9:30 AM ET.
 
 ## Live vs candidate
 
@@ -23,7 +23,7 @@ Updated Nov 16, 2026, 11:30 PM ET.
 - Production dashboard data: synced Nov 16, 5:56 PM ET (1 scorecard, 9 prospects, 5 communications, 1 project; test rows hidden by default). Nothing syncs it on a schedule yet.
 
 ### What 2.0.0 adds (candidate)
-See "Dashboard" and "Security" below, and the 2.0.0 entry in CHANGELOG.
+See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [decisions/0004](decisions/0004-dashboard-2.0.md). In short: an 8-hour dashboard step-up and "log out everywhere"; optional TOTP and per-bot tokens (both off until Marco sets their secrets); every row opens the sanitized file behind it in a drawer; an ops layout with a KPI strip, kanban, search palette and five SVG charts; an editable revenue goal stored in the Durable Object with a change log; and a read-only shelf of the files on the box with on-device notes.
 
 ## How it works
 
@@ -59,9 +59,14 @@ See "Dashboard" and "Security" below, and the 2.0.0 entry in CHANGELOG.
 | `POST /api/usage` | Bearer | A usage reading for the wall board. 10 a minute. |
 | `GET /api/state` | Session | The operational snapshot: active bots, history, today lists, usage, heartbeat, server `now`. |
 | `GET /api/waiting` | Bearer or session | Who's waiting on Marco, oldest first: `{ now, waiting: [{ botId, name, line, since, ageMs, level }] }`, level 0/1/2 for fresh / past 4 h / past 24 h. Read only, `Cache-Control: private, no-store`, `Vary: Cookie, Authorization`. The live waiting-on-Marco routine reads it. |
-| `POST /api/dashboard` | Bearer (1.8.0) | Replaces the dashboard snapshot. 415 not JSON, 413 over 256 KB, 400 invalid with the reason, 429 over 6 a minute. |
-| `GET /api/dashboard` | Session only (1.8.0) | `{ now, snapshot, receivedAt }`, `snapshot` null until the first sync. |
-| `GET /dashboard` | Session (1.8.0) | The dashboard page. Not in `/demo`. |
+| `POST /api/dashboard` | Bearer (1.8.0), shared token only | Replaces the dashboard snapshot. 415 not JSON, 413 over 256 KB (2.0: 2 MB with texts, rows alone still 256 KB), 400 invalid with the reason, 429 over 6 a minute. |
+| `GET /api/dashboard` | Session only (1.8.0); 2.0: plus the step-up | `{ now, snapshot, receivedAt, goal }`, `snapshot` null until the first sync. 2.0: 401 `step_up` without the dashboard cookie. |
+| `GET /dashboard` | Session (1.8.0); 2.0: plus the dashboard step-up | The dashboard page. Not in `/demo`. Without the step-up cookie it redirects to `/dashboard/unlock`. |
+| `GET/POST /dashboard/unlock` | Session (2.0) | The step-up: password again (plus a TOTP or recovery code when TOTP is on). Sets the 8-hour `vo_dash` cookie. Same-origin POST, shares the login lockout. |
+| `POST /dashboard/lock` | Session (2.0) | Clears the dashboard cookie only. Same-origin with an Origin header. |
+| `POST /logout/everywhere` | Session (2.0) | Bumps the session version: every cookie on every device stops working. Same-origin with an Origin header. |
+| `GET /api/dashboard/item/<kind>:<id>` | Session + step-up (2.0) | One item's sanitized text `{ key, title, source, text, links, receivedAt }`; 404 `no_body` when none was synced; 400 bad key. `private, no-store`. |
+| `GET/PUT /api/dashboard/goal` | Session + step-up (2.0) | The revenue goal and its last 20 changes. PUT: same-origin with an Origin header, JSON `{ amount, date }`, whole dollars 1 to 1,000,000, a real date 2000 to 2100; 403 other origin, 415 not JSON, 400 bad values, 429 over 20 a minute. Bot tokens can't set it. |
 
 `/api/state` and `/api/waiting` are GET only (405 with `Allow: GET` otherwise).
 
@@ -70,6 +75,7 @@ See "Dashboard" and "Security" below, and the 2.0.0 entry in CHANGELOG.
 - `usage`: the latest reading. `heartbeat`: last cron tick. `login_fail`: failed logins per IP. `rate`: push counts per key per one-minute window, cleared after 10 minutes.
 - History: active bots keep 8 days / 3,000 rows. Scenery rows are kept, excluded from operational reads and exempt from pruning.
 - `dashboard` (1.8.0): one row, the latest snapshot JSON and when it arrived.
+- 2.0: `dashboard_body` (the sanitized text per item, replaced with each sync), `goal_log` (goal changes, last 200), `recovery_used` (spent recovery codes); the goal, the session version and the last TOTP step live in `meta`. All `CREATE TABLE IF NOT EXISTS`; nothing is dropped, and older code ignores them.
 - Only known bot ids from `src/team.ts` are accepted. Stored relationships are rechecked on read, so a reference to scenery can't start a meeting or handoff or name a blocked target.
 
 ### Front end
@@ -140,10 +146,21 @@ Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With 
 - **Scorecards, Prospects, Communications, Projects** tabs. Communications use exactly the five statuses: Draft prepared, Awaiting Marco's approval, Approved, Sent, Follow-up required. Statuses are always words plus a shape, never color only.
 - Phone first: segmented sticky tab bar, cards with a label per field. From 720 px: the same filled selected-tab pill as on a phone (no colored underline) and real tables with sticky headers. Surfaces have no accent bars, card borders or shadows; hierarchy comes from spacing, type weight and background tone. Inputs and selects keep a 1px border at 3:1 or better (WCAG 1.4.11); cards stay borderless. Neutral hairlines stay between list and table rows. Light, dark and auto themes; high contrast (`prefers-contrast: more`, 7:1) and forced colors keep plain neutral separators for legibility; reduced motion; full keyboard use (`:focus-visible` outline-offset ring). Times in ET; refreshes every minute while visible. Colors and field borders are checked by `npm run test:contrast`.
 
+### Dashboard 2.0 (candidate, branch only)
+- **Lock:** the office cookie alone sends `/dashboard` to `/dashboard/unlock`. Type the password (and a code, if TOTP is on) and it stays unlocked for 8 hours on that browser. The ... menu has Lock the dashboard, Sign out on this device, and Log out everywhere.
+- **Tabs:** Overview, Pipeline (kanban), Analytics (charts), Scorecards, Prospects, Communications, Projects, Shelf. Ctrl K / Cmd K or `/` opens search and commands.
+- **Overview:** Needs you first, then the KPI strip (revenue collected vs the stretch goal, prospects in play, waiting on you, open work, and hours only when the scorecard records them), the revenue and pipeline charts, and the weekly funnel (bars are running totals; hatched or `?` means the scorecard says unknown).
+- **Drawer:** every row, kanban card, shelf file and linked KPI opens the item: a side panel from 720 px, a full-height sheet on phones. It shows the facts, then the sanitized text of the file the bot wrote, loaded from `/api/dashboard/item/...` when opened. A draft says it has not been sent unless Marco sent it. No text means "No text was synced for this item", never a made-up body. Links: `/dashboard#prospect:<id>`, `#comm:<id>`, `#project:<id>`, `#scorecard:<week>`, `#file:<id>`.
+- **Charts** (`src/dashboard/charts.ts`): revenue vs the goal, funnel by stage, pipeline by stage, message status mix, scorecard trend (needs two weeks). Hand-written inline SVG, no library. Patterns plus color, values as text, a "Show the numbers" table for each, unknown drawn as a hatched gap labelled Unknown.
+- **Revenue goal:** defaults to $5,000 by Jun 30, 2027. Edit goal (overview, revenue chart, palette) after the step-up; stored in the Durable Object with a change log. Every place it appears reads the stored goal and says "stretch target, not a forecast". Revenue itself only ever comes from what a scorecard says was collected.
+- **Shelf:** read-only cards for `/workspace/strategy/*.md` and the briefs, grouped (Pitch and pricing, Proposals and scope, Payments, Scorecards, Prospect briefs, Other), each opening in the drawer. Notes and a checklist saved in this browser only (`localStorage` key `dash-notes-v1`), never synced or sent.
+- **Weight:** the dashboard bundle is about 23 kB gzip (budget 40 kB) and never loads three.js; the office bundle has no dashboard code (`npm run test:bundle`).
+
 ### Rules
 - **No invented data.** Every row comes from a file a bot wrote. Missing numbers show as unknown, never 0. With nothing synced the page says "No dashboard data yet". Example rows appear only when the snapshot is flagged `example`, with an **Example data** banner on every tab.
 - **No private data in git.** The snapshot lives only in the Durable Object. The repo holds code and fictional fixtures (`scripts/fixtures/dashboard-example.json`, `scripts/fixtures/dashboard-briefs/`, every name marked EXAMPLE or TEST / FICTIONAL).
-- **Short fields only.** Names, areas, dates, statuses, a one-line note. Never message bodies. Links, emails and phone numbers are stripped twice (parser and Worker, `cleanText`). No street addresses.
+- **Short fields only** in the rows. Names, areas, dates, statuses, a one-line note. Links, emails and phone numbers are stripped twice (parser and Worker, `cleanText`). No street addresses.
+- **2.0 texts:** the body behind a row is the file the bot wrote, passed through `sanitizeBody` (`src/dashboard-sanitize.ts`) in the sync script and again in the Worker: emails, phones, street addresses, PO boxes, card-like numbers, keys and tokens go; a line naming a password, token or secret goes entirely; only https links to the prospect's own site or the repo stay links. Bots' chat transcripts are not on the box and are never shown. `scripts/test-sanitize.mjs` holds the cases.
 - **Test rows stay separate.** Anything from `briefs/simulation/` or headed TEST / FICTIONAL is `test: true`, never counted, hidden until "Show test rows".
 
 ### Data model
@@ -164,6 +181,7 @@ DashboardSnapshot {
 - Ids: lowercase letters, digits and dashes, unique per list.
 - Prospect status: New, In review, Recommended, Outreach drafted, Contacted, Not a fit, Dropped. Project stage: Scoping, Proposal, Proposal sent, Active, Delivered, Paused, Closed.
 - Limits: 256 KB per snapshot, 300 rows per list. Unknown keys are dropped; bad values are refused with the row and field.
+- 2.0, version 2: every row also has `hasBody`; the snapshot adds `shelf: ShelfFile[]` (id, title, group, source, updated, test) and `bodies: [{ key, title, source, text, links }]` (up to 600, 48,000 characters each, 2 MB per push; the rows alone still 256 KB). Bodies are stored per item, not in the snapshot row. A stored version 1 snapshot is upgraded on read (`upgradeStored`).
 
 ### Sync
 ```sh
@@ -175,6 +193,7 @@ node scripts/sync-dashboard.mjs --post --remote # production: needs Marco's OK t
 ```
 - Reads `OFFICE_URL` / `OFFICE_STATUS_TOKEN` like the status scripts and never prints the token. `--post` alone only talks to localhost; anything else needs `--remote`. `--local-dev-vars` uses the throwaway token in `.dev.vars`. `--briefs` and `--scorecards` change the folders (defaults `/workspace/briefs`, `/workspace/briefs/scorecards`).
 - Nothing runs it on a schedule yet. Production was first synced Nov 16, 5:56 PM ET.
+- 2.0: it also reads `/workspace/strategy` for the shelf (`--strategy <dir>`), and `--no-bodies` sends rows only. If the office still runs 1.8.x (it answers "version must be 1" or "under 256 KB"), the script resends the same rows as version 1 without texts, so a sync from this branch before the deploy still works.
 
 | List | Files | How |
 |---|---|---|
@@ -188,7 +207,11 @@ node scripts/sync-dashboard.mjs --post --remote # production: needs Marco's OK t
 - Login: constant-time compare, same-origin POST only, 10 failures per IP in 15 min locks that IP for the window, HMAC-signed HttpOnly SameSite=Lax cookie (Secure on https) for 7 days, nonce for the login page's inline script.
 - Bot endpoints: bearer token, constant-time compare, active ids only, validation before the rate limit is counted. Limits are kept in the Durable Object so they hold across Worker instances; there is no office-wide cap.
 - Headers: strict CSP (self only), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` (not `no-referrer`, which made Chrome send `Origin: null` and broke the login check), locked-down `Permissions-Policy`, HSTS.
-- **Known gaps:** one shared bot token, so a holder can impersonate any active bot (not Marco or scenery) and read `/api/waiting`; scenery rejection is membership validation, not identity. No 2FA. Per-bot tokens are the next security step.
+- **2.0 session version.** Every cookie carries the session version from the Durable Object. Pages and API calls read the current version on every request; only hashed static files (code, no data) may use a copy up to 30 s old. "Log out everywhere" bumps it. Cookies from 1.x carry none and keep working until the first revoke.
+- **2.0 dashboard step-up.** A second HMAC cookie, `vo_dash`, 8 hours, scoped by a `dash` prefix so a site cookie never passes as a dashboard cookie or the reverse. Needed for `/dashboard` and every `/api/dashboard*` read or write.
+- **2.0 optional TOTP (off).** Enroll with `node scripts/totp-setup.mjs` in a private terminal (prints a secret, its otpauth link and 10 recovery codes once; `--put` pipes `TOTP_SECRET` and `TOTP_RECOVERY` straight into `wrangler secret put`, which needs Marco's OK and `CLOUDFLARE_API_TOKEN`). Then the unlock page asks for a 6-digit code or a recovery code. Codes can't be replayed; each recovery code works once. If the authenticator is lost: a recovery code, or remove the `TOTP_SECRET` secret to fall back to password only.
+- **2.0 optional per-bot tokens (off).** `BOT_TOKENS` holds `<botId>=<token>` pairs (tokens 32+ characters). Such a token pushes status only for its own bot, may push usage and read `/api/waiting`, and can never push the dashboard or set the goal. Rollout (needs Marco's OK): set `BOT_TOKENS`, give each active bot its own token in its env file, then set the var `REQUIRE_BOT_TOKENS=1` to retire the shared token for `/api/status`. The dashboard sync keeps the shared token.
+- **Known gaps:** until per-bot tokens are rolled out, one shared bot token, so a holder can impersonate any active bot (not Marco or scenery) and read `/api/waiting`; scenery rejection is membership validation, not identity. The second factor is off until Marco enrolls it. Passkeys (WebAuthn) are not built.
 
 ## Roster
 `src/team.ts` is the source of truth; `scripts/test-roster.mjs` (part of `test:unit`) checks it. 27 bots plus Marco. Marco owns the roster; Killua maintains it. Scenery reporting lines are archival, not handoff targets. Active direct-report and collaborator lists exclude scenery.
@@ -259,7 +282,9 @@ Open http://127.0.0.1:8797. The scripts default to 8797. Don't use 8787 when ano
 | `npm run test:unit` | Deploy stamp, `with` parser and planner, safe redirects, freshness, status view, phase 1.1, roster, consolidation, brand mark and favicons, crowd, handoff walk (60 Hz and 20 Hz), dashboard model, parsers and view. No server. Run the TS tests through the npm scripts; they need `scripts/lib/ts-hooks.mjs`. |
 | `npm run test:contrast` | Every UI text pair in the office and dashboard, light, dark and high contrast. |
 | `BASE=... node scripts/test-local-api.mjs` | Auth, validation, rate limits, freshness, waiting. Needs a **fresh** state folder and `wrangler dev --test-scheduled`; on a used state 3 tests fail. |
-| `BASE=... npm run test:dashboard-api` | Dashboard auth, limits and read-back. Localhost only, refuses 8787. |
+| `BASE=... npm run test:dashboard-api` | Dashboard auth, limits and read-back; 2.0: step-up, lock, log out everywhere, item text, the goal API. With throwaway `TOTP_SECRET`, `TOTP_RECOVERY`, `TEST_RECOVERY_CODE` and `BOT_TOKENS` in `.dev.vars` it also checks TOTP (one code per 30 s step, so that run takes several minutes, and a recovery code works once, so restart with a fresh state before running it again) and per-bot tokens. Localhost only, refuses 8787. |
+| `npm run test:bundle` | 2.0: the office load has no dashboard code, the dashboard load has no three.js, and both stay inside their size budgets. Run after `npm run build`. |
+| `node scripts/shots-2.0.mjs [base] [dir]` | 2.0 dashboard e2e and review shots (unlock, overview, drawer focus and deep links, kanban, charts, shelf and notes, palette, goal editor), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Default `/tmp/office-shots/2.0`. Exits non-zero on any failure, page error, CSP violation or a three.js request. |
 | `npm run test:budget [url]` | The perf budget. Local by default; with the live URL it reads `OFFICE_SITE_PASSWORD` from the environment and only runs the simulation on `/demo/`. |
 | `node scripts/screenshots.mjs [base] [prefix]` | The full browser suite, desktop 1440 x 900 and phone 390 x 844: login, overview, cards, simulation, idle diff, tag overlap, lettering, taps, gestures, full turn, panel fit, feed, filters, search, waiting, demo, offices, arrival, meetings and the handoff walk. Writes shots and `<prefix>-report.json` to `/tmp/office-shots/<prefix>/` (override with `SHOTS_DIR`) and exits non-zero on any failure. Known harness issue: the phone orbit-270 tap can hang under SwiftShader; it hangs on master too. |
 | `node scripts/shots-1.8.mjs [base] [dir]` | 1.8.0 review shots (dashboard and office, light, dark, high contrast), default `/tmp/office-shots/1.8.0-review`. |
@@ -283,8 +308,9 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 - Then rerun the checks in step 5 and record it in CHANGELOG.
 
 ## Open items
-- 2.0.0 is waiting on Marco's review, merge and deploy.
+- 2.0.0 is waiting on Marco's review, merge and deploy. After a deploy: run the sync once so the texts and the shelf arrive (until then the drawer says no text was synced), then the checks in Deploy step 5 plus `/dashboard/unlock`.
+- TOTP and per-bot tokens are built but off; both need Marco to set secrets.
 - No scheduled dashboard sync yet; Marco approved a weekly routine, which runs `node scripts/sync-dashboard.mjs --post --remote`.
-- Per-bot tokens; a ping when a bot has waited a long time; usage readings on a schedule; the Figma file is behind the code.
+- Per-bot token rollout; passkeys; a ping when a bot has waited a long time; usage readings on a schedule; the Figma file is behind the code.
 
 The docs this file replaced in 1.8.0 (ARCHITECTURE, WORKFLOWS, BOT-STATUS-RULE, SECURITY, TESTING, perf-budget, DASHBOARD, ROSTER, DESIGN, UI-UX, FEATURES, COMPONENTS, FIGMA, WIREFRAMES, BLUEPRINT, PERSONAS, PHASES, TIMELINE, STRATEGY, MARKETING, RECOMMENDATIONS and docs/README) are in git history: `git show f9209e6:docs/<NAME>.md`.

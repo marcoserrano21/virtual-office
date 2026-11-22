@@ -4,7 +4,43 @@ Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md).
 
 ## 2.0.0 (candidate, branch `feature/2.0-dashboard`, not merged, not deployed)
 
-Work in progress. Filled in as each phase lands. Production stays 1.8.1 until Marco approves a merge and a deploy.
+Dashboard 2.0: `/dashboard` becomes the morning desk. A second lock in front of it, every row opens the real file the bot wrote, an ops layout with charts, an editable revenue goal, and a read-only shelf of the files already on the box. Approved by Marco on Nov 16, 2026 ("implement all phases 0 to 4", charts, "fix all the risks and unknowns", and "make it so that i can also edit the $5,000 goal"). Production stays 1.8.1 until Marco approves a merge and a deploy. Plan: `/workspace/audit/dashboard-2.0-plan/PLAN.md` (outside the repo). Reasons: [decisions/0004](decisions/0004-dashboard-2.0.md).
+
+### Phase 0, docs
+- CURRENT-STATE matches production (1.8.1 live, version ids, rollback target).
+
+### Phase 1, access
+- **Dashboard step-up.** The site cookie (7 days) still opens the office. `/dashboard` and every `/api/dashboard*` call also need a separate dashboard cookie (`vo_dash`, HttpOnly, SameSite=Lax, Secure on https) that lasts **8 hours**, set at `/dashboard/unlock` by typing the password again. Shares the login lockout (10 fails per IP in 15 min). Deep links (`#comm:...`) survive the unlock. "Lock the dashboard" clears only that cookie.
+- **Log out everywhere.** A session version in the Durable Object. `POST /logout/everywhere` bumps it, so every site and dashboard cookie on every device stops working at once. 1.x cookies keep working until the first revoke.
+- **Optional second factor (off).** TOTP (RFC 6238, 6 digits, 30 s, one step of skew, no replay) plus 10 one-time recovery codes whose SHA-256 hashes are a secret. Turns on only when Marco sets `TOTP_SECRET` and `TOTP_RECOVERY` (`node scripts/totp-setup.mjs`). Not set by this build.
+- **Optional per-bot tokens (off).** `BOT_TOKENS` (`<botId>=<token>` pairs): a bot token pushes status only for its own id, never the dashboard. `REQUIRE_BOT_TOKENS=1` later retires the shared token for `/api/status`. Rollout needs Marco's OK. Not set by this build.
+
+### Phase 2, clickable work
+- **Snapshot version 2.** Each row says whether it has text (`hasBody`); the sanitized text of the brief, draft, proposal or scorecard behind it is stored per item in a new `dashboard_body` table, never in git. Version 1 snapshots already stored are upgraded on read.
+- **Detail drawer.** Every row, card and KPI with a source opens it: a side panel on desktop, a full-height sheet on phones, native `<dialog>` (focus stays inside, Esc closes, focus goes back to the row). Shows the facts, a note on what the text is ("It has not been sent unless you sent it. Chat history isn't synced."), then the text from `GET /api/dashboard/item/<kind>:<id>`, loaded when opened. No text: "No text was synced for this item. Nothing is made up to fill the gap." Deep links: `/dashboard#comm:<id>`.
+- **Strict sanitizing, twice** (`src/dashboard-sanitize.ts`, in the sync script and again in the Worker): emails, phone numbers, street addresses and PO boxes, card-like numbers, keys and tokens go; any line naming a password, token or secret goes entirely; links survive only as https to the prospect's own site or the repo, without query strings (any other link keeps only its host, as text); control and invisible characters go; 48,000 characters per text with a note when cut. The drawer renders text with its own escaper (headings, lists, tables, bold, code), never `innerHTML` of raw text.
+
+### Phase 3, ops layout and charts
+- **Overview order:** Needs you, then a KPI strip (revenue collected vs the stretch goal, prospects in play, waiting on you, open work, hours when a scorecard records them), revenue and pipeline charts, the weekly funnel.
+- **Pipeline** tab: a kanban by stage (scrolls sideways on phones). **Analytics** tab: five hand-written SVG charts (revenue vs the goal, funnel by stage, pipeline by stage, message status mix, scorecard trend). Series differ by pattern as well as color, values are printed as text, every chart has "Show the numbers" with a real table, and unknown is a hatched gap labelled Unknown, never 0. The trend waits for two scorecards.
+- **Search and commands:** Ctrl K / Cmd K (or `/`) opens a palette that searches every row, file and command (tabs, refresh, theme, edit the goal, lock).
+- **Editable revenue goal.** Defaults to $5,000 by Jun 30, 2027. "Edit goal" (overview, revenue chart, palette) opens a dialog; `PUT /api/dashboard/goal` (needs the step-up, same-origin, JSON, whole dollars 1 to 1,000,000, a real date from 2000 to 2100, 20 a minute) saves it in the Durable Object and appends to `goal_log` (last 200 kept, last 20 shown as the change log). Every KPI, chart and line that names the goal reads it, and each still says "stretch target, not a forecast".
+
+### Phase 4, freelancer shelf
+- **Shelf** tab: read-only cards for the files already on the box (`/workspace/strategy/*.md` and the briefs), grouped as Pitch and pricing, Proposals and scope, Payments, Scorecards, Prospect briefs, Other. Each opens in the drawer. "No invoices or payments live here."
+- **Notes and checklist** on this device only (`localStorage`, never synced, never sent).
+
+### Fixed during the 2.0 build
+- Phone: the tab counts' screen-reader text made the whole page scroll sideways at 390 px (the layout viewport grew to 849 px). The phone header buttons no longer cover the "Dashboard" title; on narrow phones they drop below the brand. The Search button kept its name only on desktop; it is now "Search and commands" everywhere, and Office gets an icon with a name.
+- Focus returns to "Edit goal" after saving the goal. The overview funnel bars are running totals scaled to known totals only.
+- `scripts/sync-dashboard.mjs`: if the office still runs 1.8.x (it answers "version must be 1" or "under 256 KB"), the same rows are sent as version 1 without texts, so a sync before the deploy keeps working.
+
+### Unchanged
+- The 3D office and `/demo`: no office source file changed; the office first load is the same bytes as 1.8.1 (78.8 kB gzip plus three.js 140.6 kB). The dashboard bundle has no three.js (`npm run test:bundle`).
+- Nothing on the site sends a message, approves anything or creates an invoice.
+
+### Tests added
+`scripts/test-dashboard-2.mjs` (v2 ingest, goal parser, charts, drawer renderer, tabs, shelf, sync fallback), `scripts/test-sanitize.mjs`, `scripts/test-auth.mjs` (step-up, revoke, TOTP vectors, recovery codes, bot tokens), `scripts/test-bundle.mjs` (office and dashboard bundles stay apart), new cases in `scripts/test-dashboard-api.mjs` (item text, goal, step-up, lock, log out everywhere, TOTP and bot tokens when throwaway values are in `.dev.vars`), `scripts/shots-2.0.mjs` (browser e2e plus review shots, desktop and phone, light, dark, high contrast and forced colors, to `/tmp/office-shots/2.0/`), and the dashboard contrast pairs for charts and the tab pill in `scripts/contrast.mjs`.
 
 ## 1.8.1, Nov 16, 2026 (live)
 
