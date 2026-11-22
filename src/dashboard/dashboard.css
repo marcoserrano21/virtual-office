@@ -155,9 +155,9 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 /* ---------- tab bar: sticky segmented control; selected tab is a filled pill, lighter than the tray ---------- */
 .nav { position: sticky; top: 0; z-index: 20; background: var(--nav-bg); backdrop-filter: saturate(1.2) blur(8px); -webkit-backdrop-filter: saturate(1.2) blur(8px); border-bottom: 1px solid var(--line); margin-top: var(--s-3); }
 .nav .wrap { display: flex; align-items: center; gap: var(--s-3); min-height: var(--nav-h); }
-.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 0 calc(-1 * var(--s-1)); border-radius: var(--r-pill); background: var(--surface-2); flex: 1 1 auto; scroll-snap-type: x proximity; }
+.tabs { position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 0 calc(-1 * var(--s-1)); border-radius: var(--r-pill); background: var(--surface-2); flex: 1 1 auto; min-width: 0; scroll-snap-type: x proximity; }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs [role="tab"] { flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-pill); color: var(--ink-2); font-weight: 600; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
+.tabs [role="tab"] { position: relative; flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-pill); color: var(--ink-2); font-weight: 600; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
 .tabs [role="tab"][aria-selected="true"] { background: var(--tab-pill); color: var(--ink); box-shadow: none; font-weight: 700; }
 .tab-n { min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--plain-bg); color: var(--plain-ink); font-size: var(--t-xs); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .tab-n.warn { background: var(--warn-bg); color: var(--warn-ink); }

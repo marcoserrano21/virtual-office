@@ -41,6 +41,9 @@ const save = async (page, name, opts = {}) => {
   report.shots.push(p);
 };
 const settle = (page) => page.waitForTimeout(250);
+// a closed <dialog> is hidden, so wait on its open attribute, not on visibility
+// (the close event, which moves focus back, fires a task later, so settle after)
+const closed = async (page, id) => { await page.waitForFunction((i) => !document.getElementById(i)?.open, id); await page.waitForTimeout(150); };
 
 async function unlockFlow(page, tag, shoot) {
   await page.goto(`${base}/login`, { waitUntil: 'load' });
@@ -77,6 +80,8 @@ for (const v of VIEWS) {
       const order = await page.evaluate(() => [...document.querySelectorAll('#panel h2')].map((h) => h.id));
       check(order[0] === 'needs-h', `${tag}: Needs you is the first section (${order.slice(0, 3).join(', ')})`);
       check(await page.locator('#panel .kpis li').count() >= 4, `${tag}: the KPI strip has its tiles`);
+      const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.documentElement.clientWidth]);
+      check(wide[0] <= wide[2] && wide[1] === wide[2], `${tag}: nothing scrolls the page sideways (${wide.join(' / ')})`);
       // target sizes: every button, chip, summary and option at least 44px tall
       const small = await page.evaluate(() => [...document.querySelectorAll('.btn, .fchip, .chart-data summary, .menu-act')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.textContent.trim().slice(0, 30)));
       check(!small.length, `${tag}: controls are at least 44px tall${small.length ? ` (small: ${small.join(' | ')})` : ''}`);
@@ -102,7 +107,7 @@ for (const v of VIEWS) {
         check(text.length > 0, `${tag}: the drawer shows synced text or says none was synced`);
         check(!/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(text), `${tag}: no email address in the drawer text`);
         await page.keyboard.press('Escape');
-        await page.waitForSelector('#drawer:not([open])');
+        await closed(page, 'drawer');
         check(await page.evaluate((k) => document.activeElement?.dataset?.item === k, key), `${tag}: Esc closes and focus returns to the row that opened it`);
         check(!/:/.test(new URL(page.url()).hash), `${tag}: closing puts the tab back in the address`);
         // deep link straight to an item
@@ -110,10 +115,10 @@ for (const v of VIEWS) {
         await page.waitForSelector('#drawer[open]', { timeout: 10000 });
         check(true, `${tag}: a #${key} link opens the drawer on load`);
         await page.keyboard.press('Escape');
-        await page.waitForSelector('#drawer:not([open])');
+        await closed(page, 'drawer');
       } else {
         await page.keyboard.press('Escape');
-        await page.waitForSelector('#drawer:not([open])');
+        await closed(page, 'drawer');
       }
     }
 
@@ -175,7 +180,7 @@ for (const v of VIEWS) {
       await page.fill('#goal-date', '2027-08-31');
       await save(page, `${tag}-7-goal-editor`);
       await page.click('#goal-form button[type=submit]');
-      await page.waitForSelector('#goal:not([open])');
+      await closed(page, 'goal');
       await page.evaluate(() => { location.hash = 'overview'; });
       await page.waitForSelector('#panel .kpis');
       const ov = await page.locator('#panel').innerText();
@@ -188,7 +193,7 @@ for (const v of VIEWS) {
       await page.fill('#goal-amount', '5000');
       await page.fill('#goal-date', '2027-06-30');
       await page.keyboard.press('Enter');
-      await page.waitForSelector('#goal:not([open])');
+      await closed(page, 'goal');
       check(await page.evaluate(() => document.activeElement?.matches('[data-goal-edit]')), `${tag}: focus returns to Edit goal after saving`);
       check(/\$5,000 stretch goal by Jun 30, 2027/.test(await page.locator('#panel').innerText()), `${tag}: the goal is back to $5,000 by Jun 30, 2027`);
     } else {

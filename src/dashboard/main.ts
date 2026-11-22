@@ -287,7 +287,13 @@ async function loadGoalLog() {
 }
 document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-goal-edit]')) openGoal(); });
 goalDlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]') || e.target === goalDlg) goalDlg.close(); });
-goalDlg.addEventListener('close', () => { if (goalOpener?.isConnected) goalOpener.focus(); else $('panel').focus(); goalOpener = null; });
+goalDlg.addEventListener('close', () => {
+  // a save re-renders the panel before this event runs, so an Edit goal opener is found again
+  const o = goalOpener;
+  goalOpener = null;
+  const back = o?.isConnected ? o : o?.matches('[data-goal-edit]') ? document.querySelector<HTMLElement>('#panel [data-goal-edit]') : null;
+  (back ?? $('panel')).focus();
+});
 goalForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('goal-err');
