@@ -66,6 +66,16 @@ export function snapshotFrom(briefs, scorecardsDir = join(briefs, 'scorecards'),
   return { ...snap, shelf, bodies };
 }
 
+/** True when the answer comes from a 1.8.x office: it refuses version 2, or anything over 256 KB. */
+export function isOldOffice(status, text) {
+  return (status === 400 && /version must be 1\b/.test(text)) || (status === 413 && /under 256 KB"/.test(text));
+}
+/** The same rows as a version 1 snapshot (what 1.8.x accepts): no texts, no shelf, no hasBody. */
+export function toV1(v) {
+  const strip = (rows) => rows.map(({ hasBody, ...r }) => r);
+  return { version: 1, generatedAt: v.generatedAt, example: v.example, scorecards: strip(v.scorecards), prospects: strip(v.prospects), communications: strip(v.communications), projects: strip(v.projects) };
+}
+
 async function main() {
   let snap;
   if (flag('--fixture')) {
@@ -108,13 +118,23 @@ async function main() {
     console.error(`refusing to post to ${host} without --remote (local tests only talk to localhost)`);
     process.exit(1);
   }
-  const res = await fetch(new URL('/api/dashboard', url), {
+  const send = (body) => fetch(new URL('/api/dashboard', url), {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(checked.value),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });
-  const text = await res.text();
+  let res = await send(checked.value);
+  let text = await res.text();
+  // 2.0: a 1.8.x office (before the 2.0 deploy) only takes a version 1 snapshot under 256 KB.
+  // Then send the same rows as version 1, without texts or the shelf, so the weekly sync
+  // keeps working on the old site. A 2.0 office never answers this way.
+  if (isOldOffice(res.status, text)) {
+    const v1 = toV1(checked.value);
+    console.log('the office runs 1.8.x: sending the rows only (version 1, no texts or shelf)');
+    res = await send(v1);
+    text = await res.text();
+  }
   if (!res.ok) { console.error(`dashboard push failed, status ${res.status}: ${text.slice(0, 200)}`); process.exit(1); }
   console.log(`posted to ${host}: ${text.slice(0, 200)}`);
 }

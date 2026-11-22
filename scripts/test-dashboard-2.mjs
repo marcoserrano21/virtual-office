@@ -8,7 +8,7 @@ import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT
 import { bar, funnelChart, revenueChart, pipelineChart, messageMixChart, trendChart } from '../src/dashboard/charts.ts';
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
 import { overview, kpis, pipeline, analytics, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
-import { snapshotFrom } from './sync-dashboard.mjs';
+import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
 
 let n = 0, fails = 0;
 function t(name, fn) {
@@ -217,6 +217,19 @@ t('fixture briefs: every row with a file gets clean text, the shelf groups files
   for (const b of v.bodies) for (const l of b.links) assert.match(l, /^https:\/\//);
   const noBodies = snapshotFrom(fixtureDir, `${fixtureDir}/scorecards`, 1, null, false);
   assert.deepEqual(noBodies.bodies, []);
+});
+
+t('sync before the 2.0 deploy: a 1.8.x office gets the same rows as version 1, a 2.0 office never triggers it', () => {
+  assert.equal(isOldOffice(400, '{"error":"version must be 1"}'), true);
+  assert.equal(isOldOffice(413, '{"error":"body must be under 256 KB"}'), true);
+  assert.equal(isOldOffice(413, '{"error":"body must be under 2048 KB"}'), false, '2.0 size limit');
+  assert.equal(isOldOffice(413, '{"error":"rows must be under 256 KB without bodies"}'), false, '2.0 rows limit');
+  assert.equal(isOldOffice(400, '{"error":"version must be 2"}'), false);
+  const v1 = toV1({ ...exs, bodies: ex.bodies });
+  assert.equal(v1.version, 1);
+  assert.deepEqual(Object.keys(v1).sort(), ['communications', 'example', 'generatedAt', 'projects', 'prospects', 'scorecards', 'version']);
+  assert.equal(v1.prospects.length, exs.prospects.length);
+  assert.ok(v1.prospects.every((p) => !('hasBody' in p)));
 });
 
 console.log(`\n${n - fails}/${n} passed`);
