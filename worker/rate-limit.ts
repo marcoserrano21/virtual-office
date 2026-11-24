@@ -54,3 +54,5 @@ export function take(c: Counter, rules: Rule[], now: number): RateResult {
   for (const r of rules) c.bump(r.key, windowStart(now, r.windowMs));
   return { ok: true };
 }
+/** 2.0: goal edits from the dashboard. 20 a minute only stops a stuck button or a loop. */
+export const goalRules: Rule[] = [{ key: 'goal', max: 20, windowMs: WINDOW_MS }];

@@ -1,71 +1,116 @@
 import { SITE_NAME, HOOK, LOGIN_SUB, WORDMARK } from '../src/copy';
 import { markSvg } from '../src/brand-mark';
 
-// Server-rendered login page. Its only external files are the self-hosted
-// fonts under /fonts and the favicons, which are public on purpose.
+// Server-rendered sign-in pages: the site login (/login) and, from 2.0, the dashboard
+// step-up (/dashboard/unlock). Their only external files are the self-hosted fonts under
+// /fonts and the favicons, which are public on purpose. Inline CSS and the one inline
+// script (step-up only: it carries the #item hash through the form) run under a nonce.
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-export function loginPage(opts: { nonce: string; error?: string; next?: string }): string {
+export interface LoginOpts {
+  nonce: string;
+  error?: string;
+  next?: string;
+  /** 2.0: 'dash' renders the dashboard step-up instead of the site login. */
+  mode?: 'site' | 'dash';
+  /** 2.0: ask for an authenticator or recovery code too (only when TOTP_SECRET is set). */
+  totp?: boolean;
+  /** 2.0: a one-line note above the form, for example after "Log out everywhere". */
+  notice?: string;
+}
+
+const CSS = `@font-face{font-family:Satoshi;src:url(/fonts/satoshi-400.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:Satoshi;src:url(/fonts/satoshi-500.woff2) format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:Satoshi;src:url(/fonts/satoshi-500.woff2) format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:Satoshi;src:url(/fonts/satoshi-700.woff2) format("woff2");font-weight:700;font-style:normal;font-display:swap}
+:root{color-scheme:light dark;--paper:#f7f6f3;--ink:#141416;--muted:#5c5a57;--terra:#d85a38;--accent:#b14a2e;--card:#ffffff;--field:#ffffff;--control:#5c5a57;--btn:#141416;--btn-ink:#f7f6f3;--btn-hover:#2a2a2e;--err:#8f3a26;--focus:#b14a2e}
+@media (prefers-color-scheme:dark){:root{--paper:#141416;--ink:#f7f6f3;--muted:#b7b4ae;--accent:#ec8466;--card:#1c1c1f;--field:#1c1c1f;--control:#9a978f;--btn:#f7f6f3;--btn-ink:#141416;--btn-hover:#e4e2dc;--err:#f6b8a5;--focus:#ec8466}}
+@media (prefers-contrast:more){:root{--muted:var(--ink);--control:var(--ink);--accent:#8a3820;--focus:var(--ink)}}
+@media (prefers-contrast:more) and (prefers-color-scheme:dark){:root{--paper:#000000;--card:#000000;--field:#000000;--accent:#f4a68f}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:Satoshi,system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+main{width:100%;max-width:380px}
+.logo-mark{display:block;width:72px;height:auto;aspect-ratio:190/96;margin-bottom:18px;color:var(--terra);overflow:visible}
+@media (prefers-contrast:more){.logo-mark{color:var(--accent)}}
+.wordmark{margin:0 0 8px;font-weight:700;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+h1{font-family:Satoshi,system-ui,sans-serif;font-weight:700;font-size:40px;line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+p.hook{margin:0 0 8px;font-size:17px;line-height:1.4;color:var(--ink)}
+p.sub{color:var(--muted);margin:0 0 32px;font-size:15px;line-height:1.5}
+p.notice{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink);background:var(--card);border-radius:10px;padding:10px 12px}
+form{background:var(--card);border-radius:14px;padding:22px}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:8px}
+label+input{margin-bottom:0}
+.hint{display:block;font-size:12px;font-weight:400;color:var(--muted);margin:6px 0 0}
+.field+.field{margin-top:14px}
+input[type=password],input[type=text]{width:100%;font:inherit;font-size:16px;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid var(--control);background:var(--field);color:var(--ink)}
+input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button{margin-top:16px;width:100%;min-height:44px;font:inherit;font-weight:700;font-size:15px;padding:12px;border:0;border-radius:10px;background:var(--btn);color:var(--btn-ink);cursor:pointer}
+button:hover{background:var(--btn-hover)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.err{color:var(--err);font-size:14px;margin:12px 0 0}
+footer{margin-top:22px;color:var(--muted);font-size:12px;line-height:1.5}
+footer a{color:var(--accent);display:inline-flex;align-items:center;min-height:44px}
+.alt{margin-top:8px;background:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.alt:hover{background:transparent;color:var(--accent)}
+@media (forced-colors:active){.logo-mark{color:CanvasText}form,p.notice{border:1px solid CanvasText}input{border:1px solid CanvasText}button{border:1px solid ButtonText}}`;
+
+export function loginPage(opts: LoginOpts): string {
+  const dash = opts.mode === 'dash';
   const err = opts.error ? `<p class="err" role="alert">${esc(opts.error)}</p>` : '';
+  const notice = opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : '';
   const next = opts.next ? `<input type="hidden" name="next" value="${esc(opts.next)}">` : '';
+  const code = dash && opts.totp
+    ? `<div class="field"><label for="code">Authenticator code</label><input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" required aria-describedby="code-h"><span class="hint" id="code-h">The 6 digits from your authenticator app, or one of your recovery codes.</span></div>`
+    : '';
+  const heading = dash ? 'Unlock the dashboard' : esc(SITE_NAME);
+  const hook = dash ? 'Money, clients and drafts live here, so it asks once more.' : esc(HOOK);
+  const sub = dash ? 'Type your site password again. The dashboard stays unlocked for 8 hours on this device. The office stays signed in as before.' : esc(LOGIN_SUB);
+  const action = dash ? '/dashboard/unlock' : '/login';
+  const submit = dash ? 'Unlock' : 'Come on in';
+  const foot = dash
+    ? `<footer><a href="/">Back to the office</a></footer>
+  <form method="post" action="/logout/everywhere" class="plain"><button type="submit" class="alt">Log out everywhere</button></form>`
+    : '<footer>Stays signed in for 7 days on this device.</footer>';
+  // step-up only: copy #item into the form, so a deep link still opens its item after unlocking
+  const script = dash ? `<script nonce="${opts.nonce}">(function(){var h=location.hash.slice(1);var f=document.getElementById('h');if(f&&/^[a-z0-9:_-]{1,120}$/.test(h))f.value=h;})();</script>` : '';
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f7f6f3">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
 <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
-<title>${esc(SITE_NAME)} · sign in</title>
-<style nonce="${opts.nonce}">
-@font-face{font-family:Satoshi;src:url(/fonts/satoshi-400.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:Satoshi;src:url(/fonts/satoshi-500.woff2) format("woff2");font-weight:500;font-style:normal;font-display:swap}
-@font-face{font-family:Satoshi;src:url(/fonts/satoshi-500.woff2) format("woff2");font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:Satoshi;src:url(/fonts/satoshi-700.woff2) format("woff2");font-weight:700;font-style:normal;font-display:swap}
-:root{--paper:#f7f6f3;--ink:#141416;--muted:#5c5a57;--terra:#d85a38;--accent:#b14a2e;--line:rgba(20,20,22,.14);--card:#ffffff}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{background:var(--paper);color:var(--ink);font-family:Satoshi,system-ui,sans-serif;display:grid;place-items:center;padding:24px}
-main{width:100%;max-width:380px}
-.logo-mark{display:block;width:72px;height:auto;aspect-ratio:190/96;margin-bottom:18px;color:var(--terra);overflow:visible}
-@media (prefers-contrast:more){.logo-mark{color:#b14a2e}}
-@media (forced-colors:active){.logo-mark{color:CanvasText}}
-.wordmark{margin:0 0 8px;font-weight:700;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
-h1{font-family:Satoshi,system-ui,sans-serif;font-weight:700;font-size:40px;line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
-p.hook{margin:0 0 8px;font-size:17px;line-height:1.4;color:var(--ink)}
-p.sub{color:var(--muted);margin:0 0 32px;font-size:15px;line-height:1.5}
-form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
-label{display:block;font-size:13px;font-weight:600;margin-bottom:8px}
-input[type=password]{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#ffffff;color:var(--ink)}
-input[type=password]:focus{outline:2px solid #b14a2e;border-color:#b14a2e}
-button{margin-top:14px;width:100%;font:inherit;font-weight:700;font-size:15px;padding:12px;border:0;border-radius:10px;background:var(--ink);color:var(--paper);cursor:pointer}
-button:hover{background:#2a2a2e}
-.err{color:#8f3a26;font-size:14px;margin:12px 0 0}
-footer{margin-top:22px;color:var(--muted);font-size:12px}
-</style>
+<title>${esc(SITE_NAME)} · ${dash ? 'unlock the dashboard' : 'sign in'}</title>
+<style nonce="${opts.nonce}">${CSS}${dash ? '.plain{background:transparent;padding:0;border:0}' : ''}</style>
 </head>
 <body>
 <main>
   ${markSvg({ cls: 'logo-mark' })}
   <p class="wordmark">${esc(WORDMARK)}</p>
-  <h1>${esc(SITE_NAME)}</h1>
-  <p class="hook">${esc(HOOK)}</p>
-  <p class="sub">${esc(LOGIN_SUB)}</p>
-  <form method="post" action="/login" autocomplete="on">
-    <label for="pw">Password</label>
-    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
-    ${next}
-    <button type="submit">Come on in</button>
+  <h1>${heading}</h1>
+  <p class="hook">${hook}</p>
+  <p class="sub">${sub}</p>
+  ${notice}
+  <form method="post" action="${action}" autocomplete="on">
+    <div class="field"><label for="pw">Password</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus></div>
+    ${code}
+    ${next}${dash ? '<input type="hidden" name="h" id="h" value="">' : ''}
+    <button type="submit">${submit}</button>
     ${err}
   </form>
-  <footer>Stays signed in for 7 days on this device.</footer>
+  ${foot}
 </main>
+${script}
 </body>
 </html>`;
 }

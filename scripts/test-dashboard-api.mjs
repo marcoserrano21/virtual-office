@@ -6,13 +6,17 @@
 //   BASE=http://127.0.0.1:8797 node scripts/test-dashboard-api.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHmac, createHash } from 'node:crypto';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8797';
 if (!['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname)) { console.error('test-dashboard-api only talks to localhost'); process.exit(1); }
 if (new URL(BASE).port === '8787') { console.error('use a port other than 8787'); process.exit(1); }
 const vars = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8');
 const v = (k) => vars.match(new RegExp(`^${k}\\s*=\\s*"?([^"\\n]+)"?`, 'm'))?.[1];
-const token = v('STATUS_TOKEN'), password = v('SITE_PASSWORD');
+const token = v('STATUS_TOKEN'), password = v('SITE_PASSWORD'), sessionSecret = v('SESSION_SECRET');
+// 2.0, optional throwaway values: TOTP on, a known recovery code, per-bot tokens.
+const totpSecret = v('TOTP_SECRET'), recoveryCode = v('TEST_RECOVERY_CODE'), botTokens = v('BOT_TOKENS');
+let lastStep = 0; // last TOTP step this run used (the server refuses a replay)
 if (!token || !password) { console.error('.dev.vars needs STATUS_TOKEN and SITE_PASSWORD'); process.exit(1); }
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/dashboard-example.json', import.meta.url), 'utf8'));
 
@@ -22,6 +26,7 @@ async function t(name, fn) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); }
 }
 const url = (p) => new URL(p, BASE);
+const ORIGIN = new URL(BASE).origin;
 const post = (body, headers = {}) => fetch(url('/api/dashboard'), { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body), redirect: 'manual' });
 
 let posts = 0;
@@ -42,9 +47,17 @@ await t('POST that is not JSON is 415', async () => {
   const r = await post('hello', { 'content-type': 'text/plain' });
   assert.equal(r.status, 415);
 });
-await t('POST over 256 KB is 413', async () => {
-  const r = await post(JSON.stringify({ ...fixture, pad: 'x'.repeat(300 * 1024) }));
+await t('POST over 2 MB is 413', async () => {
+  const r = await post(JSON.stringify({ ...fixture, pad: 'x'.repeat(2100 * 1024) }));
   assert.equal(r.status, 413);
+});
+await t('POST with rows over 256 KB (bodies aside) is 413', async () => {
+  const prospects = Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`, name: `Example ${i}`, status: 'New', note: 'n'.repeat(300), area: 'a'.repeat(80), source: `f${i}`.padEnd(200, 'x') }));
+  const communications = Array.from({ length: 300 }, (_, i) => ({ id: `c${i}`, title: 't'.repeat(200), status: 'Draft prepared', who: 'w'.repeat(120), channel: 'Email', source: `s${i}`.padEnd(200, 'x') }));
+  const r = await post({ ...fixture, generatedAt: Date.now(), prospects, communications, bodies: [] });
+  const body = await r.json();
+  assert.equal(r.status, 413, JSON.stringify(body).slice(0, 200));
+  assert.match(body.error, /rows must be under/);
 });
 await t('POST with broken JSON is 400', async () => {
   posts++;
@@ -75,7 +88,7 @@ await t('POST the example fixture is 200 and reads back with a session', async (
   const r = await post({ ...fixture, generatedAt: Date.now() });
   const body = await r.json();
   assert.equal(r.status, 200, JSON.stringify(body));
-  assert.deepEqual(body.counts, { scorecards: 3, prospects: 7, communications: 5, projects: 3 });
+  assert.deepEqual(body.counts, { scorecards: 3, prospects: 7, communications: 5, projects: 3, shelf: 4, bodies: fixture.bodies.length });
   assert.equal(body.example, true);
   const cookie = await login();
   const g = await fetch(url('/api/dashboard'), { headers: { cookie } });
@@ -90,17 +103,240 @@ await t('POST the example fixture is 200 and reads back with a session', async (
   assert.match(await page.text(), /<title>Dashboard/);
   assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/);
 });
+// ---------- 2.0: item text and the revenue goal ----------
+await t('item text: an item with a body returns its sanitized text; others say no_body; bad keys are 400', async () => {
+  const cookie = await login();
+  const get = (k) => fetch(url(`/api/dashboard/item/${k}`), { headers: { cookie } });
+  const ok = await get('comm:example-river-florist-outreach');
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('cache-control') ?? '', /no-store/);
+  const item = await ok.json();
+  assert.equal(item.key, 'comm:example-river-florist-outreach');
+  assert.ok(item.text.length > 20);
+  assert.doesNotMatch(item.text, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, 'no emails');
+  const d = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
+  assert.equal(JSON.stringify(d).includes(item.text.slice(0, 40)), false, 'bodies are not in the list payload');
+  const none = await get('prospect:example-not-there');
+  assert.equal(none.status, 404);
+  assert.equal((await none.json()).error, 'no_body');
+  assert.equal((await get('..%2F..%2Fetc')).status, 400);
+  assert.equal((await get('comm:%E0%A4%A')).status, 400, 'a broken escape is a 400, not a crash');
+  assert.equal((await fetch(url('/api/dashboard/item/comm:example-river-florist-outreach'))).status, 401, 'signed out');
+  assert.equal((await fetch(url('/api/dashboard/item/comm:x'), { method: 'POST', headers: { cookie } })).status, 405);
+});
+await t('goal: signed out 401, office-only session 401 step_up', async () => {
+  assert.equal((await fetch(url('/api/dashboard/goal'))).status, 401);
+  const site = await siteLogin();
+  const r = await fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie: site, origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ amount: 9, date: '2027-01-01' }) });
+  assert.equal(r.status, 401);
+  assert.equal((await r.json()).error, 'step_up');
+  assert.equal((await fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { authorization: `Bearer ${token}`, origin: ORIGIN, 'content-type': 'application/json' }, body: '{"amount":9,"date":"2027-01-01"}' })).status, 401, 'the bot token cannot set it');
+});
+await t('goal: no Origin or another origin is 403, not JSON is 415, bad values are 400', async () => {
+  const cookie = await login();
+  const put = (body, headers = {}) => fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const noOrigin = await fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: '{"amount":9,"date":"2027-01-01"}' });
+  assert.equal(noOrigin.status, 403);
+  assert.equal((await put({ amount: 9, date: '2027-01-01' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await put('amount=9', { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
+  for (const bad of [{ amount: 0, date: '2027-06-30' }, { amount: -5, date: '2027-06-30' }, { amount: 12.5, date: '2027-06-30' }, { amount: 1000001, date: '2027-06-30' }, { amount: 'lots', date: '2027-06-30' }, { amount: 5000, date: '2027-02-30' }, { amount: 5000 }, '[1]', '{"amount":']) {
+    const r = await put(bad);
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await fetch(url('/api/dashboard/goal'), { method: 'DELETE', headers: { cookie, origin: ORIGIN } })).status, 405);
+});
+await t('goal: a change persists, every reader sees it, and it is logged with a time', async () => {
+  const cookie = await login();
+  const put = (body) => fetch(url('/api/dashboard/goal'), { method: 'PUT', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const before = Date.now();
+  const r = await put({ amount: '$7,500', date: '2027-09-30' });
+  const b = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(b));
+  assert.deepEqual([b.goal.amount, b.goal.date, b.goal.isDefault], [7500, '2027-09-30', false]);
+  const d = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
+  assert.equal(d.goal.amount, 7500, 'the dashboard payload reads the setting');
+  const g = await (await fetch(url('/api/dashboard/goal'), { headers: { cookie } })).json();
+  assert.equal(g.goal.date, '2027-09-30');
+  assert.equal(g.changes[0].amount, 7500);
+  assert.ok(g.changes[0].at >= before - 1000, 'logged with a time');
+  // back to the default amount and date, so local runs start the same
+  assert.equal((await put({ amount: 5000, date: '2027-06-30' })).status, 200);
+  const again = await (await fetch(url('/api/dashboard/goal'), { headers: { cookie } })).json();
+  assert.deepEqual([again.goal.amount, again.goal.date], [5000, '2027-06-30']);
+  assert.equal(again.changes[0].amount, 5000);
+  assert.equal(again.changes[1].amount, 7500);
+});
+// ---------- 2.0: dashboard step-up ----------
+await t('signed in to the office but not unlocked: /dashboard goes to the unlock page, the API says step_up', async () => {
+  const site = await siteLogin();
+  const r = await fetch(url('/dashboard'), { headers: { cookie: site }, redirect: 'manual' });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), '/dashboard/unlock');
+  const a = await fetch(url('/api/dashboard'), { headers: { cookie: site } });
+  assert.equal(a.status, 401);
+  assert.equal((await a.json()).error, 'step_up');
+  const i = await fetch(url('/api/dashboard/item/comm:x'), { headers: { cookie: site } });
+  assert.equal(i.status, 401);
+  const page = await fetch(url('/dashboard/unlock'), { headers: { cookie: site } });
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Unlock the dashboard/);
+  assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'nonce-/);
+  assert.equal(/name="code"/.test(html), !!totpSecret, 'code field only when TOTP is on');
+  // the office itself still works with the site cookie alone
+  assert.equal((await fetch(url('/api/state'), { headers: { cookie: site } })).status, 200);
+});
+await t('the unlock page needs the site session first', async () => {
+  const r = await fetch(url('/dashboard/unlock'), { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), '/login?next=%2Fdashboard');
+  const p = await fetch(url('/dashboard/unlock'), { method: 'POST', body: new URLSearchParams({ password }), redirect: 'manual' });
+  assert.equal(p.status, 401);
+});
+await t('unlock: wrong password is 401, right one sets an 8 hour dashboard cookie and keeps the #item', async () => {
+  const site = await siteLogin();
+  const bad = await unlock(site, { password: 'not-the-password' });
+  assert.equal(bad.status, 401);
+  assert.equal(dashCookie(bad), '');
+  const ok = await unlock(site, { h: 'comm:sample-outreach' });
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get('location'), '/dashboard#comm:sample-outreach');
+  const c = ok.headers.getSetCookie().find((x) => x.startsWith('vo_dash='));
+  assert.match(c, /Max-Age=28800/);
+  assert.match(c, /HttpOnly/);
+  assert.match(c, /SameSite=Lax/);
+  const weird = await unlock(site, { h: '"><script>' });
+  assert.equal(weird.headers.get('location'), '/dashboard', 'a bad hash is dropped');
+});
+await t('unlock from another origin is 403', async () => {
+  const site = await siteLogin();
+  const r = await fetch(url('/dashboard/unlock'), { method: 'POST', headers: { cookie: site, origin: 'https://evil.example' }, body: new URLSearchParams({ password }), redirect: 'manual' });
+  assert.equal(r.status, 403);
+});
+await t('step-up expiry: an expired or forged dashboard cookie is refused', async () => {
+  const site = await siteLogin();
+  const ver = Number(site.split('=')[1].split('.')[2]);
+  const nowS = Math.floor(Date.now() / 1000);
+  const expired = forge('d2', nowS - 5, ver);
+  const live = forge('d2', nowS + 3600, ver);
+  const wrongPrefix = forge('v2', nowS + 3600, ver);
+  const get = (dash) => fetch(url('/api/dashboard'), { headers: { cookie: `${site}; vo_dash=${dash}` } });
+  assert.equal((await get(expired)).status, 401, 'expired');
+  assert.equal((await get(wrongPrefix)).status, 401, 'a site cookie as the dashboard cookie');
+  assert.equal((await get(live.slice(0, -2) + 'xx')).status, 401, 'bad signature');
+  assert.equal((await get(live)).status, 200, 'a fresh one works');
+});
+await t('lock the dashboard: POST clears only the dashboard cookie', async () => {
+  const cookie = await login();
+  const r = await fetch(url('/dashboard/lock'), { method: 'POST', headers: { cookie, origin: BASE.replace(/\/$/, '') }, redirect: 'manual' });
+  assert.equal(r.status, 303);
+  assert.match(r.headers.getSetCookie().join('\n'), /vo_dash=; .*Max-Age=0/);
+  assert.equal((await fetch(url('/dashboard/lock'), { headers: { cookie } })).status, 405);
+});
+if (totpSecret) {
+  await t('TOTP on: no code or a wrong code is refused, the right code works once', async () => {
+    const site = await siteLogin();
+    assert.equal((await unlock(site, { code: '' })).status, 401, 'no code');
+    const right = await totpNow();
+    const wrong = String((Number(right) + 1) % 1e6).padStart(6, '0');
+    assert.equal((await unlock(site, { code: wrong })).status, 401, 'wrong code');
+    assert.equal((await unlock(site, { code: right })).status, 303, 'right code');
+    assert.equal((await unlock(site, { code: right })).status, 401, 'same code again (replay)');
+  });
+  if (recoveryCode) {
+    await t('TOTP on: a recovery code works once, then never again', async () => {
+      const site = await siteLogin();
+      assert.equal((await unlock(site, { code: recoveryCode.toUpperCase() })).status, 303);
+      assert.equal((await unlock(site, { code: recoveryCode })).status, 401);
+      assert.equal((await unlock(site, { code: 'aaaa-bbbb-cccc' })).status, 401, 'an unknown recovery code');
+    });
+  }
+}
+// ---------- 2.0: per-bot tokens (only when .dev.vars has throwaway BOT_TOKENS) ----------
+if (botTokens) {
+  const [first] = botTokens.split(/[\n,]+/);
+  const [botId, botToken] = [first.slice(0, first.indexOf('=')), first.slice(first.indexOf('=') + 1)];
+  const other = '85b4a122-4d20-495d-a348-bcddaa0ac3cc' === botId ? '5c1e6083-51ca-4658-a742-e59d384ea663' : '85b4a122-4d20-495d-a348-bcddaa0ac3cc';
+  const push = (id, tok) => fetch(url('/api/status'), { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify({ botId: id, state: 'idle', line: 'Local test' }) });
+  await t('per-bot token: pushes for its own bot, never for another, never the dashboard', async () => {
+    assert.equal((await push(botId, botToken)).status, 200);
+    const r = await push(other, botToken);
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).code, 'WRONG_BOT');
+    assert.equal((await post(fixture, { authorization: `Bearer ${botToken}` })).status, 401);
+    assert.equal((await fetch(url('/api/waiting'), { headers: { authorization: `Bearer ${botToken}` } })).status, 200);
+    assert.equal((await push(other, token)).status, 200, 'the shared token still works (backward compatible)');
+  });
+}
 await t('the dashboard push is rate limited (6 a minute)', async () => {
   let last = 0;
   for (let i = 0; i < 8; i++) { last = (await post({ ...fixture, generatedAt: Date.now() })).status; if (last === 429) break; }
   assert.equal(last, 429);
 });
 
-async function login() {
+/** Site login only: the office cookie. */
+async function siteLogin() {
   const r = await fetch(url('/login'), { method: 'POST', body: new URLSearchParams({ password, next: '/' }), redirect: 'manual' });
   assert.equal(r.status, 303, 'login');
   return (r.headers.get('set-cookie') ?? '').split(';')[0];
 }
+/** 2.0: site login plus the dashboard step-up, both cookies. */
+async function login() {
+  const site = await siteLogin();
+  const r = await unlock(site);
+  assert.equal(r.status, 303, `unlock ${r.status}`);
+  return `${site}; ${dashCookie(r)}`;
+}
+function dashCookie(r) {
+  return r.headers.getSetCookie().find((c) => c.startsWith('vo_dash='))?.split(';')[0] ?? '';
+}
+async function unlock(site, extra = {}) {
+  const body = { password, ...extra };
+  if (totpSecret && !('code' in extra)) body.code = await totpNow();
+  return fetch(url('/dashboard/unlock'), { method: 'POST', headers: { cookie: site }, body: new URLSearchParams(body), redirect: 'manual' });
+}
+// RFC 6238 in the test itself (node crypto), so the server's code is checked by a second implementation.
+async function totpNow() {
+  let step = Math.floor(Date.now() / 30000);
+  // one code per 30 s step (the server refuses a replay), so wait for the next step if needed
+  while (step <= lastStep) { await new Promise((ok) => setTimeout(ok, 1000)); step = Math.floor(Date.now() / 30000); }
+  lastStep = step;
+  return hotpNode(step);
+}
+function hotpNode(step) {
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, val = 0; const key = [];
+  for (const c of totpSecret.toUpperCase().replace(/[^A-Z2-7]/g, '')) { val = (val << 5) | B32.indexOf(c); bits += 5; if (bits >= 8) { key.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
+  const mac = createHmac('sha1', Buffer.from(key)).update(msg).digest();
+  const o = mac[19] & 15;
+  return String((mac.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+/** Sign a cookie with the throwaway local SESSION_SECRET, to test expiry and forgery. Never printed. */
+function forge(prefix, expS, version) {
+  const payload = `${prefix}.${expS}.${version}`;
+  const sig = createHmac('sha256', sessionSecret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
 
+// ---------- 2.0: log out everywhere (last, since it signs every cookie out) ----------
+await t('log out everywhere: every cookie on every device stops working at once', async () => {
+  const a = await login();
+  const b = await login();
+  assert.equal((await fetch(url('/api/state'), { headers: { cookie: b } })).status, 200);
+  assert.equal((await fetch(url('/logout/everywhere'), { headers: { cookie: a } })).status, 405, 'GET is refused');
+  assert.equal((await fetch(url('/logout/everywhere'), { method: 'POST', headers: { cookie: a }, redirect: 'manual' })).status, 403, 'no Origin is refused');
+  const r = await fetch(url('/logout/everywhere'), { method: 'POST', headers: { cookie: a, origin: BASE.replace(/\/$/, '') }, redirect: 'manual' });
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get('location'), '/login?out=everywhere');
+  for (const c of [a, b]) {
+    assert.equal((await fetch(url('/api/state'), { headers: { cookie: c } })).status, 401, 'office API');
+    assert.equal((await fetch(url('/api/dashboard'), { headers: { cookie: c } })).status, 401, 'dashboard API');
+    assert.equal((await fetch(url('/dashboard'), { headers: { cookie: c }, redirect: 'manual' })).status, 302, 'dashboard page');
+  }
+  const fresh = await login();
+  assert.equal((await fetch(url('/api/dashboard'), { headers: { cookie: fresh } })).status, 200, 'signing in again works');
+  assert.match(await (await fetch(url('/login?out=everywhere'))).text(), /Signed out on every device/);
+});
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

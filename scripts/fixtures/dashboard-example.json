@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "generatedAt": 1895238000000,
   "example": true,
   "scorecards": [
@@ -324,6 +324,74 @@
       "value": 800,
       "test": false,
       "source": "example"
+    }
+  ],
+  "shelf": [
+    {
+      "id": "example-pitch-package",
+      "title": "EXAMPLE pitch package",
+      "group": "Pitch and pricing",
+      "source": "example-pitch-package.md",
+      "updated": "2030-01-20"
+    },
+    {
+      "id": "example-scorecard-format",
+      "title": "EXAMPLE weekly scorecard format",
+      "group": "Scorecards",
+      "source": "example-scorecard-format.md",
+      "updated": "2030-01-06"
+    },
+    {
+      "id": "example-payments-plan",
+      "title": "EXAMPLE payments plan",
+      "group": "Payments",
+      "source": "example-payments-plan.md",
+      "updated": "2030-01-10"
+    },
+    {
+      "id": "example-booking-scope",
+      "title": "EXAMPLE scope, booking page",
+      "group": "Proposals and scope",
+      "source": "example-booking-scope.md",
+      "updated": "2030-01-18"
+    }
+  ],
+  "bodies": [
+    {
+      "key": "comm:example-river-florist-outreach",
+      "title": "Example River Florist: outreach draft",
+      "source": "2030-01-21-example-river-florist-outreach.md",
+      "links": [
+        "https://example-river-florist.example"
+      ],
+      "text": "# EXAMPLE / FICTIONAL: Example River Florist, outreach draft\n\nStatus: Awaiting Marco's approval. Not sent.\n\n## Draft (email)\n\nHi there,\n\nI loved the spring window at your shop. I build simple order pages for local florists, so customers can pick a bouquet and a pickup time without calling.\n\nWould a 15 minute call next week be useful?\n\nMarco\n\n## Notes\n\n- Site: https://example-river-florist.example/shop\n- Owner email owner@example-river-florist.example (stripped on the dashboard)\n- Reviewed by Yor."
+    },
+    {
+      "key": "prospect:example-river-florist",
+      "title": "Example River Florist",
+      "source": "2030-01-20-example-river-florist.md",
+      "links": [
+        "https://example-river-florist.example"
+      ],
+      "text": "# EXAMPLE / FICTIONAL: Prospect brief, Example River Florist (Sampletown)\n\nWebsite: https://example-river-florist.example\n\n## Why them\n\n- Orders come in by phone only.\n- Busy around holidays.\n\nConfidence: medium."
+    },
+    {
+      "key": "scorecard:2030-01-21",
+      "title": "Scorecard, week of 2030-01-21",
+      "source": "2030-01-21-weekly-scorecard.md",
+      "text": "# EXAMPLE weekly scorecard, week of 2030-01-21\n\n1 Prospects identified: 4 / 12\n9 Revenue collected: $0 / $0\n\nHours used: 8 / 10 / 15\nOne blocker: waiting on a reply."
+    },
+    {
+      "key": "file:example-pitch-package",
+      "title": "EXAMPLE pitch package",
+      "source": "example-pitch-package.md",
+      "text": "# EXAMPLE pitch package\n\nSimple order pages and booking pages for local shops. Fixed scope, fixed price."
+    },
+    {
+      "key": "file:example-scorecard-format",
+      "title": "EXAMPLE weekly scorecard format",
+      "source": "example-scorecard-format.md",
+      "text": "# EXAMPLE scorecard format\n\nNine funnel lines, week / total. Unknown stays unknown."
     }
   ]
 }

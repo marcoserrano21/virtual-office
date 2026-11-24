@@ -3,15 +3,24 @@
 // box). Pure and import free, so plain `node` can load it with type stripping.
 //
 // What it holds: weekly scorecards, prospects, client communications and projects, as
-// short structured rows. What it never holds: message bodies, email addresses, phone
-// numbers, links, prices quoted to clients, or anything a bot made up. Every row comes
+// short structured rows, plus (2.0) the sanitized text of the files they came from, which the
+// Worker stores apart from the rows and serves one at a time. What it never holds: email
+// addresses, phone numbers, street addresses, keys, private links, or anything a bot made up. Every row comes
 // from a file a bot or Marco actually wrote; anything unknown stays null and the page
 // says "Unknown". The data lives in the office Durable Object, never in git.
 // Full description: docs/CURRENT-STATE.md (Dashboard).
 
-export const DASHBOARD_VERSION = 1;
-/** Largest snapshot the Worker accepts, in bytes. */
-export const DASHBOARD_MAX_BYTES = 256 * 1024;
+import { sanitizeBody, cleanAllowed, BODY_MAX_CHARS } from './dashboard-sanitize.ts';
+
+/** 2.0: version 2 adds detail bodies and the shelf. Version 1 snapshots are still accepted. */
+export const DASHBOARD_VERSION = 2;
+export const DASHBOARD_VERSIONS = [1, 2] as const;
+/** Largest POST the Worker accepts, in bytes (rows plus bodies). */
+export const DASHBOARD_MAX_BYTES = 2 * 1024 * 1024;
+/** Largest rows-only snapshot (what GET /api/dashboard returns), in bytes. */
+export const DASHBOARD_ROWS_MAX_BYTES = 256 * 1024;
+/** Most detail bodies per snapshot. */
+export const DASHBOARD_MAX_BODIES = 600;
 /** Most rows per list. */
 export const DASHBOARD_MAX_ROWS = 300;
 
@@ -41,10 +50,46 @@ export const FUNNEL = [
   { key: 'revenue', label: 'Revenue collected ($)' },
 ] as const;
 export type FunnelKey = (typeof FUNNEL)[number]['key'];
-/** The stretch target, not a forecast. */
+/** The default stretch target, not a forecast. 2.0: Marco can edit it (see Goal). */
 export const REVENUE_TARGET = 5000;
+export const GOAL_DEFAULT_DATE = '2027-06-30';
+export const GOAL_MAX = 1_000_000;
+
+/** 2.0: the revenue goal. A stretch target Marco sets, never a forecast. Lives in the Durable Object. */
+export interface Goal {
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** When Marco last changed it (ms), null while it is the default. */
+  updatedAt: number | null;
+  isDefault: boolean;
+}
+export const GOAL_DEFAULT: Goal = { amount: REVENUE_TARGET, date: GOAL_DEFAULT_DATE, updatedAt: null, isDefault: true };
+export interface GoalChange { amount: number; date: string; at: number }
+
+/** A real calendar day between 2000 and 2100. */
+export function validDay(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return y >= 2000 && y <= 2100 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+
+/** Validate a goal edit: a positive whole dollar amount up to GOAL_MAX and a real date. */
+export function parseGoalInput(raw: unknown): Result<{ amount: number; date: string }> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  const a = typeof r.amount === 'string' && /^\s*\$?\s*[\d,]+\s*$/.test(r.amount) ? Number(r.amount.replace(/[\s$,]/g, '')) : r.amount;
+  if (typeof a !== 'number' || !Number.isInteger(a) || a < 1 || a > GOAL_MAX) return { ok: false, error: `amount must be a whole number of dollars from 1 to ${GOAL_MAX.toLocaleString('en-US')}` };
+  if (!validDay(r.date)) return { ok: false, error: 'date must be a real day, YYYY-MM-DD' };
+  return { ok: true, value: { amount: a, date: r.date } };
+}
 
 export interface Count { week: number | null; total: number | null }
+/** 2.0: where a row's detail text is found: "<kind>:<id>". */
+export type ItemKind = 'prospect' | 'comm' | 'project' | 'scorecard' | 'file';
+export const ITEM_KEY = /^(prospect|comm|project|scorecard|file):[a-z0-9][a-z0-9-]{0,79}$/;
+export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
 export interface Scorecard {
   /** First day of the week, YYYY-MM-DD. */
   week: string;
@@ -53,6 +98,8 @@ export interface Scorecard {
   blocker: string | null;
   next: string | null;
   source: string | null;
+  /** 2.0: a sanitized body was synced for this row. */
+  hasBody: boolean;
 }
 export interface Prospect {
   id: string;
@@ -67,6 +114,7 @@ export interface Prospect {
   /** A test or simulation row (shown with a Test label). */
   test: boolean;
   source: string | null;
+  hasBody: boolean;
 }
 export interface Communication {
   id: string;
@@ -79,6 +127,7 @@ export interface Communication {
   by: string | null;
   test: boolean;
   source: string | null;
+  hasBody: boolean;
 }
 export interface Project {
   id: string;
@@ -90,7 +139,31 @@ export interface Project {
   value: number | null;
   test: boolean;
   source: string | null;
+  hasBody: boolean;
 }
+/** 2.0: a read-only file on the freelancer shelf (pitch package, scorecard format, payments plan...). */
+export const SHELF_GROUPS = ['Pitch and pricing', 'Proposals and scope', 'Payments', 'Scorecards', 'Prospect briefs', 'Other'] as const;
+export type ShelfGroup = (typeof SHELF_GROUPS)[number];
+export interface ShelfItem {
+  id: string;
+  title: string;
+  group: ShelfGroup;
+  source: string | null;
+  updated: string | null;
+  test: boolean;
+  hasBody: boolean;
+}
+/** 2.0: one sanitized detail text, stored by the Worker apart from the rows. */
+export interface ItemBody {
+  key: string;
+  title: string;
+  source: string | null;
+  text: string;
+  /** Allowed https links (the prospect's own site, the repo). Everything else is plain text. */
+  links: string[];
+}
+/** GET /api/dashboard/item/<key> */
+export interface ItemResponse { key: string; title: string; source: string | null; text: string; links: string[]; receivedAt: number }
 export interface DashboardSnapshot {
   version: typeof DASHBOARD_VERSION;
   /** When the sync built it (ms). */
@@ -101,12 +174,16 @@ export interface DashboardSnapshot {
   prospects: Prospect[];
   communications: Communication[];
   projects: Project[];
+  /** 2.0 */
+  shelf: ShelfItem[];
 }
 /** What GET /api/dashboard returns. */
 export interface DashboardResponse {
   now: number;
   snapshot: DashboardSnapshot | null;
   receivedAt: number | null;
+  /** 2.0: the editable revenue goal (default $5,000 by Jun 30, 2027). */
+  goal: Goal;
 }
 
 // ---------- validation ----------
@@ -180,7 +257,7 @@ function scorecard(r: Record<string, unknown>, at: string): Result<Scorecard> {
   const h = isObj(r.hours) ? r.hours : {};
   return {
     ok: true,
-    value: { week, funnel, hours: { used: num(h.used), planned: num(h.planned), max: num(h.max) }, blocker: cleanText(r.blocker, 200), next: cleanText(r.next, 200), source: cleanText(r.source, 100) },
+    value: { week, funnel, hours: { used: num(h.used), planned: num(h.planned), max: num(h.max) }, blocker: cleanText(r.blocker, 200), next: cleanText(r.next, 200), source: cleanText(r.source, 100), hasBody: false },
   };
 }
 
@@ -193,7 +270,7 @@ function prospect(r: Record<string, unknown>, at: string): Result<Prospect> {
   if (!status) return { ok: false, error: `${at}.status must be one of ${PROSPECT_STATUSES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), test: r.test === true, source: cleanText(r.source, 100) },
+    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), test: r.test === true, source: cleanText(r.source, 100), hasBody: false },
   };
 }
 
@@ -206,7 +283,7 @@ function communication(r: Record<string, unknown>, at: string): Result<Communica
   if (!status) return { ok: false, error: `${at}.status must be one of ${COMM_STATUSES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, title, who: cleanText(r.who, 80), channel: cleanText(r.channel, 40), status, updated: date(r.updated), by: cleanText(r.by, 40), test: r.test === true, source: cleanText(r.source, 100) },
+    value: { id: id.value, title, who: cleanText(r.who, 80), channel: cleanText(r.channel, 40), status, updated: date(r.updated), by: cleanText(r.by, 40), test: r.test === true, source: cleanText(r.source, 100), hasBody: false },
   };
 }
 
@@ -219,14 +296,55 @@ function project(r: Record<string, unknown>, at: string): Result<Project> {
   if (!stage) return { ok: false, error: `${at}.stage must be one of ${PROJECT_STAGES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, title, client: cleanText(r.client, 80), stage, updated: date(r.updated), value: num(r.value), test: r.test === true, source: cleanText(r.source, 100) },
+    value: { id: id.value, title, client: cleanText(r.client, 80), stage, updated: date(r.updated), value: num(r.value), test: r.test === true, source: cleanText(r.source, 100), hasBody: false },
   };
+}
+
+function shelfItem(r: Record<string, unknown>, at: string): Result<ShelfItem> {
+  const id = idOf(r, at);
+  if (!id.ok) return id;
+  const title = cleanText(r.title, 120);
+  if (!title) return { ok: false, error: `${at}.title is required` };
+  const group = oneOf(SHELF_GROUPS, r.group) ?? 'Other';
+  return { ok: true, value: { id: id.value, title, group, source: cleanText(r.source, 100), updated: date(r.updated), test: r.test === true, hasBody: false } };
+}
+
+function bodies(raw: unknown): Result<ItemBody[]> {
+  if (raw === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: 'bodies must be a list' };
+  if (raw.length > DASHBOARD_MAX_BODIES) return { ok: false, error: `bodies has more than ${DASHBOARD_MAX_BODIES} items` };
+  const out: ItemBody[] = [];
+  const keys = new Set<string>();
+  for (let i = 0; i < raw.length; i++) {
+    const b = raw[i];
+    const at = `bodies[${i}]`;
+    if (!isObj(b)) return { ok: false, error: `${at} must be an object` };
+    if (typeof b.key !== 'string' || !ITEM_KEY.test(b.key)) return { ok: false, error: `${at}.key must look like comm:some-id` };
+    if (keys.has(b.key)) return { ok: false, error: `${at} repeats key ${b.key}` };
+    keys.add(b.key);
+    const links = cleanAllowed(b.links);
+    // sanitized again here, whatever the sync did
+    const text = sanitizeBody(b.text, links, BODY_MAX_CHARS);
+    if (!text) continue;
+    out.push({ key: b.key, title: cleanText(b.title, 120) ?? b.key, source: cleanText(b.source, 100), text, links });
+  }
+  return { ok: true, value: out };
 }
 
 /** Validate and clean a snapshot. Anything unexpected is a clear error, never a silent guess. */
 export function parseSnapshot(raw: unknown): Result<DashboardSnapshot> {
+  const r = parseIngest(raw);
+  return r.ok ? { ok: true, value: r.value.snapshot } : r;
+}
+
+/**
+ * 2.0: validate a POST: the rows (version 1 or 2) and, for version 2, the detail bodies and the
+ * shelf. Each row's hasBody says whether its body arrived. Bodies come back separately, so the
+ * Worker stores them apart from the rows and the list payload stays small.
+ */
+export function parseIngest(raw: unknown): Result<{ snapshot: DashboardSnapshot; bodies: ItemBody[] }> {
   if (!isObj(raw)) return { ok: false, error: 'body must be a JSON object' };
-  if (raw.version !== DASHBOARD_VERSION) return { ok: false, error: `version must be ${DASHBOARD_VERSION}` };
+  if (!(DASHBOARD_VERSIONS as readonly unknown[]).includes(raw.version)) return { ok: false, error: `version must be ${DASHBOARD_VERSIONS.join(' or ')}` };
   const generatedAt = typeof raw.generatedAt === 'number' && Number.isFinite(raw.generatedAt) && raw.generatedAt > 0 ? raw.generatedAt : null;
   if (generatedAt === null) return { ok: false, error: 'generatedAt must be a time in ms' };
   const scorecards = list(raw.scorecards, 'scorecards', scorecard);
@@ -237,19 +355,35 @@ export function parseSnapshot(raw: unknown): Result<DashboardSnapshot> {
   if (!communications.ok) return communications;
   const projects = list(raw.projects, 'projects', project);
   if (!projects.ok) return projects;
+  const shelf = list(raw.shelf, 'shelf', shelfItem);
+  if (!shelf.ok) return shelf;
+  const b = raw.version === 1 ? { ok: true as const, value: [] as ItemBody[] } : bodies(raw.bodies);
+  if (!b.ok) return b;
+  const have = new Set(b.value.map((x) => x.key));
+  const mark = <T extends { hasBody: boolean }>(kind: ItemKind, rows: T[], id: (r: T) => string) => rows.map((r) => ({ ...r, hasBody: have.has(itemKey(kind, id(r))) }));
   return {
     ok: true,
     value: {
-      version: DASHBOARD_VERSION,
-      generatedAt,
-      example: raw.example === true,
-      // newest week first
-      scorecards: scorecards.value.sort((a, b) => (a.week < b.week ? 1 : a.week > b.week ? -1 : 0)),
-      prospects: prospects.value,
-      communications: communications.value,
-      projects: projects.value,
+      snapshot: {
+        version: DASHBOARD_VERSION,
+        generatedAt,
+        example: raw.example === true,
+        // newest week first
+        scorecards: mark('scorecard', scorecards.value, (c) => c.week).sort((a, b) => (a.week < b.week ? 1 : a.week > b.week ? -1 : 0)),
+        prospects: mark('prospect', prospects.value, (p) => p.id),
+        communications: mark('comm', communications.value, (c) => c.id),
+        projects: mark('project', projects.value, (p) => p.id),
+        shelf: mark('file', shelf.value, (f) => f.id),
+      },
+      bodies: b.value,
     },
   };
+}
+
+/** 2.0: a snapshot stored by 1.8.x (version 1) reads as version 2 with no bodies and no shelf. */
+export function upgradeStored(s: DashboardSnapshot): DashboardSnapshot {
+  const nb = <T>(xs: T[] | undefined) => (xs ?? []).map((x) => ({ hasBody: false, ...x }));
+  return { ...s, version: DASHBOARD_VERSION, scorecards: nb(s.scorecards), prospects: nb(s.prospects), communications: nb(s.communications), projects: nb(s.projects), shelf: nb(s.shelf) };
 }
 
 /** Counts the overview shows. Pure, from the snapshot only. */

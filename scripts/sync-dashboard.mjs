@@ -9,6 +9,7 @@
 //   node scripts/sync-dashboard.mjs --fixture --post     # post the labeled example fixture instead
 //
 // Flags: --briefs <dir> (default /workspace/briefs), --scorecards <dir> (default <briefs>/scorecards),
+// --strategy <dir> (default /workspace/strategy; 2.0, the freelancer shelf), --no-bodies (rows only),
 // --fixture (use scripts/fixtures/dashboard-example.json), --remote (allow a non-localhost OFFICE_URL;
 // without it the script refuses, so a local test never hits the live site by accident).
 // Reads OFFICE_URL and OFFICE_STATUS_TOKEN from env, falling back to ~/.config/virtual-office/env,
@@ -17,7 +18,8 @@ import { readFileSync, readdirSync, existsSync, statSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { buildSnapshot } from './lib/dashboard-parse.mjs';
-import { parseSnapshot, summarize } from '../src/dashboard-model.ts';
+import { buildDetail } from './lib/dashboard-bodies.mjs';
+import { parseIngest, summarize, DASHBOARD_MAX_BYTES } from '../src/dashboard-model.ts';
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -41,18 +43,37 @@ export function readTree(dir, root = dir) {
     const p = join(dir, name);
     const st = statSync(p);
     if (st.isDirectory()) out.push(...readTree(p, root));
-    else if (/\.(md|json)$/i.test(name) && st.size < 512 * 1024) out.push({ file: relative(root, p), text: readFileSync(p, 'utf8') });
+    else if (/\.(md|json)$/i.test(name) && st.size < 512 * 1024) out.push({ file: relative(root, p), text: readFileSync(p, 'utf8'), mtime: st.mtimeMs });
   }
   return out;
 }
 
-export function snapshotFrom(briefs, scorecardsDir = join(briefs, 'scorecards'), now = Date.now()) {
-  return buildSnapshot({
+/**
+ * 2.0: version 2 snapshot: the rows, the sanitized body behind each row, and the shelf.
+ * strategyDir null (or --no-bodies) leaves bodies and the shelf out.
+ */
+export function snapshotFrom(briefs, scorecardsDir = join(briefs, 'scorecards'), now = Date.now(), strategyDir = null, withBodies = true) {
+  const files = {
     prospectFiles: readTree(join(briefs, 'prospects')),
     simulationFiles: readTree(join(briefs, 'simulation')).map((f) => ({ ...f, file: `simulation/${f.file}` })),
     scorecardFiles: readTree(scorecardsDir),
-    now,
-  });
+  };
+  const snap = buildSnapshot({ ...files, now });
+  snap.version = 2;
+  if (!withBodies) return { ...snap, shelf: [], bodies: [] };
+  const strategyFiles = strategyDir ? readTree(strategyDir).filter((f) => !f.file.includes('/')) : [];
+  const { bodies, shelf } = buildDetail({ snapshot: snap, ...files, strategyFiles });
+  return { ...snap, shelf, bodies };
+}
+
+/** True when the answer comes from a 1.8.x office: it refuses version 2, or anything over 256 KB. */
+export function isOldOffice(status, text) {
+  return (status === 400 && /version must be 1\b/.test(text)) || (status === 413 && /under 256 KB"/.test(text));
+}
+/** The same rows as a version 1 snapshot (what 1.8.x accepts): no texts, no shelf, no hasBody. */
+export function toV1(v) {
+  const strip = (rows) => rows.map(({ hasBody, ...r }) => r);
+  return { version: 1, generatedAt: v.generatedAt, example: v.example, scorecards: strip(v.scorecards), prospects: strip(v.prospects), communications: strip(v.communications), projects: strip(v.projects) };
 }
 
 async function main() {
@@ -62,12 +83,17 @@ async function main() {
     snap.generatedAt = Date.now();
   } else {
     const briefs = resolve(opt('--briefs', '/workspace/briefs'));
-    snap = snapshotFrom(briefs, resolve(opt('--scorecards', join(briefs, 'scorecards'))));
+    snap = snapshotFrom(briefs, resolve(opt('--scorecards', join(briefs, 'scorecards'))), Date.now(), resolve(opt('--strategy', '/workspace/strategy')), !flag('--no-bodies'));
   }
-  const checked = parseSnapshot(snap);
-  if (!checked.ok) { console.error(`snapshot is not valid: ${checked.error}`); process.exit(1); }
-  const s = summarize(checked.value);
-  console.log(`snapshot${checked.value.example ? ' (example data)' : ''}: ${checked.value.scorecards.length} scorecards, ${checked.value.prospects.length} prospects, ${checked.value.communications.length} messages (${s.awaiting} awaiting your OK, ${s.followUps} follow-ups), ${checked.value.projects.length} projects`);
+  const ing = parseIngest(snap);
+  if (!ing.ok) { console.error(`snapshot is not valid: ${ing.error}`); process.exit(1); }
+  const v = ing.value.snapshot;
+  const s = summarize(v);
+  const size = new TextEncoder().encode(JSON.stringify(snap)).length;
+  if (size > DASHBOARD_MAX_BYTES) { console.error(`snapshot is ${Math.round(size / 1024)} KB, over the ${DASHBOARD_MAX_BYTES / 1024} KB limit`); process.exit(1); }
+  const withText = [...v.prospects, ...v.communications, ...v.projects, ...v.scorecards].filter((r) => r.hasBody).length;
+  console.log(`snapshot${v.example ? ' (example data)' : ''}: ${v.scorecards.length} scorecards, ${v.prospects.length} prospects, ${v.communications.length} messages (${s.awaiting} awaiting your OK, ${s.followUps} follow-ups), ${v.projects.length} projects, ${v.shelf.length} shelf files; ${ing.value.bodies.length} texts (${withText} rows have one), ${Math.round(size / 1024)} KB`);
+  const checked = { value: { ...v, bodies: ing.value.bodies } };
   if (flag('--print')) console.log(JSON.stringify(checked.value, null, 2));
   const out = opt('--out', null);
   if (out) {
@@ -92,13 +118,23 @@ async function main() {
     console.error(`refusing to post to ${host} without --remote (local tests only talk to localhost)`);
     process.exit(1);
   }
-  const res = await fetch(new URL('/api/dashboard', url), {
+  const send = (body) => fetch(new URL('/api/dashboard', url), {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(checked.value),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });
-  const text = await res.text();
+  let res = await send(checked.value);
+  let text = await res.text();
+  // 2.0: a 1.8.x office (before the 2.0 deploy) only takes a version 1 snapshot under 256 KB.
+  // Then send the same rows as version 1, without texts or the shelf, so the weekly sync
+  // keeps working on the old site. A 2.0 office never answers this way.
+  if (isOldOffice(res.status, text)) {
+    const v1 = toV1(checked.value);
+    console.log('the office runs 1.8.x: sending the rows only (version 1, no texts or shelf)');
+    res = await send(v1);
+    text = await res.text();
+  }
   if (!res.ok) { console.error(`dashboard push failed, status ${res.status}: ${text.slice(0, 200)}`); process.exit(1); }
   console.log(`posted to ${host}: ${text.slice(0, 200)}`);
 }
