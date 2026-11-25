@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 // 2.1 (Levi): the tap log's SQL, run against node:sqlite with the same statements the Durable
 // Object runs (worker/tap-store.ts). More than 2,000 taps: the list is capped, the totals are not.
 // Also: the additive schema (an old tap_log gains title and client_id, rows kept), client ids.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureTapSchema, readListed, readOlder, insertTap, byClientId, undoTapRow, sameTap } from '../worker/tap-store.ts';
+import { ensureTapSchema, readListed, readOlder, insertTap, byClientId, undoTapRow, sameTap, TAP_COLUMNS } from '../worker/tap-store.ts';
 import { applyTaps, TAPS_READ_MAX, weekOf, etDay, addDays } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
 
@@ -24,6 +25,25 @@ t('the schema is additive: an old tap_log keeps its rows and gains title and cli
   // what 2.0 or the first 2.1 build would run still works on the new table
   q(`INSERT INTO tap_log (item_key, kind, value, at) VALUES ('comm:a', 'done', NULL, 2)`);
   assert.equal(readListed(q).length, 2);
+});
+
+t('migration: only missing columns are added (a table with title gets client_id only), and real errors are not swallowed', () => {
+  const { q } = open();
+  q(`CREATE TABLE tap_log (id INTEGER PRIMARY KEY AUTOINCREMENT, item_key TEXT NOT NULL, kind TEXT NOT NULL, value TEXT, at INTEGER NOT NULL, undone_at INTEGER, title TEXT)`);
+  const ran = [];
+  const spy = (s, ...a) => { ran.push(s); return q(s, ...a); };
+  ensureTapSchema(spy);
+  assert.deepEqual(ran.filter((s) => /ALTER/.test(s)), ['ALTER TABLE tap_log ADD COLUMN client_id TEXT']);
+  ran.length = 0;
+  ensureTapSchema(spy);
+  assert.equal(ran.filter((s) => /ALTER/.test(s)).length, 0, 'nothing to add the second time');
+  assert.deepEqual(TAP_COLUMNS.map(([c]) => c), ['title', 'client_id']);
+  // a failing ALTER (disk full, locked, anything) now throws instead of being ignored
+  const { q: q2 } = open();
+  const broken = (s, ...a) => { if (/ALTER/.test(s)) throw new Error('SQLITE_FULL'); return q2(s, ...a); };
+  assert.throws(() => ensureTapSchema(broken), /SQLITE_FULL/);
+  const src = readFileSync(new URL('../worker/tap-store.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /catch \{ \/\* already there/);
 });
 
 t('client ids: one row per id (unique index), a lookup finds the first tap; no id is never a duplicate', () => {

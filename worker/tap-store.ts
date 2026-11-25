@@ -9,13 +9,16 @@ export type Q = (sql: string, ...args: (string | number | null)[]) => Record<str
 const COLS = 'id, item_key, kind, value, at, undone_at, title';
 const STATUS_IN = `(${STATE_TAPS.map((k) => `'${k}'`).join(', ')}, 'done', 'snooze')`;
 
+/** Columns added after the first 2.1 table: name and type. */
+export const TAP_COLUMNS = [['title', 'TEXT'], ['client_id', 'TEXT']] as const;
+
 export function ensureTapSchema(q: Q): void {
   q(`CREATE TABLE IF NOT EXISTS tap_log (id INTEGER PRIMARY KEY AUTOINCREMENT, item_key TEXT NOT NULL, kind TEXT NOT NULL, value TEXT, at INTEGER NOT NULL, undone_at INTEGER)`);
   q(`CREATE INDEX IF NOT EXISTS tap_log_key ON tap_log (item_key)`);
   // Levi P3: the item's title at tap time. Levi P2: the page's own id for the tap (idempotent).
-  for (const col of ['title TEXT', 'client_id TEXT']) {
-    try { q(`ALTER TABLE tap_log ADD COLUMN ${col}`); } catch { /* already there */ }
-  }
+  // Levi recheck: read the columns first and add only the missing ones, so any real error throws.
+  const have = new Set(q(`PRAGMA table_info(tap_log)`).map((r) => String(r.name)));
+  for (const [name, type] of TAP_COLUMNS) if (!have.has(name)) q(`ALTER TABLE tap_log ADD COLUMN ${name} ${type}`);
   q(`CREATE UNIQUE INDEX IF NOT EXISTS tap_log_client ON tap_log (client_id) WHERE client_id IS NOT NULL`);
 }
 
