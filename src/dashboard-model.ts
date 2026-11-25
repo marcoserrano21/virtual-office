@@ -214,6 +214,8 @@ export interface DashboardResponse {
   /** 2.1: Marco's taps (newest 2,000, undone ones included) and the follow-up rule. Older offices omit them. */
   taps?: import('./dashboard-taps.ts').Tap[];
   followup?: import('./dashboard-taps.ts').FollowupRule;
+  /** 2.1 (Levi P2): live taps older than the list, summed in SQL; null when the list has them all */
+  tapsOlder?: import('./dashboard-taps.ts').TapsOlder | null;
 }
 
 // ---------- validation ----------

@@ -3,7 +3,7 @@
 // every value goes through esc(). main.ts wires the clicks: [data-tap] posts one tap,
 // [data-log] opens the sheet, [data-undo] undoes a tap, [data-frule-edit] edits the rule.
 import {
-  addDays, etDay, HOURS_WEEKS_BACK, PROPOSAL_STAGES, STATE_LABEL, weekOf,
+  addDays, etDay, HOURS_WEEKS_BACK, PAID_DAYS_BACK, PROPOSAL_STAGES, STATE_LABEL, weekOf,
   type FollowupDue, type FollowupRule, type ItemLog, type LogState, type Tap, type TapKind,
 } from '../dashboard-taps';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
@@ -90,7 +90,7 @@ export function logSheet(key: string, name: string, offered: TapKind[], now: num
   const paid = offered.includes('paid') ? `<form class="log-form" data-form="paid" novalidate>
 <h3>Paid</h3>
 <div class="log-fields"><label class="field"><span>Amount in dollars</span><input name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="log-err" /></label>
-<label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="2000-01-01" required /></label></div>
+<label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="${esc(addDays(etDay(now), -PAID_DAYS_BACK))}" required /></label></div>
 <button type="submit" class="btn btn-primary">Log payment</button></form>` : '';
   return `${buttons ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}</div>` : ''}${hours}${paid}
 <p id="log-err" class="form-err" role="alert"></p>
@@ -123,11 +123,20 @@ ${ruleLine}
 }
 
 /** Merge rule 5: taps on items that are no longer in the sync. */
+const KIND_LABEL: Record<string, string> = { comm: 'Message', prospect: 'Prospect', project: 'Project' };
+/** "sample-portfolio-refresh" reads as "Sample portfolio refresh" when no title was stored. */
+export const tidyId = (id: string) => { const s = id.replace(/[-_]+/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : id; };
+/** Levi P3: an orphan's name: the title stored with its newest tap, else the tidied id. "Project: Portfolio refresh". */
+export function orphanTitle(key: string, taps: Tap[]): string {
+  const i = key.indexOf(':');
+  const title = [...taps].filter((t) => t.key === key && t.title).sort((a, b) => b.id - a.id)[0]?.title;
+  return `${KIND_LABEL[key.slice(0, i)] ?? 'Item'}: ${title ?? tidyId(key.slice(i + 1))}`;
+}
 export function orphansSection(orphans: ItemLog[], taps: Tap[]): string {
   if (!orphans.length) return '';
   return `<section class="card card-pad section" aria-labelledby="orph-h">
 <div class="section-head"><h2 id="orph-h">Logged, not in files</h2><span class="aside">${orphans.length}</span></div>
 <p class="note">You logged these, but they are not in the latest sync (renamed or removed on the box). Your taps are kept.</p>
-${orphans.map((o) => `<div class="orphan"><h3>${esc(o.key.slice(o.key.indexOf(':') + 1))}</h3>${tapList(taps, o.key, 5)}</div>`).join('')}
+${orphans.map((o) => `<div class="orphan"><h3>${esc(orphanTitle(o.key, taps))}</h3>${tapList(taps, o.key, 5)}</div>`).join('')}
 </section>`;
 }

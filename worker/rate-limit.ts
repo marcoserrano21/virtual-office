@@ -58,5 +58,7 @@ export function take(c: Counter, rules: Rule[], now: number): RateResult {
 export const goalRules: Rule[] = [{ key: 'goal', max: 20, windowMs: WINDOW_MS }];
 /** 2.1: taps and undo from the dashboard. 30 a minute only stops a stuck button or a loop. */
 export const tapRules: Rule[] = [{ key: 'tap', max: 30, windowMs: WINDOW_MS }];
+/** 2.1 (Levi P3): GET /api/followups, the same 6 a minute as the dashboard push. A daily routine needs one. */
+export const followupsReadRules: Rule[] = [{ key: 'followups-read', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
 /** 2.1: follow-up rule edits, like the goal. */
 export const followupRules: Rule[] = [{ key: 'followup-rule', max: 20, windowMs: WINDOW_MS }];

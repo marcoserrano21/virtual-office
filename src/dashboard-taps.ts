@@ -32,8 +32,30 @@ export interface Tap {
   value: TapValue | null;
   at: number;
   undoneAt: number | null;
+  /** 2.1: the item's title when it was tapped, so a tap on an item a later sync drops still has a name */
+  title?: string | null;
 }
 export type TapValue = { hours: number; week: string } | { amount: number; date: string } | { until: string };
+
+/**
+ * 2.1 (Levi): the page keeps the newest taps for its lists (TAPS_READ_MAX). Everything older still
+ * counts: the Worker sums it in SQL and sends it here. `before` is the oldest listed id; `status`
+ * is the newest live tap of each status kind per item (all the merge and the reminder need);
+ * hours and paid are per item and week or day; marks are Sent and Replied per item and hour.
+ */
+export interface TapsOlder {
+  before: number;
+  status: Tap[];
+  hours: { key: string; week: string; hours: number }[];
+  paid: { key: string; date: string; amount: number }[];
+  marks: { key: string; kind: 'sent' | 'replied'; at: number }[];
+}
+/** How many taps the page lists (the drawer and orphans). Older taps still count via TapsOlder. */
+export const TAPS_READ_MAX = 2000;
+/** A client-made tap id: a repeat with the same id returns the first result (no double taps). */
+export const CLIENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
+/** Paid dates: today back to about 12 months. */
+export const PAID_DAYS_BACK = 365;
 
 /** The editable follow-up rule: business days after Sent with no Replied. Open question 1: 5. */
 export const FOLLOWUP_DEFAULT_DAYS = 5;
@@ -81,7 +103,7 @@ export function businessDaysBetween(a: string, b: string): number {
 }
 
 // ---------- validation (the Worker and the page share it) ----------
-export interface TapInput { key: string; kind: TapKind; value: TapValue | null }
+export interface TapInput { key: string; kind: TapKind; value: TapValue | null; clientId: string | null }
 
 /**
  * Check a tap from the page. `now` sets "today" in ET, for the hours window and Paid dates.
@@ -95,6 +117,8 @@ export function parseTapInput(raw: unknown, now: number): Result<TapInput> {
   const kind = r.kind as TapKind;
   const rowKind = r.key.slice(0, r.key.indexOf(':')) as keyof typeof TAPS_FOR;
   if (!TAPS_FOR[rowKind].includes(kind)) return { ok: false, error: `${kind} is not a tap for a ${rowKind === 'comm' ? 'message' : rowKind}` };
+  if (r.clientId !== undefined && (typeof r.clientId !== 'string' || !CLIENT_ID.test(r.clientId))) return { ok: false, error: 'clientId must be 16 to 64 letters, digits, - or _' };
+  const clientId = typeof r.clientId === 'string' ? r.clientId : null;
   const today = etDay(now);
   if (kind === 'hours') {
     const h = typeof r.hours === 'string' ? Number(r.hours) : r.hours;
@@ -103,7 +127,7 @@ export function parseTapInput(raw: unknown, now: number): Result<TapInput> {
     const week = r.week === undefined ? thisWeek : r.week;
     if (!validDay(week) || weekOf(week) !== week) return { ok: false, error: 'week must be a Monday, YYYY-MM-DD' };
     if (week > thisWeek || week < addDays(thisWeek, -7 * HOURS_WEEKS_BACK)) return { ok: false, error: `week must be this week or up to ${HOURS_WEEKS_BACK} weeks back` };
-    return { ok: true, value: { key: r.key, kind, value: { hours: Math.round(h * 100) / 100, week } } };
+    return { ok: true, value: { key: r.key, kind, value: { hours: Math.round(h * 100) / 100, week }, clientId } };
   }
   if (kind === 'paid') {
     const a = typeof r.amount === 'string' && /^\s*\$?\s*[\d,]+\s*$/.test(r.amount) ? Number(r.amount.replace(/[\s$,]/g, '')) : r.amount;
@@ -111,10 +135,11 @@ export function parseTapInput(raw: unknown, now: number): Result<TapInput> {
     const date = r.date === undefined ? today : r.date;
     if (!validDay(date)) return { ok: false, error: 'date must be a real day, YYYY-MM-DD' };
     if (date > today) return { ok: false, error: 'date cannot be in the future' };
-    return { ok: true, value: { key: r.key, kind, value: { amount: a, date } } };
+    if (date < addDays(today, -PAID_DAYS_BACK)) return { ok: false, error: 'date must be within the last 12 months' };
+    return { ok: true, value: { key: r.key, kind, value: { amount: a, date }, clientId } };
   }
-  if (kind === 'snooze') return { ok: true, value: { key: r.key, kind, value: { until: addDays(today, SNOOZE_DAYS) } } };
-  return { ok: true, value: { key: r.key, kind, value: null } };
+  if (kind === 'snooze') return { ok: true, value: { key: r.key, kind, value: { until: addDays(today, SNOOZE_DAYS) }, clientId } };
+  return { ok: true, value: { key: r.key, kind, value: null, clientId } };
 }
 
 export function parseFollowupInput(raw: unknown): Result<{ days: number }> {
@@ -157,7 +182,7 @@ const live = (taps: Tap[]) => taps.filter((t) => t.undoneAt === null).sort((a, b
  * 3. If the file is newer AND further along, the file wins (the drawer shows both).
  * 4. Hours and Paid only add up. 5. Taps on items missing from the sync stay (orphans).
  */
-export function itemLog(key: string, taps: Tap[], file: { rank: number; updated: string | null } | null): ItemLog {
+export function itemLog(key: string, taps: Tap[], file: { rank: number; updated: string | null } | null, older?: TapsOlder | null): ItemLog {
   const mine = live(taps.filter((t) => t.key === key));
   const status = mine.filter((t) => (STATE_TAPS as readonly string[]).includes(t.kind));
   const last = status[status.length - 1] ?? null;
@@ -174,8 +199,11 @@ export function itemLog(key: string, taps: Tap[], file: { rank: number; updated:
   }
   return {
     key, state: tapped && !fileWins ? tapped.state : null, tapped, fileWins, sentAt, doneAfter, snoozedUntil,
-    hours: mine.filter((t) => t.kind === 'hours').map((t) => ({ ...(t.value as { hours: number; week: string }), at: t.at, id: t.id })),
-    paid: mine.filter((t) => t.kind === 'paid').map((t) => ({ ...(t.value as { amount: number; date: string }), at: t.at, id: t.id })),
+    // older taps arrive summed (id 0): they count, but they are not in the list to undo
+    hours: [...(older?.hours.filter((h) => h.key === key).map((h) => ({ hours: h.hours, week: h.week, at: 0, id: 0 })) ?? []),
+      ...mine.filter((t) => t.kind === 'hours').map((t) => ({ ...(t.value as { hours: number; week: string }), at: t.at, id: t.id }))],
+    paid: [...(older?.paid.filter((p) => p.key === key).map((p) => ({ amount: p.amount, date: p.date, at: 0, id: 0 })) ?? []),
+      ...mine.filter((t) => t.kind === 'paid').map((t) => ({ ...(t.value as { amount: number; date: string }), at: t.at, id: t.id }))],
   };
 }
 
@@ -229,10 +257,10 @@ const blankCard = (week: string): Scorecard => ({
 });
 
 /** Per week tallies from taps, for the funnel stages taps can know. */
-export function weeklyTallies(logs: ItemLog[], taps: Tap[]) {
+export function weeklyTallies(logs: ItemLog[], taps: Tap[], marks: TapsOlder['marks'] = []) {
   const by = new Map<FunnelKey | 'hours', Map<string, number>>();
   const add = (k: FunnelKey | 'hours', week: string, n: number) => { const m = by.get(k) ?? new Map(); m.set(week, (m.get(week) ?? 0) + n); by.set(k, m); };
-  const liveTaps = live(taps);
+  const liveTaps = [...marks.map((m) => ({ id: 0, key: m.key, kind: m.kind as TapKind, value: null, at: m.at, undoneAt: null })), ...live(taps)];
   // Sent and Replied: each item counts once per week (a repeated tap the same week is one)
   const seen = new Set<string>();
   for (const t of liveTaps) {
@@ -294,13 +322,16 @@ function blendStage(cards: Scorecard[], key: FunnelKey, tally: Map<string, numbe
 }
 
 /** Merge taps into a snapshot. `now` is for due dates; `rule` is the follow-up rule. */
-export function applyTaps(s: DashboardSnapshot, taps: Tap[], now: number, rule: FollowupRule = FOLLOWUP_DEFAULT): Applied {
+export function applyTaps(s: DashboardSnapshot, listed: Tap[], now: number, rule: FollowupRule = FOLLOWUP_DEFAULT, older: TapsOlder | null = null): Applied {
   const rows = rowsOf(s);
-  const keys = new Set(taps.map((t) => t.key));
+  // the listed taps, plus the newest status taps from before the list (Levi: nothing old is lost)
+  const seenIds = new Set(listed.map((t) => t.id));
+  const taps = [...(older?.status.filter((t) => !seenIds.has(t.id)) ?? []), ...listed];
+  const keys = new Set([...taps.map((t) => t.key), ...(older ? [...older.hours, ...older.paid, ...older.marks].map((x) => x.key) : [])]);
   const logs = new Map<string, ItemLog>();
   for (const key of keys) {
     const r = rows.get(key) ?? null;
-    logs.set(key, itemLog(key, taps, r ? { rank: fileRank(r.kind, rowStatus(r)), updated: r.kind === 'prospect' ? r.row.found : r.row.updated } : null));
+    logs.set(key, itemLog(key, taps, r ? { rank: fileRank(r.kind, rowStatus(r)), updated: r.kind === 'prospect' ? r.row.found : r.row.updated } : null, older));
   }
   const patch = <T extends { id: string }>(kind: 'comm' | 'prospect' | 'project', xs: T[], apply: (x: T, st: string) => T) => xs.map((x) => {
     const l = logs.get(`${kind}:${x.id}`);
@@ -317,7 +348,7 @@ export function applyTaps(s: DashboardSnapshot, taps: Tap[], now: number, rule: 
 
   // scorecards: copy deep enough to edit counts, add a row for any tapped week the files lack
   const allLogs = [...logs.values()];
-  const tallies = weeklyTallies(allLogs, taps);
+  const tallies = weeklyTallies(allLogs, taps, older?.marks ?? []);
   const clients = clientTallies(allLogs, rows);
   if (clients.size) tallies.set('clients', clients);
   const weeks = new Set<string>();

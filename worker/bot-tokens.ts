@@ -41,3 +41,9 @@ export async function identifyBearer(header: string | null, shared: string | und
   }
   return found;
 }
+
+/** 2.1 (Levi P3): GET /api/followups is for the shared token and the follow-up owner's own token. */
+export function canReadFollowups(who: Bearer, ownerBotId: string): 'ok' | 'unauthorized' | 'forbidden' {
+  if (!who) return 'unauthorized';
+  return who.kind === 'shared' || who.botId === ownerBotId ? 'ok' : 'forbidden';
+}

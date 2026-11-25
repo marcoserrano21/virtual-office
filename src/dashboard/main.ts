@@ -9,7 +9,7 @@ import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type Goal
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
 import { initNotes } from './notes';
-import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
+import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, parseTapInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -79,7 +79,7 @@ function renderTabs() {
 
 function render(focusPanel = false) {
   const now = Date.now();
-  applied = data?.snapshot ? applyTaps(data.snapshot, data.taps ?? [], now, data.followup ?? FOLLOWUP_DEFAULT) : null;
+  applied = data?.snapshot ? applyTaps(data.snapshot, data.taps ?? [], now, data.followup ?? FOLLOWUP_DEFAULT, data.tapsOlder ?? null) : null;
   renderTabs();
   const s = eff();
   st.goal = data?.goal;
@@ -362,7 +362,8 @@ function refreshOpenViews() {
   if (logKey && logDlg.open) { const l = logDlg.querySelector<HTMLElement>('[data-log-list]'); if (l) l.innerHTML = tapList(data?.taps ?? [], logKey); }
 }
 /** Hours already logged for a week, across every project (the sheet's running total). */
-const weekHours = (week: string) => (data?.taps ?? []).filter((t) => t.kind === 'hours' && !t.undoneAt && (t.value as { week: string }).week === week).reduce((a, t) => a + (t.value as { hours: number }).hours, 0);
+const weekHours = (week: string) => (data?.taps ?? []).filter((t) => t.kind === 'hours' && !t.undoneAt && (t.value as { week: string }).week === week).reduce((a, t) => a + (t.value as { hours: number }).hours, 0)
+  + (data?.tapsOlder?.hours ?? []).filter((h) => h.week === week).reduce((a, h) => a + h.hours, 0);
 
 function openLog(key: string, el: HTMLElement | null) {
   const info = itemInfo(eff(), key);
@@ -400,9 +401,15 @@ logDlg.addEventListener('submit', (e) => {
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('[data-form]');
   if (!form || !logKey) return;
   e.preventDefault();
+  // Levi P2: one request at a time; Save stays disabled until the office answers
+  if (form.dataset.busy) return;
   const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value.trim();
-  if (form.dataset.form === 'hours') void postTap(logKey, 'hours', { hours: val('hours'), week: val('week') }, form);
-  else void postTap(logKey, 'paid', { amount: val('amount'), date: val('date') }, form);
+  const save = form.querySelector<HTMLButtonElement>('button[type=submit]');
+  form.dataset.busy = '1';
+  if (save) save.disabled = true;
+  const done = () => { delete form.dataset.busy; if (save) save.disabled = false; };
+  if (form.dataset.form === 'hours') void postTap(logKey, 'hours', { hours: val('hours'), week: val('week') }, form).finally(done);
+  else void postTap(logKey, 'paid', { amount: val('amount'), date: val('date') }, form).finally(done);
 });
 
 // the toast: what was just logged, Undo for 10 seconds (longer while it has focus)
@@ -421,12 +428,31 @@ function showToast(msg: string, tap: Tap | null) {
 $('toast-undo').addEventListener('click', () => { if (toastTap) void undoTap(toastTap.id, true); });
 
 const describe = (key: string, kind: TapKind) => `${TAP_LABEL[kind]} logged for ${itemInfo(eff(), key)?.title ?? 'that item'}.`;
+/**
+ * Levi P2: every tap carries an id made here. A retry of the same tap (a double click, a lost
+ * answer) sends the same id, and the office returns the first result instead of logging twice.
+ * The id is dropped once the office answers; it is kept only when the request never got through.
+ */
+const pendingIds = new Map<string, string>();
+const newClientId = () => (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
 async function postTap(key: string, kind: TapKind, extra: Record<string, string> = {}, form: HTMLFormElement | null = null) {
   const err = form ? $('log-err') : null;
   const fromSheet = logDlg.open;
+  // the same checks as the office, so a bad value never leaves the page (Paid: the last 12 months)
+  const check = parseTapInput({ key, kind, ...extra }, Date.now());
+  if (!check.ok) {
+    const msg = `Not logged: ${check.error}.`;
+    if (err) { err.textContent = msg; form?.querySelector<HTMLInputElement>('input')?.setAttribute('aria-invalid', 'true'); form?.querySelector<HTMLInputElement>('input')?.focus(); }
+    else showToast(msg, null);
+    return;
+  }
+  const sig = `${key}|${kind}|${JSON.stringify(extra)}`;
+  const clientId = pendingIds.get(sig) ?? newClientId();
+  pendingIds.set(sig, clientId);
   if (err) err.textContent = 'Saving…';
   try {
-    const r = await fetch('/api/dashboard/tap', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, kind, ...extra }) });
+    const r = await fetch('/api/dashboard/tap', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, kind, ...extra, clientId }) });
+    pendingIds.delete(sig);
     if (r.status === 401) return reauth(r);
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -435,7 +461,8 @@ async function postTap(key: string, kind: TapKind, extra: Record<string, string>
       else showToast(msg, null);
       return;
     }
-    if (data) data.taps = [...(data.taps ?? []), body.tap as Tap];
+    // a repeat returns the first tap: replace it if the page already has it
+    if (data) { const nt = body.tap as Tap; const cur = data.taps ?? []; data.taps = cur.some((x) => x.id === nt.id) ? cur.map((x) => (x.id === nt.id ? nt : x)) : [...cur, nt]; }
     if (logDlg.open) logDlg.close();
     refreshOpenViews();
     // a one-tap button outside the sheet (Follow-up due) is gone after the re-render: land nearby
