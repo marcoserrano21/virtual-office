@@ -413,6 +413,8 @@ await t('tap ids: a repeat with the same clientId returns the first tap, a diffe
   const d = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
   assert.equal(d.taps.filter((x) => x.kind === 'paid' && x.value.amount === 40 && !x.undoneAt).length, 1, 'logged once');
   assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'sent', clientId })).status, 409);
+  // Levi recheck: the same item and kind with other values is a different tap, so 409 too
+  assert.equal((await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 41, clientId })).status, 409, 'another amount');
   for (const bad of ['short', 'has space in it here', 'x'.repeat(65), 7]) assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'sent', clientId: bad })).status, 400, String(bad));
   assert.equal((await tapPost(cookie, '{}', {}, `/api/dashboard/tap/${ab.tap.id}/undo`)).status, 200);
 });

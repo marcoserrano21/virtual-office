@@ -49,12 +49,21 @@ export function readOlder(q: Q, listed: Tap[], limit = TAPS_READ_MAX): TapsOlder
   return { before, status, hours, paid, marks };
 }
 
+/** Key order never matters when two values are compared. */
+const canon = (v: unknown): string => (v && typeof v === 'object' ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v ?? null));
+/**
+ * The same tap again: same item, same kind and the same values (Levi recheck). Snooze is the one
+ * exception: the Worker sets its end date, so a retry after midnight still matches.
+ */
+export const sameTap = (a: Pick<Tap, 'key' | 'kind' | 'value'>, b: Pick<TapInput, 'key' | 'kind' | 'value'>) =>
+  a.key === b.key && a.kind === b.kind && (a.kind === 'snooze' || canon(a.value) === canon(b.value));
+
 /** The tap a client id already made, if any. */
 export function byClientId(q: Q, clientId: string): (Tap & { clientMatch: (t: TapInput) => boolean }) | null {
   const r = (q(`SELECT ${COLS} FROM tap_log WHERE client_id = ?`, clientId) as Row[])[0];
   if (!r) return null;
   const tap = rowToTap(r);
-  return { ...tap, clientMatch: (t) => t.key === tap.key && t.kind === tap.kind };
+  return { ...tap, clientMatch: (t) => sameTap(tap, t) };
 }
 
 export function insertTap(q: Q, tap: TapInput, title: string | null, now: number): Tap {

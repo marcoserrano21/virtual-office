@@ -3,7 +3,7 @@
 // Also: the additive schema (an old tap_log gains title and client_id, rows kept), client ids.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureTapSchema, readListed, readOlder, insertTap, byClientId, undoTapRow } from '../worker/tap-store.ts';
+import { ensureTapSchema, readListed, readOlder, insertTap, byClientId, undoTapRow, sameTap } from '../worker/tap-store.ts';
 import { applyTaps, TAPS_READ_MAX, weekOf, etDay, addDays } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
 
@@ -41,6 +41,24 @@ t('client ids: one row per id (unique index), a lookup finds the first tap; no i
   assert.equal(byClientId(q, 'zzzzzzzzzzzzzzzz'), null);
   assert.equal(undoTapRow(q, a.id, 20).undoneAt, 20);
   assert.equal(undoTapRow(q, a.id, 30).undoneAt, 20, 'undo keeps the first time');
+});
+
+t('a repeat must match the values too: other hours, amount, week or date is not the same tap; Snooze ignores its end', () => {
+  const { q } = open();
+  ensureTapSchema(q);
+  insertTap(q, { key: 'project:p', kind: 'paid', value: { amount: 40, date: '2026-11-24' }, clientId: 'paid-aaaaaaaaaaaaaa' }, null, 1);
+  insertTap(q, { key: 'project:p', kind: 'hours', value: { hours: 1.5, week: '2026-11-23' }, clientId: 'hours-aaaaaaaaaaaaa' }, null, 2);
+  insertTap(q, { key: 'comm:c', kind: 'snooze', value: { until: '2026-11-27' }, clientId: 'snooze-aaaaaaaaaaaa' }, null, 3);
+  const paid = byClientId(q, 'paid-aaaaaaaaaaaaaa'), hours = byClientId(q, 'hours-aaaaaaaaaaaaa'), snooze = byClientId(q, 'snooze-aaaaaaaaaaaa');
+  assert.equal(paid.clientMatch({ key: 'project:p', kind: 'paid', value: { amount: 40, date: '2026-11-24' } }), true);
+  assert.equal(paid.clientMatch({ key: 'project:p', kind: 'paid', value: { date: '2026-11-24', amount: 40 } }), true, 'key order does not matter');
+  assert.equal(paid.clientMatch({ key: 'project:p', kind: 'paid', value: { amount: 41, date: '2026-11-24' } }), false, 'another amount');
+  assert.equal(paid.clientMatch({ key: 'project:p', kind: 'paid', value: { amount: 40, date: '2026-11-23' } }), false, 'another date');
+  assert.equal(hours.clientMatch({ key: 'project:p', kind: 'hours', value: { hours: 2, week: '2026-11-23' } }), false, 'other hours');
+  assert.equal(hours.clientMatch({ key: 'project:p', kind: 'hours', value: { hours: 1.5, week: '2026-11-16' } }), false, 'another week');
+  assert.equal(snooze.clientMatch({ key: 'comm:c', kind: 'snooze', value: { until: '2026-11-28' } }), true, 'Snooze: the Worker sets the end');
+  assert.equal(snooze.clientMatch({ key: 'comm:d', kind: 'snooze', value: { until: '2026-11-27' } }), false, 'another item');
+  assert.equal(sameTap({ key: 'comm:c', kind: 'sent', value: null }, { key: 'comm:c', kind: 'sent', value: null }), true);
 });
 
 // 2,600 taps over about a year: hours and paid on 6 projects, Sent and Replied on 30 messages,
