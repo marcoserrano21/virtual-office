@@ -1,6 +1,7 @@
 import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, type BotState } from '../src/team';
 import { parseWith, formatWith, withStateError } from '../src/with';
-import { statusRules, usageRules, dashboardRules, goalRules, type RateResult } from './rate-limit';
+import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, type RateResult } from './rate-limit';
+import { applyTaps, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
 import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession } from './crypto';
 import { identifyBearer, type Bearer } from './bot-tokens';
@@ -225,6 +226,16 @@ function clearCookies(url: URL): Headers {
   return h;
 }
 
+const TAP_UNDO = /^\/api\/dashboard\/tap\/([1-9]\d{0,15})\/undo$/;
+
+/** 2.1: GET /api/followups. Merged on the server with the same code the page uses. */
+async function followupsResponse(env: Env): Promise<Response> {
+  const now = Date.now();
+  const { snapshot, taps, rule } = await office(env).followupInputs();
+  const due = snapshot ? applyTaps(snapshot, taps, now, rule).due : [];
+  return withHeaders(json(followupsPayload(due, rule, now)), { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+}
+
 function limited(r: RateResult): Response {
   const res = json({ error: `too many pushes, try again in ${r.ok ? 1 : r.retryAfterS}s` }, 429);
   res.headers.set('Retry-After', String(r.ok ? 1 : r.retryAfterS));
@@ -352,6 +363,12 @@ export default {
     if (path === '/api/waiting' && req.method === 'GET' && (await bearerOk(req, env))) {
       return waitingResponse(env);
     }
+    // 2.1: follow-ups due, for the bots and a routine (bearer only, read only, no text bodies).
+    if (path === '/api/followups') {
+      if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+      if (!(await bearerOk(req, env))) return json({ error: 'unauthorized' }, 401);
+      return followupsResponse(env);
+    }
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
     if (path === '/login') return handleLogin(req, env, url);
     if (path === '/logout') {
@@ -431,6 +448,38 @@ export default {
       const r = await office(env).setGoal(goalRules, g.value.amount, g.value.date, now);
       if (!r.ok) return limited(r);
       return json({ ok: true, goal: r.goal });
+    }
+    // 2.1: one-tap logging. Same rules as the goal: step-up (checked above), same-origin with an
+    // Origin header, JSON only, small bodies, a rate limit. Only the page can tap; no token can.
+    if (path === '/api/dashboard/tap' || TAP_UNDO.test(path) || path === '/api/dashboard/followup-rule') {
+      const isRule = path === '/api/dashboard/followup-rule';
+      if (isRule && req.method === 'GET') return withHeaders(json(await office(env).followupRule()), { 'Cache-Control': 'private, no-store' });
+      const allowed = isRule ? 'GET, PUT' : 'POST';
+      if (req.method !== (isRule ? 'PUT' : 'POST')) return withHeaders(json({ error: `method not allowed, use ${allowed}` }, 405), { Allow: allowed });
+      if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+      if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
+      const body = await readJson(req);
+      if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+      if (isRule) {
+        const f = parseFollowupInput(body);
+        if (!f.ok) return json({ error: f.error }, 400);
+        const r = await office(env).setFollowupRule(followupRules, f.value.days, now);
+        if (!r.ok) return limited(r);
+        return json({ ok: true, rule: r.rule });
+      }
+      const undo = path.match(TAP_UNDO);
+      if (undo) {
+        const r = await office(env).undoTap(tapRules, Number(undo[1]), now);
+        if (!r.ok) return limited(r);
+        if (r.missing) return json({ error: 'no such tap' }, 404);
+        return json({ ok: true, tap: r.tap });
+      }
+      const p = parseTapInput(body, now);
+      if (!p.ok) return json({ error: p.error }, 400);
+      const r = await office(env).addTap(tapRules, p.value, now);
+      if (!r.ok) return limited(r);
+      if (r.missing) return json({ error: 'that item is not in the latest sync' }, 404);
+      return json({ ok: true, tap: r.tap });
     }
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
 

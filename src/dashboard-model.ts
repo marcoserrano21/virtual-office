@@ -85,7 +85,14 @@ export function parseGoalInput(raw: unknown): Result<{ amount: number; date: str
   return { ok: true, value: { amount: a, date: r.date } };
 }
 
-export interface Count { week: number | null; total: number | null }
+export interface Count {
+  week: number | null;
+  total: number | null;
+  /** 2.1: set by applyTaps when this stage counts Marco's taps from some week on. */
+  tapped?: boolean;
+  /** 2.1: the files' total before the taps was unknown, so the total counts the taps only. */
+  partial?: boolean;
+}
 /** 2.0: where a row's detail text is found: "<kind>:<id>". */
 export type ItemKind = 'prospect' | 'comm' | 'project' | 'scorecard' | 'file';
 export const ITEM_KEY = /^(prospect|comm|project|scorecard|file):[a-z0-9][a-z0-9-]{0,79}$/;
@@ -100,6 +107,10 @@ export interface Scorecard {
   source: string | null;
   /** 2.0: a sanitized body was synced for this row. */
   hasBody: boolean;
+  /** 2.1: a week with taps but no scorecard file (added by applyTaps). */
+  synthetic?: boolean;
+  /** 2.1: hours.used is the sum of Marco's Hours taps for the week. */
+  hoursTapped?: boolean;
 }
 export interface Prospect {
   id: string;
@@ -115,6 +126,8 @@ export interface Prospect {
   test: boolean;
   source: string | null;
   hasBody: boolean;
+  /** 2.1: the state Marco tapped, when it won over the file (applyTaps). */
+  logged?: 'sent' | 'followup' | 'replied' | null;
 }
 export interface Communication {
   id: string;
@@ -128,6 +141,8 @@ export interface Communication {
   test: boolean;
   source: string | null;
   hasBody: boolean;
+  /** 2.1: the state Marco tapped, when it won over the file (applyTaps). */
+  logged?: 'sent' | 'followup' | 'replied' | null;
 }
 export interface Project {
   id: string;
@@ -140,6 +155,8 @@ export interface Project {
   test: boolean;
   source: string | null;
   hasBody: boolean;
+  /** 2.1: the state Marco tapped, when it won over the file (applyTaps). */
+  logged?: 'sent' | 'followup' | 'replied' | null;
 }
 /** 2.0: a read-only file on the freelancer shelf (pitch package, scorecard format, payments plan...). */
 export const SHELF_GROUPS = ['Pitch and pricing', 'Proposals and scope', 'Payments', 'Scorecards', 'Prospect briefs', 'Other'] as const;
@@ -184,6 +201,9 @@ export interface DashboardResponse {
   receivedAt: number | null;
   /** 2.0: the editable revenue goal (default $5,000 by Jun 30, 2027). */
   goal: Goal;
+  /** 2.1: Marco's taps (newest 2,000, undone ones included) and the follow-up rule. Older offices omit them. */
+  taps?: import('./dashboard-taps.ts').Tap[];
+  followup?: import('./dashboard-taps.ts').FollowupRule;
 }
 
 // ---------- validation ----------
