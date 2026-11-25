@@ -9,7 +9,7 @@ import {
 } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
 import { orphanTitle, tidyId } from '../src/dashboard/taps-view.ts';
-import { canReadFollowups } from '../worker/bot-tokens.ts';
+import { canReadFollowups, ownerBotIdOf } from '../worker/bot-tokens.ts';
 import { TEAM } from '../src/team.ts';
 import { followupSection, logButton, statusBadge, drawerLog, logSheet, tapsOffered, hoursHint, orphansSection, tapList } from '../src/dashboard/taps-view.ts';
 import { overview, prospects, communications, projects, funnel, kpis, analytics, scorecards } from '../src/dashboard/view.ts';
@@ -307,6 +307,20 @@ t('/api/followups readers: the shared token and Yor only', () => {
   assert.equal(canReadFollowups({ kind: 'bot', botId: yor }, yor), 'ok');
   assert.equal(canReadFollowups({ kind: 'bot', botId: TEAM.find((m) => m.key === 'kurapika').botId }, yor), 'forbidden');
   assert.equal(canReadFollowups(null, yor), 'unauthorized');
+});
+t('/api/followups with no owner in the roster: the lookup never throws, only the shared token reads', () => {
+  assert.equal(ownerBotIdOf(TEAM, 'yor'), TEAM.find((m) => m.key === 'yor').botId);
+  assert.equal(ownerBotIdOf(TEAM.filter((m) => m.key !== 'yor'), 'yor'), null, 'Yor removed');
+  assert.equal(ownerBotIdOf(TEAM.map((m) => (m.key === 'yor' ? { ...m, key: 'yor-forger' } : m)), 'yor'), null, 'Yor renamed');
+  assert.equal(ownerBotIdOf([], 'yor'), null);
+  assert.equal(canReadFollowups({ kind: 'shared' }, null), 'ok');
+  assert.equal(canReadFollowups({ kind: 'bot', botId: TEAM.find((m) => m.key === 'yor').botId }, null), 'forbidden');
+  assert.equal(canReadFollowups(null, null), 'unauthorized');
+});
+t('the Worker resolves the owner with the safe lookup (no non-null assertion at load)', () => {
+  const src = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /FOLLOWUP_OWNER_BOT_ID = ownerBotIdOf\(TEAM, FOLLOWUP_OWNER\.key\)/);
+  assert.doesNotMatch(src, /TEAM\.find\([^)]*\)!/);
 });
 
 // ---------- HTML ----------
