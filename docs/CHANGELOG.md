@@ -22,12 +22,23 @@ One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Fol
 - Analytics intro: "Charts use synced facts plus what you log here."
 - "Edit the rule" has a 44 px target. The funnel mark reads "Logged by you" or "Logged by you. Earlier weeks unknown." The scorecard history marks the weeks your taps count in.
 
+### Architecture review fixes (Levi, Nov 24, 2026)
+- **No double taps.** Save in the Hours and Paid forms stays disabled while the request is out. Every tap carries a `clientId` made on the page; the office keeps it in a unique column, and a repeat with the same id returns the first tap (`duplicate: true`) instead of logging twice. The same id for a different tap is 409. A request that never got through keeps its id, so trying again is safe.
+- **Nothing old is lost.** The page still lists the newest 2,000 taps, but every live tap counts: the Worker sums older Paid (per item and day), Hours (per item and week) and Sent/Replied (per item and hour) in SQL, plus the newest status tap of each kind per item, and sends them as `tapsOlder`. Revenue, Clients acquired, hours, statuses and Follow-up due match a run over every tap (tested with 2,600).
+- **Orphans keep their names.** Each tap stores the item's title at tap time; "Logged, not in files" shows "Project: Portfolio refresh", or a tidied id for older taps.
+- **Paid dates** must be within the last 12 months, on the page and in the Worker.
+- **Rate limit first.** A tap is counted against the limit before the office reads the snapshot or checks that the item was synced.
+- **`GET /api/followups`** is limited to 6 a minute and reads only with the shared token or Yor's own token; other bot tokens get 403.
+- **Test fix.** The 429 tests in `test-local-api.mjs` start a burst only with room left in the clock minute; a burst across a minute boundary was split over two windows. The limiter is unchanged.
+- **Schema (additive):** `tap_log` gains `title` and `client_id` (`ALTER TABLE ... ADD COLUMN`) and a partial unique index on `client_id`. 2.0 never reads `tap_log`, so a rollback stays safe.
+
 ### Unchanged
 - The office roster and its lanes (`src/team.ts`). Nothing on the site sends a message. No new secrets.
 
 ### Tests added
-- `scripts/test-taps.mjs` (35: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (browser checks and review shots in `/tmp/office-shots/2.1/`, including reduced motion, the funnel and scorecard marks, empty Follow-up due, Nothing logged yet, and Logged, not in files).
-- Dashboard bundle 29.7 kB gzip of 40 kB (2.0: 23 kB).
+- `scripts/test-taps.mjs` (40: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (browser checks and review shots in `/tmp/office-shots/2.1/`, including reduced motion, the funnel and scorecard marks, empty Follow-up due, Nothing logged yet, and Logged, not in files).
+- `scripts/test-tap-store.mjs` (5: the tap SQL on node:sqlite, the additive schema, client ids, 2,600 taps against the 2,000 cap).
+- Dashboard bundle 30.8 kB gzip of 40 kB (2.0: 23 kB).
 
 ## 2.0.0, Nov 24, 2026 (live)
 
