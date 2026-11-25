@@ -177,7 +177,8 @@ t('overview shows the counts, the needs list and the revenue meter from the scor
   // Needs you comes first, with its tally, before the numbers at a glance
   assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'Needs you is the first section');
   assert.match(html, /1 awaiting your approval</);
-  assert.match(html, /1 follow-up due</);
+  assert.match(html, /1 follow-up needed</);
+  assert.doesNotMatch(html, /Follow-up required/, "2.1: the page says Follow-up needed, the file term stays in the data only");
   assert.match(html, /Example River Florist/);
   assert.match(html, /role="meter"/);
   const none = overview(parseSnapshot(base()).value, st);

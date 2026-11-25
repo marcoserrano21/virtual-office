@@ -6,6 +6,8 @@ import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
+import { FOLLOWUP_DEFAULT, type FollowupRule, type Tap, type TapInput, type TapsOlder } from '../src/dashboard-taps';
+import { byClientId, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 
 // Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
@@ -79,6 +81,7 @@ const LOGIN_MAX_FAILS = 10;
 const FEED_ITEMS = 10;
 const HISTORY_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
 const HISTORY_KEEP_ROWS = 3000;
+/** 2.1: the page and the reminder read the newest taps, undone ones included (the drawer lists them). */
 
 /**
  * One Durable Object (SQLite-backed) holds the whole office:
@@ -132,6 +135,12 @@ export class OfficeState extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS dashboard_body (key TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT, text TEXT NOT NULL, links TEXT NOT NULL)`);
     // 2.0: every change to the revenue goal, with when it happened.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS goal_log (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, date TEXT NOT NULL, at INTEGER NOT NULL)`);
+    // 2.1: one-tap logging. Append only: every tap Marco makes on the Dashboard, with when.
+    // Undo sets undone_at; nothing is deleted. A sync never touches this table.
+    // Additive columns (title, client_id) and indexes live in worker/tap-store.ts.
+    ensureTapSchema(this.q);
+    // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
     this.sql.exec(`CREATE TABLE IF NOT EXISTS recovery_used (hash TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
     // Phase 1: push rate limit counters, one row per key per one-minute window.
@@ -200,12 +209,15 @@ export class OfficeState extends DurableObject<Env> {
   /** 1.8.0: the latest dashboard snapshot, or null when no sync has run yet. 2.0: plus the goal. */
   async dashboard(now: number): Promise<DashboardResponse> {
     const goal = this.readGoal();
+    // 2.1: the taps and the follow-up rule ride along; the page merges them over the rows.
+    // Levi P2: the list is capped; anything older arrives summed in SQL (tapsOlder) and still counts.
+    const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
     const row = this.sql.exec<{ body: string; received_at: number }>(`SELECT body, received_at FROM dashboard WHERE id = 1`).toArray()[0];
-    if (!row) return { now, snapshot: null, receivedAt: null, goal };
+    if (!row) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup };
     try {
-      return { now, snapshot: upgradeStored(JSON.parse(row.body) as DashboardSnapshot), receivedAt: row.received_at, goal };
+      return { now, snapshot: upgradeStored(JSON.parse(row.body) as DashboardSnapshot), receivedAt: row.received_at, goal, taps, tapsOlder, followup };
     } catch {
-      return { now, snapshot: null, receivedAt: null, goal };
+      return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup };
     }
   }
 
@@ -242,6 +254,89 @@ export class OfficeState extends DurableObject<Env> {
       this.sql.exec(`DELETE FROM goal_log WHERE id <= (SELECT MAX(id) FROM goal_log) - 200`);
     });
     return { ...r, goal: this.readGoal() };
+  }
+
+  // ---------- 2.1: taps ----------
+
+  /** Runs one statement on this object's SQLite (the same shape node:sqlite gives the tests). */
+  private q: Q = (s, ...args) => this.sql.exec(s, ...args).toArray() as Record<string, unknown>[];
+
+  /**
+   * The item's title from the latest sync, or undefined when the item is not in it (a tap on
+   * something never synced is refused). The title is stored with the tap (Levi P3).
+   */
+  private itemTitle(key: string): string | null | undefined {
+    const row = this.sql.exec<{ body: string }>(`SELECT body FROM dashboard WHERE id = 1`).toArray()[0];
+    if (!row) return undefined;
+    try {
+      const s = JSON.parse(row.body) as DashboardSnapshot;
+      const i = key.indexOf(':'), kind = key.slice(0, i), id = key.slice(i + 1);
+      if (kind === 'comm') { const c = s.communications.find((x) => x.id === id); return c ? (c.who ? `${c.title} for ${c.who}` : c.title) : undefined; }
+      if (kind === 'prospect') { const p = s.prospects.find((x) => x.id === id); return p ? p.name : undefined; }
+      if (kind === 'project') { const p = s.projects.find((x) => x.id === id); return p ? p.title : undefined; }
+      return undefined;
+    } catch { return undefined; }
+  }
+
+  /**
+   * Log one validated tap. Order (Levi P3): the rate limit first, then a repeat of the same
+   * client id (returns the first result, nothing new is written), then the sync check.
+   * 'missing' when the item is not in the latest sync; 'conflict' when a client id is reused for
+   * a different tap.
+   */
+  async addTap(rules: Rule[], tap: TapInput, now: number): Promise<RateResult & { tap?: Tap; missing?: boolean; duplicate?: boolean; conflict?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    if (tap.clientId) {
+      const prev = byClientId(this.q, tap.clientId);
+      if (prev) {
+        const { clientMatch, ...first } = prev;
+        return clientMatch(tap) ? { ...r, tap: first, duplicate: true } : { ...r, conflict: true };
+      }
+    }
+    const title = this.itemTitle(tap.key);
+    if (title === undefined) return { ...r, missing: true };
+    return { ...r, tap: insertTap(this.q, tap, title, now) };
+  }
+
+  /** Undo one tap (marks it, never deletes). Undoing twice is fine and keeps the first time. */
+  async undoTap(rules: Rule[], id: number, now: number): Promise<RateResult & { tap?: Tap; missing?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    const tap = undoTapRow(this.q, id, now);
+    return tap ? { ...r, tap } : { ...r, missing: true };
+  }
+
+  private readFollowupRule(): FollowupRule {
+    const row = this.sql.exec<{ days: number; at: number }>(`SELECT days, at FROM followup_rule ORDER BY id DESC LIMIT 1`).toArray()[0];
+    return row ? { days: row.days, updatedAt: row.at, isDefault: false } : { ...FOLLOWUP_DEFAULT };
+  }
+
+  async setFollowupRule(rules: Rule[], days: number, now: number): Promise<RateResult & { rule?: FollowupRule }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(`INSERT INTO followup_rule (days, at) VALUES (?, ?)`, days, now);
+      this.sql.exec(`DELETE FROM followup_rule WHERE id <= (SELECT MAX(id) FROM followup_rule) - 200`);
+    });
+    return { ...r, rule: this.readFollowupRule() };
+  }
+
+  async followupRule(): Promise<{ rule: FollowupRule; changes: { days: number; at: number }[] }> {
+    const changes = this.sql.exec<{ days: number; at: number }>(`SELECT days, at FROM followup_rule ORDER BY id DESC LIMIT 20`).toArray().map((c) => ({ days: c.days, at: c.at }));
+    return { rule: this.readFollowupRule(), changes };
+  }
+
+  /** 2.1: what GET /api/followups needs: the snapshot, the live taps and the rule. */
+  async followupInputs(rules: Rule[], now: number): Promise<RateResult & { snapshot?: DashboardSnapshot | null; taps?: Tap[]; tapsOlder?: TapsOlder | null; rule?: FollowupRule }> {
+    // Levi P3: GET /api/followups is rate limited like the dashboard push.
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    const row = this.sql.exec<{ body: string }>(`SELECT body FROM dashboard WHERE id = 1`).toArray()[0];
+    let snapshot: DashboardSnapshot | null = null;
+    if (row) try { snapshot = upgradeStored(JSON.parse(row.body) as DashboardSnapshot); } catch { /* none */ }
+    const taps = readListed(this.q);
+    return { ...r, snapshot, taps, tapsOlder: readOlder(this.q, taps), rule: this.readFollowupRule() };
   }
 
   async goal(): Promise<{ goal: Goal; changes: GoalChange[] }> {

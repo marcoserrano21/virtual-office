@@ -8,7 +8,7 @@
 // toggle (<details>) holds the same data as a table.
 // Honesty: unknown values are drawn as a hatched gap labelled "Unknown", never as 0. The
 // revenue chart is progress toward a stretch target Marco set, never a forecast.
-import { COMM_STATUSES, FUNNEL, PROSPECT_STATUSES, type Communication, type Goal, type Prospect, type Scorecard } from '../dashboard-model';
+import { COMM_STATUSES, FUNNEL, statusText, PROSPECT_STATUSES, type Communication, type Goal, type Prospect, type Scorecard } from '../dashboard-model';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const money = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -50,14 +50,15 @@ export function funnelChart(c: Scorecard | null): string {
 }
 
 // ---------- revenue collected vs the stretch target ----------
-export function revenueChart(collected: number | null, goal: Goal, week: string | null, editable = false): string {
+/** 2.1: `logged` is true when the total counts Paid taps (from the week Marco started logging them). */
+export function revenueChart(collected: number | null, goal: Goal, week: string | null, editable = false, logged = false): string {
   const edit = editable ? `<button type="button" class="btn btn-sm" data-goal-edit>Edit goal</button>` : '';
   const pct = collected === null ? null : Math.min(100, (collected / goal.amount) * 100);
   const head = collected === null
     ? `<p class="big unk">Unknown</p><p class="note">${week ? 'The latest scorecard does not record revenue collected.' : 'No scorecard synced yet.'}</p>`
-    : `<p class="big">${money(collected)} <span class="of">of ${money(goal.amount)}</span></p><p class="note">${Math.round(pct!)}% of the stretch goal, collected so far${week ? ` (scorecard, week of ${day(week)})` : ''}.</p>`;
+    : `<p class="big">${money(collected)} <span class="of">of ${money(goal.amount)}</span></p><p class="note">${Math.round(pct!)}% of the stretch goal, collected so far${logged ? ', including what you logged as Paid' : week ? ` (scorecard, week of ${day(week)})` : ''}.</p>`;
   const track = `<div class="rev-track">${bar(pct, 'a')}</div><div class="rev-scale" aria-hidden="true"><span>$0</span><span>${money(goal.amount)} by ${day(goal.date)}</span></div>`;
-  return figure('ch-rev', 'Revenue collected vs the stretch goal', `Stretch target, not a forecast: ${money(goal.amount)} by ${day(goal.date)}. Only money the scorecard says was collected counts.`,
+  return figure('ch-rev', 'Revenue collected vs the stretch goal', `Stretch target, not a forecast: ${money(goal.amount)} by ${day(goal.date)}. ${logged ? 'A week you logged Paid in counts your taps; any other week counts the scorecard. Never both.' : 'Only money the scorecard says was collected counts.'}`,
     `${head}${track}`,
     { head: ['', 'Amount'], rows: [['Collected', collected === null ? 'Unknown' : money(collected)], ['Stretch goal', money(goal.amount)], ['Goal date', day(goal.date)]] }, edit);
 }
@@ -69,7 +70,7 @@ export function pipelineChart(prospects: Prospect[]): string {
   const max = Math.max(1, ...counts.map(([, n]) => n));
   const rows = counts.map(([s, n]) => `<li class="crow"><span class="clabel">${esc(s)}</span><div class="crow-bar">${bar((n / max) * 100, 'c')}<span class="cval">${n}</span></div></li>`).join('');
   return figure('ch-pipe', 'Pipeline by stage', `${prospects.length} prospects, counted by their stage in the bot briefs.`, `<ul class="cchart">${rows}</ul>`,
-    { head: ['Stage', 'Prospects'], rows: counts.map(([s, n]) => [s, String(n)]) });
+    { head: ['Stage', 'Prospects'], rows: counts.map(([s, n]) => [statusText(s), String(n)]) });
 }
 
 // ---------- message status mix ----------
@@ -84,10 +85,10 @@ export function messageMixChart(comms: Communication[]): string {
     x += w;
     return r;
   }).join('');
-  const list = counts.map(([s, n]) => `<li><svg class="swatch" viewBox="0 0 12 12" aria-hidden="true"><rect class="c-s${MIX[s]}" width="12" height="12" rx="2" fill="url(#pat-${MIX[s]})"/></svg><span>${esc(s)}</span><span class="cval">${n}</span></li>`).join('');
+  const list = counts.map(([s, n]) => `<li><svg class="swatch" viewBox="0 0 12 12" aria-hidden="true"><rect class="c-s${MIX[s]}" width="12" height="12" rx="2" fill="url(#pat-${MIX[s]})"/></svg><span>${esc(statusText(s))}</span><span class="cval">${n}</span></li>`).join('');
   return figure('ch-mix', 'Message status mix', `${comms.length} messages. A draft is never counted as sent; only you send.`,
     `<svg class="cstack" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true" focusable="false">${segs}</svg><ul class="mix-list">${list}</ul>`,
-    { head: ['Status', 'Messages'], rows: counts.map(([s, n]) => [s, String(n)]) });
+    { head: ['Status', 'Messages'], rows: counts.map(([s, n]) => [statusText(s), String(n)]) });
 }
 
 // ---------- scorecard trend over weeks ----------

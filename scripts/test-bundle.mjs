@@ -15,7 +15,7 @@ if (!existsSync(join(dist, 'dashboard.html'))) { console.error('dist/ is missing
 // Strings only the dashboard has, and strings only three.js has.
 const DASH_MARKERS = ['/api/dashboard', 'dash-notes-v1', 'pat-unknown', 'Show the numbers', 'data-goal-edit'];
 const THREE_MARKERS = ['WebGLRenderer', 'THREE.', 'WEBGL_'];
-// gzip budgets (kB) for the JS + CSS of each first load, three.js aside. 2.0.0 measured 78.8 office, 22.8 dashboard.
+// gzip budgets (kB) for the JS + CSS of each first load, three.js aside. 2.0.0 measured 78.8 office, 22.8 dashboard; 2.1.0 29.4 dashboard (one-tap logging).
 const BUDGET = { office: 95, dashboard: 40 };
 
 function graph(html) {

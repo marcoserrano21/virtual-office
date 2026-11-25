@@ -15,7 +15,7 @@ const vars = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8');
 const v = (k) => vars.match(new RegExp(`^${k}\\s*=\\s*"?([^"\\n]+)"?`, 'm'))?.[1];
 const token = v('STATUS_TOKEN'), password = v('SITE_PASSWORD'), sessionSecret = v('SESSION_SECRET');
 // 2.0, optional throwaway values: TOTP on, a known recovery code, per-bot tokens.
-const totpSecret = v('TOTP_SECRET'), recoveryCode = v('TEST_RECOVERY_CODE'), botTokens = v('BOT_TOKENS');
+const totpSecret = v('TOTP_SECRET'), recoveryCode = v('TEST_RECOVERY_CODE'), botTokens = process.env.TEST_BOT_TOKENS || v('BOT_TOKENS'); // throwaway values only (e.g. wrangler dev --var BOT_TOKENS:...)
 let lastStep = 0; // last TOTP step this run used (the server refuses a replay)
 if (!token || !password) { console.error('.dev.vars needs STATUS_TOKEN and SITE_PASSWORD'); process.exit(1); }
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/dashboard-example.json', import.meta.url), 'utf8'));
@@ -268,6 +268,179 @@ if (botTokens) {
     assert.equal((await push(other, token)).status, 200, 'the shared token still works (backward compatible)');
   });
 }
+// ---------- 2.1: one-tap logging ----------
+const TAP_KEY = 'comm:sample-street-bakery-outreach'; // Draft prepared in the example fixture
+const YOR_ID = 'b4a94468-c129-4fe9-9058-188a8dc095ed'; // src/team.ts
+const freshMinute = () => new Promise((r) => setTimeout(r, 60000 - (Date.now() % 60000) + 300));
+const tapPost = (cookie, body, headers = {}, path = '/api/dashboard/tap') => fetch(url(path), { method: 'POST', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+await t('tap: signed out 401, office-only session 401 step_up, the bot token cannot tap', async () => {
+  assert.equal((await fetch(url('/api/dashboard/tap'), { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: '{}' })).status, 401);
+  const site = await siteLogin();
+  const r = await tapPost(site, { key: TAP_KEY, kind: 'sent' });
+  assert.equal(r.status, 401);
+  assert.equal((await r.json()).error, 'step_up');
+  assert.equal((await fetch(url('/api/dashboard/tap'), { method: 'POST', headers: { authorization: `Bearer ${token}`, origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ key: TAP_KEY, kind: 'sent' }) })).status, 401);
+});
+await t('tap: no Origin or another origin 403, not JSON 415, bad JSON or values 400, unknown item 404, GET 405', async () => {
+  const cookie = await login();
+  assert.equal((await fetch(url('/api/dashboard/tap'), { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ key: TAP_KEY, kind: 'sent' }) })).status, 403, 'no Origin');
+  assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'sent' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await tapPost(cookie, 'kind=sent', { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
+  assert.equal((await tapPost(cookie, '{"key":')).status, 400);
+  assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'paid', amount: 5 })).status, 400, 'a message takes no Paid');
+  assert.equal((await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'hours', hours: 0.1 })).status, 400);
+  assert.equal((await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 5, date: '2099-01-01' })).status, 400, 'no future Paid');
+  assert.equal((await tapPost(cookie, JSON.stringify({ key: TAP_KEY, kind: 'sent', pad: 'x'.repeat(3000) }))).status, 400, 'over 2 KB');
+  const nf = await tapPost(cookie, { key: 'comm:not-in-the-sync', kind: 'sent' });
+  assert.equal(nf.status, 404);
+  assert.equal((await fetch(url('/api/dashboard/tap'), { headers: { cookie } })).status, 405);
+});
+let firstTap = null;
+await t('tap: Sent is logged with a time, every reader sees it, and undo marks it (never deletes)', async () => {
+  const cookie = await login();
+  const r = await tapPost(cookie, { key: TAP_KEY, kind: 'sent' });
+  const b = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(b));
+  assert.equal(b.tap.key, TAP_KEY);
+  assert.equal(b.tap.kind, 'sent');
+  assert.ok(b.tap.at > 0 && b.tap.undoneAt === null);
+  firstTap = b.tap;
+  const d = await (await fetch(url('/api/dashboard'), { headers: { cookie: await login() } })).json();
+  assert.ok(d.taps.some((x) => x.id === b.tap.id), 'another session sees the tap');
+  assert.equal(d.followup.days, 5);
+  const u = await tapPost(cookie, '{}', {}, `/api/dashboard/tap/${b.tap.id}/undo`);
+  const ub = await u.json();
+  assert.equal(u.status, 200);
+  assert.ok(ub.tap.undoneAt > 0);
+  const again = await tapPost(cookie, '{}', {}, `/api/dashboard/tap/${b.tap.id}/undo`);
+  assert.equal((await again.json()).tap.undoneAt, ub.tap.undoneAt, 'undoing twice keeps the first time');
+  const d2 = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
+  assert.ok(d2.taps.find((x) => x.id === b.tap.id).undoneAt > 0, 'still listed, marked undone');
+  assert.equal((await tapPost(cookie, '{}', {}, '/api/dashboard/tap/999999999/undo')).status, 404);
+  assert.equal((await tapPost(cookie, '{}', { origin: 'https://evil.example' }, `/api/dashboard/tap/${b.tap.id}/undo`)).status, 403);
+  assert.equal((await tapPost(cookie, '{}', {}, '/api/dashboard/tap/abc/undo')).status, 404, 'not a tap path');
+});
+await t('tap: Hours and Paid on a project store their values; Snooze sets its own end', async () => {
+  const cookie = await login();
+  const h = await (await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'hours', hours: '1.5' })).json();
+  assert.equal(h.tap.value.hours, 1.5);
+  assert.match(h.tap.value.week, /^\d{4}-\d{2}-\d{2}$/);
+  const p = await (await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: '$250' })).json();
+  assert.equal(p.tap.value.amount, 250);
+  const s = await (await tapPost(cookie, { key: TAP_KEY, kind: 'snooze', until: '2099-01-01' })).json();
+  assert.notEqual(s.tap.value.until, '2099-01-01');
+  for (const x of [h, p, s]) assert.equal((await tapPost(cookie, '{}', {}, `/api/dashboard/tap/${x.tap.id}/undo`)).status, 200);
+});
+await t('follow-up rule: default 5, PUT changes it with a log, bad values 400, bot token 401, then back to 5', async () => {
+  const cookie = await login();
+  const g = await (await fetch(url('/api/dashboard/followup-rule'), { headers: { cookie } })).json();
+  assert.equal(g.rule.days, 5);
+  const put = (body, headers = {}) => fetch(url('/api/dashboard/followup-rule'), { method: 'PUT', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  for (const d of [0, 31, 2.5, 'x']) assert.equal((await put({ days: d })).status, 400, String(d));
+  assert.equal((await put({ days: 7 }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await fetch(url('/api/dashboard/followup-rule'), { method: 'PUT', headers: { authorization: `Bearer ${token}`, origin: ORIGIN, 'content-type': 'application/json' }, body: '{"days":7}' })).status, 401);
+  const r = await (await put({ days: 7 })).json();
+  assert.deepEqual([r.rule.days, r.rule.isDefault], [7, false]);
+  assert.equal((await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json()).followup.days, 7);
+  assert.equal((await (await put({ days: 5 })).json()).rule.days, 5);
+  const log = await (await fetch(url('/api/dashboard/followup-rule'), { headers: { cookie } })).json();
+  assert.deepEqual(log.changes.slice(0, 2).map((c) => c.days), [5, 7]);
+  assert.equal((await fetch(url('/api/dashboard/followup-rule'), { method: 'DELETE', headers: { cookie, origin: ORIGIN } })).status, 405);
+});
+await t('GET /api/followups: bearer only, read only, no text bodies; a Follow-up needed tap shows at once', async () => {
+  const cookie = await login();
+  assert.equal((await fetch(url('/api/followups'))).status, 401);
+  assert.equal((await fetch(url('/api/followups'), { headers: { cookie } })).status, 401, 'the page session is not enough; it is for bots');
+  assert.equal((await fetch(url('/api/followups'), { method: 'POST', headers: { authorization: `Bearer ${token}` } })).status, 405);
+  const f = await (await tapPost(cookie, { key: TAP_KEY, kind: 'followup' })).json();
+  const r = await fetch(url('/api/followups'), { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('cache-control') ?? '', /no-store/);
+  const b = await r.json();
+  assert.equal(b.owner.name, 'Yor');
+  assert.equal(b.rule.businessDays, 5);
+  const hit = b.due.find((d) => d.key === TAP_KEY);
+  assert.ok(hit, JSON.stringify(b).slice(0, 300));
+  assert.equal(hit.reason, 'marked');
+  assert.deepEqual(Object.keys(hit).sort(), ['daysOverdue', 'dueDay', 'key', 'kind', 'reason', 'sentDay', 'title', 'who']);
+  assert.ok(!/text|body|source/.test(JSON.stringify(b)), 'no bodies or file paths');
+  if (botTokens) {
+    // Levi P3: the shared token or Yor's own token; any other bot token is 403
+    for (const bot of botTokens.split(/[\n,]+/).filter(Boolean)) {
+      const id = bot.slice(0, bot.indexOf('=')).trim(), tok = bot.slice(bot.indexOf('=') + 1).trim();
+      assert.equal((await fetch(url('/api/followups'), { headers: { authorization: `Bearer ${tok}` } })).status, id === YOR_ID ? 200 : 403, `only Yor among the bot tokens (${id === YOR_ID ? 'Yor' : 'another bot'})`);
+    }
+  }
+  // Done clears it
+  await tapPost(cookie, { key: TAP_KEY, kind: 'done' });
+  const after = await (await fetch(url('/api/followups'), { headers: { authorization: `Bearer ${token}` } })).json();
+  assert.equal(after.due.some((d) => d.key === TAP_KEY), false);
+  void f;
+});
+await t('a sync never overwrites taps: post the fixture again and every tap is still there', async () => {
+  const cookie = await login();
+  const before = (await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json()).taps;
+  assert.ok(before.length >= 4);
+  posts++;
+  const r = await post({ ...fixture, generatedAt: Date.now() });
+  assert.equal(r.status, 200);
+  const after = (await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json()).taps;
+  assert.deepEqual(after, before);
+  assert.ok(firstTap && after.some((x) => x.id === firstTap.id));
+});
+await t('taps are rate limited (30 a minute) with Retry-After', async () => {
+  const cookie = await login();
+  let last = 0, res = null;
+  for (let i = 0; i < 40; i++) { res = await tapPost(cookie, { key: TAP_KEY, kind: 'replied' }); last = res.status; if (last === 429) break; }
+  assert.equal(last, 429);
+  assert.ok(Number(res.headers.get('retry-after')) >= 1);
+  // Levi P3: the limit comes first, so an unsynced item is a 429 too (no snapshot work when limited)
+  assert.equal((await tapPost(cookie, { key: 'comm:not-in-the-sync', kind: 'sent' })).status, 429);
+});
+await t('tap ids: a repeat with the same clientId returns the first tap, a different tap is 409, bad ids 400', async () => {
+  await freshMinute(); // the limit test above used up this minute
+  const cookie = await login();
+  const clientId = `test-${Date.now().toString(36)}-abcdefgh`;
+  const a = await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 40, clientId });
+  const ab = await a.json();
+  assert.equal(a.status, 200, JSON.stringify(ab));
+  assert.equal(ab.duplicate, undefined);
+  const b = await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 40, clientId });
+  const bb = await b.json();
+  assert.equal(b.status, 200);
+  assert.equal(bb.duplicate, true);
+  assert.deepEqual(bb.tap, ab.tap, 'the same tap, not a new one');
+  const d = await (await fetch(url('/api/dashboard'), { headers: { cookie } })).json();
+  assert.equal(d.taps.filter((x) => x.kind === 'paid' && x.value.amount === 40 && !x.undoneAt).length, 1, 'logged once');
+  assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'sent', clientId })).status, 409);
+  // Levi recheck: the same item and kind with other values is a different tap, so 409 too
+  assert.equal((await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 41, clientId })).status, 409, 'another amount');
+  for (const bad of ['short', 'has space in it here', 'x'.repeat(65), 7]) assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'sent', clientId: bad })).status, 400, String(bad));
+  assert.equal((await tapPost(cookie, '{}', {}, `/api/dashboard/tap/${ab.tap.id}/undo`)).status, 200);
+});
+await t('Paid dates: today back to 12 months; older is 400; a tap stores the item title', async () => {
+  const cookie = await login();
+  const et = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(ms);
+  const old = et(Date.now() - 400 * 86400000), ok = et(Date.now() - 300 * 86400000);
+  const bad = await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 5, date: old });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /12 months/);
+  const good = await (await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 5, date: ok })).json();
+  assert.equal(good.tap.value.date, ok);
+  assert.ok(typeof good.tap.title === 'string' && good.tap.title.length > 0, 'the title is stored with the tap');
+  const fx = fixture.projects.find((x) => x.id === 'example-river-florist-orders');
+  assert.equal(good.tap.title, fx.title);
+  const c = await (await tapPost(cookie, { key: TAP_KEY, kind: 'replied' })).json();
+  const fc = fixture.communications.find((x) => `comm:${x.id}` === TAP_KEY);
+  assert.equal(c.tap.title, `${fc.title} for ${fc.who}`);
+  for (const x of [good, c]) assert.equal((await tapPost(cookie, '{}', {}, `/api/dashboard/tap/${x.tap.id}/undo`)).status, 200);
+});
+await t('GET /api/followups is rate limited like the dashboard push (6 a minute)', async () => {
+  let last = 0, res = null;
+  for (let i = 0; i < 10; i++) { res = await fetch(url('/api/followups'), { headers: { authorization: `Bearer ${token}` } }); last = res.status; if (last === 429) break; }
+  assert.equal(last, 429);
+  assert.ok(Number(res.headers.get('retry-after')) >= 1);
+});
 await t('the dashboard push is rate limited (6 a minute)', async () => {
   let last = 0;
   for (let i = 0; i < 8; i++) { last = (await post({ ...fixture, generatedAt: Date.now() })).status; if (last === 429) break; }

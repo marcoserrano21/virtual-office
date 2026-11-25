@@ -2,16 +2,16 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 22, 2026, 9:30 AM ET.
+Updated Nov 24, 2026, 7:30 PM ET.
 
 ## Live vs candidate
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **1.8.1** | master `a9d0073` (merge of PR #8), Cloudflare version `4ade67c0-c5db-4469-a550-b33531ad7323` | Deployed Nov 16, 2026, 7:27 PM ET. Previous version `776f230e-e88a-4fc4-8d8e-fc1b16c961b4` (1.8.0). |
-| **Candidate** | **2.0.0** | branch `feature/2.0-dashboard`, one PR to master | **Not merged, not deployed.** Needs Marco's OK for both. |
+| **Production (live)** | **2.0.0** | master `89806f6` (merge of PR #9), Cloudflare version `fd703224-f320-40cd-8f62-771e60ce4f4a` | Deployed Nov 24, 2026, 5:59 PM ET. Previous version `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1). |
+| **Candidate** | **2.1.0** | branch `feature/2.1-one-tap-logging`, one PR to master | **Not merged, not deployed.** Needs Marco's OK for both. |
 
-2.0.0 is the candidate, not live. Everything this doc marks "2.0" (dashboard step-up, log out everywhere, optional TOTP, per-bot tokens, the detail drawer, KPI strip, kanban, command palette, charts, the freelancer shelf) exists only on the branch until Marco approves a merge and a deploy. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 1.8.1.
+2.1.0 is the candidate, not live. Everything this doc marks "2.1" (one-tap logging, undo, the merge with the files, Follow-up due, `GET /api/followups`, the editable follow-up rule) exists only on the branch until Marco approves a merge and a deploy. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.0.0.
 
 ### What is live (1.8.1)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
@@ -22,7 +22,10 @@ Updated Nov 22, 2026, 9:30 AM ET.
 - Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
 - Production dashboard data: synced Nov 16, 5:56 PM ET (1 scorecard, 9 prospects, 5 communications, 1 project; test rows hidden by default). Nothing syncs it on a schedule yet.
 
-### What 2.0.0 adds (candidate)
+### What 2.1.0 adds (candidate)
+See "Dashboard 2.1" below, the 2.1.0 entry in CHANGELOG, and [decisions/0005](decisions/0005-one-tap-logging.md). In short: a Log button on every message, prospect and project row (and in Needs you) records Sent, Replied, Follow-up needed, Hours or Paid in the Durable Object with the time; a 10 s Undo toast plus Undo any time in the item's log; the funnel, KPIs and revenue chart blend the taps with the synced files and say which numbers you logged; a Follow-up due list after Needs you (default 5 business days, editable); and a read-only `GET /api/followups` for a bot to draft follow-ups for Marco to approve. Nothing sends anything.
+
+### What 2.0.0 added (live since Nov 24, 5:59 PM ET)
 See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [decisions/0004](decisions/0004-dashboard-2.0.md). In short: an 8-hour dashboard step-up and "log out everywhere"; optional TOTP and per-bot tokens (both off until Marco sets their secrets); every row opens the sanitized file behind it in a drawer; an ops layout with a KPI strip, kanban, search palette and five SVG charts; an editable revenue goal stored in the Durable Object with a change log; and a read-only shelf of the files on the box with on-device notes.
 
 ## How it works
@@ -66,6 +69,10 @@ See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [dec
 | `POST /dashboard/lock` | Session (2.0) | Clears the dashboard cookie only. Same-origin with an Origin header. |
 | `POST /logout/everywhere` | Session (2.0) | Bumps the session version: every cookie on every device stops working. Same-origin with an Origin header. |
 | `GET /api/dashboard/item/<kind>:<id>` | Session + step-up (2.0) | One item's sanitized text `{ key, title, source, text, links, receivedAt }`; 404 `no_body` when none was synced; 400 bad key. `private, no-store`. |
+| `POST /api/dashboard/tap` | Session + step-up (2.1) | Logs one tap `{ key, kind, hours?, week?, amount?, date?, clientId? }`; a repeat `clientId` returns the first tap (`duplicate: true`) only when the item, kind and values match (Snooze: item and kind); any other tap with that id is 409: kinds `sent`, `replied`, `followup`, `done`, `snooze` (3 days, the server sets the date), `hours` (0.25 to 80 in quarter hours, a Monday week up to 8 back), `paid` (whole dollars 1 to 1,000,000, a date from the same day a year earlier to today ET, Feb 29 back to Feb 28). Same-origin with an Origin header, JSON under 2 KB; 403 other origin, 415 not JSON, 400 bad values, 404 not in the snapshot, 429 over 30 a minute (checked first). Returns the tap with the item's title. |
+| `POST /api/dashboard/tap/<id>/undo` | Session + step-up (2.1) | Marks a tap undone (`undone_at`); nothing is deleted. Same checks and the same 30 a minute; 404 unknown id. |
+| `GET/PUT /api/dashboard/followup-rule` | Session + step-up (2.1) | The follow-up rule `{ businessDays }`, default 5. PUT: 1 to 30 whole days, same-origin JSON, 20 a minute. |
+| `GET /api/followups` | Bearer only: the shared token or Yor's own token; other bot tokens 403. If Yor leaves the roster, the shared token only (2.1) | What is due: `{ now, rule, owner, note, due: [{ key, kind, title, who, reason, sentDay, dueDay, daysOverdue }] }`. No bodies, no test rows, `private, no-store`. GET only (405 otherwise); the page session is refused; 429 over 6 a minute. For the 9 AM reminder routine Marco will set up himself. |
 | `GET/PUT /api/dashboard/goal` | Session + step-up (2.0) | The revenue goal and its last 20 changes. PUT: same-origin with an Origin header, JSON `{ amount, date }`, whole dollars 1 to 1,000,000, a real date 2000 to 2100; 403 other origin, 415 not JSON, 400 bad values, 429 over 20 a minute. Bot tokens can't set it. |
 
 `/api/state` and `/api/waiting` are GET only (405 with `Allow: GET` otherwise).
@@ -75,7 +82,7 @@ See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [dec
 - `usage`: the latest reading. `heartbeat`: last cron tick. `login_fail`: failed logins per IP. `rate`: push counts per key per one-minute window, cleared after 10 minutes.
 - History: active bots keep 8 days / 3,000 rows. Scenery rows are kept, excluded from operational reads and exempt from pruning.
 - `dashboard` (1.8.0): one row, the latest snapshot JSON and when it arrived.
-- 2.0: `dashboard_body` (the sanitized text per item, replaced with each sync), `goal_log` (goal changes, last 200), `recovery_used` (spent recovery codes); the goal, the session version and the last TOTP step live in `meta`. All `CREATE TABLE IF NOT EXISTS`; nothing is dropped, and older code ignores them.
+- 2.0: `dashboard_body` (the sanitized text per item, replaced with each sync), `goal_log` (goal changes, last 200), `recovery_used` (spent recovery codes); the goal, the session version and the last TOTP step live in `meta`. 2.1: `tap_log` (every tap with its time, `undone_at`, the item `title` and the page's `client_id` (unique when set), never deleted; the two later columns are added only when `PRAGMA table_info` lacks them; the page lists the newest 2,000 and the Worker sums every older live tap in SQL as `tapsOlder`) and `followup_rule` (the newest row is the rule). All `CREATE TABLE IF NOT EXISTS`; nothing is dropped, and older code ignores them.
 - Only known bot ids from `src/team.ts` are accepted. Stored relationships are rechecked on read, so a reference to scenery can't start a meeting or handoff or name a blocked target.
 
 ### Front end
@@ -154,7 +161,14 @@ Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With 
 - **Charts** (`src/dashboard/charts.ts`): revenue vs the goal, funnel by stage, pipeline by stage, message status mix, scorecard trend (needs two weeks). Hand-written inline SVG, no library. Patterns plus color, values as text, a "Show the numbers" table for each, unknown drawn as a hatched gap labelled Unknown.
 - **Revenue goal:** defaults to $5,000 by Jun 30, 2027. Edit goal (overview, revenue chart, palette) after the step-up; stored in the Durable Object with a change log. Every place it appears reads the stored goal and says "stretch target, not a forecast". Revenue itself only ever comes from what a scorecard says was collected.
 - **Shelf:** read-only cards for `/workspace/strategy/*.md` and the briefs, grouped (Pitch and pricing, Proposals and scope, Payments, Scorecards, Prospect briefs, Other), each opening in the drawer. Notes and a checklist saved in this browser only (`localStorage` key `dash-notes-v1`), never synced or sent.
-- **Weight:** the dashboard bundle is about 23 kB gzip (budget 40 kB) and never loads three.js; the office bundle has no dashboard code (`npm run test:bundle`).
+- **Weight:** the dashboard bundle is about 30.8 kB gzip in 2.1 (23 kB in 2.0) (budget 40 kB) and never loads three.js; the office bundle has no dashboard code (`npm run test:bundle`).
+
+### Dashboard 2.1 (candidate, branch only)
+- **Log.** Messages and prospects offer Sent, Replied, Follow-up needed. Proposals offer Sent, Replied, Paid. Other projects offer Hours and Paid. A bottom sheet on phones, a centered dialog from 720 px; 52 px tap buttons. The row then shows one status chip (the winner) with a visible "logged by you", and "File: ..." when the file says something else. The page says "Follow-up needed" everywhere; files keep "Follow-up required".
+- **Merge** (`src/dashboard-taps.ts`, pure, shared by the Worker and the page): the file status is the start, the tap wins unless the file was updated on a later day and says something further along (Sent, then Follow-up, then Replied). Hours and Paid only add. Taps on items a later sync drops show under "Logged, not in files".
+- **Funnel blend:** before the first week with taps for a stage the scorecards stand as written; from then on a week with taps counts the taps and any other week counts the scorecard, never both. Marked "Logged by you", or "Logged by you. Earlier weeks unknown." when an unknown is in the chain; the scorecard history marks those weeks too. The first Paid per client counts toward Clients acquired.
+- **Follow-up due:** your latest Sent with no Replied or Done after it, once the rule's business days have passed; Follow-up needed is due at once. Replied, Snooze 3 days, Done. "Yor drafts the follow-up for you to approve. Nothing is sent from here." The 9 AM reminder routine is not built; Marco sets it up after the merge.
+- **Lanes:** Kurapika owns prospect briefs only; Yor keeps outreach drafts, follow-ups and client replies. The office roster's lanes are unchanged.
 
 ### Rules
 - **No invented data.** Every row comes from a file a bot wrote. Missing numbers show as unknown, never 0. With nothing synced the page says "No dashboard data yet". Example rows appear only when the snapshot is flagged `example`, with an **Example data** banner on every tab.
@@ -283,6 +297,8 @@ Open http://127.0.0.1:8797. The scripts default to 8797. Don't use 8787 when ano
 | `npm run test:contrast` | Every UI text pair in the office and dashboard, light, dark and high contrast. |
 | `BASE=... node scripts/test-local-api.mjs` | Auth, validation, rate limits, freshness, waiting. Needs a **fresh** state folder and `wrangler dev --test-scheduled`; on a used state 3 tests fail. |
 | `BASE=... npm run test:dashboard-api` | Dashboard auth, limits and read-back; 2.0: step-up, lock, log out everywhere, item text, the goal API. With throwaway `TOTP_SECRET`, `TOTP_RECOVERY`, `TEST_RECOVERY_CODE` and `BOT_TOKENS` in `.dev.vars` it also checks TOTP (one code per 30 s step, so that run takes several minutes, and a recovery code works once, so restart with a fresh state before running it again) and per-bot tokens. Localhost only, refuses 8787. |
+| `node scripts/shots-2.1.mjs [base] [dir]` | 2.1 one-tap logging e2e and review shots (Log sheet, toast and Undo, Follow-up due with Snooze and Done, the rule editor, hours and paid, the blended charts, the drawer log), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Posts the example fixture, undoes its taps after each view, and waits out the 30-a-minute tap limit. Default `/tmp/office-shots/2.1`. |
+| `scripts/test-tap-store.mjs` (in `test:unit`) | 2.1: the tap log's SQL on node:sqlite: the additive schema and missing-column migration, client ids and value matching, and 2,600 taps against the 2,000 list cap. |
 | `npm run test:bundle` | 2.0: the office load has no dashboard code, the dashboard load has no three.js, and both stay inside their size budgets. Run after `npm run build`. |
 | `node scripts/shots-2.0.mjs [base] [dir]` | 2.0 dashboard e2e and review shots (unlock, overview, drawer focus and deep links, kanban, charts, shelf and notes, palette, goal editor), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Default `/tmp/office-shots/2.0`. Exits non-zero on any failure, page error, CSP violation or a three.js request. |
 | `npm run test:budget [url]` | The perf budget. Local by default; with the live URL it reads `OFFICE_SITE_PASSWORD` from the environment and only runs the simulation on `/demo/`. |
@@ -303,12 +319,13 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 1.8.1 that is `776f230e-e88a-4fc4-8d8e-fc1b16c961b4` (1.8.0). After a 2.0.0 deploy it would be `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1).
+- Code: `npx wrangler rollback <previous version id>`. For the live 2.0.0 that is `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1). After a 2.1.0 deploy it would be `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0).
 - Data: rollbacks don't touch the Durable Object. 1.8.0 adds one `dashboard` table; older code ignores it. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy.
 - Then rerun the checks in step 5 and record it in CHANGELOG.
 
 ## Open items
-- 2.0.0 is waiting on Marco's review, merge and deploy. After a deploy: run the sync once so the texts and the shelf arrive (until then the drawer says no text was synced), then the checks in Deploy step 5 plus `/dashboard/unlock`.
+- 2.1.0 is waiting on Marco's review, merge and deploy. 2.1 adds two tables (`tap_log`, `followup_rule`); 2.0 code ignores them, so a rollback keeps the taps for later.
+- The 9 AM follow-up reminder routine: Marco creates it after the merge; it reads `GET /api/followups` with a bot token.
 - TOTP and per-bot tokens are built but off; both need Marco to set secrets.
 - No scheduled dashboard sync yet; Marco approved a weekly routine, which runs `node scripts/sync-dashboard.mjs --post --remote`.
 - Per-bot token rollout; passkeys; a ping when a bot has waited a long time; usage readings on a schedule; the Figma file is behind the code.

@@ -41,3 +41,15 @@ export async function identifyBearer(header: string | null, shared: string | und
   }
   return found;
 }
+
+/**
+ * 2.1 (Levi P3): GET /api/followups is for the shared token and the follow-up owner's own token.
+ * With no owner in the roster (renamed or removed), only the shared token reads it.
+ */
+export function canReadFollowups(who: Bearer, ownerBotId: string | null): 'ok' | 'unauthorized' | 'forbidden' {
+  if (!who) return 'unauthorized';
+  if (who.kind === 'shared') return 'ok';
+  return ownerBotId !== null && who.botId === ownerBotId ? 'ok' : 'forbidden';
+}
+/** The follow-up owner's bot id from the roster, or null when nobody has that key (never throws). */
+export const ownerBotIdOf = (team: readonly { key: string; botId: string }[], key: string): string | null => team.find((m) => m.key === key)?.botId ?? null;

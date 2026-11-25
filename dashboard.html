@@ -63,7 +63,7 @@
     <label id="test-toggle-phone" class="switch switch-phone" hidden><input id="show-test-phone" type="checkbox" /> <span>Show test rows (<span id="test-n-phone">0</span>)</span></label>
     <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
   </main>
-  <footer class="wrap"><p class="foot">Read only. Shows only what the bots wrote down and synced. Nothing here sends a message. Times are Eastern (ET).</p></footer>
+  <footer class="wrap"><p class="foot">Shows what the bots wrote down and synced, plus what you log here. Nothing here sends a message. Times are Eastern (ET).</p></footer>
 
   <!-- 2.0: item detail. A right-side drawer on desktop, a full-height sheet on phones. -->
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
@@ -101,6 +101,32 @@
       <details class="goal-log"><summary>Change log</summary><ul id="goal-log"></ul></details>
     </form>
   </dialog>
+
+  <!-- 2.1: the Log sheet. A bottom sheet on phones, a centred dialog on wider screens. -->
+  <dialog id="log" class="log-sheet" aria-labelledby="log-title">
+    <div class="log-box">
+      <header class="log-head">
+        <div class="drawer-titles"><p class="drawer-kind">Log</p><h2 id="log-title" tabindex="-1"></h2></div>
+        <button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div id="log-body" class="log-body"></div>
+    </div>
+  </dialog>
+
+  <!-- 2.1: the follow-up rule (business days after Sent with no Replied) -->
+  <dialog id="frule" class="goal-dialog" aria-labelledby="frule-title">
+    <form id="frule-form" class="goal-box" novalidate>
+      <h2 id="frule-title">Follow-up rule</h2>
+      <p class="note">Anything you mark Sent shows in Follow-up due when it goes this many business days (Monday to Friday) without a Replied. Saved in the office. Every change is logged with its time.</p>
+      <label class="field"><span>Business days</span><input id="frule-days" name="days" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="frule-h frule-err" /><span class="hint" id="frule-h">A whole number, 1 to 30. The default is 5.</span></label>
+      <p id="frule-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary">Save rule</button><button type="button" class="btn" data-close>Cancel</button></div>
+      <details class="goal-log"><summary>Change log</summary><ul id="frule-log"></ul></details>
+    </form>
+  </dialog>
+
+  <!-- 2.1: what was just logged, with Undo for 10 seconds -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" class="btn btn-sm">Undo</button></div>
 
   <!-- 2.0: chart patterns, so series differ by shape as well as colour -->
   <svg width="0" height="0" class="sr-only" aria-hidden="true" focusable="false">
