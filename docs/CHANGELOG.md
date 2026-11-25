@@ -32,12 +32,18 @@ One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Fol
 - **Test fix.** The 429 tests in `test-local-api.mjs` start a burst only with room left in the clock minute; a burst across a minute boundary was split over two windows. The limiter is unchanged.
 - **Schema (additive):** `tap_log` gains `title` and `client_id` (`ALTER TABLE ... ADD COLUMN`) and a partial unique index on `client_id`. 2.0 never reads `tap_log`, so a rollback stays safe.
 
+### Recheck fixes (Levi, Nov 24, 2026)
+- **The Worker loads without Yor.** Yor's bot id is looked up with `ownerBotIdOf` (`?.botId`, else null). If Yor is renamed or removed from the roster, `GET /api/followups` reads with the shared token only and every bot token gets 403.
+- **A repeat must match.** A reused `clientId` counts as the same tap only with the same item, kind and values (hours and week, amount and date). Snooze compares item and kind only, since the Worker sets its end date. Anything else is 409.
+- **Migration errors show.** `tap_log` reads `PRAGMA table_info` and adds only the columns it lacks; a failing `ALTER TABLE` now throws instead of being ignored.
+- **Paid dates go back one calendar year in ET** (Nov 24, 2026 back to Nov 24, 2025), not 365 days; Feb 29 goes back to Feb 28. The same rule sets the date field's minimum on the page.
+
 ### Unchanged
 - The office roster and its lanes (`src/team.ts`). Nothing on the site sends a message. No new secrets.
 
 ### Tests added
-- `scripts/test-taps.mjs` (40: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (browser checks and review shots in `/tmp/office-shots/2.1/`, including reduced motion, the funnel and scorecard marks, empty Follow-up due, Nothing logged yet, and Logged, not in files).
-- `scripts/test-tap-store.mjs` (5: the tap SQL on node:sqlite, the additive schema, client ids, 2,600 taps against the 2,000 cap).
+- `scripts/test-taps.mjs` (43: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (browser checks and review shots in `/tmp/office-shots/2.1/`, including reduced motion, the funnel and scorecard marks, empty Follow-up due, Nothing logged yet, and Logged, not in files).
+- `scripts/test-tap-store.mjs` (7: the tap SQL on node:sqlite, the additive schema and missing-column migration, client ids and value matching, 2,600 taps against the 2,000 cap).
 - Dashboard bundle 30.8 kB gzip of 40 kB (2.0: 23 kB).
 
 ## 2.0.0, Nov 24, 2026 (live)
