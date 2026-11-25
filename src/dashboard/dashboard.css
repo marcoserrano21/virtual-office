@@ -526,6 +526,10 @@ table.rows td.act-col::before { display: none; }
 .log-btn svg { width: 16px; height: 16px; }
 .item-meta .log-btn { margin-left: auto; }
 .badge.logged { font-weight: 700; }
+/* the file's own status when your tap won: one quiet line, not a second chip */
+.file-was { display: block; flex-basis: 100%; margin-top: 2px; color: var(--muted); font-size: var(--t-xs); line-height: 1.4; }
+/* Edit the rule stays in its sentence but gets a 44 px target, like Edit goal */
+.linkish[data-frule-edit] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; vertical-align: middle; }
 .tap-mark { display: inline-block; margin-left: var(--s-1); padding: 0 6px; border-radius: var(--r-pill); background: var(--info-bg); color: var(--info-ink); font-size: var(--t-xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
 /* the Log sheet: a bottom sheet on phones */
 .log-sheet { margin: auto 0 0; inset: auto 0 0 0; width: 100vw; max-width: 100vw; max-height: 88dvh; border-radius: var(--r-md) var(--r-md) 0 0; }
@@ -539,7 +543,10 @@ table.rows td.act-col::before { display: none; }
 .tap-btn { min-height: 52px; border-radius: var(--r-md); font-size: var(--t-md); }
 .log-form { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--bg); }
 .log-form h3 { font-size: var(--t-md); font-weight: 700; }
-.log-fields { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.log-fields { display: grid; gap: var(--s-3); grid-template-columns: 1fr; }
+/* phones stack Hours and Week (Amount and Paid on) full width so the whole week label shows; two columns from 720 px */
+@media (min-width: 720px) { .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.log-fields select, .log-fields input { width: 100%; min-width: 0; }
 .log-form .hint { font-size: var(--t-sm); color: var(--muted); }
 .log-form .btn-primary { justify-self: start; }
 .tap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

@@ -34,6 +34,7 @@ const THEMES = [
   { name: 'dark', dash: 'dark', media: { colorScheme: 'dark' } },
   { name: 'hc', dash: 'light', media: { colorScheme: 'light', contrast: 'more' } },
   { name: 'forced', dash: 'dark', media: { colorScheme: 'dark', forcedColors: 'active' }, desktopOnly: true },
+  { name: 'reduced', dash: 'light', media: { colorScheme: 'light', reducedMotion: 'reduce' } },
 ];
 const browser = await chromium.launch({ executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined });
 const report = { base, at: new Date().toISOString(), shots: [], checks: [] };
@@ -58,6 +59,15 @@ async function cleanUp(page) {
     for (const t of (d.taps || []).filter((x) => !x.undoneAt)) await fetch(`/api/dashboard/tap/${t.id}/undo`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
   });
 }
+/** a motion is off when it has no name or lasts under 20 ms (the global reduce rule) */
+const motionOff = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; const c = getComputedStyle(e);
+  const ms = (v) => Math.max(...v.split(',').map((x) => parseFloat(x) * (x.trim().endsWith('ms') ? 1 : 1000)));
+  return (c.animationName === 'none' || ms(c.animationDuration) < 20) && ms(c.transitionDuration) < 20; }, sel);
+/** the phone Week menu shows its whole label (Frieren P2-2) */
+const weekFits = (page) => page.evaluate(() => { const s = document.querySelector('#log [data-form="hours"] select'); if (!s) return false;
+  const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+  const room = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - 16; return ctx.measureText(s.options[s.selectedIndex].text).width <= room; });
+const postFixture = (f) => fetch(`${base}/api/dashboard`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...f, generatedAt: Date.now() }) });
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 async function unlock(page) {
@@ -109,6 +119,7 @@ for (const vw of VIEWS) {
     check(await page.locator('#panel [data-log]').count() >= 5, `${tag}: every message row has a Log button`);
     await openLog(page, BAKERY);
     check(await focusIs(page, '#log .tap-btn'), `${tag}: the Log sheet opens with focus on its first tap`);
+    if (th.name === 'reduced') check(await motionOff(page, '#log'), `${tag}: reduced motion: the Log sheet opens without animating`);
     check(/Sent/.test(await page.locator('#log .tap-grid').innerText()) && /Follow-up needed/.test(await page.locator('#log .tap-grid').innerText()), `${tag}: a message offers Sent, Replied and Follow-up needed`);
     const small1 = await smallTargets(page);
     check(!small1.length, `${tag}: the Log sheet's targets are at least 44 px${small1.length ? ` (${small1.join(' | ')})` : ''}`);
@@ -123,6 +134,13 @@ for (const vw of VIEWS) {
     check(/Sent logged/.test(await page.locator('#toast').innerText()), `${tag}: a toast says what was logged, with Undo`);
     check(await focusIs(page, `[data-log="${BAKERY}"]`), `${tag}: focus goes back to the row's Log button`);
     check(/Sent/.test(await rowText(page, BAKERY)) && /logged by you/.test(await rowText(page, BAKERY)), `${tag}: the row now reads Sent, logged by you`);
+    const chip = await page.evaluate((k) => { const tr = document.querySelector(`#panel tr:has([data-item="${k}"])`);
+      // desktop shows the Status column, the phone shows the status under the name: count what is on screen
+      const seen = (e) => e.getClientRects().length > 0 && e.getBoundingClientRect().height > 8 && !e.closest('.sr-only');
+      const vis = (sel) => [...(tr?.querySelectorAll(sel) ?? [])].filter(seen);
+      return { badges: vis('.badge').filter((e) => !/test/i.test(e.textContent)).length, mark: vis('.tap-mark').length === 1, file: vis('.file-was')[0]?.textContent ?? '' }; }, BAKERY);
+    check(chip.badges === 1 && chip.mark && chip.file === 'File: Draft prepared.', `${tag}: one status chip, a visible "logged by you", and one line for the file (${chip.badges} chips, "${chip.file}")`);
+    if (th.name === 'reduced') check(await motionOff(page, '#toast'), `${tag}: reduced motion: the toast does not slide`);
     await save(page, `${tag}-2-toast`);
     if (full) {
       await page.locator('#toast-undo').click();
@@ -139,6 +157,7 @@ for (const vw of VIEWS) {
     await go(page, 'overview');
     const order = await page.evaluate(() => [...document.querySelectorAll('#panel h2')].map((h) => h.id));
     check(order[0] === 'needs-h' && order[1] === 'fu-h', `${tag}: Follow-up due comes right after Needs you (${order.slice(0, 3).join(', ')})`);
+    check(!/Follow-up required/.test(await page.locator('#panel').innerText()), `${tag}: one follow-up term on the page (never "Follow-up required")`);
     const fu = page.locator('#panel .fu');
     check(/Mock Bike Repair/i.test(await fu.innerText()) && /marked it Follow-up needed/.test(await fu.innerText()), `${tag}: the marked message is in Follow-up due`);
     check(/5 business days/.test(await fu.innerText()), `${tag}: the rule shows its default, 5 business days`);
@@ -181,6 +200,9 @@ for (const vw of VIEWS) {
     await page.waitForSelector('#toast:not([hidden])');
     check(!/Mock Bike Repair/i.test(await page.locator('#panel .fu').innerText()), `${tag}: Done clears it`);
     await hideToast(page);
+    check(/No follow-ups due/.test(await page.locator('#panel .fu').innerText()), `${tag}: an empty Follow-up due says so`);
+    await page.locator('#panel .fu').scrollIntoViewIfNeeded();
+    await save(page, `${tag}-10-followup-empty`);
 
     // --- projects: a proposal offers Sent, Replied, Paid; a delivered project Hours and Paid
     await go(page, 'projects');
@@ -192,6 +214,7 @@ for (const vw of VIEWS) {
     check(await focusIs(page, `[data-log="${SCOPING}"]`), `${tag}: Esc closes the sheet and focus goes back`);
     if (full) {
       await openLog(page, DELIVERED);
+      if (vw.name === 'phone') check(await weekFits(page), `${tag}: the Week menu shows its whole label on the phone`);
       await page.fill('#log [data-form="hours"] input[name="hours"]', 'abc');
       await page.click('#log [data-form="hours"] button[type=submit]');
       await page.waitForFunction(() => /Not logged/.test(document.getElementById('log-err').textContent));
@@ -207,6 +230,13 @@ for (const vw of VIEWS) {
       await page.click('#log [data-form="paid"] button[type=submit]');
       await closed(page, 'log');
       await hideToast(page);
+      // the funnel marks what your taps count (Paid, the first Paid per client)
+      await go(page, 'overview');
+      const fn = await page.locator('#panel table.funnel').innerText();
+      check(/Logged by you/.test(fn) && !/logged, earlier unknown/.test(fn), `${tag}: the funnel marks logged rows in plain words`);
+      check(/Rows marked Logged by you use your taps/.test(await page.locator('#panel').innerText()), `${tag}: the funnel note explains the mark`);
+      await page.locator('#panel table.funnel').scrollIntoViewIfNeeded();
+      await save(page, `${tag}-8-funnel-logged`);
       // the example scorecards are dated 2030, so this week's logged hours get their own week row
       await go(page, 'scorecards');
       const thisWeek = await page.evaluate(() => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now()); const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); });
@@ -215,8 +245,12 @@ for (const vw of VIEWS) {
       const wk = await page.locator('#panel').innerText();
       check(/2\.5 used of 24 planned, 30 max \(logged by you\)/.test(wk), `${tag}: the week's hours read the logged hours against 24 planned, 30 max`);
       check(/No scorecard file for this week yet/.test(wk), `${tag}: a week with taps but no scorecard file says so`);
+      const hist = await page.locator('#panel section[aria-labelledby="hist-h"]').innerText();
+      check(/Logged by you/.test(hist), `${tag}: the scorecard history marks the weeks your taps count in`);
+      await save(page, `${tag}-9-scorecards-logged`, { fullPage: true });
       await go(page, 'analytics');
       const rev = await page.locator('#panel figure:has(#ch-rev-t)').innerText();
+      check(/Charts use synced facts plus what you log here/.test(await page.locator('#panel').innerText()), `${tag}: Analytics says charts include your taps`);
       check(/\$250/.test(rev) && /including what you logged as Paid/.test(rev) && /not a forecast/i.test(rev), `${tag}: the revenue chart counts the Paid tap, still not a forecast`);
       check(await page.locator('#panel figure.chart').count() === 5, `${tag}: still five charts`);
       await save(page, `${tag}-6-charts`, { fullPage: true });
@@ -227,15 +261,38 @@ for (const vw of VIEWS) {
       await page.waitForSelector('#drawer .drawer-log');
       const dl = await page.locator('#drawer .drawer-log').innerText();
       check(/Your log/.test(dl) && /Paid: \$250/.test(dl) && /Hours: 2\.5 h/.test(dl), `${tag}: the drawer lists the item's taps`);
+      await page.waitForTimeout(300);
       await save(page, `${tag}-7-drawer-log`);
       await page.locator('#drawer .drawer-log [data-undo]').first().click();
       await page.waitForFunction(() => document.querySelector('#drawer .tap-row.undone'));
       check(true, `${tag}: Undo in the drawer marks the tap undone and keeps it listed`);
       await page.keyboard.press('Escape');
       await closed(page, 'drawer');
+      // an item with nothing logged
+      await page.locator(`#panel [data-item="${SCOPING}"]`).first().click();
+      await page.waitForSelector('#drawer .drawer-log');
+      check(/Nothing logged yet/.test(await page.locator('#drawer .drawer-log').innerText()), `${tag}: an item with no taps says Nothing logged yet`);
+      await page.waitForTimeout(300); // let the drawer finish opening before the shot
+      await save(page, `${tag}-12-drawer-empty`);
+      await page.keyboard.press('Escape');
+      await closed(page, 'drawer');
+      // a sync that drops an item keeps its taps under "Logged, not in files"
+      const drop = await postFixture({ ...fixture, projects: fixture.projects.filter((x) => `project:${x.id}` !== DELIVERED) });
+      check(drop.status === 200, `${tag}: a sync without the delivered project is accepted`);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('#panel .stack');
+      await go(page, 'overview');
+      const orph = page.locator('#panel section[aria-labelledby="orph-h"]');
+      check(await orph.count() === 1 && /sample-portfolio-refresh/.test(await orph.innerText()) && /Your taps are kept/.test(await orph.innerText()), `${tag}: taps on a dropped item show under Logged, not in files`);
+      await orph.scrollIntoViewIfNeeded();
+      await save(page, `${tag}-11-orphan`);
+      check((await postFixture(fixture)).status === 200, `${tag}: the full example sync goes back`);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('#panel .stack');
     } else {
       // look of the Log sheet with forms, and the drawer log, in this theme
       await openLog(page, DELIVERED);
+      if (vw.name === 'phone') check(await weekFits(page), `${tag}: the Week menu shows its whole label on the phone`);
       await save(page, `${tag}-5-hours-sheet`);
       await page.keyboard.press('Escape');
       await closed(page, 'log');

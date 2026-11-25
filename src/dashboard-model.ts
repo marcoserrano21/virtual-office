@@ -26,6 +26,8 @@ export const DASHBOARD_MAX_ROWS = 300;
 
 /** Marco's client message states, in order. A draft is never counted as sent. */
 export const COMM_STATUSES = ['Draft prepared', "Awaiting Marco's approval", 'Approved', 'Sent', 'Follow-up required'] as const;
+/** 2.1: what a status reads as on the page. Files say "Follow-up required"; the page says "Follow-up needed" everywhere, the same words as the Log button. */
+export const statusText = (s: string) => (s === 'Follow-up required' ? 'Follow-up needed' : s);
 export type CommStatus = (typeof COMM_STATUSES)[number];
 
 export const PROSPECT_STATUSES = ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted', 'Not a fit', 'Dropped'] as const;
@@ -90,6 +92,8 @@ export interface Count {
   total: number | null;
   /** 2.1: set by applyTaps when this stage counts Marco's taps from some week on. */
   tapped?: boolean;
+  /** 2.1: this week's number is your taps (not the scorecard's). */
+  weekTapped?: boolean;
   /** 2.1: the files' total before the taps was unknown, so the total counts the taps only. */
   partial?: boolean;
 }
@@ -128,6 +132,8 @@ export interface Prospect {
   hasBody: boolean;
   /** 2.1: the state Marco tapped, when it won over the file (applyTaps). */
   logged?: 'sent' | 'followup' | 'replied' | null;
+  /** 2.1: the file's own status when a tap won, so the row can say what the file says */
+  fileStatus?: string | null;
 }
 export interface Communication {
   id: string;
@@ -143,6 +149,8 @@ export interface Communication {
   hasBody: boolean;
   /** 2.1: the state Marco tapped, when it won over the file (applyTaps). */
   logged?: 'sent' | 'followup' | 'replied' | null;
+  /** 2.1: the file's own status when a tap won, so the row can say what the file says */
+  fileStatus?: string | null;
 }
 export interface Project {
   id: string;
@@ -157,6 +165,8 @@ export interface Project {
   hasBody: boolean;
   /** 2.1: the state Marco tapped, when it won over the file (applyTaps). */
   logged?: 'sent' | 'followup' | 'replied' | null;
+  /** 2.1: the file's own status when a tap won, so the row can say what the file says */
+  fileStatus?: string | null;
 }
 /** 2.0: a read-only file on the freelancer shelf (pitch package, scorecard format, payments plan...). */
 export const SHELF_GROUPS = ['Pitch and pricing', 'Proposals and scope', 'Payments', 'Scorecards', 'Prospect briefs', 'Other'] as const;

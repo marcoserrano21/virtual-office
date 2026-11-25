@@ -5,7 +5,7 @@
 // showModal(), so focus stays inside, the page behind is inert and Esc closes it; focus goes
 // back to whatever opened it.
 import './dashboard.css';
-import { ITEM_KEY, parseGoalInput, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
+import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
 import { initNotes } from './notes';
@@ -215,7 +215,7 @@ function commands(): Cmd[] {
   const vis = <T extends { test: boolean }>(xs: T[]) => (st.showTest ? xs : xs.filter((x) => !x.test));
   const item = (key: string, label: string, hint: string, extra: string) => ({ id: key, label, hint, hay: `${label} ${hint} ${extra}`, run: () => { location.hash = key; } });
   for (const p of vis(s.prospects)) out.push(item(`prospect:${p.id}`, p.name, `Prospect · ${p.status}`, `${p.area ?? ''} ${p.note ?? ''}`));
-  for (const c of vis(s.communications)) out.push(item(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`, `Message · ${c.status}`, c.channel ?? ''));
+  for (const c of vis(s.communications)) out.push(item(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`, `Message · ${statusText(c.status)}`, c.channel ?? ''));
   for (const p of vis(s.projects)) out.push(item(`project:${p.id}`, p.title, `Project · ${p.stage}`, p.client ?? ''));
   for (const c of s.scorecards) out.push(item(`scorecard:${c.week}`, `Scorecard, week of ${fmtDay(c.week)}`, 'Scorecard', c.week));
   for (const f of vis(s.shelf ?? [])) out.push(item(`file:${f.id}`, f.title, `File · ${f.group}`, f.source ?? ''));

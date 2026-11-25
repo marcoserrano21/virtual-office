@@ -6,8 +6,8 @@ import {
   addDays, etDay, HOURS_WEEKS_BACK, PROPOSAL_STAGES, STATE_LABEL, weekOf,
   type FollowupDue, type FollowupRule, type ItemLog, type LogState, type Tap, type TapKind,
 } from '../dashboard-taps';
-import type { DashboardSnapshot } from '../dashboard-model';
-import { esc, fmtDay, fmtTime, CAPACITY } from './view';
+import { statusText, type DashboardSnapshot } from '../dashboard-model';
+import { badge, esc, fmtDay, fmtTime, CAPACITY, type Tone } from './view';
 
 export const TAP_LABEL: Record<TapKind, string> = {
   sent: 'Sent', replied: 'Replied', followup: 'Follow-up needed', done: 'Done', snooze: 'Snoozed 3 days', hours: 'Hours', paid: 'Paid',
@@ -26,11 +26,17 @@ export function tapsOffered(key: string, s: DashboardSnapshot | null): TapKind[]
 export const logButton = (key: string, name: string) =>
   `<button type="button" class="btn btn-sm log-btn" data-log="${esc(key)}" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log<span class="sr-only"> for ${esc(name)}</span></button>`;
 
-/** A small "You logged" badge next to a row's status. */
-export function loggedBadge(state: LogState | null | undefined): string {
-  if (!state) return '';
-  const tone = state === 'replied' ? 'ok' : state === 'followup' ? 'alert' : 'info';
-  return `<span class="badge tone-${tone} logged"><span class="dot" aria-hidden="true"></span>${esc(STATE_LABEL[state])}<span class="sr-only">, logged by you</span></span>`;
+/**
+ * One status chip per row: the winner of the merge. When your tap won, the chip says what you
+ * logged, a quiet visible "logged by you" follows, and if the file says something else, one short
+ * line says so ("File: Draft prepared."). Otherwise it is the file's status as before.
+ */
+export function statusBadge(status: string, tone: Tone | undefined, state: LogState | null | undefined, fileStatus?: string | null): string {
+  if (!state) return badge(statusText(status), tone ?? 'plain');
+  const t: Tone = state === 'replied' ? 'ok' : state === 'followup' ? 'alert' : 'info';
+  const label = STATE_LABEL[state];
+  const file = fileStatus ? statusText(fileStatus) : null;
+  return `${badge(label, t, 'logged')}<span class="tap-mark">logged by you</span>${file && file !== label ? `<span class="file-was">File: ${esc(file)}.</span>` : ''}`;
 }
 
 /** The weeks Hours can go to: this week and 8 back, newest first. */
@@ -60,8 +66,8 @@ export function drawerLog(key: string, fileStatus: string | null, log: ItemLog |
   let both = '';
   if (log?.tapped && fileStatus) {
     both = log.fileWins
-      ? `<p class="note">The file moved on after your tap, so the file wins: it says <strong>${esc(fileStatus)}</strong>. You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}.</p>`
-      : `<p class="note">You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}. The file says <strong>${esc(fileStatus)}</strong>. Your tap wins until the file moves further along.</p>`;
+      ? `<p class="note">The file moved on after your tap, so the file wins: it says <strong>${esc(statusText(fileStatus))}</strong>. You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}.</p>`
+      : `<p class="note">You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}. The file says <strong>${esc(statusText(fileStatus))}</strong>. Your tap wins until the file moves further along.</p>`;
   }
   const hrs = log?.hours.reduce((a, h) => a + h.hours, 0) ?? 0;
   const paid = log?.paid.reduce((a, p) => a + p.amount, 0) ?? 0;

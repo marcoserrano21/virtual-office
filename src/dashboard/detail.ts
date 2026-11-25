@@ -4,7 +4,7 @@
 //     markdown shapes (headings, lists, tables, bold, code) become tags, and only https links
 //     the Worker allowed (the prospect's own site, the repo) become anchors.
 import { allowedLink, REPO_LINK } from '../dashboard-sanitize';
-import type { DashboardSnapshot } from '../dashboard-model';
+import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, COMM_TONE, esc, fmtDay, type TabId } from './view';
 
 export interface ItemInfo {
@@ -34,8 +34,8 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
     const c = s.communications.find((x) => x.id === id);
     if (!c) return null;
     return { key, kind: 'Client message', title: `${c.who ?? 'Unknown'}: ${c.title}`, tab: 'communications', hasBody: c.hasBody, source: c.source,
-      badges: badge(c.status, (COMM_TONE[c.status] ?? 'plain') as never) + testB(c.test),
-      facts: [['Status', c.status], ['To', f(c.who)], ['Channel', f(c.channel)], ['Updated', c.updated ? fmtDay(c.updated) : 'Not recorded'], ['By', f(c.by)], ['File', f(c.source)]],
+      badges: badge(statusText(c.status), (COMM_TONE[c.status] ?? 'plain') as never) + testB(c.test),
+      facts: [['Status', statusText(c.status)], ['To', f(c.who)], ['Channel', f(c.channel)], ['Updated', c.updated ? fmtDay(c.updated) : 'Not recorded'], ['By', f(c.by)], ['File', f(c.source)]],
       note: c.status === 'Sent' ? 'Marked Sent in the file. Chat history isn\u2019t synced, only the file.' : 'This is the file the bot wrote. It has not been sent unless you sent it. Chat history isn\u2019t synced.' };
   }
   if (kind === 'prospect') {

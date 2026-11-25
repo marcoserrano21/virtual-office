@@ -283,6 +283,7 @@ function blendStage(cards: Scorecard[], key: FunnelKey, tally: Map<string, numbe
     const cnt = c.funnel[key];
     if (tally.has(c.week)) {
       cnt.week = Math.round(tally.get(c.week)! * 100) / 100;
+      cnt.weekTapped = true;
       run += cnt.week;
     } else if (cnt.week !== null) run += cnt.week; // a week with no taps: the file's own week value
     else if (!c.synthetic) gap = true; // the file says this week is unknown
@@ -306,8 +307,9 @@ export function applyTaps(s: DashboardSnapshot, taps: Tap[], now: number, rule: 
     const r = rows.get(`${kind}:${x.id}`)!;
     const out = { ...x, logged: l?.state ?? null };
     if (!l?.state) return out;
+    const file = rowStatus(r);
     const stt = tappedStatus(r, l.state);
-    return stt ? { ...apply(out, stt), logged: l.state } : out;
+    return stt ? { ...apply(out, stt), logged: l.state, fileStatus: file } : { ...out, fileStatus: file };
   });
   const communications = patch('comm', s.communications, (c, st) => ({ ...c, status: st as Communication['status'] }));
   const prospects = patch('prospect', s.prospects, (p, st) => ({ ...p, status: st as Prospect['status'] }));

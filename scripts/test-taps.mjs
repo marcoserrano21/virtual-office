@@ -8,8 +8,8 @@ import {
   FOLLOWUP_DEFAULT, FOLLOWUP_OWNER, TAPS_FOR, UNDO_TOAST_MS, SNOOZE_DAYS, HOURS_WEEKS_BACK,
 } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
-import { followupSection, logButton, loggedBadge, drawerLog, logSheet, tapsOffered, hoursHint, orphansSection, tapList } from '../src/dashboard/taps-view.ts';
-import { overview, prospects, communications, projects, funnel, kpis, analytics } from '../src/dashboard/view.ts';
+import { followupSection, logButton, statusBadge, drawerLog, logSheet, tapsOffered, hoursHint, orphansSection, tapList } from '../src/dashboard/taps-view.ts';
+import { overview, prospects, communications, projects, funnel, kpis, analytics, scorecards } from '../src/dashboard/view.ts';
 import { revenueChart } from '../src/dashboard/charts.ts';
 
 let n = 0, fails = 0;
@@ -182,7 +182,7 @@ t('revenue: with an unknown files total, the taps show instead of Unknown, label
   const a = applyTaps(s, [tap('project:p', 'paid', at('2026-11-24'), { amount: 300, date: '2026-11-24' })], NOW);
   const v = a.snapshot.scorecards[0].funnel.revenue;
   assert.deepEqual([v.total, v.partial], [300, true]);
-  assert.match(funnel(a.snapshot.scorecards[0]), /logged, earlier unknown/);
+  assert.match(funnel(a.snapshot.scorecards[0]), /Logged by you\. Earlier weeks unknown\./);
   assert.match(kpis(a.snapshot, { ...st }), /\$300/);
 });
 t('clients: only the first Paid per client counts toward Clients acquired', () => {
@@ -258,6 +258,15 @@ t('GET /api/followups payload: no text bodies, no test rows, owner Yor, drafts o
 
 // ---------- HTML ----------
 const html = (s) => s.replace(/\s+/g, ' ');
+t('Frieren fixes: Analytics says taps count, history marks logged weeks, one follow-up term', () => {
+  const s = fuSnap();
+  const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-24'))], NOW);
+  assert.match(html(analytics(a.snapshot, { ...st, tab: 'analytics' })), /Charts use synced facts plus what you log here/);
+  const sc = html(scorecards(a.snapshot, { ...st, tab: 'scorecards' }));
+  assert.match(sc.slice(sc.indexOf('hist-h')), /tap-mark">Logged by you</, 'the history marks the tapped week');
+  const ov = html(overview(applyTaps(s, [tap('comm:draft', 'followup', at('2026-11-24'))], NOW).snapshot, { ...st, tab: 'overview' }));
+  assert.doesNotMatch(ov, /Follow-up required/, 'the page never says Follow-up required');
+});
 t('rows carry a 44 px Log button named for the item, and a logged badge when a tap wins', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'replied', at('2026-11-24'))], NOW);
@@ -265,9 +274,16 @@ t('rows carry a 44 px Log button named for the item, and a logged badge when a t
   assert.match(c, /data-log="comm:draft"/);
   assert.match(c, /class="btn btn-sm log-btn"/);
   assert.match(c, /Log<span class="sr-only"> for Example Co<\/span>/);
-  assert.match(c, /Replied<span class="sr-only">, logged by you/);
+  // one chip per row, the winner, then a visible "logged by you" and what the file says
+  const row = c.slice(c.indexOf('data-item="comm:draft"'));
+  const cell = row.slice(row.indexOf('data-label="Status"'), row.indexOf('data-label="Updated"'));
+  assert.equal((cell.match(/class="badge /g) || []).length, 1, 'one status chip in the status cell');
+  assert.match(cell, />Replied<\/span><span class="tap-mark">logged by you<\/span><span class="file-was">File: Draft prepared\.<\/span>/);
+  assert.doesNotMatch(c, /sr-only">, logged by you/);
   assert.match(html(prospects(a.snapshot, { ...st, tab: 'prospects' })), /data-log="prospect:pr"/);
-  assert.equal(loggedBadge(null), '');
+  assert.doesNotMatch(statusBadge('Sent', 'info', null), /logged/);
+  assert.doesNotMatch(statusBadge('Sent', 'info', 'sent', 'Sent'), /file-was/, 'no file line when they agree');
+  assert.match(statusBadge('Follow-up required', 'alert', null), />Follow-up needed</, 'one term: Follow-up needed');
   assert.match(logButton('comm:<x>', '<b>'), /&lt;b&gt;/, 'escaped');
 });
 t('the Log sheet offers the scope\'s taps: messages and prospects Sent, Replied, Follow-up; proposals add Paid; projects Hours and Paid', () => {
