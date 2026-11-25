@@ -5,9 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseTapInput, parseFollowupInput, applyTaps, itemLog, fileRank, followupsPayload, etDay, weekOf, addDays, addBusinessDays, businessDaysBetween,
-  FOLLOWUP_DEFAULT, FOLLOWUP_OWNER, TAPS_FOR, UNDO_TOAST_MS, SNOOZE_DAYS, HOURS_WEEKS_BACK,
+  FOLLOWUP_DEFAULT, FOLLOWUP_OWNER, TAPS_FOR, PAID_DAYS_BACK, UNDO_TOAST_MS, SNOOZE_DAYS, HOURS_WEEKS_BACK,
 } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
+import { orphanTitle, tidyId } from '../src/dashboard/taps-view.ts';
+import { canReadFollowups } from '../worker/bot-tokens.ts';
+import { TEAM } from '../src/team.ts';
 import { followupSection, logButton, statusBadge, drawerLog, logSheet, tapsOffered, hoursHint, orphansSection, tapList } from '../src/dashboard/taps-view.ts';
 import { overview, prospects, communications, projects, funnel, kpis, analytics, scorecards } from '../src/dashboard/view.ts';
 import { revenueChart } from '../src/dashboard/charts.ts';
@@ -256,8 +259,39 @@ t('GET /api/followups payload: no text bodies, no test rows, owner Yor, drafts o
   assert.deepEqual(p.rule, { businessDays: 5, isDefault: true });
 });
 
-// ---------- HTML ----------
+// ---------- Levi's fixes ----------
 const html = (s) => s.replace(/\s+/g, ' ');
+t('client tap ids: optional, 16 to 64 safe characters, carried through', () => {
+  assert.equal(parseTapInput({ key: 'comm:a', kind: 'sent' }, NOW).value.clientId, null);
+  assert.equal(parseTapInput({ key: 'comm:a', kind: 'sent', clientId: 'abcDEF0123456789_-' }, NOW).value.clientId, 'abcDEF0123456789_-');
+  for (const bad of ['short', 'x'.repeat(65), 'has spaces in it ok', 12, null]) assert.equal(parseTapInput({ key: 'comm:a', kind: 'sent', clientId: bad }, NOW).ok, false, String(bad));
+});
+t('Paid dates: today back to 12 months, nothing older, nothing later', () => {
+  const p = (date) => parseTapInput({ key: 'project:x', kind: 'paid', amount: 5, date }, NOW);
+  assert.equal(PAID_DAYS_BACK, 365);
+  assert.equal(p('2026-11-24').ok, true);
+  assert.equal(p(addDays('2026-11-24', -365)).ok, true);
+  assert.match(p(addDays('2026-11-24', -366)).error, /12 months/);
+  assert.equal(p('2026-11-25').ok, false);
+  assert.match(html(logSheet('project:x', 'X', ['hours', 'paid'], NOW, () => 0)), /min="2025-11-24"/, 'the date field says so too');
+});
+t('orphans are named "Project: <title>" from the stored title, else a tidied id', () => {
+  const taps = [tap('project:sample-portfolio-refresh', 'hours', at('2026-11-24'), { hours: 1, week: '2026-11-23' }), { ...tap('project:sample-portfolio-refresh', 'paid', at('2026-11-24'), { amount: 5, date: '2026-11-24' }), title: 'Portfolio refresh' }];
+  assert.equal(orphanTitle('project:sample-portfolio-refresh', taps), 'Project: Portfolio refresh');
+  assert.equal(orphanTitle('comm:old-bakery-note', []), 'Message: Old bakery note');
+  assert.equal(tidyId('a_b--c'), 'A b c');
+  assert.match(html(orphansSection([{ key: 'project:sample-portfolio-refresh' }], taps)), /<h3>Project: Portfolio refresh<\/h3>/);
+  assert.match(html(orphansSection([{ key: 'prospect:x' }], [{ ...taps[0], key: 'prospect:x', title: '<b>' }])), /Prospect: &lt;b&gt;/, 'escaped');
+});
+t('/api/followups readers: the shared token and Yor only', () => {
+  const yor = TEAM.find((m) => m.key === FOLLOWUP_OWNER.key).botId;
+  assert.equal(canReadFollowups({ kind: 'shared' }, yor), 'ok');
+  assert.equal(canReadFollowups({ kind: 'bot', botId: yor }, yor), 'ok');
+  assert.equal(canReadFollowups({ kind: 'bot', botId: TEAM.find((m) => m.key === 'kurapika').botId }, yor), 'forbidden');
+  assert.equal(canReadFollowups(null, yor), 'unauthorized');
+});
+
+// ---------- HTML ----------
 t('Frieren fixes: Analytics says taps count, history marks logged weeks, one follow-up term', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-24'))], NOW);

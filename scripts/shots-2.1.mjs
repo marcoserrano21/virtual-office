@@ -22,8 +22,8 @@ const v = (k) => vars.match(new RegExp(`^${k}\\s*=\\s*"?([^"\\n]+)"?`, 'm'))?.[1
 const pw = v('SITE_PASSWORD'), token = v('STATUS_TOKEN');
 if (!pw || !token) { console.error('.dev.vars needs SITE_PASSWORD and STATUS_TOKEN'); process.exit(1); }
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/dashboard-example.json', import.meta.url), 'utf8'));
-const seed = await fetch(`${base}/api/dashboard`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...fixture, generatedAt: Date.now() }) });
-if (seed.status !== 200) { console.error('could not post the example fixture', seed.status); process.exit(1); }
+const seed0 = await fetch(`${base}/api/dashboard`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...fixture, generatedAt: Date.now() }) });
+if (seed0.status !== 200) { console.error('could not post the example fixture', seed0.status); process.exit(1); }
 
 const VIEWS = [
   { name: 'desktop', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
@@ -67,7 +67,41 @@ const motionOff = (page, sel) => page.evaluate((s) => { const e = document.query
 const weekFits = (page) => page.evaluate(() => { const s = document.querySelector('#log [data-form="hours"] select'); if (!s) return false;
   const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
   const room = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - 16; return ctx.measureText(s.options[s.selectedIndex].text).width <= room; });
-const postFixture = (f) => fetch(`${base}/api/dashboard`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...f, generatedAt: Date.now() }) });
+// the dashboard push allows 6 a minute: space the fixture posts out the same way as the taps
+const pushHits = [Date.now()];
+const pushWindow = async () => { const w = Date.now() - (Date.now() % 60000); if (pushHits.filter((x) => x >= w).length >= 5) await new Promise((r) => setTimeout(r, w + 60000 - Date.now() + 500)); pushHits.push(Date.now()); };
+const rawPost = (f) => fetch(`${base}/api/dashboard`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...f, generatedAt: Date.now() }) });
+const postFixture = async (f) => { await pushWindow(); return rawPost(f); };
+/** a keyboard focus ring is drawn (outline or box-shadow) on the focused element */
+const ringOn = (page) => page.evaluate(() => { const e = document.activeElement; if (!e) return false; const c = getComputedStyle(e); return (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2) || (c.boxShadow && c.boxShadow !== 'none'); });
+/** dropped from a sync: the reload and the orphan section, then the full example goes back */
+async function orphanShot(page, tag, dropKey, re) {
+  const [kind, id] = [dropKey.slice(0, dropKey.indexOf(':')), dropKey.slice(dropKey.indexOf(':') + 1)];
+  const list = kind === 'comm' ? 'communications' : kind === 'project' ? 'projects' : 'prospects';
+  const drop = await postFixture({ ...fixture, [list]: fixture[list].filter((x) => x.id !== id) });
+  check(drop.status === 200, `${tag}: a sync without ${dropKey} is accepted`);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#panel .stack');
+  await go(page, 'overview');
+  const orph = page.locator('#panel section[aria-labelledby="orph-h"]');
+  const txt = (await orph.count()) ? await orph.innerText() : '';
+  check(re.test(txt) && /Your taps are kept/.test(txt), `${tag}: taps on a dropped item show under Logged, not in files, by name (${txt.split('\n')[2] ?? ''})`);
+  if (await orph.count()) await orph.scrollIntoViewIfNeeded();
+  await save(page, `${tag}-11-orphan`);
+  check((await postFixture(fixture)).status === 200, `${tag}: the full example sync goes back`);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#panel .stack');
+}
+async function emptyDrawerShot(page, tag) {
+  await go(page, 'projects');
+  await page.locator(`#panel [data-item="${SCOPING}"]`).first().click();
+  await page.waitForSelector('#drawer .drawer-log');
+  check(/Nothing logged yet/.test(await page.locator('#drawer .drawer-log').innerText()), `${tag}: an item with no taps says Nothing logged yet`);
+  await page.waitForTimeout(300); // let the drawer finish opening before the shot
+  await save(page, `${tag}-12-drawer-empty`);
+  await page.keyboard.press('Escape');
+  await closed(page, 'drawer');
+}
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 async function unlock(page) {
@@ -128,6 +162,11 @@ for (const vw of VIEWS) {
       check(box && Math.abs(box.y + box.height - vw.viewport.height) < 2, `${tag}: on a phone the Log sheet sits at the bottom`);
     }
     await save(page, `${tag}-1-log-sheet`);
+    // keyboard focus on the status buttons (Tab moves from Sent to Replied)
+    await page.keyboard.press('Tab');
+    check(await focusIs(page, '#log [data-tap="replied"]') && await ringOn(page), `${tag}: Tab reaches Replied and draws a focus ring`);
+    await save(page, `${tag}-13-focus-ring`);
+    await page.keyboard.press('Shift+Tab');
     await page.locator('#log [data-tap="sent"]').click();
     await closed(page, 'log');
     await page.waitForSelector('#toast:not([hidden])');
@@ -237,6 +276,18 @@ for (const vw of VIEWS) {
       check(/Rows marked Logged by you use your taps/.test(await page.locator('#panel').innerText()), `${tag}: the funnel note explains the mark`);
       await page.locator('#panel table.funnel').scrollIntoViewIfNeeded();
       await save(page, `${tag}-8-funnel-logged`);
+      // a scorecard before your taps with revenue unknown: the mark says earlier weeks are unknown
+      const early = { ...fixture.scorecards[fixture.scorecards.length - 1], week: '2026-10-05', funnel: { ...fixture.scorecards[0].funnel, revenue: { week: null, total: null } } };
+      check((await postFixture({ ...fixture, scorecards: [...fixture.scorecards, early] })).status === 200, `${tag}: a sync with an unknown earlier week is accepted`);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('#panel .stack');
+      await go(page, 'overview');
+      check(/Logged by you\. Earlier weeks unknown\./.test(await page.locator('#panel table.funnel').innerText()), `${tag}: with an unknown earlier week the mark says Earlier weeks unknown`);
+      await page.locator('#panel table.funnel').scrollIntoViewIfNeeded();
+      await save(page, `${tag}-14-funnel-partial`);
+      check((await postFixture(fixture)).status === 200, `${tag}: the example sync goes back`);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForSelector('#panel .stack');
       // the example scorecards are dated 2030, so this week's logged hours get their own week row
       await go(page, 'scorecards');
       const thisWeek = await page.evaluate(() => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now()); const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); });
@@ -268,27 +319,22 @@ for (const vw of VIEWS) {
       check(true, `${tag}: Undo in the drawer marks the tap undone and keeps it listed`);
       await page.keyboard.press('Escape');
       await closed(page, 'drawer');
-      // an item with nothing logged
-      await page.locator(`#panel [data-item="${SCOPING}"]`).first().click();
-      await page.waitForSelector('#drawer .drawer-log');
-      check(/Nothing logged yet/.test(await page.locator('#drawer .drawer-log').innerText()), `${tag}: an item with no taps says Nothing logged yet`);
-      await page.waitForTimeout(300); // let the drawer finish opening before the shot
-      await save(page, `${tag}-12-drawer-empty`);
+      // an item with nothing logged, then a sync that drops an item keeps its taps by name
+      await emptyDrawerShot(page, tag);
+      await orphanShot(page, tag, DELIVERED, /Project: Portfolio refresh/);
+      // a network failure: the tap is not logged and the toast says so
+      await page.route('**/api/dashboard/tap', (r) => r.abort());
+      await go(page, 'communications');
+      await openLog(page, BIKE);
+      await page.locator('#log [data-tap="replied"]').click();
+      await page.waitForSelector('#toast:not([hidden])');
+      check(/Not logged\. The office did not answer\./.test(await page.locator('#toast').innerText()), `${tag}: a network failure says Not logged, the office did not answer`);
+      await page.unroute('**/api/dashboard/tap');
+      check(await page.locator('#log[open]').count() === 1, `${tag}: after a network failure the sheet stays open to try again`);
       await page.keyboard.press('Escape');
-      await closed(page, 'drawer');
-      // a sync that drops an item keeps its taps under "Logged, not in files"
-      const drop = await postFixture({ ...fixture, projects: fixture.projects.filter((x) => `project:${x.id}` !== DELIVERED) });
-      check(drop.status === 200, `${tag}: a sync without the delivered project is accepted`);
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector('#panel .stack');
-      await go(page, 'overview');
-      const orph = page.locator('#panel section[aria-labelledby="orph-h"]');
-      check(await orph.count() === 1 && /sample-portfolio-refresh/.test(await orph.innerText()) && /Your taps are kept/.test(await orph.innerText()), `${tag}: taps on a dropped item show under Logged, not in files`);
-      await orph.scrollIntoViewIfNeeded();
-      await save(page, `${tag}-11-orphan`);
-      check((await postFixture(fixture)).status === 200, `${tag}: the full example sync goes back`);
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector('#panel .stack');
+      await closed(page, 'log');
+      await save(page, `${tag}-15-network-error`);
+      await hideToast(page);
     } else {
       // look of the Log sheet with forms, and the drawer log, in this theme
       await openLog(page, DELIVERED);
@@ -296,6 +342,11 @@ for (const vw of VIEWS) {
       await save(page, `${tag}-5-hours-sheet`);
       await page.keyboard.press('Escape');
       await closed(page, 'log');
+      if (th.name !== 'reduced') {
+        await emptyDrawerShot(page, tag);
+        await orphanShot(page, tag, BAKERY, /Message: Outreach draft for Sample Street Bakery/);
+        await go(page, 'projects');
+      }
     }
     check(await noSideways(page), `${tag}: nothing scrolls sideways on Projects`);
     check(!threeHits.length, `${tag}: the dashboard never loads three.js`);

@@ -167,8 +167,16 @@ await t('an error is replaced by a newer status', async () => {
   assert.ok(w.updatedAt > e.updatedAt);
   assert.ok(w.since > e.since, 'since starts over on the new state');
 });
+/**
+ * The limiter counts in fixed windows aligned to the clock minute (worker/rate-limit.ts). A burst
+ * that straddles a minute boundary is split across two windows and never reaches the limit, so
+ * the 429 tests were flaky (Levi P3). Start a burst only with room left in the current minute.
+ * The limiter itself is unchanged.
+ */
+const roomInMinute = async (needMs = 20000) => { const left = 60000 - (Date.now() % 60000); if (left < needMs) await new Promise((r) => setTimeout(r, left + 300)); };
 await t('the 31st status from one bot in a minute is a 429 with Retry-After', async () => {
   const bot = ids.jinwoo;
+  await roomInMinute();
   let got429 = null, okCount = 0;
   for (let i = 0; i < 31; i++) {
     const r = await post('/api/status', { botId: bot, state: 'working', line: `Local test: rate ${i}` });
@@ -182,6 +190,7 @@ await t('the 31st status from one bot in a minute is a 429 with Retry-After', as
 });
 await t('usage pushes are capped too', async () => {
   let saw = false;
+  await roomInMinute();
   for (let i = 0; i < 11; i++) {
     const r = await post('/api/usage', { percentLeft: 50, resetsAt: Date.now() + 86400000 });
     if (r.status === 429) { saw = true; break; }
