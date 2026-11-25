@@ -3,7 +3,7 @@
 // every value goes through esc(). main.ts wires the clicks: [data-tap] posts one tap,
 // [data-log] opens the sheet, [data-undo] undoes a tap, [data-frule-edit] edits the rule.
 import {
-  addDays, etDay, HOURS_WEEKS_BACK, PAID_DAYS_BACK, PROPOSAL_STAGES, STATE_LABEL, weekOf,
+  addDays, etDay, HOURS_WEEKS_BACK, paidEarliest, PROPOSAL_STAGES, STATE_LABEL, weekOf,
   type FollowupDue, type FollowupRule, type ItemLog, type LogState, type Tap, type TapKind,
 } from '../dashboard-taps';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
@@ -90,7 +90,7 @@ export function logSheet(key: string, name: string, offered: TapKind[], now: num
   const paid = offered.includes('paid') ? `<form class="log-form" data-form="paid" novalidate>
 <h3>Paid</h3>
 <div class="log-fields"><label class="field"><span>Amount in dollars</span><input name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="log-err" /></label>
-<label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="${esc(addDays(etDay(now), -PAID_DAYS_BACK))}" required /></label></div>
+<label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="${esc(paidEarliest(etDay(now)))}" required /></label></div>
 <button type="submit" class="btn btn-primary">Log payment</button></form>` : '';
   return `${buttons ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}</div>` : ''}${hours}${paid}
 <p id="log-err" class="form-err" role="alert"></p>

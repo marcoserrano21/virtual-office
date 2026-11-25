@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseTapInput, parseFollowupInput, applyTaps, itemLog, fileRank, followupsPayload, etDay, weekOf, addDays, addBusinessDays, businessDaysBetween,
-  FOLLOWUP_DEFAULT, FOLLOWUP_OWNER, TAPS_FOR, PAID_DAYS_BACK, UNDO_TOAST_MS, SNOOZE_DAYS, HOURS_WEEKS_BACK,
+  FOLLOWUP_DEFAULT, FOLLOWUP_OWNER, TAPS_FOR, paidEarliest, yearBefore, UNDO_TOAST_MS, SNOOZE_DAYS, HOURS_WEEKS_BACK,
 } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
 import { orphanTitle, tidyId } from '../src/dashboard/taps-view.ts';
@@ -268,12 +268,30 @@ t('client tap ids: optional, 16 to 64 safe characters, carried through', () => {
 });
 t('Paid dates: today back to 12 months, nothing older, nothing later', () => {
   const p = (date) => parseTapInput({ key: 'project:x', kind: 'paid', amount: 5, date }, NOW);
-  assert.equal(PAID_DAYS_BACK, 365);
+  assert.equal(paidEarliest('2026-11-24'), '2025-11-24');
   assert.equal(p('2026-11-24').ok, true);
-  assert.equal(p(addDays('2026-11-24', -365)).ok, true);
-  assert.match(p(addDays('2026-11-24', -366)).error, /12 months/);
+  assert.equal(p('2025-11-24').ok, true, 'the same day a year earlier is in');
+  assert.match(p('2025-11-23').error, /12 months/);
   assert.equal(p('2026-11-25').ok, false);
   assert.match(html(logSheet('project:x', 'X', ['hours', 'paid'], NOW, () => 0)), /min="2025-11-24"/, 'the date field says so too');
+});
+t('Paid window across a leap year: a calendar year back in ET, Feb 29 goes to Feb 28', () => {
+  assert.equal(yearBefore('2028-02-29'), '2027-02-28');
+  assert.equal(yearBefore('2029-02-28'), '2028-02-28');
+  assert.equal(yearBefore('2028-03-01'), '2027-03-01');
+  assert.equal(yearBefore('2025-03-01'), '2024-03-01', 'same day a year earlier');
+  assert.equal(yearBefore('2024-12-31'), '2023-12-31');
+  // 365 days before 2025-02-28 is 2024-02-29; a calendar year is 2024-02-28
+  assert.equal(addDays('2025-02-28', -365), '2024-02-29');
+  assert.equal(yearBefore('2025-02-28'), '2024-02-28');
+  // the server check, on Feb 29 2028 at 6 PM ET and on Feb 28 2025
+  const leapNow = Date.UTC(2028, 1, 29, 23, 0), plainNow = Date.UTC(2025, 1, 28, 23, 0);
+  const paid = (date, now) => parseTapInput({ key: 'project:x', kind: 'paid', amount: 5, date }, now);
+  assert.equal(paid('2027-02-28', leapNow).ok, true);
+  assert.equal(paid('2027-02-27', leapNow).ok, false);
+  assert.equal(paid('2024-02-28', plainNow).ok, true);
+  assert.equal(paid('2024-02-27', plainNow).ok, false);
+  assert.match(html(logSheet('project:x', 'X', ['paid'], leapNow, () => 0)), /min="2027-02-28"/, 'the page uses the same day');
 });
 t('orphans are named "Project: <title>" from the stored title, else a tidied id', () => {
   const taps = [tap('project:sample-portfolio-refresh', 'hours', at('2026-11-24'), { hours: 1, week: '2026-11-23' }), { ...tap('project:sample-portfolio-refresh', 'paid', at('2026-11-24'), { amount: 5, date: '2026-11-24' }), title: 'Portfolio refresh' }];

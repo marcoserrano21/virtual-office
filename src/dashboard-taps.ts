@@ -54,8 +54,18 @@ export interface TapsOlder {
 export const TAPS_READ_MAX = 2000;
 /** A client-made tap id: a repeat with the same id returns the first result (no double taps). */
 export const CLIENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
-/** Paid dates: today back to about 12 months. */
-export const PAID_DAYS_BACK = 365;
+/**
+ * Paid dates: today back to the same calendar day a year earlier, in ET (Levi recheck). Feb 29
+ * goes back to Feb 28, since the year before has no Feb 29.
+ */
+export function yearBefore(d: string): string {
+  const [y, m, dd] = d.split('-').map(Number);
+  const leap = (n: number) => (n % 4 === 0 && n % 100 !== 0) || n % 400 === 0;
+  const day = m === 2 && dd === 29 && !leap(y - 1) ? 28 : dd;
+  return `${String(y - 1).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+/** The earliest Paid date for an ET day (the page's date field min, and the Worker's check). */
+export const paidEarliest = (today: string) => yearBefore(today);
 
 /** The editable follow-up rule: business days after Sent with no Replied. Open question 1: 5. */
 export const FOLLOWUP_DEFAULT_DAYS = 5;
@@ -135,7 +145,7 @@ export function parseTapInput(raw: unknown, now: number): Result<TapInput> {
     const date = r.date === undefined ? today : r.date;
     if (!validDay(date)) return { ok: false, error: 'date must be a real day, YYYY-MM-DD' };
     if (date > today) return { ok: false, error: 'date cannot be in the future' };
-    if (date < addDays(today, -PAID_DAYS_BACK)) return { ok: false, error: 'date must be within the last 12 months' };
+    if (date < paidEarliest(today)) return { ok: false, error: 'date must be within the last 12 months' };
     return { ok: true, value: { key: r.key, kind, value: { amount: a, date }, clientId } };
   }
   if (kind === 'snooze') return { ok: true, value: { key: r.key, kind, value: { until: addDays(today, SNOOZE_DAYS) }, clientId } };
