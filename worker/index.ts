@@ -4,7 +4,7 @@ import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupR
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
 import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession } from './crypto';
-import { canReadFollowups, identifyBearer, type Bearer } from './bot-tokens';
+import { canReadFollowups, identifyBearer, ownerBotIdOf, type Bearer } from './bot-tokens';
 import { normalizeRecovery, parseRecoveryHashes, totpKey, verifyTotp } from './totp';
 import type { Env } from './env';
 import { loginPage } from './login-page';
@@ -226,8 +226,11 @@ function clearCookies(url: URL): Headers {
   return h;
 }
 
-/** Yor's bot id, from the roster: the follow-up owner (FOLLOWUP_OWNER). */
-const FOLLOWUP_OWNER_BOT_ID = TEAM.find((m) => m.key === FOLLOWUP_OWNER.key)!.botId;
+/**
+ * Yor's bot id, from the roster: the follow-up owner (FOLLOWUP_OWNER). Null if Yor is renamed or
+ * removed, and then only the shared token reads /api/followups; the Worker still loads.
+ */
+const FOLLOWUP_OWNER_BOT_ID = ownerBotIdOf(TEAM, FOLLOWUP_OWNER.key);
 
 const TAP_UNDO = /^\/api\/dashboard\/tap\/([1-9]\d{0,15})\/undo$/;
 
