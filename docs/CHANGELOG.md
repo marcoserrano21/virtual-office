@@ -15,12 +15,19 @@ One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Fol
 - **Endpoints:** `POST /api/dashboard/tap`, `POST /api/dashboard/tap/<id>/undo`, `GET/PUT /api/dashboard/followup-rule` (step-up, same-origin, JSON under 2 KB, 30 and 20 a minute) and read-only `GET /api/followups` for bots (bearer only, no bodies, no test rows). The 9 AM reminder routine is not created; Marco sets it up after the merge.
 - **Storage:** `tap_log` and `followup_rule` tables in the Durable Object (`CREATE TABLE IF NOT EXISTS`, nothing dropped).
 
+### Design review fixes (Frieren, Nov 24, 2026)
+- One status chip per row: the winner of the merge. When your tap won, a visible "logged by you" follows it, and one short line says what the file says ("File: Draft prepared.") when they differ. No more screen-reader-only label.
+- One term: the page says "Follow-up needed" everywhere (chips, filters, charts, drawer, palette, Needs you). Files still say "Follow-up required"; only the words on screen change.
+- Phones stack Hours and Week (and Amount and Paid on) full width below 720 px, so the week label is never clipped.
+- Analytics intro: "Charts use synced facts plus what you log here."
+- "Edit the rule" has a 44 px target. The funnel mark reads "Logged by you" or "Logged by you. Earlier weeks unknown." The scorecard history marks the weeks your taps count in.
+
 ### Unchanged
 - The office roster and its lanes (`src/team.ts`). Nothing on the site sends a message. No new secrets.
 
 ### Tests added
-- `scripts/test-taps.mjs` (35: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (170 browser checks, 34 shots in `/tmp/office-shots/2.1/`).
-- Dashboard bundle 29.5 kB gzip of 40 kB (2.0: 23 kB).
+- `scripts/test-taps.mjs` (35: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (browser checks and review shots in `/tmp/office-shots/2.1/`, including reduced motion, the funnel and scorecard marks, empty Follow-up due, Nothing logged yet, and Logged, not in files).
+- Dashboard bundle 29.7 kB gzip of 40 kB (2.0: 23 kB).
 
 ## 2.0.0, Nov 24, 2026 (live)
 
