@@ -141,8 +141,9 @@ for (const vw of VIEWS) {
     const page = await ctx.newPage();
     const errors = [], threeHits = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    // the bad-hours check gets a 400 from the tap endpoint on purpose; anything else is a failure
-    page.on('console', (m) => { if (m.type() === 'error' && !/favicon|429/.test(m.text()) && !(/status of 400/.test(m.text()) && /\/api\/dashboard\/tap$/.test(m.location()?.url || ''))) errors.push(m.text()); });
+    // the network-failure check aborts the tap request on purpose (and older builds sent bad hours
+    // for a 400); anything else is a failure
+    page.on('console', (m) => { if (m.type() === 'error' && !/favicon|429/.test(m.text()) && !(/status of 400|net::ERR_FAILED/.test(m.text()) && /\/api\/dashboard\/tap$/.test(m.location()?.url || ''))) errors.push(m.text()); });
     page.on('request', (r) => { if (/three-/.test(r.url())) threeHits.push(r.url()); if (/\/api\/dashboard\/tap(\/|$)/.test(r.url()) && r.method() === 'POST') tapHits.push(Date.now()); });
     await page.emulateMedia(th.media);
     await unlock(page);
