@@ -2,7 +2,32 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.0.0 (candidate, branch `feature/2.0-dashboard`, not merged, not deployed)
+## 2.1.0 (candidate, branch `feature/2.1-one-tap-logging`, not merged, not deployed)
+
+One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Follow-up needed, Hours, Paid) with one tap, and the dashboard blends it with what the bots synced. Approved by Marco on Nov 24, 2026, 6:34 PM ET ("Approve, build all at once"), with question 3 corrected: Kurapika owns prospect briefs only, Yor keeps outreach drafts, follow-ups and client replies, and the office roster's lanes do not change. Scope: `/workspace/audit/dashboard-2.1-plan/SCOPE.md` (outside the repo). Reasons: [decisions/0005](decisions/0005-one-tap-logging.md). Production stays 2.0.0 until Marco approves a merge and a deploy.
+
+### Added
+- **Log button** on every prospect, message and project row and on Needs you items. A sheet (bottom sheet on phones, centered from 720 px) offers the taps that fit the item: Sent, Replied, Follow-up needed for messages and prospects; Sent, Replied, Paid for proposals; Hours and Paid for other projects. Hours in quarter hours with the week's running total against the scorecard's plan; Paid in whole dollars with a date up to today.
+- **Undo.** A 10 s toast with Undo after every tap (it stays while focused), and Undo any time in the item's "Your log" in the drawer. Undo marks the tap undone; nothing is deleted.
+- **Merge with the files.** The tap wins unless the file was updated on a later day and is further along. Rows say "logged by you". Taps on items a sync drops show as "Logged, not in files".
+- **Funnel, KPIs and revenue.** Weeks with taps count the taps, other weeks count the scorecard, never both; marked "logged" (plus "earlier unknown" when the chain has an unknown). Logged hours replace that week's used hours. The first Paid per client counts toward Clients acquired. The revenue chart says when it includes Paid taps, and still "not a forecast". A week with taps and no scorecard file gets its own row.
+- **Follow-up due** right after Needs you: anything Marco marked Sent with no Replied or Done after 5 business days (editable 1 to 30, "Edit the rule", also in the palette), and anything marked Follow-up needed at once. Replied, Snooze 3 days, Done.
+- **Endpoints:** `POST /api/dashboard/tap`, `POST /api/dashboard/tap/<id>/undo`, `GET/PUT /api/dashboard/followup-rule` (step-up, same-origin, JSON under 2 KB, 30 and 20 a minute) and read-only `GET /api/followups` for bots (bearer only, no bodies, no test rows). The 9 AM reminder routine is not created; Marco sets it up after the merge.
+- **Storage:** `tap_log` and `followup_rule` tables in the Durable Object (`CREATE TABLE IF NOT EXISTS`, nothing dropped).
+
+### Unchanged
+- The office roster and its lanes (`src/team.ts`). Nothing on the site sends a message. No new secrets.
+
+### Tests added
+- `scripts/test-taps.mjs` (35: parsing, ET days and business days, merge ranks, the blend, follow-up due, snooze, orphans, the payload). `test-dashboard-api.mjs` 2.1 section (8: auth and step-up, 403/415/400/404/405, tap and undo, hours, paid, snooze, the rule, `/api/followups`, a sync keeps taps, the 30 a minute limit). `scripts/shots-2.1.mjs` (170 browser checks, 34 shots in `/tmp/office-shots/2.1/`).
+- Dashboard bundle 29.5 kB gzip of 40 kB (2.0: 23 kB).
+
+## 2.0.0, Nov 24, 2026 (live)
+
+### Deployed
+- Nov 24, 2026, 5:59 PM ET, master `89806f6` (merge of PR #9), Cloudflare version `fd703224-f320-40cd-8f62-771e60ce4f4a`. Previous `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1). Records: `/workspace/audit/v2.0-deploy/` (outside the repo).
+
+### Built (branch `feature/2.0-dashboard`)
 
 Dashboard 2.0: `/dashboard` becomes the morning desk. A second lock in front of it, every row opens the real file the bot wrote, an ops layout with charts, an editable revenue goal, and a read-only shelf of the files already on the box. Approved by Marco on Nov 16, 2026 ("implement all phases 0 to 4", charts, "fix all the risks and unknowns", and "make it so that i can also edit the $5,000 goal"). Production stays 1.8.1 until Marco approves a merge and a deploy. Plan: `/workspace/audit/dashboard-2.0-plan/PLAN.md` (outside the repo). Reasons: [decisions/0004](decisions/0004-dashboard-2.0.md).
 
@@ -42,7 +67,7 @@ Dashboard 2.0: `/dashboard` becomes the morning desk. A second lock in front of 
 ### Tests added
 `scripts/test-dashboard-2.mjs` (v2 ingest, goal parser, charts, drawer renderer, tabs, shelf, sync fallback), `scripts/test-sanitize.mjs`, `scripts/test-auth.mjs` (step-up, revoke, TOTP vectors, recovery codes, bot tokens), `scripts/test-bundle.mjs` (office and dashboard bundles stay apart), new cases in `scripts/test-dashboard-api.mjs` (item text, goal, step-up, lock, log out everywhere, TOTP and bot tokens when throwaway values are in `.dev.vars`), `scripts/shots-2.0.mjs` (browser e2e plus review shots, desktop and phone, light, dark, high contrast and forced colors, to `/tmp/office-shots/2.0/`), and the dashboard contrast pairs for charts and the tab pill in `scripts/contrast.mjs`.
 
-## 1.8.1, Nov 16, 2026 (live)
+## 1.8.1, Nov 16, 2026 (deployed, superseded by 2.0.0)
 
 Dashboard chrome: drop the highlighted borders that made the page look over-outlined.
 

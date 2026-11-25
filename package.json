@@ -1,6 +1,6 @@
 {
   "name": "virtual-office",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Domain Expansion: a live 3D office for Marco's bot team",
   "scripts": {
     "dev": "npm run build && wrangler dev --test-scheduled",
@@ -18,7 +18,7 @@
     "test": "npm run test:unit && npm run test:contrast && npm run build && npm run test:bundle && npm run test:budget && node scripts/screenshots.mjs",
     "test:crowd": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-crowd.mjs",
     "test:handoff": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-handoff-walk.mjs && HZ=20 node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-handoff-walk.mjs",
-    "test:dashboard": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard-2.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-sanitize.mjs",
+    "test:dashboard": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-dashboard-2.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-sanitize.mjs && node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-taps.mjs",
     "test:dashboard-api": "node scripts/test-dashboard-api.mjs",
     "dashboard:sync": "node scripts/sync-dashboard.mjs",
     "test:auth": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-auth.mjs",
