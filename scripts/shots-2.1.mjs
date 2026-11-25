@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+// 2.1 one-tap logging: a browser test plus the review screenshots, on the LOCAL office only.
+// Desktop 1280x800 and phone 390x844, light, dark and high contrast (forced colours on desktop).
+// Posts the labeled example fixture, then: the Log sheet (focus, 44 px, Sent, toast, Undo, focus
+// return), Follow-up needed into Follow-up due (Snooze, undo it, Done), Hours (bad input, the
+// running total, the KPI), Paid (the revenue chart), the drawer's "Your log" with Undo, and the
+// follow-up rule editor. FAILS on any broken check, a page error, sideways scroll, or three.js.
+// Never port 8787. Reads SITE_PASSWORD and STATUS_TOKEN from .dev.vars and never prints them.
+//   node scripts/shots-2.1.mjs http://127.0.0.1:8797 /tmp/office-shots/2.1
+import { chromium } from 'playwright';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const base = (process.argv[2] || 'http://127.0.0.1:8797').replace(/\/$/, '');
+const out = process.argv[3] || '/tmp/office-shots/2.1';
+const u = new URL(base);
+if (!['127.0.0.1', 'localhost'].includes(u.hostname) || u.port === '8787') { console.error('local only, and not port 8787'); process.exit(1); }
+if (!out.startsWith('/tmp/')) { console.error('screenshots go under /tmp only'); process.exit(1); }
+mkdirSync(out, { recursive: true });
+const vars = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8');
+const v = (k) => vars.match(new RegExp(`^${k}\\s*=\\s*"?([^"\\n]+)"?`, 'm'))?.[1];
+const pw = v('SITE_PASSWORD'), token = v('STATUS_TOKEN');
+if (!pw || !token) { console.error('.dev.vars needs SITE_PASSWORD and STATUS_TOKEN'); process.exit(1); }
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/dashboard-example.json', import.meta.url), 'utf8'));
+const seed = await fetch(`${base}/api/dashboard`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...fixture, generatedAt: Date.now() }) });
+if (seed.status !== 200) { console.error('could not post the example fixture', seed.status); process.exit(1); }
+
+const VIEWS = [
+  { name: 'desktop', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+  { name: 'phone', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+];
+const THEMES = [
+  { name: 'light', dash: 'light', media: { colorScheme: 'light' } },
+  { name: 'dark', dash: 'dark', media: { colorScheme: 'dark' } },
+  { name: 'hc', dash: 'light', media: { colorScheme: 'light', contrast: 'more' } },
+  { name: 'forced', dash: 'dark', media: { colorScheme: 'dark', forcedColors: 'active' }, desktopOnly: true },
+];
+const browser = await chromium.launch({ executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined });
+const report = { base, at: new Date().toISOString(), shots: [], checks: [] };
+let fails = 0;
+const check = (ok, msg) => { report.checks.push({ ok: !!ok, msg }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
+const save = async (page, name, opts = {}) => { const p = join(out, `${name}.png`); await page.screenshot({ path: p, ...opts }); report.shots.push(p); };
+const settle = (page) => page.waitForTimeout(250);
+const closed = async (page, id) => { await page.waitForFunction((i) => !document.getElementById(i)?.open, id); await page.waitForTimeout(150); };
+const hideToast = (page) => page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; });
+const focusIs = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
+/** every visible control in the panel and open dialogs is at least 44 px tall */
+const smallTargets = (page) => page.evaluate(() => [...document.querySelectorAll('#panel .btn, #panel [data-log], #panel [data-tap], dialog[open] .btn, #toast:not([hidden]) .btn, dialog[open] input, dialog[open] select, dialog[open] summary')]
+  .filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => (e.textContent || e.getAttribute('name') || e.tagName).trim().slice(0, 30)));
+// taps share one 30-a-minute window (fixed, aligned to the minute), so wait for a fresh one when a view could run over
+const tapHits = [];
+const freshWindow = async (need) => { const w = Date.now() - (Date.now() % 60000); if (tapHits.filter((x) => x >= w).length + need > 30) await new Promise((r) => setTimeout(r, w + 60000 - Date.now() + 500)); };
+/** undo every live tap so the next view starts from the files again (one shared local office) */
+async function cleanUp(page) {
+  await freshWindow(30);
+  await page.evaluate(async () => {
+    const d = await (await fetch('/api/dashboard', { credentials: 'same-origin' })).json();
+    for (const t of (d.taps || []).filter((x) => !x.undoneAt)) await fetch(`/api/dashboard/tap/${t.id}/undo`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+  });
+}
+const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+async function unlock(page) {
+  await page.goto(`${base}/login`, { waitUntil: 'load' });
+  await page.fill('#pw', pw);
+  await Promise.all([page.waitForURL((x) => !x.pathname.startsWith('/login')), page.click('button[type=submit]')]);
+  await page.goto(`${base}/dashboard`, { waitUntil: 'load' });
+  await page.fill('input[type=password]', pw);
+  await Promise.all([page.waitForURL((x) => x.pathname === '/dashboard'), page.click('button[type=submit]')]);
+  await page.waitForSelector('#panel .stack', { timeout: 15000 });
+}
+async function go(page, tab) {
+  await page.evaluate((t) => { location.hash = t; }, tab);
+  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`);
+  await settle(page);
+}
+async function openLog(page, key) {
+  await page.locator(`#panel [data-log="${key}"]`).first().click();
+  await page.waitForSelector('#log[open]');
+  await settle(page);
+}
+const rowText = (page, key) => page.locator(`#panel tr:has([data-item="${key}"])`).innerText();
+
+const BAKERY = 'comm:sample-street-bakery-outreach'; // Draft prepared
+const BIKE = 'comm:mock-bike-repair-intro'; // Approved
+const SCOPING = 'project:example-river-florist-orders'; // Scoping, a proposal
+const DELIVERED = 'project:sample-portfolio-refresh'; // Delivered, hours and paid
+
+for (const vw of VIEWS) {
+  for (const th of THEMES) {
+    if (th.desktopOnly && vw.name !== 'desktop') continue;
+    const tag = `${vw.name}-${th.name}`;
+    const full = th.name === 'light';
+    await freshWindow(full ? 20 : 8);
+    const ctx = await browser.newContext({ viewport: vw.viewport, deviceScaleFactor: vw.deviceScaleFactor, isMobile: vw.isMobile, hasTouch: vw.hasTouch });
+    await ctx.addInitScript((d) => { try { localStorage.setItem('dash-theme', d); } catch {} }, th.dash);
+    const page = await ctx.newPage();
+    const errors = [], threeHits = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // the bad-hours check gets a 400 from the tap endpoint on purpose; anything else is a failure
+    page.on('console', (m) => { if (m.type() === 'error' && !/favicon|429/.test(m.text()) && !(/status of 400/.test(m.text()) && /\/api\/dashboard\/tap$/.test(m.location()?.url || ''))) errors.push(m.text()); });
+    page.on('request', (r) => { if (/three-/.test(r.url())) threeHits.push(r.url()); if (/\/api\/dashboard\/tap(\/|$)/.test(r.url()) && r.method() === 'POST') tapHits.push(Date.now()); });
+    await page.emulateMedia(th.media);
+    await unlock(page);
+    threeHits.length = 0; // the sign-in lands on the office first, which is allowed to load three.js
+
+    // --- the Log sheet on a message: Sent, toast, Undo
+    await go(page, 'communications');
+    check(await page.locator('#panel [data-log]').count() >= 5, `${tag}: every message row has a Log button`);
+    await openLog(page, BAKERY);
+    check(await focusIs(page, '#log .tap-btn'), `${tag}: the Log sheet opens with focus on its first tap`);
+    check(/Sent/.test(await page.locator('#log .tap-grid').innerText()) && /Follow-up needed/.test(await page.locator('#log .tap-grid').innerText()), `${tag}: a message offers Sent, Replied and Follow-up needed`);
+    const small1 = await smallTargets(page);
+    check(!small1.length, `${tag}: the Log sheet's targets are at least 44 px${small1.length ? ` (${small1.join(' | ')})` : ''}`);
+    if (vw.name === 'phone') {
+      const box = await page.locator('#log').boundingBox();
+      check(box && Math.abs(box.y + box.height - vw.viewport.height) < 2, `${tag}: on a phone the Log sheet sits at the bottom`);
+    }
+    await save(page, `${tag}-1-log-sheet`);
+    await page.locator('#log [data-tap="sent"]').click();
+    await closed(page, 'log');
+    await page.waitForSelector('#toast:not([hidden])');
+    check(/Sent logged/.test(await page.locator('#toast').innerText()), `${tag}: a toast says what was logged, with Undo`);
+    check(await focusIs(page, `[data-log="${BAKERY}"]`), `${tag}: focus goes back to the row's Log button`);
+    check(/Sent/.test(await rowText(page, BAKERY)) && /logged by you/.test(await rowText(page, BAKERY)), `${tag}: the row now reads Sent, logged by you`);
+    await save(page, `${tag}-2-toast`);
+    if (full) {
+      await page.locator('#toast-undo').click();
+      await page.waitForFunction(() => /Undone/.test(document.getElementById('toast-msg').textContent));
+      check(/Draft prepared/.test(await rowText(page, BAKERY)) && !/logged by you/.test(await rowText(page, BAKERY)), `${tag}: Undo puts the file status back`);
+    }
+    await hideToast(page);
+
+    // --- Follow-up needed, then the Follow-up due list
+    await openLog(page, BIKE);
+    await page.locator('#log [data-tap="followup"]').click();
+    await closed(page, 'log');
+    await hideToast(page);
+    await go(page, 'overview');
+    const order = await page.evaluate(() => [...document.querySelectorAll('#panel h2')].map((h) => h.id));
+    check(order[0] === 'needs-h' && order[1] === 'fu-h', `${tag}: Follow-up due comes right after Needs you (${order.slice(0, 3).join(', ')})`);
+    const fu = page.locator('#panel .fu');
+    check(/Mock Bike Repair/i.test(await fu.innerText()) && /marked it Follow-up needed/.test(await fu.innerText()), `${tag}: the marked message is in Follow-up due`);
+    check(/5 business days/.test(await fu.innerText()), `${tag}: the rule shows its default, 5 business days`);
+    const edge = await fu.evaluate((el) => { const s = getComputedStyle(el); return [s.borderLeftWidth, s.borderLeftColor, s.borderTopColor]; });
+    check(th.name === 'hc' || th.name === 'forced' || edge[0] === '0px', `${tag}: no accent border on Follow-up due (${edge[0]})`);
+    const small2 = await smallTargets(page);
+    check(!small2.length, `${tag}: overview targets are at least 44 px${small2.length ? ` (${small2.join(' | ')})` : ''}`);
+    check(await noSideways(page), `${tag}: nothing scrolls sideways`);
+    await save(page, `${tag}-3-followup-due`, { fullPage: true });
+    if (full) {
+      await fu.locator(`[data-tap="snooze"][data-key="${BIKE}"]`).click();
+      await page.waitForSelector('#toast:not([hidden])');
+      check(!/Mock Bike Repair/i.test(await page.locator('#panel .fu').innerText()), `${tag}: Snooze 3 days hides it`);
+      check(await focusIs(page, '#fu-h, [data-log]'), `${tag}: focus lands on Follow-up due, not the page body`);
+      await page.locator('#toast-undo').click();
+      await page.waitForFunction(() => /Undone/.test(document.getElementById('toast-msg').textContent));
+      check(/Mock Bike Repair/i.test(await page.locator('#panel .fu').innerText()), `${tag}: undoing the snooze brings it back`);
+      await hideToast(page);
+      // the follow-up rule editor: bad input, save 7, back to 5
+      await page.locator('#panel [data-frule-edit]').click();
+      await page.waitForSelector('#frule[open]');
+      check(await focusIs(page, '#frule-days'), `${tag}: Edit the rule opens with focus on the days`);
+      await page.fill('#frule-days', '0');
+      await page.click('#frule-form button[type=submit]');
+      check(/1 to 30/.test(await page.locator('#frule-err').innerText()) && await page.getAttribute('#frule-days', 'aria-invalid') === 'true', `${tag}: 0 days is refused with a clear error`);
+      await page.fill('#frule-days', '7');
+      await save(page, `${tag}-4-rule-editor`);
+      await page.click('#frule-form button[type=submit]');
+      await closed(page, 'frule');
+      check(/7 business days/.test(await page.locator('#panel .fu').innerText()), `${tag}: the saved rule shows on the overview`);
+      check(await focusIs(page, '[data-frule-edit]'), `${tag}: focus returns to Edit the rule`);
+      await page.locator('#panel [data-frule-edit]').click();
+      await page.waitForSelector('#frule[open]');
+      await page.fill('#frule-days', '5');
+      await page.keyboard.press('Enter');
+      await closed(page, 'frule');
+      check(/5 business days/.test(await page.locator('#panel .fu').innerText()), `${tag}: the rule is back to 5`);
+    }
+    await page.locator(`#panel .fu [data-tap="done"][data-key="${BIKE}"]`).click();
+    await page.waitForSelector('#toast:not([hidden])');
+    check(!/Mock Bike Repair/i.test(await page.locator('#panel .fu').innerText()), `${tag}: Done clears it`);
+    await hideToast(page);
+
+    // --- projects: a proposal offers Sent, Replied, Paid; a delivered project Hours and Paid
+    await go(page, 'projects');
+    await openLog(page, SCOPING);
+    const prop = await page.locator('#log-body').innerText();
+    check(/Sent/.test(prop) && /Replied/.test(prop) && /Paid/.test(prop) && !/Hours/.test(prop), `${tag}: a proposal offers Sent, Replied and Paid`);
+    await page.keyboard.press('Escape');
+    await closed(page, 'log');
+    check(await focusIs(page, `[data-log="${SCOPING}"]`), `${tag}: Esc closes the sheet and focus goes back`);
+    if (full) {
+      await openLog(page, DELIVERED);
+      await page.fill('#log [data-form="hours"] input[name="hours"]', 'abc');
+      await page.click('#log [data-form="hours"] button[type=submit]');
+      await page.waitForFunction(() => /Not logged/.test(document.getElementById('log-err').textContent));
+      check(await page.locator('#log[open]').count() === 1, `${tag}: bad hours are refused and the sheet stays open`);
+      await page.fill('#log [data-form="hours"] input[name="hours"]', '2.5');
+      check(/2\.5 h of 24 planned, 30 max/.test(await page.locator('#log [data-hours-hint]').innerText()), `${tag}: the sheet shows the week's running total against 24 planned, 30 max`);
+      await save(page, `${tag}-5-hours-sheet`);
+      await page.click('#log [data-form="hours"] button[type=submit]');
+      await closed(page, 'log');
+      await hideToast(page);
+      await openLog(page, DELIVERED);
+      await page.fill('#log [data-form="paid"] input[name="amount"]', '250');
+      await page.click('#log [data-form="paid"] button[type=submit]');
+      await closed(page, 'log');
+      await hideToast(page);
+      // the example scorecards are dated 2030, so this week's logged hours get their own week row
+      await go(page, 'scorecards');
+      const thisWeek = await page.evaluate(() => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now()); const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); });
+      await page.selectOption('#week-select', thisWeek);
+      await settle(page);
+      const wk = await page.locator('#panel').innerText();
+      check(/2\.5 used of 24 planned, 30 max \(logged by you\)/.test(wk), `${tag}: the week's hours read the logged hours against 24 planned, 30 max`);
+      check(/No scorecard file for this week yet/.test(wk), `${tag}: a week with taps but no scorecard file says so`);
+      await go(page, 'analytics');
+      const rev = await page.locator('#panel figure:has(#ch-rev-t)').innerText();
+      check(/\$250/.test(rev) && /including what you logged as Paid/.test(rev) && /not a forecast/i.test(rev), `${tag}: the revenue chart counts the Paid tap, still not a forecast`);
+      check(await page.locator('#panel figure.chart').count() === 5, `${tag}: still five charts`);
+      await save(page, `${tag}-6-charts`, { fullPage: true });
+      // the drawer: Your log, Undo there
+      await go(page, 'projects');
+      await page.locator(`#panel [data-item="${DELIVERED}"]`).first().click();
+      await page.waitForSelector('#drawer[open]');
+      await page.waitForSelector('#drawer .drawer-log');
+      const dl = await page.locator('#drawer .drawer-log').innerText();
+      check(/Your log/.test(dl) && /Paid: \$250/.test(dl) && /Hours: 2\.5 h/.test(dl), `${tag}: the drawer lists the item's taps`);
+      await save(page, `${tag}-7-drawer-log`);
+      await page.locator('#drawer .drawer-log [data-undo]').first().click();
+      await page.waitForFunction(() => document.querySelector('#drawer .tap-row.undone'));
+      check(true, `${tag}: Undo in the drawer marks the tap undone and keeps it listed`);
+      await page.keyboard.press('Escape');
+      await closed(page, 'drawer');
+    } else {
+      // look of the Log sheet with forms, and the drawer log, in this theme
+      await openLog(page, DELIVERED);
+      await save(page, `${tag}-5-hours-sheet`);
+      await page.keyboard.press('Escape');
+      await closed(page, 'log');
+    }
+    check(await noSideways(page), `${tag}: nothing scrolls sideways on Projects`);
+    check(!threeHits.length, `${tag}: the dashboard never loads three.js`);
+    check(!errors.length, `${tag}: no page errors or CSP violations${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
+    await cleanUp(page);
+    await ctx.close();
+  }
+}
+await browser.close();
+writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1));
+console.log(`\n${report.checks.length - fails}/${report.checks.length} checks passed, ${report.shots.length} shots in ${out}`);
+process.exit(fails ? 1 : 0);

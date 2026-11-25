@@ -9,6 +9,8 @@ import { ITEM_KEY, parseGoalInput, type DashboardResponse, type GoalChange, type
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
 import { initNotes } from './notes';
+import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
+import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
@@ -47,6 +49,9 @@ let data: DashboardResponse | null = null;
 let loadError = '';
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
+/** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
+let applied: Applied | null = null;
+const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
 function parseHash(): { tab: TabId | null; item: string | null } {
   const h = decodeURIComponent(location.hash.slice(1));
@@ -63,7 +68,7 @@ function announce(msg: string) {
 
 function renderTabs() {
   const nav = $('tabs');
-  const counts = tabCounts(data?.snapshot ?? null, st.showTest);
+  const counts = tabCounts(eff(), st.showTest);
   nav.innerHTML = TABS.map((t) => {
     const c = counts[t.id];
     const n = c ? ` <span class="tab-n${c.tone ? ` ${c.tone}` : ''}"><span class="sr-only">(</span>${esc(c.n)}<span class="sr-only">${t.id === 'overview' ? ' need you' : ''})</span></span>` : '';
@@ -73,9 +78,16 @@ function renderTabs() {
 }
 
 function render(focusPanel = false) {
+  const now = Date.now();
+  applied = data?.snapshot ? applyTaps(data.snapshot, data.taps ?? [], now, data.followup ?? FOLLOWUP_DEFAULT) : null;
   renderTabs();
-  const s = data?.snapshot ?? null;
+  const s = eff();
   st.goal = data?.goal;
+  st.due = applied?.due ?? [];
+  st.followup = data?.followup ?? FOLLOWUP_DEFAULT;
+  st.orphans = applied?.orphans ?? [];
+  st.taps = data?.taps ?? [];
+  st.now = now;
   $('fresh').textContent = loadError ? loadError : data ? freshness(data) : 'Loading…';
   $('fresh').classList.toggle('err', !!loadError);
   $('banner').innerHTML = exampleBanner(s);
@@ -105,7 +117,7 @@ function route(fromHashChange: boolean) {
     return;
   }
   if (item) {
-    const info = itemInfo(data?.snapshot ?? null, item);
+    const info = itemInfo(eff(), item);
     if (info && !openKey) { st.tab = info.tab; render(); }
     void openItem(item);
   }
@@ -131,10 +143,10 @@ document.addEventListener('click', (e) => {
 
 async function openItem(key: string) {
   openKey = key;
-  const info = itemInfo(data?.snapshot ?? null, key);
+  const info = itemInfo(eff(), key);
   $('drawer-kind').textContent = info?.kind ?? 'Item';
   $('drawer-title').textContent = info?.title ?? (data ? 'Not in the latest sync' : 'Loading…');
-  $('drawer-info').innerHTML = info ? infoHtml(info) : data ? '<p class="note">This link points to something that is not in the latest sync. It may have been renamed or removed on the box.</p>' : '';
+  $('drawer-info').innerHTML = (info ? infoHtml(info) : data ? '<p class="note">This link points to something that is not in the latest sync. It may have been renamed or removed on the box.</p>' : '') + (info ? drawerLogHtml(key, info.title) : '');
   if (!drawer.open) {
     if (!opener.el) opener = { key, el: document.activeElement as HTMLElement | null };
     drawer.showModal();
@@ -192,12 +204,13 @@ function commands(): Cmd[] {
   const out: Cmd[] = TABS.map((t) => ({ id: `go-${t.id}`, label: `Go to ${t.label}`, hint: 'Tab', hay: `go ${t.label} tab`, run: () => { location.hash = t.id; } }));
   out.push(
     { id: 'goal', label: 'Edit the revenue goal', hint: 'Goal', hay: 'edit revenue goal target stretch money', run: () => openGoal() },
+    { id: 'frule', label: 'Edit the follow-up rule', hint: 'Follow-up', hay: 'edit follow-up followup reminder rule days', run: () => openFrule() },
     { id: 'refresh', label: 'Refresh the data', hint: 'Command', hay: 'refresh reload sync', run: () => void load() },
     { id: 'test', label: st.showTest ? 'Hide test rows' : 'Show test rows', hint: 'Command', hay: 'test rows simulation show hide', run: () => setShowTest(!st.showTest) },
     ...(['auto', 'light', 'dark'] as Theme[]).map((t) => ({ id: `theme-${t}`, label: `Theme: ${t[0].toUpperCase()}${t.slice(1)}`, hint: 'Display', hay: `theme ${t} dark light mode`, run: () => setTheme(t) })),
     { id: 'lock', label: 'Lock the dashboard', hint: 'Account', hay: 'lock dashboard sign out', run: () => (document.querySelector<HTMLFormElement>('form[action="/dashboard/lock"]'))?.submit() },
   );
-  const s = data?.snapshot;
+  const s = eff();
   if (!s) return out;
   const vis = <T extends { test: boolean }>(xs: T[]) => (st.showTest ? xs : xs.filter((x) => !x.test));
   const item = (key: string, label: string, hint: string, extra: string) => ({ id: key, label, hint, hay: `${label} ${hint} ${extra}`, run: () => { location.hash = key; } });
@@ -251,7 +264,7 @@ palList.addEventListener('click', (e) => {
 pal.addEventListener('click', (e) => { if (e.target === pal) pal.close(); });
 pal.addEventListener('close', () => {
   // if the command did not move focus somewhere new (a drawer, a dialog), go back
-  requestAnimationFrame(() => { if (!drawer.open && !goalDlg.open && palOpener?.isConnected && (document.activeElement === document.body || !document.activeElement)) palOpener.focus(); });
+  requestAnimationFrame(() => { if (!drawer.open && !goalDlg.open && !logDlg.open && !fruleDlg.open && palOpener?.isConnected && (document.activeElement === document.body || !document.activeElement)) palOpener.focus(); });
 });
 $('open-palette').addEventListener('click', openPalette);
 document.addEventListener('keydown', (e) => {
@@ -318,6 +331,193 @@ goalForm.addEventListener('submit', async (e) => {
     goalDlg.close();
     render();
     announce(`Goal saved: $${v.value.amount.toLocaleString('en-US')} by ${fmtDay(v.value.date)}.`);
+  } catch { err.textContent = 'Not saved. The office did not answer.'; }
+});
+
+// ---------- 2.1: one-tap logging ----------
+const logDlg = $<HTMLDialogElement>('log');
+const fruleDlg = $<HTMLDialogElement>('frule');
+let logKey: string | null = null;
+let logOpener: { key: string | null; el: HTMLElement | null } = { key: null, el: null };
+
+/** The file's own status for a row (before taps), for the drawer's "files say" line. */
+function fileStatus(key: string): string | null {
+  const s = data?.snapshot;
+  if (!s) return null;
+  const i = key.indexOf(':'), kind = key.slice(0, i), id = key.slice(i + 1);
+  if (kind === 'comm') return s.communications.find((x) => x.id === id)?.status ?? null;
+  if (kind === 'prospect') return s.prospects.find((x) => x.id === id)?.status ?? null;
+  if (kind === 'project') return s.projects.find((x) => x.id === id)?.stage ?? null;
+  return null;
+}
+function drawerLogHtml(key: string, name: string): string {
+  return drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name);
+}
+function refreshOpenViews() {
+  render();
+  if (openKey && drawer.open) {
+    const info = itemInfo(eff(), openKey);
+    $('drawer-info').innerHTML = (info ? infoHtml(info) : '') + (info ? drawerLogHtml(openKey, info.title) : '');
+  }
+  if (logKey && logDlg.open) { const l = logDlg.querySelector<HTMLElement>('[data-log-list]'); if (l) l.innerHTML = tapList(data?.taps ?? [], logKey); }
+}
+/** Hours already logged for a week, across every project (the sheet's running total). */
+const weekHours = (week: string) => (data?.taps ?? []).filter((t) => t.kind === 'hours' && !t.undoneAt && (t.value as { week: string }).week === week).reduce((a, t) => a + (t.value as { hours: number }).hours, 0);
+
+function openLog(key: string, el: HTMLElement | null) {
+  const info = itemInfo(eff(), key);
+  if (!info) return;
+  logKey = key;
+  logOpener = { key, el };
+  $('log-title').textContent = info.title;
+  $('log-body').innerHTML = logSheet(key, info.title, tapsOffered(key, eff()), Date.now(), weekHours);
+  const l = logDlg.querySelector<HTMLElement>('[data-log-list]');
+  if (l) l.innerHTML = tapList(data?.taps ?? [], key);
+  logDlg.showModal();
+  (logDlg.querySelector<HTMLElement>('.tap-btn, .log-form input') ?? $('log-title')).focus();
+}
+logDlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]') || e.target === logDlg) logDlg.close(); });
+logDlg.addEventListener('close', () => {
+  const o = logOpener;
+  logKey = null;
+  logOpener = { key: null, el: null };
+  // the panel or the drawer may have re-rendered, so find the Log button again by its key
+  const scope = drawer.open ? drawer : document;
+  const back = (o.key && scope.querySelector<HTMLElement>(`[data-log="${CSS.escape(o.key)}"]`)) || (o.el?.isConnected ? o.el : null) || (drawer.open ? $('drawer-title') : $('panel'));
+  back.focus();
+});
+logDlg.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement | HTMLSelectElement;
+  const form = t.closest<HTMLFormElement>('[data-form="hours"]');
+  if (!form) return;
+  const hint = form.querySelector<HTMLElement>('[data-hours-hint]')!;
+  const byWeek = JSON.parse(hint.dataset.weekHours ?? '{}') as Record<string, number>;
+  const week = (form.elements.namedItem('week') as HTMLSelectElement).value;
+  hint.textContent = hoursHint(byWeek[week] ?? 0, Number((form.elements.namedItem('hours') as HTMLInputElement).value));
+});
+logDlg.addEventListener('change', (e) => { if ((e.target as HTMLElement).matches('select')) e.target!.dispatchEvent(new Event('input', { bubbles: true })); });
+logDlg.addEventListener('submit', (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('[data-form]');
+  if (!form || !logKey) return;
+  e.preventDefault();
+  const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value.trim();
+  if (form.dataset.form === 'hours') void postTap(logKey, 'hours', { hours: val('hours'), week: val('week') }, form);
+  else void postTap(logKey, 'paid', { amount: val('amount'), date: val('date') }, form);
+});
+
+// the toast: what was just logged, Undo for 10 seconds (longer while it has focus)
+const toast = $('toast');
+let toastTap: Tap | null = null;
+let toastTimer = 0;
+function showToast(msg: string, tap: Tap | null) {
+  toastTap = tap;
+  $('toast-msg').textContent = msg;
+  $('toast-undo').hidden = !tap;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  const hide = () => { if (toast.contains(document.activeElement)) { toastTimer = window.setTimeout(hide, 2000); return; } toast.hidden = true; toastTap = null; };
+  toastTimer = window.setTimeout(hide, UNDO_TOAST_MS);
+}
+$('toast-undo').addEventListener('click', () => { if (toastTap) void undoTap(toastTap.id, true); });
+
+const describe = (key: string, kind: TapKind) => `${TAP_LABEL[kind]} logged for ${itemInfo(eff(), key)?.title ?? 'that item'}.`;
+async function postTap(key: string, kind: TapKind, extra: Record<string, string> = {}, form: HTMLFormElement | null = null) {
+  const err = form ? $('log-err') : null;
+  const fromSheet = logDlg.open;
+  if (err) err.textContent = 'Saving…';
+  try {
+    const r = await fetch('/api/dashboard/tap', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, kind, ...extra }) });
+    if (r.status === 401) return reauth(r);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = body.error ? `Not logged: ${body.error}.` : 'Not logged. Try again.';
+      if (err) { err.textContent = msg; form?.querySelector<HTMLInputElement>('input')?.setAttribute('aria-invalid', 'true'); form?.querySelector<HTMLInputElement>('input')?.focus(); }
+      else showToast(msg, null);
+      return;
+    }
+    if (data) data.taps = [...(data.taps ?? []), body.tap as Tap];
+    if (logDlg.open) logDlg.close();
+    refreshOpenViews();
+    // a one-tap button outside the sheet (Follow-up due) is gone after the re-render: land nearby
+    if (!fromSheet && !drawer.open) (document.querySelector<HTMLElement>(`#panel [data-log="${CSS.escape(key)}"]`) ?? document.querySelector<HTMLElement>('#fu-h') ?? $('panel')).focus();
+    const msg = describe(key, kind);
+    showToast(msg, body.tap as Tap);
+    announce(msg);
+  } catch {
+    if (err) err.textContent = 'Not logged. The office did not answer.';
+    else showToast('Not logged. The office did not answer.', null);
+  }
+}
+async function undoTap(id: number, fromToast = false) {
+  try {
+    const r = await fetch(`/api/dashboard/tap/${id}/undo`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (r.status === 401) return reauth(r);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { showToast(body.error ? `Not undone: ${body.error}.` : 'Not undone. Try again.', null); return; }
+    const tap = body.tap as Tap;
+    if (data) data.taps = (data.taps ?? []).map((t) => (t.id === tap.id ? tap : t));
+    refreshOpenViews();
+    const msg = `Undone: ${TAP_LABEL[tap.kind]}.`;
+    showToast(msg, null);
+    announce(msg);
+    if (fromToast) (document.querySelector<HTMLElement>(`#panel [data-log="${CSS.escape(tap.key)}"]`) ?? $('panel')).focus();
+  } catch { showToast('Not undone. The office did not answer.', null); }
+}
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const log = t.closest<HTMLElement>('[data-log]');
+  if (log) { e.preventDefault(); openLog(log.dataset.log!, log); return; }
+  const tap = t.closest<HTMLButtonElement>('[data-tap]');
+  if (tap) { e.preventDefault(); tap.disabled = true; void postTap(tap.dataset.key!, tap.dataset.tap as TapKind).finally(() => { if (tap.isConnected) tap.disabled = false; }); return; }
+  const undo = t.closest<HTMLButtonElement>('[data-undo]');
+  if (undo) { e.preventDefault(); void undoTap(Number(undo.dataset.undo)); return; }
+  if (t.closest('[data-frule-edit]')) openFrule();
+});
+
+// the follow-up rule (like the goal)
+let fruleOpener: HTMLElement | null = null;
+function openFrule() {
+  if (drawer.open) closeDrawer();
+  fruleOpener = document.activeElement as HTMLElement | null;
+  $<HTMLInputElement>('frule-days').value = String(data?.followup?.days ?? FOLLOWUP_DEFAULT.days);
+  $('frule-err').textContent = '';
+  fruleDlg.showModal();
+  $<HTMLInputElement>('frule-days').focus();
+  void (async () => {
+    const ul = $('frule-log');
+    ul.innerHTML = '<li class="note">Loading…</li>';
+    try {
+      const r = await fetch('/api/dashboard/followup-rule', { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) throw new Error();
+      const { changes } = (await r.json()) as { changes: { days: number; at: number }[] };
+      ul.innerHTML = changes.length ? changes.map((c) => `<li>${esc(c.days)} business ${c.days === 1 ? 'day' : 'days'} <span class="note">set ${esc(fmtTime(c.at))}</span></li>`).join('') : '<li class="note">No changes yet. It is still the default (5).</li>';
+    } catch { ul.innerHTML = '<li class="note">Could not load the change log.</li>'; }
+  })();
+}
+fruleDlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]') || e.target === fruleDlg) fruleDlg.close(); });
+fruleDlg.addEventListener('close', () => {
+  const o = fruleOpener;
+  fruleOpener = null;
+  const back = o?.isConnected ? o : o?.matches('[data-frule-edit]') ? document.querySelector<HTMLElement>('#panel [data-frule-edit]') : null;
+  (back ?? $('panel')).focus();
+});
+$<HTMLFormElement>('frule-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('frule-err'), el = $<HTMLInputElement>('frule-days');
+  el.removeAttribute('aria-invalid');
+  const v = parseFollowupInput({ days: el.value.trim() });
+  if (!v.ok) { err.textContent = 'Use a whole number of business days from 1 to 30.'; el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
+  err.textContent = 'Saving…';
+  try {
+    const r = await fetch('/api/dashboard/followup-rule', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(v.value) });
+    if (r.status === 401) return reauth(r);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = body.error ? `Not saved: ${body.error}.` : 'Not saved. Try again.'; return; }
+    if (data) data.followup = body.rule;
+    err.textContent = '';
+    fruleDlg.close();
+    render();
+    announce(`Follow-up rule saved: ${v.value.days} business ${v.value.days === 1 ? 'day' : 'days'}.`);
   } catch { err.textContent = 'Not saved. The office did not answer.'; }
 });
 

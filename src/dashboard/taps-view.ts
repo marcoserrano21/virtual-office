@@ -1,0 +1,127 @@
+// 2.1: one-tap logging on the Dashboard: the Log button, the Log sheet, the Follow-up due list,
+// the drawer's "Your log", and "Logged, not in files". Pure HTML builders (node tests them);
+// every value goes through esc(). main.ts wires the clicks: [data-tap] posts one tap,
+// [data-log] opens the sheet, [data-undo] undoes a tap, [data-frule-edit] edits the rule.
+import {
+  addDays, etDay, HOURS_WEEKS_BACK, PROPOSAL_STAGES, STATE_LABEL, weekOf,
+  type FollowupDue, type FollowupRule, type ItemLog, type LogState, type Tap, type TapKind,
+} from '../dashboard-taps';
+import type { DashboardSnapshot } from '../dashboard-model';
+import { esc, fmtDay, fmtTime, CAPACITY } from './view';
+
+export const TAP_LABEL: Record<TapKind, string> = {
+  sent: 'Sent', replied: 'Replied', followup: 'Follow-up needed', done: 'Done', snooze: 'Snoozed 3 days', hours: 'Hours', paid: 'Paid',
+};
+
+/** The taps a row offers in its Log sheet, from the scope: proposals Sent, Replied, Paid; projects Hours, Paid. */
+export function tapsOffered(key: string, s: DashboardSnapshot | null): TapKind[] {
+  const kind = key.slice(0, key.indexOf(':'));
+  if (kind === 'comm' || kind === 'prospect') return ['sent', 'replied', 'followup'];
+  const p = s?.projects.find((x) => `project:${x.id}` === key);
+  if (p && (PROPOSAL_STAGES as readonly string[]).includes(p.stage)) return ['sent', 'replied', 'paid'];
+  return ['hours', 'paid'];
+}
+
+/** The Log button on a row. 44 px, with the item named for screen readers. */
+export const logButton = (key: string, name: string) =>
+  `<button type="button" class="btn btn-sm log-btn" data-log="${esc(key)}" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log<span class="sr-only"> for ${esc(name)}</span></button>`;
+
+/** A small "You logged" badge next to a row's status. */
+export function loggedBadge(state: LogState | null | undefined): string {
+  if (!state) return '';
+  const tone = state === 'replied' ? 'ok' : state === 'followup' ? 'alert' : 'info';
+  return `<span class="badge tone-${tone} logged"><span class="dot" aria-hidden="true"></span>${esc(STATE_LABEL[state])}<span class="sr-only">, logged by you</span></span>`;
+}
+
+/** The weeks Hours can go to: this week and 8 back, newest first. */
+export function hoursWeeks(now: number): string[] {
+  const w = weekOf(etDay(now));
+  return Array.from({ length: HOURS_WEEKS_BACK + 1 }, (_, i) => addDays(w, -7 * i));
+}
+
+const tapLine = (t: Tap) => {
+  const v = t.value as Record<string, unknown> | null;
+  const what = t.kind === 'hours' && v ? `${v.hours} h, week of ${fmtDay(String(v.week))}`
+    : t.kind === 'paid' && v ? `$${Number(v.amount).toLocaleString('en-US')} on ${fmtDay(String(v.date))}`
+    : t.kind === 'snooze' && v ? `until ${fmtDay(String(v.until))}` : '';
+  return `${TAP_LABEL[t.kind]}${what ? `: ${what}` : ''}`;
+};
+
+/** The list of one item's taps, newest first, with Undo on the live ones. */
+export function tapList(taps: Tap[], key: string, limit = 12): string {
+  const mine = taps.filter((t) => t.key === key).sort((a, b) => b.at - a.at || b.id - a.id).slice(0, limit);
+  if (!mine.length) return '<p class="note">Nothing logged yet.</p>';
+  return `<ul class="tap-list">${mine.map((t) => `<li class="tap-row${t.undoneAt ? ' undone' : ''}"><span class="tap-what">${esc(tapLine(t))}<span class="tap-when">${esc(fmtTime(t.at))}${t.undoneAt ? ` · undone ${esc(fmtTime(t.undoneAt))}` : ''}</span></span>${t.undoneAt ? '<span class="note">Undone</span>' : `<button type="button" class="btn btn-sm" data-undo="${t.id}">Undo<span class="sr-only"> ${esc(tapLine(t))}</span></button>`}</li>`).join('')}</ul>`;
+}
+
+/** The drawer section: what the files say, what you logged, and the log itself. */
+export function drawerLog(key: string, fileStatus: string | null, log: ItemLog | undefined, taps: Tap[], name: string): string {
+  if (!/^(comm|prospect|project):/.test(key)) return '';
+  let both = '';
+  if (log?.tapped && fileStatus) {
+    both = log.fileWins
+      ? `<p class="note">The file moved on after your tap, so the file wins: it says <strong>${esc(fileStatus)}</strong>. You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}.</p>`
+      : `<p class="note">You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}. The file says <strong>${esc(fileStatus)}</strong>. Your tap wins until the file moves further along.</p>`;
+  }
+  const hrs = log?.hours.reduce((a, h) => a + h.hours, 0) ?? 0;
+  const paid = log?.paid.reduce((a, p) => a + p.amount, 0) ?? 0;
+  const sums = hrs || paid ? `<p class="note">${hrs ? `${Math.round(hrs * 100) / 100} h logged` : ''}${hrs && paid ? ' · ' : ''}${paid ? `$${paid.toLocaleString('en-US')} paid` : ''}</p>` : '';
+  return `<section class="drawer-log" aria-labelledby="drawer-log-h"><div class="section-head"><h3 id="drawer-log-h">Your log</h3>${logButton(key, name)}</div>${both}${sums}${tapList(taps, key)}</section>`;
+}
+
+/** The Log sheet's body for one item. */
+export function logSheet(key: string, name: string, offered: TapKind[], now: number, weekHours: (week: string) => number): string {
+  const quick = offered.filter((k) => k === 'sent' || k === 'replied' || k === 'followup');
+  const weeks = hoursWeeks(now);
+  const thisWeek = weeks[0];
+  const buttons = quick.map((k) => `<button type="button" class="btn tap-btn" data-tap="${k}" data-key="${esc(key)}">${esc(TAP_LABEL[k])}</button>`).join('');
+  const hours = offered.includes('hours') ? `<form class="log-form" data-form="hours" novalidate>
+<h3>Hours</h3>
+<div class="log-fields"><label class="field"><span>Hours</span><input name="hours" type="text" inputmode="decimal" autocomplete="off" required aria-describedby="log-hours-h log-err" /></label>
+<label class="field"><span>Week</span><select name="week">${weeks.map((w, i) => `<option value="${esc(w)}"${i ? '' : ' selected'}>${i ? `Week of ${esc(fmtDay(w))}` : `This week (${esc(fmtDay(w))})`}</option>`).join('')}</select></label></div>
+<p class="hint" id="log-hours-h" data-hours-hint data-week-hours='${esc(JSON.stringify(Object.fromEntries(weeks.map((w) => [w, weekHours(w)]))))}'>${esc(hoursHint(weekHours(thisWeek), 0))}</p>
+<button type="submit" class="btn btn-primary">Log hours</button></form>` : '';
+  const paid = offered.includes('paid') ? `<form class="log-form" data-form="paid" novalidate>
+<h3>Paid</h3>
+<div class="log-fields"><label class="field"><span>Amount in dollars</span><input name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="log-err" /></label>
+<label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="2000-01-01" required /></label></div>
+<button type="submit" class="btn btn-primary">Log payment</button></form>` : '';
+  return `${buttons ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}</div>` : ''}${hours}${paid}
+<p id="log-err" class="form-err" role="alert"></p>
+<p class="note">Saved in the office with the time, and you can undo it. Nothing is sent to anyone.</p>
+<details class="goal-log"><summary>This item's log</summary>${'<div data-log-list></div>'}</details>`;
+}
+
+/** "6 h this week of 24 planned, 30 max" while typing in the Hours sheet. */
+export function hoursHint(logged: number, adding: number): string {
+  const total = Math.round((logged + (Number.isFinite(adding) ? adding : 0)) * 100) / 100;
+  const over = total > CAPACITY.max ? ' Over the 30 hour max.' : total > CAPACITY.planned ? ' Over the 24 planned.' : '';
+  return `${total} h of ${CAPACITY.planned} planned, ${CAPACITY.max} max.${over} Quarter hours, up to 80.`;
+}
+
+/** The Follow-up due section on the overview, right after Needs you. */
+export function followupSection(due: FollowupDue[], rule: FollowupRule, showTest: boolean, now: number): string {
+  const list = due.filter((d) => showTest || !d.test);
+  const ruleLine = `<p class="note pad">Shows anything you marked Sent with no Replied after <strong>${rule.days} business ${rule.days === 1 ? 'day' : 'days'}</strong>, and anything you marked Follow-up needed. <button type="button" class="linkish" data-frule-edit>Edit the rule</button></p>`;
+  const items = list.length
+    ? `<ul class="list">${list.map((d) => `<li class="item fu-item"><p class="item-title"><a class="row-link" href="#${esc(d.key)}" data-item="${esc(d.key)}">${esc(d.who ?? d.title)}</a>${d.test ? ' <span class="badge test">Test</span>' : ''}</p><p class="item-sub">${esc(d.who && d.who !== d.title ? `${d.title} · ` : '')}${esc(d.reason === 'marked' ? 'You marked it Follow-up needed' : `Sent ${fmtDay(d.sentDay)}, no reply yet`)}${d.daysOverdue > 0 ? ` · ${d.daysOverdue} business ${d.daysOverdue === 1 ? 'day' : 'days'} over` : ''}</p>
+<div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm" data-tap="replied" data-key="${esc(d.key)}">Replied</button><button type="button" class="btn btn-sm" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" class="btn btn-sm" data-tap="done" data-key="${esc(d.key)}">Done</button></div></li>`).join('')}</ul>`
+    : `<div class="empty"><p class="empty-title">No follow-ups due</p><p>When something you marked Sent goes ${rule.days} business ${rule.days === 1 ? 'day' : 'days'} without a reply, it shows up here.</p></div>`;
+  void now;
+  return `<section class="card section fu" aria-labelledby="fu-h">
+<div class="section-head"><h2 id="fu-h" tabindex="-1">Follow-up due${list.length ? ` <span class="sr-only">:</span><span class="tab-n">${list.length}</span>` : ''}</h2></div>
+${items}
+${ruleLine}
+<p class="note pad">Yor drafts the follow-up for you to approve. Nothing is sent from here.</p>
+</section>`;
+}
+
+/** Merge rule 5: taps on items that are no longer in the sync. */
+export function orphansSection(orphans: ItemLog[], taps: Tap[]): string {
+  if (!orphans.length) return '';
+  return `<section class="card card-pad section" aria-labelledby="orph-h">
+<div class="section-head"><h2 id="orph-h">Logged, not in files</h2><span class="aside">${orphans.length}</span></div>
+<p class="note">You logged these, but they are not in the latest sync (renamed or removed on the box). Your taps are kept.</p>
+${orphans.map((o) => `<div class="orphan"><h3>${esc(o.key.slice(o.key.indexOf(':') + 1))}</h3>${tapList(taps, o.key, 5)}</div>`).join('')}
+</section>`;
+}
