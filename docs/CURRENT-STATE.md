@@ -9,7 +9,7 @@ Updated Nov 29, 2026, 12:20 AM ET.
 | | Version | Where | Status |
 |---|---|---|---|
 | **Production (live)** | **2.2.1** | master `166b7ac` (merge of PR #15), Cloudflare version `4505544c-92de-41a0-a039-21f84ad7ea36` | Deployed Nov 29, 2026, 12:04 PM ET. Previous version `7194f048-fffb-4dbe-9d28-00bdd5f79236` (2.2.0). |
-| Candidate | none | | |
+| Candidate | 2.2.2 | branch `fix/tab-arrow-focus` (one PR to master) | Pending deploy: built and tested locally Nov 29, 2026; not merged, not deployed. Arrow keys, Home and End on the dashboard tabs keep focus on the selected tab. See the 2.2.2 entry in CHANGELOG. |
 
 Marco approved merging and deploying 2.2.1 on Nov 29, 2026, 11:59 AM ET, after Frieren's 2.2.1 recheck passed. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.1. Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.1 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. The dashboard checks Frieren could not see in shots (the tab row scrolled to its end at 768, keyboard focus on a trailing tab, forced colours at 720 to 1099 px, an empty Area) were checked offline on a local build of `166b7ac`.
 

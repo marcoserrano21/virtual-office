@@ -2,6 +2,11 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 2.2.2, Nov 29, 2026 (pending deploy, branch `fix/tab-arrow-focus`, not merged)
+
+### Fixed
+- **Arrow keys on the dashboard tabs.** ArrowLeft, ArrowRight, Home and End selected the next tab, but the redraw then moved focus to the panel, so a second arrow press did nothing. Focus now stays on the newly selected tab (found in the offline checks after the 2.2.1 deploy; it was in 2.2.0 too). `scripts/shots-2.2.mjs` checks it at 768 and 1280 px in every theme. Dashboard bundle 40,851 of 40,960 bytes gzip (2.2.1: 40,834).
+
 ## 2.2.1, Nov 29, 2026 (live)
 
 Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-plan/frieren-recheck-2.2.0-a4f492e.md`, outside the repo), routed by Killua. Frieren's 2.2.1 recheck of `d85c404` passed with no must-fix; Marco approved the merge and the deploy on Nov 29, 2026, 11:59 AM ET.
