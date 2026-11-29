@@ -471,7 +471,7 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
       icons: [...document.querySelectorAll(vis(bar) ? '#bbar svg.ic' : '#tabs a svg.ic')].length,
       selBg: getComputedStyle(sel).backgroundColor, ink: getComputedStyle(document.body).color,
       dot: getComputedStyle(ov, '::before').content, countBg: getComputedStyle(ov).backgroundColor, countLines: Math.round(ov.getBoundingClientRect().height / parseFloat(getComputedStyle(ov).lineHeight || '18')),
-      btnBorder: getComputedStyle(document.getElementById('refresh')).borderTopStyle };
+      btnBorder: getComputedStyle(document.getElementById('refresh')).borderTopStyle, tabMask: getComputedStyle(tabs).maskImage, tabScroll: tabs.scrollWidth > tabs.clientWidth + 1 };
   });
   if (wd.w < 720) {
     check(nav.bar && !nav.tabs && nav.barItems === 5 && nav.icons >= 5, `${tag}: under 720 px the sections are a bottom bar of 4 tabs plus More, with icons (${JSON.stringify({ bar: nav.bar, tabs: nav.tabs, n: nav.barItems, icons: nav.icons })})`);
@@ -480,6 +480,8 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
   } else {
     check(!nav.bar && nav.tabs && nav.icons === 8, `${tag}: from 720 px the top tabs show all 8 icons and no bottom bar`);
     if (th.name !== 'forced') check(nav.countBg === 'rgba(0, 0, 0, 0)', `${tag}: tab counts are neutral, no fill (${nav.countBg})`);
+    // 2.2.1: where the 8 tabs scroll (720 to 1099 px) the row's end fades instead of clipping a label; where they fit, no fade
+    check(wd.w < 1100 ? nav.tabScroll && /gradient/.test(nav.tabMask) : !nav.tabScroll && nav.tabMask === 'none', `${tag}: the tab row ${wd.w < 1100 ? 'scrolls and its end fades' : 'fits with no fade'} (${nav.tabMask})`);
   }
   if (th.name !== 'forced') check(nav.selBg === nav.ink, `${tag}: the selected tab is the ink pill (Charcoal in light, Off-White in dark): ${nav.selBg}`);
   check(/●/.test(nav.dot), `${tag}: Overview carries the needs-you dot`);
@@ -508,6 +510,10 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
   const lg = await page.evaluate(() => { const g = document.querySelector('#log .tap-grid'); const kids = [...g.children]; return { cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, n: kids.length, last: kids.at(-1).textContent.trim(), lastCls: kids.at(-1).className, h: Math.min(...kids.slice(0, -1).map((k) => k.getBoundingClientRect().height)), note: document.querySelector('#log .note')?.textContent ?? '' }; });
   check(lg.cols === 2 && lg.n === 4 && lg.last === 'Delete…' && /tap-del/.test(lg.lastCls) && lg.h >= 56, `${tag}: the Log is a 2x2 (Sent, Replied, Follow-up needed, Delete…) with 56 px tiles (${JSON.stringify(lg)})`);
   check(/Delete is permanent\./.test(lg.note), `${tag}: the Log helper says Delete is permanent`);
+  // 2.2.1 (Frieren must-fix): Delete… keeps no fill when not hovered; on touch (375) there is no sticky hover fill at all
+  await page.mouse.move(1, 1);
+  const delBg = await page.evaluate(() => getComputedStyle(document.querySelector('#log .tap-del')).backgroundColor);
+  if (th.name !== 'forced') check(delBg === 'rgba(0, 0, 0, 0)', `${tag}: Delete… has no fill (${delBg})`);
   check(await noSideways(page) && !(await smallTargets(page)).length, `${tag}: the Log sheet fits and its targets are at least 44x44`);
   await save(page, `${tag}-log-2x2`);
   await page.locator('#log .tap-del').click();
