@@ -140,7 +140,7 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .menu-pop { position: absolute; right: 0; top: calc(100% + var(--s-2)); z-index: 25; min-width: 220px; display: grid; gap: var(--s-3); padding: var(--s-3); background: var(--surface); border: 0; border-radius: var(--r-md); box-shadow: none; }
 .menu-pop .label { font-size: var(--t-xs); color: var(--muted); font-weight: 600; }
 .seg { display: inline-flex; padding: 3px; border-radius: var(--r-pill); background: var(--surface-2); border: 0; }
-.seg button { border: 0; background: transparent; color: var(--ink-2); font: 600 var(--t-sm)/1 var(--font); padding: var(--s-2) var(--s-3); border-radius: var(--r-pill); min-height: 38px; cursor: pointer; }
+.seg button { border: 0; background: transparent; color: var(--ink-2); font: 600 var(--t-sm)/1 var(--font); padding: var(--s-2) var(--s-3); border-radius: var(--r-pill); min-height: 44px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: none; }
 .menu-pop a { font-weight: 600; font-size: var(--t-sm); }
 /* 2.0: account actions. Plain text rows, 44px tall, no outlines. */
@@ -158,7 +158,7 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .nav .wrap { display: flex; align-items: center; gap: var(--s-3); min-height: var(--nav-h); }
 .tabs { position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 0 calc(-1 * var(--s-1)); border-radius: var(--r-pill); background: var(--surface-2); flex: 1 1 auto; min-width: 0; scroll-snap-type: x proximity; }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs [role="tab"] { position: relative; flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-pill); color: var(--ink-2); font-weight: 600; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
+.tabs [role="tab"] { position: relative; flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--s-3); border-radius: var(--r-pill); color: var(--ink-2); font-weight: 600; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
 .tabs [role="tab"][aria-selected="true"] { background: var(--tab-pill); color: var(--ink); box-shadow: none; font-weight: 700; }
 .tab-n { min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--plain-bg); color: var(--plain-ink); font-size: var(--t-xs); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .tab-n.warn { background: var(--warn-bg); color: var(--warn-ink); }
@@ -211,6 +211,7 @@ a.stat:hover { background: var(--surface-2); }
 .bar-track { display: block; height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
 .bar-track span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 .grid2 { display: grid; gap: var(--s-5); }
+.grid2 > * { min-width: 0; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s-2) var(--s-4); margin: 0; font-size: var(--t-sm); }
 .facts dt { color: var(--muted); font-weight: 600; }
 .facts dd { margin: 0; }
@@ -344,6 +345,7 @@ table.rows .num { text-align: left; }
 /* rows and cards that open the drawer: the whole row is the target, the link carries the name */
 table.rows.linked tr, .linked-item, .kcard, .shelf-item { position: relative; }
 .row-link, .kcard-link { color: inherit; text-decoration: none; }
+.kcard-link { display: flex; align-items: center; min-height: 44px; }
 .row-link::after, .kcard-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
 .row-link:focus-visible, .kcard-link:focus-visible { outline: none; }
 table.rows.linked tr:has(.row-link:focus-visible), .linked-item:has(.row-link:focus-visible), .kcard:has(.kcard-link:focus-visible), .shelf-item:has(.kcard-link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-md); }
@@ -529,7 +531,7 @@ table.rows td.act-col::before { display: none; }
 /* the file's own status when your tap won: one quiet line, not a second chip */
 .file-was { display: block; flex-basis: 100%; margin-top: 2px; color: var(--muted); font-size: var(--t-xs); line-height: 1.4; }
 /* Edit the rule stays in its sentence but gets a 44 px target, like Edit goal */
-.linkish[data-frule-edit] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; vertical-align: middle; }
+.linkish[data-frule-edit], .linkish[data-goal-edit] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; vertical-align: middle; }
 .tap-mark { display: inline-block; margin-left: var(--s-1); padding: 0 6px; border-radius: var(--r-pill); background: var(--info-bg); color: var(--info-ink); font-size: var(--t-xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
 /* the Log sheet: a bottom sheet on phones */
 .log-sheet { margin: auto 0 0; inset: auto 0 0 0; width: 100vw; max-width: 100vw; max-height: 88dvh; border-radius: var(--r-md) var(--r-md) 0 0; }
