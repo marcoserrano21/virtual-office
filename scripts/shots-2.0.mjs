@@ -124,12 +124,14 @@ for (const v of VIEWS) {
 
     // kanban
     await page.evaluate(() => { location.hash = 'pipeline'; });
-    await page.waitForSelector('#panel .kanban');
+    // 2.2 replaced the read-only kanban with the board: on the phone a stage pill switcher shows one
+    // column at a time instead of a sideways scroll (Frieren); shots-2.2 covers the board in full
+    await page.waitForSelector('#panel .board');
     await settle(page);
     await save(page, `${tag}-3-kanban`);
     if (full && v.name === 'phone') {
-      const scrolls = await page.evaluate(() => { const k = document.querySelector('#panel .kanban'); return k.scrollWidth > k.clientWidth + 10; });
-      check(scrolls, `${tag}: the kanban scrolls sideways on the phone`);
+      const one = await page.evaluate(() => [...document.querySelectorAll('#panel .board .kcol')].filter((c) => c.offsetParent).length === 1 && document.querySelectorAll('#panel .stage-pills [data-stage]').length === 4);
+      check(one, `${tag}: the phone board shows one column with a stage pill switcher`);
     }
 
     // analytics
