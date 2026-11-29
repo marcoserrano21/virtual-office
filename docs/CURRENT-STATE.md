@@ -9,7 +9,7 @@ Updated Nov 29, 2026, 12:20 AM ET.
 | | Version | Where | Status |
 |---|---|---|---|
 | **Production (live)** | **2.2.0** | master `097c837` (merge of PR #13), Cloudflare version `7194f048-fffb-4dbe-9d28-00bdd5f79236` | Deployed Nov 29, 2026, 11:14 AM ET. Previous version `a9224265-9d82-46d5-860c-7a14cde45b0f` (2.1.0). |
-| Candidate | none | | |
+| Candidate | 2.2.1 | branch `release/2.2.1` (one PR to master) | Pending deploy: built and tested locally Nov 29, 2026; not merged, not deployed. Fixes from Frieren's 2.2.0 recheck (no sticky hover fill on Delete…, a fade on the scrolling tab row, Area says Not recorded). See the 2.2.1 entry in CHANGELOG. |
 
 Marco approved the merge and the deploy on Nov 29, 2026, 11:12 AM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.0. Checked LIVE after the deploy, signed out only: `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel code at 2.2.0, `/` 302 to `/login`, `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, and the dashboard itself, its board and Log), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
 

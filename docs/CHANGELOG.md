@@ -2,6 +2,19 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 2.2.1, Nov 29, 2026 (pending deploy, branch `release/2.2.1`, not merged)
+
+Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-plan/frieren-recheck-2.2.0-a4f492e.md`, outside the repo), routed by Killua. Production stays 2.2.0 until Marco approves the merge and the deploy.
+
+### Fixed
+- **Delete… had a grey fill on phones** (Frieren's must-fix, P2). The button hover fill stuck after a tap, so in the Log 2x2 Delete… looked like a fourth status. `.btn:hover` now applies only under `@media (hover: hover)`; Delete… keeps no fill.
+- **The tab row at 720 to 1099 px clipped "Communications" mid-word.** The row still scrolls (the page doesn't), but its end now fades over 32 px, with end padding so the last tab scrolls clear of the fade. At 1100 px and up all 8 tabs fit and there is no fade.
+- **Area** falls back to "Not recorded" instead of an em dash on prospect cards, matching confidence (Frieren's P3-3 leftover).
+
+### Tests
+- `scripts/shots-2.2.mjs` checks that Delete… has no fill at 375, 768 and 1280 in every theme (forced colours aside), and that the tab row fades where it scrolls and has no fade where it fits.
+- Dashboard bundle 40,834 of 40,960 bytes gzip (2.2.0: 40,757).
+
 ## 2.2.0, Nov 29, 2026 (live)
 
 Dashboard 2.2: a board Marco can work on, prospects he can scan, syncs that ask first, brief claims that say whether a browser checked them, and real-device speed numbers. Approved by Marco on Nov 28, 2026, 10:32 PM ET (option (b): Levi builds it and opens one PR, no merge or deploy). Scope: `/workspace/audit/dashboard-2.2-plan/LEVI-ENGINEERING-SCOPE.md` and `frieren-design-direction.md` (outside the repo). Reasons: [decisions/0006](decisions/0006-dashboard-2.2.md).
