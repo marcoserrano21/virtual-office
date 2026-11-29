@@ -29,7 +29,7 @@ const menuBtn = (key: string, name: string) => `<button type="button" class="btn
 
 function card(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
   const key = `${kind}:${r.id}`, name = nameOf(r);
-  const meta = kind === 'prospect' ? [(r as Prospect).confidence ? `Confidence: ${(r as Prospect).confidence}` : null, (r as Prospect).area] : [(r as Project).client, (r as Project).value !== null ? fmtMoney((r as Project).value) : null];
+  const meta = kind === 'prospect' ? [`Confidence: ${(r as Prospect).confidence ?? 'Not recorded'}`, (r as Prospect).area] : [(r as Project).client, (r as Project).value !== null ? fmtMoney((r as Project).value) : null];
   return `<li class="kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}" draggable="false"><span class="kname">${esc(name)}</span></a><span class="kmeta">${meta.filter(Boolean).map(esc).join(' · ') || 'No details'}</span><span class="kchips">${stageChip(statusOf(r))}${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}${r.test ? '<span class="badge test">Test</span>' : ''}</span>${menuBtn(key, name)}</li>`;
 }
 
@@ -47,7 +47,7 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
       const cards = inCol(c.id);
       return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h3 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h3><p class="kcol-hint">${esc(c.hint)}</p>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
     }).join('')}</div>`
-    : `<div class="card empty"><p class="empty-title">Nothing here yet</p></div>`;
+    : `<div class="card empty"><p class="empty-title">Nothing in the pipeline yet. Briefs show up after the next sync.</p></div>`;
   const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
   return `<div class="stack board-wrap"><div class="toolbar">${sw}</div>${stages}${body}
 <p class="note">Drag a card or use its menu. Moves and edits can be undone; delete can't. The bots update the brief files.</p>${gone.length ? `<p class="note">Deleted here, still in the files: ${gone.map((d) => esc(d.title)).join(', ')}.</p>` : ''}</div>`;
@@ -58,7 +58,7 @@ export function cardDrawer(kind: BoardKind, r: Prospect | Project, st?: CardStat
   const key = `${kind}:${r.id}`;
   const label = (f: string) => (f === 'status' ? 'Stage' : f[0].toUpperCase() + f.slice(1));
   const v = (x: unknown) => (x === null || x === undefined || x === '' ? 'Not set' : String(x));
-  const cmp = st?.conflicts.length ? `<div class="conflict" role="group" aria-label="Needs your call"><p class="conflict-h">${badge('Needs your call', 'warn')} The brief changed after you did.</p><dl class="cmp"><dt></dt><dd><strong>Dashboard says</strong></dd><dd><strong>File says</strong></dd>${st.conflicts.map((c) => `<dt>${esc(label(c.field))}</dt><dd>${esc(v(c.mine))}</dd><dd>${esc(v(c.file))}</dd>`).join('')}</dl><div class="row-btns"><button type="button" class="btn" data-resolve="mine" data-key="${esc(key)}">Keep my move</button><button type="button" class="btn" data-resolve="file" data-key="${esc(key)}">Use the brief</button></div></div>` : '';
+  const cmp = st?.conflicts.length ? `<div class="conflict" role="group" aria-label="Needs your call"><p class="conflict-h">${badge('Needs your call', 'warn')} The brief changed after you did.</p><dl class="cmp"><dt></dt><dd><strong>Dashboard says</strong></dd><dd><strong>The brief says</strong></dd>${st.conflicts.map((c) => `<dt>${esc(label(c.field))}</dt><dd>${esc(v(c.mine))}</dd><dd>${esc(v(c.file))}</dd>`).join('')}</dl><div class="row-btns"><button type="button" class="btn" data-resolve="mine" data-key="${esc(key)}">Keep the dashboard</button><button type="button" class="btn" data-resolve="file" data-key="${esc(key)}">Keep the brief</button></div></div>` : '';
   const chips = `${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}`;
   return `<div class="card-acts">${chips ? `<div class="drawer-badges">${chips}</div>` : ''}${cmp}<div class="row-btns"><button type="button" class="btn" data-card-move="${esc(key)}">Move to…</button><button type="button" class="btn" data-card-edit="${esc(key)}">Edit</button><button type="button" class="btn" data-card-del="${esc(key)}">Delete</button></div></div>`;
 }
@@ -74,7 +74,7 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
   const head = `<div class="psearch"><label class="field search"><span>Search</span><input id="q" type="search" value="${esc(query)}" placeholder="Name, area or note" autocomplete="off" /></label>${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div>`;
   const pcard = (p: Prospect) => {
     const key = `prospect:${p.id}`;
-    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${statusBadge(p.status, tone(p.status), p.logged, p.fileStatus)}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? '—')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? '—')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></li>`;
+    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${statusBadge(p.status, tone(p.status), p.logged, p.fileStatus)}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? '—')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? 'Not recorded')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></li>`;
   };
   const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length
@@ -105,13 +105,16 @@ export function staleNote(res: DashboardResponse): string {
 
 // ---------- speed on your devices ----------
 const ms = (v: number | null) => (v === null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
-const over = (v: number | null, lim: number) => (v !== null && v > lim ? ' <span class="over">over</span>' : '');
 const L = VITALS_LIMITS;
-/** One small table per page, newest first, with "over" next to anything past its budget. */
+type Met = [string, 'load' | 'lcp' | 'inp' | 'cls' | 'draws', (v: number | null) => string];
+const MET: Met[] = [['Load', 'load', ms], ['LCP', 'lcp', ms], ['INP', 'inp', ms], ['CLS', 'cls', (v) => v?.toFixed(3) ?? '—'], ['Draws', 'draws', (v) => String(v ?? '—')]];
+const isOver = (r: Vital, k: Met[1]) => r[k] !== null && r[k]! > (k === 'draws' ? L.draws - 1 : L[k]);
+/** One small table per page, newest first, with "over" next to anything past its budget:
+ * labeled stacked rows on phones (table.rows), a table from 720 px. */
 export function vitalsHtml(v: Record<string, Vital[]> = {}): string {
   const one = (page: string, label: string) => {
-    const rows = v[page] ?? [], o = page === 'office';
-    return `<section class="card card-pad"><h3>${label}</h3>${rows.length ? `<div class="table-scroll"><table class="vit"><thead><tr><th>When</th><th class="num">Load</th><th class="num">LCP</th><th class="num">INP</th><th class="num">CLS</th>${o ? '<th class="num">Draws</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(fmtTime(r.at))}</td><td class="num">${ms(r.load)}${over(r.load, L.load)}</td><td class="num">${ms(r.lcp)}${over(r.lcp, L.lcp)}</td><td class="num">${ms(r.inp)}${over(r.inp, L.inp)}</td><td class="num">${r.cls?.toFixed(3) ?? '—'}${over(r.cls, L.cls)}</td>${o ? `<td class="num">${r.draws ?? '—'}${over(r.draws, L.draws - 1)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="note">No loads recorded yet.</p>'}</section>`;
+    const rows = v[page] ?? [], cs = page === 'office' ? MET : MET.slice(0, 4), r0 = rows[0];
+    return `<section class="card card-pad"><h3>${label}</h3>${r0 ? `<table class="rows"><thead><tr><th>When</th>${cs.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td data-label="When">${esc(fmtTime(r.at))}</td>${cs.map(([l, k, f]) => `<td class="num" data-label="${l}">${f(r[k])}${isOver(r, k) ? ' <span class="over">over</span>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="note">No loads recorded yet.</p>'}</section>`;
   };
   return `<section class="section" aria-labelledby="vit-h"><div class="section-head"><h2 id="vit-h">Speed on your devices</h2><span class="aside">Real device, a trend, not a score. Last 10 loads.</span></div><div class="grid2">${one('office', 'Office')}${one('dashboard', 'Dashboard')}</div></section>`;
 }

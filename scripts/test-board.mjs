@@ -83,7 +83,7 @@ await t('undo removes an op from the merge; the latest live op per field wins; n
   assert.equal(cardState('prospect', key, file, [a, { ...b, undoneAt: 9 }]).fields.status, 'Recommended');
   assert.equal(cardState('prospect', key, file, [a, op(3, key, { status: null }, { status: 'New' })]).fields.status, 'New');
 });
-await t('resolve: "Keep my move" re-bases on the file, "Use the brief" follows the file again', () => {
+await t('resolve: "Keep the dashboard" re-bases on the file, "Keep the brief" follows the file again', () => {
   const key = 'prospect:a', file = { ...fileFields('prospect', P('a', 'Not a fit')) };
   const m = op(1, key, { status: 'Recommended' }, { status: 'New' });
   const st = cardState('prospect', key, file, [m]);
@@ -272,12 +272,12 @@ await t('prospects sort by confidence high to low, ties newest first', () => {
   const xs = [P('a', 'New', { confidence: 'low', found: '2026-11-05' }), P('b', 'New', { confidence: 'high', found: '2026-11-01' }), P('c', 'New', { confidence: 'high', found: '2026-11-09' }), P('d', 'New', { confidence: null })];
   assert.deepEqual(xs.sort(byConfidence).map((p) => p.id), ['c', 'b', 'a', 'd']);
 });
-await t('a conflict shows "Needs your call" with Dashboard says / File says and both choices', () => {
+await t('a conflict shows "Needs your call" with Dashboard says / The brief says and Keep the dashboard / Keep the brief', () => {
   const s = snap([P('a', 'Not a fit')]);
   const b = applyCards(s, [op(1, 'prospect:a', { status: 'Recommended' }, { status: 'New' })]);
   const html = cardDrawer('prospect', b.snapshot.prospects[0], b.cards.get('prospect:a'));
-  assert.match(html, /Needs your call/); assert.match(html, /Dashboard says/); assert.match(html, /File says/);
-  assert.match(html, /Keep my move/); assert.match(html, /Use the brief/);
+  assert.match(html, /Needs your call/); assert.match(html, /Dashboard says/); assert.match(html, /The brief says/);
+  assert.match(html, /Keep the dashboard/); assert.match(html, /Keep the brief/);
 });
 
 console.log(`\n${n - fails}/${n} board, card store, guard, vitals and access checks passed`);

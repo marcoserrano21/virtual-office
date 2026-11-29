@@ -29,13 +29,16 @@ export function initBoard(ctx: BoardCtx) {
   const find = (key: string) => { const s = ctx.shown(); return s ? rowOf(s, key) : null; };
   const focusCard = (key: string) => requestAnimationFrame(() => (document.querySelector<HTMLElement>(`#panel [data-card-menu="${CSS.escape(key)}"]`) ?? $('panel')).focus());
 
-  // ---------- saving: optimistic, client ids, Undo ----------
+  // ---------- saving: the card stays put, dimmed and "Saving…", until the office answers; client ids, Undo ----------
   const pending = new Map<string, string>();
   async function save(input: { key: string; op: CardOp['op']; status?: string; fields?: Fields; pick?: string }, done: string, fail: string): Promise<boolean> {
     const sig = JSON.stringify(input);
     const clientId = pending.get(sig) ?? newClientId();
     pending.set(sig, clientId);
+    const el = document.querySelector(`#panel [data-card="${CSS.escape(input.key)}"]`);
+    el?.setAttribute('aria-busy', 'true');
     const r = await ctx.post('/api/dashboard/card', { ...input, clientId });
+    el?.removeAttribute('aria-busy');
     if (!r) return false;
     if (r.status) pending.delete(sig);
     if (!r.ok) {

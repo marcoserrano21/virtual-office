@@ -50,7 +50,6 @@
     <div class="wrap">
       <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
       <p id="announce" class="sr-only" aria-live="polite"></p>
-      <div id="banner"></div>
     </div>
   </header>
   <nav class="nav" aria-label="Dashboard sections">
@@ -143,7 +142,7 @@
       <p class="note">Your edit shows on the dashboard right away and can be undone. The owning bot updates the brief file. If the file changes too, you pick which one stays.</p>
       <fieldset id="cedit-prospect" class="stack bare"><legend class="sr-only">Prospect</legend>
         <label class="field"><span>Area</span><input name="area" type="text" maxlength="80" autocomplete="off" /></label>
-        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not set</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
         <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="200"></textarea></label>
       </fieldset>
       <fieldset id="cedit-project" class="stack bare"><legend class="sr-only">Project</legend>
@@ -156,8 +155,8 @@
   </dialog>
 
   <!-- 2.2: permanent delete. Names the item; Cancel has focus first; Esc and the backdrop cancel. -->
-  <dialog id="cdel" class="goal-dialog" role="alertdialog" aria-labelledby="cdel-title" aria-describedby="cdel-body">
-    <div class="goal-box">
+  <dialog id="cdel" class="log-sheet" role="alertdialog" aria-labelledby="cdel-title" aria-describedby="cdel-body">
+    <div class="log-box">
       <h2 id="cdel-title"></h2>
       <p id="cdel-body">This removes it for good, with any Paid and Hours logged on it, and the totals drop to match. You can't undo this.</p>
       <p id="cdel-err" class="form-err" role="alert"></p>

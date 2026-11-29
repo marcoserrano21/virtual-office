@@ -98,7 +98,6 @@ function render(focusPanel = false) {
   st.now = now;
   $('fresh').textContent = loadError ? loadError : data ? freshness(data) + staleNote(data) : 'Loading…';
   $('fresh').classList.toggle('err', !!loadError);
-  $('banner').innerHTML = exampleBanner(s);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
   const tc = s ? testCount(s) : 0;
@@ -109,7 +108,7 @@ function render(focusPanel = false) {
   }
   if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">Loading the dashboard…</p></div>`;
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">Could not load the dashboard</p><p>The office did not answer. Check the connection, then try again.</p><button type="button" class="btn" id="retry">Try again</button></div>` : noData();
-  else panel.innerHTML = tabBody(s, st);
+  else panel.innerHTML = exampleBanner(s) + tabBody(s, st);
   if (st.tab === 'shelf') initNotes(panel);
   if (focusPanel) panel.focus({ preventScroll: true });
 }

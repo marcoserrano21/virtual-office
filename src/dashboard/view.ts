@@ -218,7 +218,7 @@ export function overview(s: DashboardSnapshot, st: ViewState): string {
   const sync = syncItems(st.res?.sync);
   const extra = needsCount(st.res?.sync, st.board ?? null);
   const nc = st.board?.conflicts.length ?? 0;
-  const callList = nc ? `<p class="item">${badge('Needs your call', 'warn')} <a href="#pipeline" data-tab-link="pipeline">${nc === 1 ? '1 card' : `${nc} cards`} on the board</a>: your change and the brief disagree.</p>` : '';
+  const callList = nc ? `<p>${badge('Needs your call', 'warn')} Your change and the brief disagree. <a href="#pipeline" data-tab-link="pipeline">Open the card${nc === 1 ? '' : 's'} on the board</a></p>` : '';
   const tally = [
     [sum.awaiting, 'awaiting your approval', 'warn'],
     [sum.followUps, sum.followUps === 1 ? 'follow-up needed' : 'follow-ups needed', 'alert'],

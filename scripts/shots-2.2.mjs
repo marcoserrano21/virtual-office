@@ -3,7 +3,7 @@
 // Every tab at 375, 768, 1280 and 1440 px in light, dark and high contrast (forced colours at 1280
 // and 1440): no sideways scroll, every visible control at least 44 px, no page errors, no three.js.
 // Then the board: mouse drag, a touch long-press drag (phone), keyboard (Space, arrows, Space), the
-// Move to menu, Edit, Undo, the confirm-to-delete dialog, a conflict ("Keep my move" / "Use the
+// Move to menu, Edit, Undo, the confirm-to-delete dialog, a conflict ("Keep the dashboard" / "Keep the
 // brief"); the sync ask and the held drop in Needs you, the stale line, the speed list, the brief flag.
 // Never port 8787. Reads SITE_PASSWORD and STATUS_TOKEN from .dev.vars and never prints them.
 //   node scripts/shots-2.2.mjs http://127.0.0.1:8821 /tmp/office-shots/2.2
@@ -25,7 +25,8 @@ if (!pw || !token) { console.error('.dev.vars needs SITE_PASSWORD and STATUS_TOK
 const example = JSON.parse(readFileSync(new URL('./fixtures/dashboard-example.json', import.meta.url), 'utf8'));
 // the example plus the brief's browser checks: one claim nobody checked, one checked, one walled site
 const CHECKS = { 'example-river-florist': { state: 'unverified' }, 'sample-street-bakery': { state: 'checked', on: '2026-11-27', ctas: 14, broken: 0 }, 'placeholder-pet-grooming': { state: 'blocked', on: '2026-11-27' } };
-const fixture = { ...example, prospects: example.prospects.map((p) => (CHECKS[p.id] ? { ...p, check: CHECKS[p.id] } : p)) };
+// plus a Paused project, so the Paused chip in the Active column is seen (Frieren)
+const fixture = { ...example, prospects: example.prospects.map((p) => (CHECKS[p.id] ? { ...p, check: CHECKS[p.id] } : p)), projects: example.projects.map((p) => (p.id === 'placeholder-pet-grooming-booking' ? { ...p, stage: 'Paused' } : p)) };
 
 const report = { base, at: new Date().toISOString(), shots: [], checks: [] };
 let fails = 0;
@@ -118,7 +119,7 @@ const THEMES = [
   { name: 'forced', dash: 'dark', media: { colorScheme: 'dark', forcedColors: 'active' }, desktopOnly: true },
 ];
 const TABS = ['overview', 'pipeline', 'analytics', 'scorecards', 'prospects', 'communications', 'projects', 'shelf'];
-async function open(wd, th, { stale = false } = {}) {
+async function open(wd, th, { stale = false, edit = null, media = {} } = {}) {
   const ctx = await browser.newContext({ storageState: state, viewport: { width: wd.w, height: wd.h }, deviceScaleFactor: wd.dpr, isMobile: !!wd.mobile, hasTouch: !!wd.mobile });
   await ctx.addInitScript((d) => { try { localStorage.setItem('dash-theme', d); } catch {} }, th.dash);
   const page = await ctx.newPage();
@@ -127,13 +128,14 @@ async function open(wd, th, { stale = false } = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|429/.test(m.text())) errors.push(m.text()); });
   page.on('request', (r) => { if (/three-/.test(r.url())) three.push(r.url()); if (/\/api\/dashboard\/card/.test(r.url()) && r.method() === 'POST') hits.card.push(Date.now()); if (/\/api\/vitals/.test(r.url())) hits.vitals.push(Date.now()); });
   // the stale line needs an old last sync: the office's own answer, with the sync times moved back 80 h
-  if (stale) await page.route('**/api/dashboard', async (route) => {
+  if (stale || edit) await page.route('**/api/dashboard', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const r = await route.fetch(); const j = await r.json(); const old = j.now - 80 * 3600e3;
-    j.receivedAt = old; if (j.sync) { j.sync.postAt = old; j.sync.checkAt = old; }
+    if (stale) { j.receivedAt = old; if (j.sync) { j.sync.postAt = old; j.sync.checkAt = old; } }
+    if (edit) edit(j);
     return route.fulfill({ response: r, json: j });
   });
-  await page.emulateMedia(th.media);
+  await page.emulateMedia({ ...th.media, ...media });
   await page.goto(`${base}/dashboard`, { waitUntil: 'load' });
   await page.waitForSelector('#panel .stack', { timeout: 15000 });
   return { ctx, page, errors, three };
@@ -156,10 +158,15 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     const needs = await page.locator('#panel').innerText();
     check(/Data changed: .*OK to sync\?/.test(needs) && /OK to sync/.test(needs) && /Not now/.test(needs), `${tag}: Needs you asks "OK to sync?" with OK to sync and Not now`);
     check(/Big drop held: prospects 7 to 0/.test(needs) && /Confirm the drop/.test(needs) && /Keep the old data/.test(needs), `${tag}: Needs you holds the big drop (prospects 7 to 0) with Confirm the drop and Keep the old data`);
-    check(/needs? your call/i.test(needs), `${tag}: Needs you points at the conflict`);
+    const callP = await page.evaluate(() => { const p = [...document.querySelectorAll('#panel p')].find((x) => /Your change and the brief disagree/.test(x.textContent)); return p ? { text: p.textContent.trim(), last: p.lastElementChild?.tagName, lines: Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight || '20')) } : null; });
+    check(callP && /Needs your call Your change and the brief disagree\. Open the card on the board$/.test(callP.text) && callP.last === 'A', `${tag}: Needs you: the conflict is one sentence with the link at the end (${callP?.text})`);
     // the board: phone pills or columns; projects too
     await go(page, 'pipeline');
     const cols = await page.locator('.board .kcol').evaluateAll((cs) => new Set(cs.filter((c) => c.offsetParent).map((c) => Math.round(c.getBoundingClientRect().left))).size);
+    if (wd.w < 720) {
+      const pills = await page.locator('#panel .stage-pills [data-stage]').evaluateAll((ps) => ps.map((p) => { const r = p.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }));
+      check(pills.length === 4 && pills.every(Boolean), `${tag}: all four stage pills are on screen (Closed included)`);
+    }
     const want = wd.w < 720 ? 1 : wd.w < 1024 ? 2 : 4;
     check(cols === want, `${tag}: the prospect board shows ${want} column${want > 1 ? 's' : ''} side by side (got ${cols})`);
     check(await page.locator(`.kcard[data-card="${BIKE}"] .badge`, { hasText: 'Needs your call' }).count() > 0 || wd.w < 720, `${tag}: the conflicted card carries "Needs your call"`);
@@ -185,17 +192,21 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     await page.locator(`#panel .kcard[data-card="${BIKE}"] .kcard-link`).click();
     await page.waitForSelector('#drawer[open] .conflict');
     await settle(page, 350);
+    const fills = await page.evaluate(() => { const c = document.querySelector('#drawer .conflict'); const b = c.querySelector('[data-resolve]'); return [getComputedStyle(c).backgroundColor, getComputedStyle(b).backgroundColor, b.getBoundingClientRect().height]; });
+    check(fills[0] !== fills[1] && fills[2] >= 44, `${tag}: the conflict choices are filled buttons, not labels (${fills.join(' / ')})`);
     const dt = await page.locator('#drawer .conflict').innerText();
-    check(/Dashboard says/.test(dt) && /File says/.test(dt) && /Recommended/.test(dt) && /Not a fit/.test(dt) && /Keep my move/.test(dt) && /Use the brief/.test(dt), `${tag}: the conflict compares Dashboard says Recommended with File says Not a fit`);
+    check(/Dashboard says/.test(dt) && /The brief says/.test(dt) && /Recommended/.test(dt) && /Not a fit/.test(dt) && /Keep the dashboard/.test(dt) && /Keep the brief/.test(dt), `${tag}: the conflict compares Dashboard says Recommended with The brief says Not a fit`);
     const small = await smallTargets(page);
     check(!small.length, `${tag}: the drawer's controls are at least 44x44${small.length ? ` (${small.slice(0, 6).join(' | ')})` : ''}`);
     await save(page, `${tag}-drawer-conflict`);
     await page.keyboard.press('Escape');
     // the speed list
     await go(page, 'analytics');
+    const sp = await page.evaluate(() => { const sec = document.getElementById('vit-h').closest('section'); const tds = [...sec.querySelectorAll('td')]; return { inner: [...sec.querySelectorAll('.card')].every((c) => c.scrollWidth <= c.clientWidth + 1), labeled: tds.length > 0 && tds.every((t) => t.dataset.label && (getComputedStyle(t).display === 'table-cell' || getComputedStyle(t, '::before').content.includes(t.dataset.label))), thead: getComputedStyle(sec.querySelector('thead')).position }; });
+    check(sp.inner && sp.labeled, `${tag}: the speed rows fit their cards with a label on every value (${JSON.stringify(sp)})`);
     const at = await page.locator('#panel').innerText();
     check(/Speed on your devices/.test(at) && /3,?400|3\.4 s/.test(at), `${tag}: Analytics lists the speed rows`);
-    if (await page.locator('#panel table.vit').count()) await page.locator('#panel table.vit').first().scrollIntoViewIfNeeded();
+    if (await page.locator('#panel h2#vit-h').count()) await page.locator('#panel h2#vit-h').first().scrollIntoViewIfNeeded();
     await save(page, `${tag}-speed`);
     check(!errors.length, `${tag}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
     check(!three.length, `${tag}: the dashboard never loads three.js`);
@@ -224,6 +235,8 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.mouse.move(from.x + 50, from.y + 30, { steps: 3 });
   await page.mouse.move(to.x + to.width / 2, to.y + 80, { steps: 8 });
   check(await page.locator('.kcol[data-col="recommended"].drop-on').count() === 1, '1280: dragging over a column highlights it');
+  const tint = await page.evaluate(() => { const on = document.querySelector('.kcol.drop-on'), off = document.querySelector('.kcol:not(.drop-on)'); const c = getComputedStyle(on); return [c.outlineStyle, c.backgroundColor, getComputedStyle(off).backgroundColor]; });
+  check(tint[0] === 'none' && tint[1] !== tint[2], `1280: the drop target is a fill with no outline (${tint.join(' / ')})`);
   check(await page.locator('.ghost').count() === 1 && await page.locator(`.kcard.lifting[data-card="${TEA}"]`).count() === 1, '1280: the card lifts with a ghost');
   await save(page, '1280-drag-over');
   await page.mouse.up();
@@ -282,13 +295,13 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.waitForSelector('#drawer[open]');
   check(/Owner asked for a call in December/.test(await page.locator('#drawer').innerText()), '1280: the edited note shows in the drawer');
   await page.keyboard.press('Escape');
-  // the conflict: Use the brief
+  // the conflict: Keep the brief
   await page.locator(`.kcard[data-card="${BIKE}"] .kcard-link`).click();
   await page.locator('#drawer [data-resolve="file"]').click();
   await page.waitForFunction(() => /Back to the brief/.test(document.getElementById('toast-msg')?.textContent ?? ''));
   await page.keyboard.press('Escape');
   await go(page, 'pipeline');
-  check(await waitCol(page, BIKE, 'closed'), '1280: "Use the brief" takes the file\'s Not a fit');
+  check(await waitCol(page, BIKE, 'closed'), '1280: "Keep the brief" takes the file\'s Not a fit');
   check(await page.locator(`.kcard[data-card="${BIKE}"] .badge`, { hasText: 'Needs your call' }).count() === 0, '1280: the conflict chip is gone');
   // delete: Cancel is focused, Escape keeps it, then Delete removes it for good
   await page.locator(`.kcard[data-card="${YOGA}"] [data-card-menu]`).click();
@@ -353,11 +366,93 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.waitForSelector('#cdel[open]');
   const small = await smallTargets(page);
   check(!small.length, `375: the delete dialog's targets are at least 44x44${small.length ? ` (${small.join(' | ')})` : ''}`);
+  const sheet = await page.evaluate(() => { const r = document.getElementById('cdel').getBoundingClientRect(); return [Math.round(r.bottom), innerHeight, Math.round(r.width), innerWidth]; });
+  check(Math.abs(sheet[0] - sheet[1]) <= 1 && sheet[2] === sheet[3], `375: the delete confirm is a bottom sheet (${sheet.join(' / ')})`);
+  await page.evaluate(() => { document.getElementById('toast').hidden = true; });
   await settle(page, 400);
   await save(page, '375-delete-confirm');
   await page.locator('#cdel-cancel').click();
   check(!errors.length, `375 board: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
   await undoAll(page);
+  await ctx.close();
+}
+
+// ---------- 1280: a failed move (Retry toast, focus on Retry), then Retry works; the Cancel focus ring ----------
+{
+  const { ctx, page, errors } = await open(WIDTHS[2], THEMES[0]);
+  await room('card', 4);
+  await go(page, 'pipeline');
+  await page.route('**/api/dashboard/card', (r) => r.fulfill({ status: 503, json: { error: 'down' } }));
+  await page.locator(`.kcard[data-card="${TEA}"] [data-card-menu]`).click();
+  await page.locator('#cmenu [data-move-to="Recommended"]').click();
+  await page.waitForFunction(() => /Couldn't move Fictional Tea House\. Try again\./.test(document.getElementById('toast-msg')?.textContent ?? ''));
+  check(await focusIs(page, '#toast-undo') && /Retry/.test(await page.locator('#toast-undo').innerText()), '1280: a failed move says "Couldn\'t move Fictional Tea House. Try again." with focus on Retry');
+  check(await colOf(page, TEA) === 'review', '1280: after a failed move the card stays in To review');
+  await save(page, '1280-move-failed-retry');
+  await page.unroute('**/api/dashboard/card');
+  await page.keyboard.press('Enter');
+  check(await waitCol(page, TEA, 'recommended'), '1280: Retry moves it');
+  await toastUndo(page);
+  await waitCol(page, TEA, 'review');
+  // the delete dialog from the keyboard: Cancel gets a visible focus ring
+  await page.locator(`.kcard[data-card="${TEA}"] [data-card-menu]`).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#cmenu[open]');
+  await page.locator('#cmenu [data-cm="delete"]').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#cdel[open]');
+  await settle(page, 400);
+  const ring = await page.evaluate(() => { const e = document.activeElement, c = getComputedStyle(e); return [e.id, c.outlineStyle, c.outlineWidth, c.boxShadow]; });
+  check(ring[0] === 'cdel-cancel' && ((ring[1] !== 'none' && parseFloat(ring[2]) >= 2) || ring[3] !== 'none'), `1280: Cancel has a visible focus ring (${ring.join(' / ')})`);
+  await page.evaluate(() => { document.getElementById('toast').hidden = true; });
+  await save(page, '1280-delete-cancel-focus');
+  await page.keyboard.press('Escape');
+  check(!errors.filter((e) => !/503/.test(e)).length, `1280 retry: no page errors other than the 503 on purpose`);
+  await undoAll(page);
+  await ctx.close();
+}
+// ---------- the Paused chip in Active (light and dark), board-empty and filtered-empty ----------
+for (const th of THEMES.slice(0, 2)) {
+  const { ctx, page } = await open(WIDTHS[2], th);
+  await go(page, 'pipeline');
+  await page.locator('#panel [data-board="project"]').click();
+  await page.waitForSelector('.board[data-kind="project"]');
+  const act = await page.locator('.kcol[data-col="active"]').innerText();
+  check(/Booking page/.test(act) && /Paused/.test(act), `1280-${th.name}: a Paused project sits in Active with a Paused chip`);
+  await page.locator('.kcol[data-col="active"]').scrollIntoViewIfNeeded();
+  await save(page, `1280-${th.name}-paused`);
+  await ctx.close();
+}
+for (const wd of [WIDTHS[0], WIDTHS[2]]) {
+  const { ctx, page } = await open(wd, THEMES[0], { edit: (j) => { if (j.snapshot) { j.snapshot.prospects = []; j.snapshot.projects = []; } } });
+  await go(page, 'pipeline');
+  check(/Nothing in the pipeline yet\. Briefs show up after the next sync\./.test(await page.locator('#panel').innerText()), `${wd.w}: an empty board says "Nothing in the pipeline yet. Briefs show up after the next sync."`);
+  await save(page, `${wd.w}-board-empty`);
+  await ctx.close();
+  const o = await open(wd, THEMES[0]);
+  await go(o.page, 'prospects');
+  await o.page.locator('#panel .psearch input').fill('zzzz no such prospect');
+  await o.page.waitForFunction(() => /No prospects match/.test(document.getElementById('panel')?.textContent ?? ''));
+  check(await o.page.locator('#panel [data-clear]').count() === 1, `${wd.w}: a search with no match says No prospects match, with Clear filters`);
+  await save(o.page, `${wd.w}-prospects-filtered-empty`);
+  await o.ctx.close();
+}
+// ---------- reduced motion: the board, the Move to sheet and the delete sheet open without animating ----------
+for (const wd of [WIDTHS[0], WIDTHS[2]]) {
+  const { ctx, page, errors } = await open(wd, THEMES[0], { media: { reducedMotion: 'reduce' } });
+  const still = (sel) => page.evaluate((x) => { const c = getComputedStyle(document.querySelector(x)); const t = (v) => Math.max(...v.split(',').map((d) => parseFloat(d) * (d.trim().endsWith('ms') ? 1 : 1000))); return (c.animationName === 'none' || t(c.animationDuration) < 20) && t(c.transitionDuration) < 20; }, sel);
+  await go(page, 'pipeline');
+  await save(page, `${wd.w}-reduced-board`);
+  await page.locator(`.kcard[data-card="${TEA}"] [data-card-menu]`).click();
+  await page.waitForSelector('#cmenu[open]');
+  check(await still('#cmenu'), `${wd.w} reduced motion: the Move to sheet opens without animating`);
+  await save(page, `${wd.w}-reduced-move-sheet`);
+  await page.locator('#cmenu [data-cm="delete"]').click();
+  await page.waitForSelector('#cdel[open]');
+  check(await still('#cdel'), `${wd.w} reduced motion: the delete confirm opens without animating`);
+  await save(page, `${wd.w}-reduced-delete`);
+  await page.keyboard.press('Escape');
+  check(!errors.length, `${wd.w} reduced: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
   await ctx.close();
 }
 
