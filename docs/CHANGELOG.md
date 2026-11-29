@@ -2,9 +2,15 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.2.1, Nov 29, 2026 (pending deploy, branch `release/2.2.1`, not merged)
+## 2.2.1, Nov 29, 2026 (live)
 
-Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-plan/frieren-recheck-2.2.0-a4f492e.md`, outside the repo), routed by Killua. Production stays 2.2.0 until Marco approves the merge and the deploy.
+Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-plan/frieren-recheck-2.2.0-a4f492e.md`, outside the repo), routed by Killua. Frieren's 2.2.1 recheck of `d85c404` passed with no must-fix; Marco approved the merge and the deploy on Nov 29, 2026, 11:59 AM ET.
+
+### Deployed
+- Nov 29, 2026, 12:04 PM ET, master `166b7ac` (merge of PR #15), Cloudflare version `4505544c-92de-41a0-a039-21f84ad7ea36`. Previous `7194f048-fffb-4dbe-9d28-00bdd5f79236` (2.2.0). Built from a clean `git archive` of `166b7ac` after `npm ci`, typecheck, unit (18/18), contrast, build and the bundle check (40,834 of 40,960 bytes). No secret, env var, config or storage change. Records: `/workspace/audit/v2.2.1-deploy/` (outside the repo).
+- Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.1 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. The dashboard checks Frieren could not see in shots (the tab row scrolled to its end at 768, keyboard focus on a trailing tab, forced colours at 720 to 1099 px, an empty Area) were checked offline on a local build of `166b7ac`.
+- Offline results (local build of `166b7ac`): scrolled to the end at 768, the last tab ends where the fade begins (clear of it); Tab-key focus on Projects keeps its ring clear of the fade, and on Shelf (the last tab) the ring's right edge reaches 4 to 5 px into the 32 px fade but stays visible; in forced colours at 720, 768, 1024 and 1099 px the row scrolls, fades at its end and the selected tab is Highlight, with no page scroll; a prospect with no Area shows "Not recorded" at 375 and 1280 px.
+- Rollback (needs Marco's OK): `npx wrangler rollback 7194f048-fffb-4dbe-9d28-00bdd5f79236` returns the code to 2.2.0; no data step. PITR reference 2026-11-29T17:03:55Z (12:03:55 PM ET).
 
 ### Fixed
 - **Delete… had a grey fill on phones** (Frieren's must-fix, P2). The button hover fill stuck after a tap, so in the Log 2x2 Delete… looked like a fourth status. `.btn:hover` now applies only under `@media (hover: hover)`; Delete… keeps no fill.
@@ -15,7 +21,7 @@ Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-pla
 - `scripts/shots-2.2.mjs` checks that Delete… has no fill at 375, 768 and 1280 in every theme (forced colours aside), and that the tab row fades where it scrolls and has no fade where it fits.
 - Dashboard bundle 40,834 of 40,960 bytes gzip (2.2.0: 40,757).
 
-## 2.2.0, Nov 29, 2026 (live)
+## 2.2.0, Nov 29, 2026 (deployed, superseded by 2.2.1)
 
 Dashboard 2.2: a board Marco can work on, prospects he can scan, syncs that ask first, brief claims that say whether a browser checked them, and real-device speed numbers. Approved by Marco on Nov 28, 2026, 10:32 PM ET (option (b): Levi builds it and opens one PR, no merge or deploy). Scope: `/workspace/audit/dashboard-2.2-plan/LEVI-ENGINEERING-SCOPE.md` and `frieren-design-direction.md` (outside the repo). Reasons: [decisions/0006](decisions/0006-dashboard-2.2.md).
 
