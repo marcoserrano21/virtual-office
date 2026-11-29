@@ -8,12 +8,12 @@ Updated Nov 29, 2026, 12:20 AM ET.
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **2.1.0** | master `bd2d241` (merge of PR #10), Cloudflare version `a9224265-9d82-46d5-860c-7a14cde45b0f` | Deployed Nov 25, 2026, 2:23 PM ET. Previous version `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0). |
-| Candidate | 2.2.0 | branch `feature/2.2.0-dashboard` (one PR to master) | Built and tested locally Nov 28, 2026. Not merged, not deployed. See the 2.2.0 entry in CHANGELOG and [decisions/0006](decisions/0006-dashboard-2.2.md). |
+| **Production (live)** | **2.2.0** | master `097c837` (merge of PR #13), Cloudflare version `7194f048-fffb-4dbe-9d28-00bdd5f79236` | Deployed Nov 29, 2026, 11:14 AM ET. Previous version `a9224265-9d82-46d5-860c-7a14cde45b0f` (2.1.0). |
+| Candidate | none | | |
 
-The 2.2.0 candidate waits for Marco's review; production is unchanged. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.1.0. Master later gained docs-only PR #11 (`7d027f8`, Nov 25, 7:43 PM ET), which does not change the running Worker.
+Marco approved the merge and the deploy on Nov 29, 2026, 11:12 AM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.0. Checked LIVE after the deploy, signed out only: `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel code at 2.2.0, `/` 302 to `/login`, `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, and the dashboard itself, its board and Log), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
 
-### What is live (2.1.0)
+### What is live (2.2.0)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
 - 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
 - Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
@@ -21,6 +21,9 @@ The 2.2.0 candidate waits for Marco's review; production is unchanged. The live 
 - 1.8.1 (live since Nov 16, 7:27 PM ET): no accent or card borders on the dashboard; form fields keep a 3:1 border; the selected tab is a filled pill on desktop and phone.
 - Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
 - Production dashboard data: synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files; test rows hidden by default). Nothing syncs it on a schedule yet.
+
+### What 2.2.0 added (live since Nov 29, 2026, 11:14 AM ET)
+See the 2.2.0 entry in CHANGELOG and [decisions/0006](decisions/0006-dashboard-2.2.md). In short: a Pipeline board (Prospects and Projects) with move, edit and undo, conflicts marked "Needs your call", and a permanent delete behind a confirm that removes the item and everything logged on it; a Prospects page with search, filter chips and groups; `sync-dashboard.mjs --if-changed` asks before posting, and the Worker holds a sync that drops a lot ("Big drop held"); brief claims say whether a browser checked them; a speed beacon on real devices (`POST /api/vitals`); tab icons, one button system, a phone bottom bar with More, and a Log 2x2 with Delete… on prospects and projects only (messages keep no delete). To stay under 40 kB, Ctrl K searches items only and the goal and rule dialogs no longer list past changes (cut 2, Marco's pick, Nov 29). New Durable Object tables `card_log`, `card_deleted`, `sync_ask`, `vitals` are additive.
 
 ### What 2.1.0 added (live since Nov 25, 2026, 2:23 PM ET)
 See "Dashboard 2.1" below, the 2.1.0 entry in CHANGELOG, and [decisions/0005](decisions/0005-one-tap-logging.md). In short: a Log button on every message, prospect and project row (and in Needs you) records Sent, Replied, Follow-up needed, Hours or Paid in the Durable Object with the time; a 10 s Undo toast plus Undo any time in the item's log; the funnel, KPIs and revenue chart blend the taps with the synced files and say which numbers you logged; a Follow-up due list after Needs you (default 5 business days, editable); and a read-only `GET /api/followups` for a bot to draft follow-ups for Marco to approve. Nothing sends anything.
@@ -319,8 +322,9 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 2.1.0 that is `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0).
-- Data: rollbacks don't touch the Durable Object. `tap_log` (with `title` and `client_id`) and `followup_rule` are additive; 2.0.0 never reads them, so no data step is needed. Taps logged on 2.1 stay stored and reappear if 2.1 is redeployed. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy (for this release, 2026-11-25T19:23:31Z, 2:23:31 PM ET).
+- Code: `npx wrangler rollback <previous version id>`. For the live 2.2.0 that is `a9224265-9d82-46d5-860c-7a14cde45b0f` (2.1.0).
+- Data: rollbacks don't touch the Durable Object. 2.2's `card_log`, `card_deleted`, `sync_ask` and `vitals` tables and the `meta` fields `syncHash` and `syncCheckAt` are additive; 2.1.0 never reads them, so no data step is needed. Board moves, edits and held syncs stay stored and reappear if 2.2 is redeployed; items deleted on 2.2 stay deleted (their taps are gone), since delete is permanent by design. PITR reference before the 2.2.0 deploy: 2026-11-29T16:13:44Z (11:13:44 AM ET).
+- Earlier (2.1.0 to 2.0.0): `tap_log` (with `title` and `client_id`) and `followup_rule` are additive; 2.0.0 never reads them, so no data step is needed. Taps logged on 2.1 stay stored and reappear if 2.1 is redeployed. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy (for this release, 2026-11-25T19:23:31Z, 2:23:31 PM ET).
 - Then rerun the checks in step 5 and record it in CHANGELOG.
 
 ## Open items

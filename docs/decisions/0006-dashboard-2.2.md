@@ -1,6 +1,6 @@
 # 0006: Dashboard 2.2 (board, asking sync, drop guard, brief checks, speed beacon)
 
-Status: built on branch `feature/2.2.0-dashboard`, not merged and not deployed. Date: Nov 28, 2026 (approved Nov 28, 2026, 10:32 PM ET).
+Status: merged (PR #13, `097c837`) and deployed Nov 29, 2026, 11:14 AM ET (Cloudflare version `7194f048-fffb-4dbe-9d28-00bdd5f79236`). Date: Nov 28, 2026 (approved Nov 28, 2026, 10:32 PM ET).
 
 ## Decisions
 
