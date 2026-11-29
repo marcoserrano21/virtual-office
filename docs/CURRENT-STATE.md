@@ -8,12 +8,12 @@ Updated Nov 29, 2026, 12:20 AM ET.
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **2.2.1** | master `166b7ac` (merge of PR #15), Cloudflare version `4505544c-92de-41a0-a039-21f84ad7ea36` | Deployed Nov 29, 2026, 12:04 PM ET. Previous version `7194f048-fffb-4dbe-9d28-00bdd5f79236` (2.2.0). |
-| Candidate | 2.2.2 | branch `fix/tab-arrow-focus` (one PR to master) | Pending deploy: built and tested locally Nov 29, 2026; not merged, not deployed. Arrow keys, Home and End on the dashboard tabs keep focus on the selected tab. See the 2.2.2 entry in CHANGELOG. |
+| **Production (live)** | **2.2.2** | master `f503f37` (merge of PR #17), Cloudflare version `da3b4648-276b-4e87-8332-c80b8d138dcc` | Deployed Nov 29, 2026, 1:22 PM ET. Previous version `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). |
+| Candidate | none | | |
 
-Marco approved merging and deploying 2.2.1 on Nov 29, 2026, 11:59 AM ET, after Frieren's 2.2.1 recheck passed. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.1. Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.1 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. The dashboard checks Frieren could not see in shots (the tab row scrolled to its end at 768, keyboard focus on a trailing tab, forced colours at 720 to 1099 px, an empty Area) were checked offline on a local build of `166b7ac`.
+Marco approved merging and deploying 2.2.2 on Nov 29, 2026, 1:21 PM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.2. Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.2 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. `/demo` has no dashboard tabs, so the arrow-key focus fix was checked offline only (shots-2.2 on a local build, 784/784).
 
-### What is live (2.2.1)
+### What is live (2.2.2)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
 - 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
 - Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
@@ -22,7 +22,10 @@ Marco approved merging and deploying 2.2.1 on Nov 29, 2026, 11:59 AM ET, after F
 - Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
 - Production dashboard data: synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files; test rows hidden by default). Nothing syncs it on a schedule yet.
 
-### What 2.2.1 changed (live since Nov 29, 2026, 12:04 PM ET)
+### What 2.2.2 changed (live since Nov 29, 2026, 1:22 PM ET)
+ArrowLeft, ArrowRight, Home and End on the dashboard tabs keep focus on the newly selected tab (the redraw used to move it to the panel). No data, config or secret change. See the 2.2.2 entry in CHANGELOG.
+
+### What 2.2.1 changed (live Nov 29, 2026, 12:04 PM ET to 1:22 PM ET)
 Fixes from Frieren's 2.2.0 recheck, no data or config change: hover fills only on devices that hover (Delete… keeps no fill on phones), a 32 px fade at the end of the tab row where it scrolls (720 to 1099 px), and an empty Area says "Not recorded". See the 2.2.1 entry in CHANGELOG.
 
 ### What 2.2.0 added (live Nov 29, 2026, 11:14 AM ET to 12:04 PM ET)
@@ -325,7 +328,8 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 2.2.1 that is `7194f048-fffb-4dbe-9d28-00bdd5f79236` (2.2.0). 2.2.1 changed no storage, config or secrets, so no data step is needed. PITR reference before the 2.2.1 deploy: 2026-11-29T17:03:55Z (12:03:55 PM ET).
+- Code: `npx wrangler rollback <previous version id>`. For the live 2.2.2 that is `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). 2.2.2 changed no storage, config or secrets, so no data step is needed. PITR reference before the 2.2.2 deploy: 2026-11-29T18:22:05Z (1:22:05 PM ET).
+- Further back, 2.2.1 to 2.2.0: `7194f048-fffb-4dbe-9d28-00bdd5f79236`, no data step (PITR before 2.2.1: 2026-11-29T17:03:55Z).
 - Further back, 2.2.0 to 2.1.0: `a9224265-9d82-46d5-860c-7a14cde45b0f` (data note below).
 - Data: rollbacks don't touch the Durable Object. 2.2's `card_log`, `card_deleted`, `sync_ask` and `vitals` tables and the `meta` fields `syncHash` and `syncCheckAt` are additive; 2.1.0 never reads them, so no data step is needed. Board moves, edits and held syncs stay stored and reappear if 2.2 is redeployed; items deleted on 2.2 stay deleted (their taps are gone), since delete is permanent by design. PITR reference before the 2.2.0 deploy: 2026-11-29T16:13:44Z (11:13:44 AM ET).
 - Earlier (2.1.0 to 2.0.0): `tap_log` (with `title` and `client_id`) and `followup_rule` are additive; 2.0.0 never reads them, so no data step is needed. Taps logged on 2.1 stay stored and reappear if 2.1 is redeployed. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy (for this release, 2026-11-25T19:23:31Z, 2:23:31 PM ET).

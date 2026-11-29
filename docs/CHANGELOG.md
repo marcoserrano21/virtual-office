@@ -2,12 +2,19 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.2.2, Nov 29, 2026 (pending deploy, branch `fix/tab-arrow-focus`, not merged)
+## 2.2.2, Nov 29, 2026 (live)
+
+Marco approved the merge and the deploy on Nov 29, 2026, 1:21 PM ET.
+
+### Deployed
+- Nov 29, 2026, 1:22 PM ET, master `f503f37` (merge of PR #17), Cloudflare version `da3b4648-276b-4e87-8332-c80b8d138dcc`. Previous `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). Built from a clean `git archive` of `f503f37` after `npm ci`, typecheck, unit (18/18), contrast, build and the bundle check (40,851 of 40,960 bytes). No secret, env var, config or storage change. Records: `/workspace/audit/v2.2.2-deploy/` (outside the repo).
+- Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.2 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. `/demo` has no dashboard tabs, so the arrow-key focus fix was checked offline only (shots-2.2 on a local build, 784/784).
+- Rollback (needs Marco's OK): `npx wrangler rollback 4505544c-92de-41a0-a039-21f84ad7ea36` returns the code to 2.2.1; no data step. PITR reference 2026-11-29T18:22:05Z (1:22:05 PM ET).
 
 ### Fixed
 - **Arrow keys on the dashboard tabs.** ArrowLeft, ArrowRight, Home and End selected the next tab, but the redraw then moved focus to the panel, so a second arrow press did nothing. Focus now stays on the newly selected tab (found in the offline checks after the 2.2.1 deploy; it was in 2.2.0 too). `scripts/shots-2.2.mjs` checks it at 768 and 1280 px in every theme. Dashboard bundle 40,851 of 40,960 bytes gzip (2.2.1: 40,834).
 
-## 2.2.1, Nov 29, 2026 (live)
+## 2.2.1, Nov 29, 2026 (deployed, superseded by 2.2.2)
 
 Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-plan/frieren-recheck-2.2.0-a4f492e.md`, outside the repo), routed by Killua. Frieren's 2.2.1 recheck of `d85c404` passed with no must-fix; Marco approved the merge and the deploy on Nov 29, 2026, 11:59 AM ET.
 
