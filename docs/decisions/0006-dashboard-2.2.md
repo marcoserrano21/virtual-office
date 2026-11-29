@@ -18,3 +18,4 @@ The beacon is web-vitals 6.2.3, loaded lazily in the office and shared with the 
 
 ### 5. Budget choices
 To stay under 40 kB gzip: moves are not optimistic, the page doesn't pre-validate taps (the Worker does), the edit and delete dialogs are static HTML, and the speed panel has no summary line (the one P3 dropped for size). 40.00 kB (40,959 bytes) with the fixed check.
+On Nov 29 the nav and button work (tab icons, the button system, the phone bar with More, the Log 2x2) came to 321 bytes over. Marco kept the 40 kB limit and picked cut 2 from three measured options: Ctrl K keeps item search but loses its commands, and the goal and rule dialogs lose their change lists (528 bytes). The tabs, bar, More sheet and icon sprite are static HTML, so their markup costs nothing in the budget (it is counted in dashboard.html instead).
