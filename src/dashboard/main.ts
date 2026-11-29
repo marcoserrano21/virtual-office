@@ -71,15 +71,17 @@ function announce(msg: string) {
 }
 
 function renderTabs() {
-  const nav = $('tabs');
+  // 2.2: the tabs, the phone bar and the More sheet are static HTML (icons too); this sets selection and counts
   const counts = tabCounts(eff(), st.showTest, st);
-  nav.innerHTML = TABS.map((t) => {
-    const c = counts[t.id];
-    const n = c ? ` <span class="tab-n${c.tone ? ` ${c.tone}` : ''}"><span class="sr-only">(</span>${esc(c.n)}<span class="sr-only">${t.id === 'overview' ? ' need you' : ''})</span></span>` : '';
-    return `<a role="tab" id="tab-${t.id}" href="#${t.id}" aria-controls="panel" aria-selected="${st.tab === t.id}" tabindex="${st.tab === t.id ? 0 : -1}">${t.label}${n}</a>`;
-  }).join('');
-  nav.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
+  for (const a of document.querySelectorAll<HTMLElement>('[data-tab]')) {
+    const id = a.dataset.tab as TabId, on = st.tab === id, n = counts[id]?.n;
+    if (a.role) { a.ariaSelected = String(on); a.tabIndex = on ? 0 : -1; } else a.ariaCurrent = on ? 'page' : null;
+    a.querySelector('.tab-n')!.innerHTML = n ? `<span class="sr-only">(</span>${n}<span class="sr-only">${id === 'overview' ? ' need you' : ''})</span>` : '';
+  }
+  $('more-btn').ariaCurrent = $('more').querySelector('[aria-current]') ? 'page' : null;
+  $('tabs').querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
 }
+$('more-btn').onclick = () => $<HTMLDialogElement>('more').showModal();
 
 function render(focusPanel = false) {
   const now = Date.now();

@@ -51,12 +51,12 @@ const settle = (page, ms = 250) => page.waitForTimeout(ms);
 const focusIs = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 /** every visible button, input, select and tab, in the panel, open dialogs, the toast and the header, is at least 44x44 */
-const smallTargets = (page) => page.evaluate(() => [...document.querySelectorAll('#panel button, #panel input, #panel select, #panel .kcard-link, dialog[open] button, dialog[open] input, dialog[open] select, dialog[open] summary, #toast:not([hidden]) button, [role=tab], .seg button')]
+const smallTargets = (page) => page.evaluate(() => [...document.querySelectorAll('#panel button, #panel input, #panel select, #panel .kcard-link, dialog[open] button, dialog[open] input, dialog[open] select, dialog[open] summary, #toast:not([hidden]) button, [role=tab], .seg button, #bbar > *, dialog[open] a')]
   .filter((e) => e.offsetParent && !e.closest('.sr-only')).filter((e) => { const r = e.getBoundingClientRect(); return r.height < 44 || r.width < 44; })
   .map((e) => `${(e.textContent || e.getAttribute('aria-label') || e.getAttribute('name') || e.tagName).trim().slice(0, 24)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
 async function go(page, tab) {
   await page.evaluate((t) => { location.hash = t; }, tab);
-  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`);
+  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`, { state: "attached" }); // 2.2: under 720 px the tabs are the bottom bar
   await settle(page);
 }
 const colOf = (page, key) => page.evaluate((k) => document.querySelector(`.board .kcard[data-card="${k}"]`)?.closest('.kcol')?.dataset.col ?? null, key);
@@ -314,7 +314,7 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.locator('#cmenu [data-cm="delete"]').click();
   await page.waitForSelector('#cdel[open]');
   const dd = await page.locator('#cdel').innerText();
-  check(/Delete Sample Yoga Loft\?/.test(dd) && /This removes it and everything logged on it, not just Paid and Hours\. Totals drop to match\. You can't undo this\./.test(dd) && /Delete Sample Yoga Loft/.test(await page.locator('#cdel-go').innerText()), '1280: the delete dialog names the item, says everything logged on it goes, and that it cannot be undone');
+  check(/Delete Sample Yoga Loft\?/.test(dd) && /This removes the item for good, with everything logged on it, not just Paid and Hours\. Totals drop to match\. The bots' brief files don't change\. You can't undo this\./.test(dd) && /^Delete for good$/.test((await page.locator('#cdel-go').innerText()).trim()), '1280: the delete dialog names the item, says everything logged on it goes, and that it cannot be undone');
   check(await focusIs(page, '#cdel-cancel'), '1280: Cancel has focus in the delete dialog');
   await settle(page, 400);
   await save(page, '1280-delete-confirm');
@@ -377,7 +377,7 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   check(Math.abs(sheet[0] - sheet[1]) <= 1 && sheet[2] === sheet[3], `375: the delete confirm is a bottom sheet (${sheet.join(' / ')})`);
   await page.evaluate(() => { document.getElementById('toast').hidden = true; });
   await settle(page, 400);
-  check(/This removes it and everything logged on it, not just Paid and Hours\. Totals drop to match\. You can't undo this\./.test(await page.locator('#cdel-body').innerText()), '375: the delete sheet says everything logged on the item goes');
+  check(/This removes the item for good, with everything logged on it, not just Paid and Hours\. Totals drop to match\. The bots' brief files don't change\. You can't undo this\./.test(await page.locator('#cdel-body').innerText()), '375: the delete sheet says everything logged on the item goes');
   for (const h of [812, 667]) {
     await page.setViewportSize({ width: 375, height: h });
     await settle(page, 300);
@@ -453,6 +453,83 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) {
   check(await o.page.locator('#panel [data-clear]').count() === 1, `${wd.w}: a search with no match says No prospects match, with Clear filters`);
   await save(o.page, `${wd.w}-prospects-filtered-empty`);
   await o.ctx.close();
+}
+// ---------- 2.2 nav and buttons (Frieren's spec): tab icons, the selected pill, neutral counts with the Overview dot,
+// the phone bar with More, the button boundary, the Log 2x2 with Delete… and the shared confirm ----------
+const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
+for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
+  if (th.desktopOnly && wd.w < 1024) continue;
+  const tag = `${wd.w}-${th.name}`;
+  const { ctx, page, errors } = await open(wd, th, { media: th.media });
+  await go(page, 'overview');
+  const nav = await page.evaluate(() => {
+    const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+    const bar = document.getElementById('bbar'), tabs = document.getElementById('tabs');
+    const sel = (bar && vis(bar) ? bar.querySelector('[aria-current] .bi') : tabs.querySelector('[aria-selected="true"]'));
+    const ov = document.querySelector(vis(bar) ? '#bbar [data-tab="overview"] .tab-n' : '#tab-overview .tab-n');
+    return { bar: vis(bar), tabs: vis(tabs), barItems: bar ? [...bar.children].filter(vis).length : 0, barBg: getComputedStyle(bar).backgroundColor,
+      icons: [...document.querySelectorAll(vis(bar) ? '#bbar svg.ic' : '#tabs a svg.ic')].length,
+      selBg: getComputedStyle(sel).backgroundColor, ink: getComputedStyle(document.body).color,
+      dot: getComputedStyle(ov, '::before').content, countBg: getComputedStyle(ov).backgroundColor, countLines: Math.round(ov.getBoundingClientRect().height / parseFloat(getComputedStyle(ov).lineHeight || '18')),
+      btnBorder: getComputedStyle(document.getElementById('refresh')).borderTopStyle };
+  });
+  if (wd.w < 720) {
+    check(nav.bar && !nav.tabs && nav.barItems === 5 && nav.icons >= 5, `${tag}: under 720 px the sections are a bottom bar of 4 tabs plus More, with icons (${JSON.stringify({ bar: nav.bar, tabs: nav.tabs, n: nav.barItems, icons: nav.icons })})`);
+  } else {
+    check(!nav.bar && nav.tabs && nav.icons === 8, `${tag}: from 720 px the top tabs show all 8 icons and no bottom bar`);
+    if (th.name !== 'forced') check(nav.countBg === 'rgba(0, 0, 0, 0)', `${tag}: tab counts are neutral, no fill (${nav.countBg})`);
+  }
+  if (th.name !== 'forced') check(nav.selBg === nav.ink, `${tag}: the selected tab is the ink pill (Charcoal in light, Off-White in dark): ${nav.selBg}`);
+  check(/●/.test(nav.dot), `${tag}: Overview carries the needs-you dot`);
+  check(nav.btnBorder === 'solid', `${tag}: buttons have a boundary (${nav.btnBorder})`);
+  check(await noSideways(page), `${tag}: no sideways scroll on Overview`);
+  const small0 = await smallTargets(page);
+  check(!small0.length, `${tag}: every target on Overview is at least 44x44${small0.length ? ` (${small0.join(' | ')})` : ''}`);
+  await save(page, `${tag}-nav`);
+  if (wd.w < 720) {
+    await page.locator('#more-btn').click();
+    await page.waitForSelector('#more[open]');
+    await settle(page, 300);
+    const m = await page.evaluate(() => [...document.querySelectorAll('#more a[data-tab]')].map((a) => a.textContent.trim()));
+    check(m.length === 4 && /Analytics/.test(m[0]) && /Shelf/.test(m[3]), `${tag}: More holds Analytics, Scorecards, Projects and Shelf (${m.join(', ')})`);
+    check(!(await smallTargets(page)).length, `${tag}: the More sheet's targets are at least 44x44`);
+    await save(page, `${tag}-more-sheet`);
+    await page.locator('#more a[data-tab="analytics"]').click();
+    await page.waitForFunction(() => !document.getElementById('more').open && location.hash === '#analytics');
+    check(await page.waitForFunction(() => document.getElementById('more-btn').getAttribute('aria-current') === 'page', null, { timeout: 3000 }).then(() => true, () => false), `${tag}: More is marked current while Analytics is open`);
+  }
+  // Log on a prospect: 2x2 with Delete… last, and the shared confirm
+  await go(page, 'prospects');
+  await page.locator('#panel [data-log^="prospect:"]:visible').first().click();
+  await page.waitForSelector('#log[open]');
+  await settle(page, 300);
+  const lg = await page.evaluate(() => { const g = document.querySelector('#log .tap-grid'); const kids = [...g.children]; return { cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, n: kids.length, last: kids.at(-1).textContent.trim(), lastCls: kids.at(-1).className, h: Math.min(...kids.slice(0, -1).map((k) => k.getBoundingClientRect().height)), note: document.querySelector('#log .note')?.textContent ?? '' }; });
+  check(lg.cols === 2 && lg.n === 4 && lg.last === 'Delete…' && /tap-del/.test(lg.lastCls) && lg.h >= 56, `${tag}: the Log is a 2x2 (Sent, Replied, Follow-up needed, Delete…) with 56 px tiles (${JSON.stringify(lg)})`);
+  check(/Delete is permanent\./.test(lg.note), `${tag}: the Log helper says Delete is permanent`);
+  check(await noSideways(page) && !(await smallTargets(page)).length, `${tag}: the Log sheet fits and its targets are at least 44x44`);
+  await save(page, `${tag}-log-2x2`);
+  await page.locator('#log .tap-del').click();
+  await page.waitForSelector('#cdel[open]');
+  await settle(page, 400);
+  const cf = await page.evaluate(() => ({ log: document.getElementById('log').open, go: document.getElementById('cdel-go').textContent.trim(), bg: getComputedStyle(document.getElementById('cdel-go')).backgroundColor, body: document.getElementById('cdel-body').textContent }));
+  check(!cf.log && cf.go === 'Delete for good' && /everything logged on it/.test(cf.body), `${tag}: Delete… closes the Log and opens the shared confirm ("Delete for good", everything logged on it goes)`);
+  if (th.name === 'dark') check(lum(cf.bg) > 0.8, `${tag}: in dark the confirm button is Off-White (${cf.bg})`);
+  if (th.name === 'light') check(lum(cf.bg) < 0.05, `${tag}: in light the confirm button is Charcoal (${cf.bg})`);
+  check(!(await smallTargets(page)).length, `${tag}: the confirm's targets are at least 44x44`);
+  await save(page, `${tag}-log-delete-confirm`);
+  await page.locator('#cdel-cancel').click();
+  await page.waitForFunction(() => !document.getElementById('cdel').open);
+  // a message's Log has no Delete… (the endpoint only deletes prospects and projects)
+  await go(page, 'overview');
+  await page.locator('#panel [data-log^="comm:"]:visible').first().click();
+  await page.waitForSelector('#log[open]');
+  await settle(page, 300);
+  const cm = await page.evaluate(() => ({ del: document.querySelectorAll('#log .tap-del').length, note: document.querySelector('#log .note')?.textContent ?? '' }));
+  check(cm.del === 0 && !/Delete/.test(cm.note), `${tag}: a message's Log offers no Delete… and doesn't mention it`);
+  await save(page, `${tag}-log-message`);
+  await page.keyboard.press('Escape');
+  check(!errors.length, `${tag} nav: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
+  await ctx.close();
 }
 // ---------- reduced motion: the board, the Move to sheet and the delete sheet open without animating ----------
 for (const wd of [WIDTHS[0], WIDTHS[2]]) {

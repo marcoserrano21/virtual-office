@@ -114,9 +114,9 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     ['muted on card', 'muted', 'surface'], ['muted on tint', 'muted', 'surface-2'], ['accent text', 'accent-ink', 'bg'], ['accent on card', 'accent-ink', 'surface'],
     ['button', 'bg', 'ink'], ['example banner', 'banner-ink', 'banner-bg'], ['awaiting chip', 'warn-ink', 'warn-bg'],
     ['follow-up chip', 'alert-ink', 'alert-bg'], ['approved chip', 'ok-ink', 'ok-bg'], ['sent chip', 'info-ink', 'info-bg'], ['plain chip', 'plain-ink', 'plain-bg'],
-    ['error line', 'alert-ink', 'bg'], ['selected tab', 'ink', 'tab-pill'],
+    ['error line', 'alert-ink', 'bg'], ['selected tab', 'bg', 'ink'],
     // 2.0: drawer, palette, goal dialog, charts
-    ['primary button', 'on-accent', 'accent-ink'], ['error on card', 'alert-ink', 'surface'], ['link in drawer', 'accent-ink', 'bg'],
+    ['primary button', 'on-accent', 'accent'], ['error on card', 'alert-ink', 'surface'], ['link in drawer', 'accent-ink', 'bg'],
     ['palette selected', 'ink', 'surface-2'], ['chart label', 'ink-2', 'surface'],
   ];
   for (const [theme, raw] of [['dash light', light], ['dash dark', dark], ['dash hc lt', hcLight], ['dash hc dk', hcDark]]) {
@@ -158,14 +158,15 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
         }
       }
     }
-    // Selected tab pill must be lighter than the tray (surface-2), or it reads as pressed in.
-    if (!vars['tab-pill']) throw new Error('missing --tab-pill in ' + theme);
-    const pill = parse(vars['tab-pill'], vars);
-    const tray = parse(vars['surface-2'], vars);
-    const pillOnTray = ratio(pill, tray);
-    const raised = L(pill) > L(tray);
-    if (!raised) fail++;
-    console.log(`${raised ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${'tab pill vs tray'.padEnd(19)} ${pillOnTray.toFixed(2)}:1 (${raised ? 'lighter' : 'darker than tray'})`);
+    // 2.2 (Frieren's button spec): the selected pill is the ink colour (Charcoal in light, Off-White in dark), at least 3:1
+    // against the tray; the Overview "needs you" dot (accent) also reads at 3:1 on the tray.
+    for (const [label, fgK] of [['selected pill vs tray', 'ink'], ['overview dot vs tray', 'accent']]) {
+      if (theme.includes('hc') && fgK === 'accent') continue;
+      const r = ratio(parse(vars[fgK], vars), parse(vars['surface-2'], vars));
+      const ok = r >= 3;
+      if (!ok) fail++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
+    }
   }
 }
 // 2.0: in high contrast every chart series is ink (patterns tell them apart)

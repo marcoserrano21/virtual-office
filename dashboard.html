@@ -54,7 +54,16 @@
   </header>
   <nav class="nav" aria-label="Dashboard sections">
     <div class="wrap">
-      <div id="tabs" class="tabs" role="tablist"></div>
+      <div id="tabs" class="tabs" role="tablist">
+        <a role="tab" id="tab-overview" data-tab="overview" href="#overview" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg>Overview<span class="tab-n"></span></a>
+        <a role="tab" id="tab-pipeline" data-tab="pipeline" href="#pipeline" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg>Pipeline<span class="tab-n"></span></a>
+        <a role="tab" id="tab-analytics" data-tab="analytics" href="#analytics" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-an"/></svg>Analytics<span class="tab-n"></span></a>
+        <a role="tab" id="tab-scorecards" data-tab="scorecards" href="#scorecards" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
+        <a role="tab" id="tab-prospects" data-tab="prospects" href="#prospects" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pr"/></svg>Prospects<span class="tab-n"></span></a>
+        <a role="tab" id="tab-communications" data-tab="communications" href="#communications" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg>Communications<span class="tab-n"></span></a>
+        <a role="tab" id="tab-projects" data-tab="projects" href="#projects" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pj"/></svg>Projects<span class="tab-n"></span></a>
+        <a role="tab" id="tab-shelf" data-tab="shelf" href="#shelf" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sh"/></svg>Shelf<span class="tab-n"></span></a>
+      </div>
       <label id="test-toggle" class="switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
     </div>
   </nav>
@@ -156,9 +165,32 @@
   <dialog id="cdel" class="log-sheet" role="alertdialog" aria-labelledby="cdel-title" aria-describedby="cdel-body">
     <div class="log-box">
       <h2 id="cdel-title"></h2>
-      <p id="cdel-body">This removes it and everything logged on it, not just Paid and Hours. Totals drop to match. You can't undo this.</p>
+      <p id="cdel-body">This removes the item for good, with everything logged on it, not just Paid and Hours. Totals drop to match. The bots' brief files don't change. You can't undo this.</p>
       <p id="cdel-err" class="form-err" role="alert"></p>
-      <div class="goal-actions"><button type="button" class="btn" data-close id="cdel-cancel">Cancel</button><button type="button" class="btn btn-dark" id="cdel-go"></button></div>
+      <div class="goal-actions"><button type="button" class="btn" data-close id="cdel-cancel">Cancel</button><button type="button" class="btn btn-dark" id="cdel-go">Delete for good</button></div>
+    </div>
+  </dialog>
+
+  <!-- 2.2: under 720 px the sections are a bottom bar: four tabs plus More (a sheet with the other four) -->
+  <nav id="bbar" class="bbar" aria-label="Dashboard sections, phone">
+    <a data-tab="overview" href="#overview"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg><span class="tab-n"></span></span>Overview</a>
+    <a data-tab="pipeline" href="#pipeline"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg><span class="tab-n"></span></span>Pipeline</a>
+    <a data-tab="prospects" href="#prospects"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pr"/></svg><span class="tab-n"></span></span>Prospects</a>
+    <a data-tab="communications" href="#communications"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg><span class="tab-n"></span></span>Communications</a>
+    <button type="button" id="more-btn" aria-haspopup="dialog"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></span>More</button>
+  </nav>
+  <dialog id="more" class="log-sheet" aria-labelledby="more-title">
+    <div class="log-box">
+      <header class="log-head">
+        <h2 id="more-title">More sections</h2>
+        <button type="button" class="btn icon" data-close aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="tap-grid">
+        <a class="btn" data-close data-tab="analytics" href="#analytics"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-an"/></svg>Analytics<span class="tab-n"></span></a>
+        <a class="btn" data-close data-tab="scorecards" href="#scorecards"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
+        <a class="btn" data-close data-tab="projects" href="#projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pj"/></svg>Projects<span class="tab-n"></span></a>
+        <a class="btn" data-close data-tab="shelf" href="#shelf"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sh"/></svg>Shelf<span class="tab-n"></span></a>
+      </div>
     </div>
   </dialog>
 
@@ -168,6 +200,18 @@
   <!-- 2.0: chart patterns, so series differ by shape as well as colour -->
   <svg width="0" height="0" class="sr-only" aria-hidden="true" focusable="false">
     <defs>
+      <!-- 2.2: tab and button icons, simplified from Lucide (ISC); stroke and colour come from .ic -->
+      <symbol id="i-ov" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+      <symbol id="i-pi" viewBox="0 0 24 24"><path d="M5 4v10M12 4v16M19 4v7"/></symbol>
+      <symbol id="i-an" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-4 3 3 5-6"/></symbol>
+      <symbol id="i-sc" viewBox="0 0 24 24"><path d="M8 4h8v3H8zM8 5H6v15h12V5h-2M9 13l2 2 4-4"/></symbol>
+      <symbol id="i-pr" viewBox="0 0 24 24"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></symbol>
+      <symbol id="i-co" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+      <symbol id="i-pj" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+      <symbol id="i-sh" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.5 4.5l5 15"/></symbol>
+      <symbol id="i-del" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
       <pattern id="pat-a" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-a" width="6" height="6"/></pattern>
       <pattern id="pat-b" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="p-b-bg" width="6" height="6"/><rect class="p-b" width="3" height="6"/></pattern>
       <pattern id="pat-c" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-c-bg" width="6" height="6"/><circle class="p-c" cx="3" cy="3" r="1.6"/></pattern>

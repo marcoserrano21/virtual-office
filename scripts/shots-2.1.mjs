@@ -115,7 +115,7 @@ async function unlock(page) {
 }
 async function go(page, tab) {
   await page.evaluate((t) => { location.hash = t; }, tab);
-  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`);
+  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`, { state: "attached" }); // 2.2: under 720 px the tabs are the bottom bar
   await settle(page);
 }
 async function openLog(page, key) {

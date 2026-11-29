@@ -157,7 +157,6 @@ export function initBoard(ctx: BoardCtx) {
     ctx.closeDrawer();
     delKey = key; delName = nameOf(f.row); delId = newClientId();
     $('cdel-title').textContent = `Delete ${delName}?`;
-    $('cdel-go').textContent = `Delete ${delName}`;
     $('cdel-err').textContent = '';
     del.showModal();
     $('cdel-cancel').focus();

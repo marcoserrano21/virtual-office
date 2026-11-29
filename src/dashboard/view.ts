@@ -142,11 +142,11 @@ export function noData(): string {
 }
 
 /** Counts shown in the tab bar. Needs you on Overview, row counts elsewhere. */
-export function tabCounts(s: DashboardSnapshot | null, showTest: boolean, st?: ViewState): Partial<Record<TabId, { n: number; tone?: 'warn' }>> {
+export function tabCounts(s: DashboardSnapshot | null, showTest: boolean, st?: ViewState): Partial<Record<TabId, { n: number }>> {
   if (!s) return {};
   const needs = needsYou(visible(s.communications, showTest)).length + needsCount(st?.res?.sync, st?.board ?? null);
   return {
-    overview: needs ? { n: needs, tone: 'warn' } : undefined,
+    overview: needs ? { n: needs } : undefined,
     pipeline: { n: visible(s.prospects, showTest).filter((p) => p.status !== 'Dropped' && p.status !== 'Not a fit').length },
     shelf: { n: visible(s.shelf ?? [], showTest).length },
     prospects: { n: visible(s.prospects, showTest).length },
