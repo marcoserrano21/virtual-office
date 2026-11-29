@@ -1,6 +1,6 @@
 # 0004: Dashboard 2.0 (step-up, clickable work, ops layout, goal, shelf)
 
-Status: built on branch `feature/2.0-dashboard`, not merged and not deployed. Date: Nov 22, 2026 (approved Nov 16, 2026).
+Status: merged (PR #9, `89806f6`) and deployed Nov 24, 2026, 5:59 PM ET (Cloudflare version `fd703224-f320-40cd-8f62-771e60ce4f4a`); superseded in production by 2.1.0 and 2.2.0. Date: Nov 22, 2026 (approved Nov 16, 2026).
 
 ## Context
 Marco asked for one private desk for everything Serrano Signal does: a dashboard only he can open, cards that open the actual message, proposal or research, a layout that reads like a serious ops console, charts where they help, and a goal he can edit. He approved all five phases of the plan (`/workspace/audit/dashboard-2.0-plan/PLAN.md`, outside the repo) and asked that every risk and unknown be closed. Budget $0, so no paid services, no new accounts and no chart or UI library.
