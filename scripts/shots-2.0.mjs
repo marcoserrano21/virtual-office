@@ -166,15 +166,28 @@ for (const v of VIEWS) {
     await page.keyboard.press(v.name === 'desktop' ? 'Control+k' : 'Control+k');
     await page.waitForSelector('#palette[open]');
     check(await page.evaluate(() => document.activeElement?.id === 'palette-q'), `${tag}: Ctrl K opens the palette with focus in the search`);
-    await page.keyboard.type(full ? 'goal' : 'go to');
+    // 2.2 (cut 2, Marco's pick for the 40 kB budget): the palette searches items only; the commands are gone
+    await page.keyboard.type('bakery');
+    await settle(page);
+    const palText = await page.locator('#palette-list').innerText();
+    check(/Sample Street Bakery/.test(palText), `${tag}: the palette finds an item by name`);
+    await page.fill('#palette-q', 'goal');
+    await settle(page);
+    check(!/Edit the revenue goal|Go to|Theme:/.test(await page.locator('#palette-list').innerText()), `${tag}: the palette has no commands (2.2 cut 2)`);
+    await page.fill('#palette-q', 'bakery');
     await settle(page);
     await save(page, `${tag}-6-palette`);
 
     if (full) {
-      // the goal editor, from the palette
-      await page.keyboard.press('Enter');
+      // the goal editor, from the overview's Edit goal (2.2: no longer a palette command)
+      await page.keyboard.press('Escape');
+      await closed(page, 'palette');
+      await page.evaluate(() => { location.hash = 'overview'; });
+      await page.waitForSelector('#panel .goal-note');
+      await page.locator('#panel .goal-note [data-goal-edit]').click();
       await page.waitForSelector('#goal[open]');
-      check(await page.evaluate(() => document.activeElement?.id === 'goal-amount'), `${tag}: Enter on "Edit the revenue goal" opens the goal editor`);
+      check(await page.evaluate(() => document.activeElement?.id === 'goal-amount'), `${tag}: Edit goal opens the goal editor with focus on the amount`);
+      check(await page.locator('#goal .goal-log, #goal-log').count() === 0, `${tag}: the goal editor has no change list (2.2 cut 2)`);
       await page.fill('#goal-amount', 'lots');
       await page.click('#goal-form button[type=submit]');
       check(/whole dollar/.test(await page.locator('#goal-err').innerText()) && await page.getAttribute('#goal-amount', 'aria-invalid') === 'true', `${tag}: a bad amount shows an error and nothing is saved`);

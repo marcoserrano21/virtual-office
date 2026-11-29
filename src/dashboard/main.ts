@@ -205,15 +205,7 @@ let palItems: Cmd[] = [];
 let palIdx = 0;
 let palOpener: HTMLElement | null = null;
 function commands(): Cmd[] {
-  const out: Cmd[] = TABS.map((t) => ({ id: `go-${t.id}`, label: `Go to ${t.label}`, hint: 'Tab', hay: `go ${t.label} tab`, run: () => { location.hash = t.id; } }));
-  out.push(
-    { id: 'goal', label: 'Edit the revenue goal', hint: 'Goal', hay: 'edit revenue goal target stretch money', run: () => openGoal() },
-    { id: 'frule', label: 'Edit the follow-up rule', hint: 'Follow-up', hay: 'edit follow-up followup reminder rule days', run: () => openFrule() },
-    { id: 'refresh', label: 'Refresh the data', hint: 'Command', hay: 'refresh reload sync', run: () => void load() },
-    { id: 'test', label: st.showTest ? 'Hide test rows' : 'Show test rows', hint: 'Command', hay: 'test rows simulation show hide', run: () => setShowTest(!st.showTest) },
-    ...(['auto', 'light', 'dark'] as Theme[]).map((t) => ({ id: `theme-${t}`, label: `Theme: ${t[0].toUpperCase()}${t.slice(1)}`, hint: 'Display', hay: `theme ${t} dark light mode`, run: () => setTheme(t) })),
-    { id: 'lock', label: 'Lock the dashboard', hint: 'Account', hay: 'lock dashboard sign out', run: () => (document.querySelector<HTMLFormElement>('form[action="/dashboard/lock"]'))?.submit() },
-  );
+  const out: Cmd[] = [];
   const s = eff();
   if (!s) return out;
   const vis = <T extends { test: boolean }>(xs: T[]) => (st.showTest ? xs : xs.filter((x) => !x.test));
@@ -229,7 +221,7 @@ function palRender() {
   const q = palQ.value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const all = commands();
-  palItems = (words.length ? all.filter((c) => words.every((w) => c.hay.toLowerCase().includes(w))) : all.filter((c) => !c.id.includes(':'))).slice(0, 40);
+  palItems = all.filter((c) => words.every((w) => c.hay.toLowerCase().includes(w))).slice(0, 40);
   palIdx = Math.min(palIdx, Math.max(0, palItems.length - 1));
   palList.innerHTML = palItems.length
     ? palItems.map((c, i) => `<li role="option" id="pal-${i}" aria-selected="${i === palIdx}" data-i="${i}"><span class="pal-label">${esc(c.label)}</span><span class="pal-hint">${esc(c.hint)}</span></li>`).join('')
@@ -289,18 +281,6 @@ function openGoal() {
   $('goal-err').textContent = '';
   goalDlg.showModal();
   $<HTMLInputElement>('goal-amount').focus();
-  void changeLog('goal', '/api/dashboard/goal', (c: GoalChange) => `$${esc(c.amount.toLocaleString('en-US'))} by ${esc(fmtDay(c.date))}`, '');
-}
-/** The goal's and the follow-up rule's change logs (newest first). */
-async function changeLog<T extends { at: number }>(id: string, url: string, row: (c: T) => string, dflt: string) {
-  const ul = $(`${id}-log`);
-  ul.innerHTML = '<li class="note">Loading…</li>';
-  try {
-    const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
-    if (!r.ok) throw new Error();
-    const { changes } = (await r.json()) as { changes: T[] };
-    ul.innerHTML = changes.length ? changes.map((c) => `<li>${row(c)} <span class="note">set ${esc(fmtTime(c.at))}</span></li>`).join('') : `<li class="note">No changes yet. It is still the default${dflt}.</li>`;
-  } catch { ul.innerHTML = '<li class="note">Could not load the change log.</li>'; }
 }
 // every dialog: Close buttons and the backdrop close it (each dialog's close event puts focus back)
 document.addEventListener('click', (e) => {
@@ -525,7 +505,6 @@ function openFrule() {
   $('frule-err').textContent = '';
   fruleDlg.showModal();
   $<HTMLInputElement>('frule-days').focus();
-  void changeLog('frule', '/api/dashboard/followup-rule', (c: { days: number; at: number }) => `${esc(c.days)} business ${c.days === 1 ? 'day' : 'days'}`, ' (5)');
 }
 fruleDlg.addEventListener('close', () => {
   const o = fruleOpener;
