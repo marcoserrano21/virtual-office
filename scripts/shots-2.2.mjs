@@ -309,7 +309,7 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.locator('#cmenu [data-cm="delete"]').click();
   await page.waitForSelector('#cdel[open]');
   const dd = await page.locator('#cdel').innerText();
-  check(/Delete Sample Yoga Loft\?/.test(dd) && /This removes it for good, with any Paid and Hours logged on it, and the totals drop to match\. You can't undo this\./.test(dd) && /Delete Sample Yoga Loft/.test(await page.locator('#cdel-go').innerText()), '1280: the delete dialog names the item and says it cannot be undone');
+  check(/Delete Sample Yoga Loft\?/.test(dd) && /This removes it and everything logged on it, not just Paid and Hours\. Totals drop to match\. You can't undo this\./.test(dd) && /Delete Sample Yoga Loft/.test(await page.locator('#cdel-go').innerText()), '1280: the delete dialog names the item, says everything logged on it goes, and that it cannot be undone');
   check(await focusIs(page, '#cdel-cancel'), '1280: Cancel has focus in the delete dialog');
   await settle(page, 400);
   await save(page, '1280-delete-confirm');
@@ -372,6 +372,7 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   check(Math.abs(sheet[0] - sheet[1]) <= 1 && sheet[2] === sheet[3], `375: the delete confirm is a bottom sheet (${sheet.join(' / ')})`);
   await page.evaluate(() => { document.getElementById('toast').hidden = true; });
   await settle(page, 400);
+  check(/This removes it and everything logged on it, not just Paid and Hours\. Totals drop to match\. You can't undo this\./.test(await page.locator('#cdel-body').innerText()), '375: the delete sheet says everything logged on the item goes');
   await save(page, '375-delete-confirm');
   await page.locator('#cdel-cancel').click();
   check(!errors.length, `375 board: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
