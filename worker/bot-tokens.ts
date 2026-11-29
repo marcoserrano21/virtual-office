@@ -47,9 +47,17 @@ export async function identifyBearer(header: string | null, shared: string | und
  * With no owner in the roster (renamed or removed), only the shared token reads it.
  */
 export function canReadFollowups(who: Bearer, ownerBotId: string | null): 'ok' | 'unauthorized' | 'forbidden' {
+  return canReadAs(who, [ownerBotId]);
+}
+/**
+ * 2.2: the same rule for any bearer read with named owners (GET /api/board-changes: Yor and
+ * Kurapika). A null owner (renamed or removed from the roster) never matches, so the Worker still
+ * loads and only the shared token reads.
+ */
+export function canReadAs(who: Bearer, ownerBotIds: readonly (string | null)[]): 'ok' | 'unauthorized' | 'forbidden' {
   if (!who) return 'unauthorized';
   if (who.kind === 'shared') return 'ok';
-  return ownerBotId !== null && who.botId === ownerBotId ? 'ok' : 'forbidden';
+  return ownerBotIds.some((id) => id !== null && id === who.botId) ? 'ok' : 'forbidden';
 }
 /** The follow-up owner's bot id from the roster, or null when nobody has that key (never throws). */
 export const ownerBotIdOf = (team: readonly { key: string; botId: string }[], key: string): string | null => team.find((m) => m.key === key)?.botId ?? null;

@@ -7,6 +7,16 @@
 //   node scripts/sync-dashboard.mjs --out /tmp/snap.json # write it to a file (keep it out of the repo)
 //   node scripts/sync-dashboard.mjs --post               # POST to OFFICE_URL /api/dashboard
 //   node scripts/sync-dashboard.mjs --fixture --post     # post the labeled example fixture instead
+//   node scripts/sync-dashboard.mjs --if-changed         # 2.2: post only if the data changed AND Marco said OK
+//
+// 2.2 auto-sync (--if-changed, what the bots run after writing a brief): the snapshot is hashed
+// (generatedAt aside) and checked against the office. Unchanged: the check is recorded (so quiet days
+// don't look stale) and nothing is posted. Changed: the office opens one "Data changed, OK to sync?"
+// item in Needs you, and the script HOLDS. It posts only after Marco taps OK there (a later run sees
+// it). OFFICE_SYNC_UNATTENDED=1 in the env file would skip the ask; it is OFF by default and stays
+// off (Marco, Nov 28: "auto-sync should ask me before each post"). A run that would drop data
+// (src/sync-guard.ts) never posts until Marco confirms that exact drop, in any mode; the office
+// answers 409 otherwise. --ask-as <botId> also pushes a waiting status line for /api/waiting.
 //
 // Flags: --briefs <dir> (default /workspace/briefs), --scorecards <dir> (default <briefs>/scorecards),
 // --strategy <dir> (default /workspace/strategy; 2.0, the freelancer shelf), --no-bodies (rows only),
@@ -20,6 +30,7 @@ import { join, relative, resolve } from 'node:path';
 import { buildSnapshot } from './lib/dashboard-parse.mjs';
 import { buildDetail } from './lib/dashboard-bodies.mjs';
 import { parseIngest, summarize, DASHBOARD_MAX_BYTES } from '../src/dashboard-model.ts';
+import { countsOf, snapshotHash, tripText } from '../src/sync-guard.ts';
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -102,14 +113,16 @@ async function main() {
     writeFileSync(abs, JSON.stringify(checked.value, null, 2));
     console.log(`wrote ${abs}`);
   }
-  if (!flag('--post')) return;
+  if (!flag('--post') && !flag('--if-changed')) return;
 
   let url, token;
+  // OFFICE_SYNC_UNATTENDED (default OFF) is read from the env, or the env file for real syncs.
+  // Local test runs (--local-dev-vars) never read the env file, so they can't pick up the live URL.
   if (flag('--local-dev-vars')) {
     url = process.env.OFFICE_URL || 'http://127.0.0.1:8797';
     token = readFileSync(new URL('../.dev.vars', import.meta.url), 'utf8').match(/^STATUS_TOKEN\s*=\s*"?([^"\n]+)"?/m)?.[1];
   } else {
-    if (!process.env.OFFICE_URL || !process.env.OFFICE_STATUS_TOKEN) loadEnvFile();
+    loadEnvFile();
     url = process.env.OFFICE_URL; token = process.env.OFFICE_STATUS_TOKEN;
   }
   if (!url || !token) { console.error('OFFICE_URL and OFFICE_STATUS_TOKEN must be set'); process.exit(1); }
@@ -118,13 +131,19 @@ async function main() {
     console.error(`refusing to post to ${host} without --remote (local tests only talk to localhost)`);
     process.exit(1);
   }
-  const send = (body) => fetch(new URL('/api/dashboard', url), {
+  const send = (body, headers = {}) => fetch(new URL('/api/dashboard', url), {
     method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });
-  let res = await send(checked.value);
+  let confirm = null;
+  if (flag('--if-changed')) {
+    const r = await decideIfChanged(url, token, v, ing.value.bodies, host);
+    if (!r.post) return;
+    confirm = r.confirm;
+  }
+  let res = await send(checked.value, confirm ? { 'x-sync-confirm': confirm } : {});
   let text = await res.text();
   // 2.0: a 1.8.x office (before the 2.0 deploy) only takes a version 1 snapshot under 256 KB.
   // Then send the same rows as version 1, without texts or the shelf, so the weekly sync
@@ -135,8 +154,50 @@ async function main() {
     res = await send(v1);
     text = await res.text();
   }
+  if (res.status === 409 && /shrink_guard/.test(text)) {
+    console.error(`held by the drop guard: ${JSON.parse(text).detail}`);
+    process.exit(3);
+  }
   if (!res.ok) { console.error(`dashboard push failed, status ${res.status}: ${text.slice(0, 200)}`); process.exit(1); }
   console.log(`posted to ${host}: ${text.slice(0, 200)}`);
+}
+
+/** 2.2: true when the office-side flag file or env turns unattended posting on. Default OFF. */
+export const unattended = (env = process.env) => env.OFFICE_SYNC_UNATTENDED === '1';
+
+/**
+ * 2.2: the --if-changed decision. Returns { post, confirm }. Pure apart from the one check request,
+ * so scripts/test-sync-guard.mjs drives it with a fake answer.
+ */
+export function decide(answer, isUnattended, localTrips = []) {
+  if (!answer.changed) return { post: false, why: 'unchanged since the last post (check recorded, nothing posted)' };
+  const trips = answer.trips?.length ? answer.trips : localTrips;
+  if (trips.length) {
+    if (answer.tripConfirmed) return { post: true, confirm: answer.confirm, why: `Marco confirmed the drop (${tripText(trips)})` };
+    return { post: false, held: 'guard', why: `held: this sync drops ${tripText(trips)}. Marco confirms or refuses it in Needs you.`, trips };
+  }
+  if (answer.ask?.decision === 'ok') return { post: true, confirm: null, why: `Marco said OK (ask #${answer.ask.id})` };
+  if (answer.ask?.decision === 'no') return { post: false, held: 'declined', why: `Marco said not now (ask #${answer.ask.id}); a new change asks again` };
+  if (isUnattended) return { post: true, confirm: null, why: 'OFFICE_SYNC_UNATTENDED=1 (no shrink)' };
+  return { post: false, held: 'ask', why: `held: waiting for Marco's OK in Needs you (ask #${answer.ask?.id})` };
+}
+
+async function decideIfChanged(url, token, v, bodies, host) {
+  const counts = countsOf(v);
+  const hash = await snapshotHash(v, bodies);
+  const r = await fetch(new URL('/api/dashboard/check', url), { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ hash, counts }), signal: AbortSignal.timeout(15000) });
+  if (r.status === 404) { console.error(`${host} has no /api/dashboard/check yet (an office before 2.2.0); not posting`); process.exit(1); }
+  if (!r.ok) { console.error(`sync check failed, status ${r.status}`); process.exit(1); }
+  const answer = await r.json();
+  const d = decide(answer, unattended());
+  console.log(d.why);
+  const askAs = opt('--ask-as', null);
+  if (d.held && d.held !== 'declined' && askAs) {
+    const line = d.held === 'guard' ? `Sync held: ${tripText(d.trips)}`.slice(0, 60) : 'Dashboard data changed. OK to sync?';
+    const s = await fetch(new URL('/api/status', url), { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ botId: askAs, state: 'waiting', line }), signal: AbortSignal.timeout(15000) });
+    console.log(s.ok ? `pushed a waiting line as ${askAs}` : `waiting line not pushed (status ${s.status})`);
+  }
+  return d;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });

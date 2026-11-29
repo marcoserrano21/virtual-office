@@ -83,7 +83,33 @@ export function parseProspectBrief(file, text) {
   if (!m) return [];
   const st = statusLines(text).map((l) => l.toLowerCase()).join(' ');
   const status = /\bdropped\b|\bskip(ped)?\b/.test(st) ? 'Dropped' : /internal review|awaiting internal/.test(st) ? 'In review' : 'Recommended';
-  return [{ name: m[1].trim(), area: m[2]?.trim() ?? null, status, found: dateOf(file), by: byOf(text), confidence: confidenceOf(text), note: null, test: isTest(file, text), source: file.split('/').pop() }];
+  const check = briefCheckOf(text);
+  return [{ name: m[1].trim(), area: m[2]?.trim() ?? null, status, found: dateOf(file), by: byOf(text), confidence: confidenceOf(text), note: null, test: isTest(file, text), source: file.split('/').pop(), ...(check ? { check } : {}) }];
+}
+
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+/**
+ * 2.2: the brief's browser-check line, as scripts/verify-links.mjs prints it:
+ *   "Checked in a browser: yes, Nov 28, 2026, 390 and 1280 px, 14 visible CTAs, 0 broken"
+ *   "Checked in a browser: could not check, Nov 28, 2026 (bot wall)"
+ * A brief that says something is broken (a broken link, a dead link, a 404) without a passing
+ * line is an "unverified" claim, and the dashboard flags it. No line and no claim: null.
+ */
+export function briefCheckOf(text) {
+  const line = /^.*checked in a browser:\s*(yes|no|could not check)\b(.*)$/im.exec(text);
+  const rest = line ? text.replace(line[0], '') : text;
+  const claim = /\bbroken\b|\bdead links?\b|\b404\b/i.test(rest);
+  let on = null;
+  if (line) {
+    const iso = /(\d{4}-\d{2}-\d{2})/.exec(line[2]);
+    const us = /\b([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}), (\d{4})/.exec(line[2]);
+    on = iso ? iso[1] : us && MONTHS[us[1].toLowerCase()] ? `${us[3]}-${String(MONTHS[us[1].toLowerCase()]).padStart(2, '0')}-${us[2].padStart(2, '0')}` : null;
+  }
+  const num = (re) => { const m = line ? re.exec(line[2]) : null; return m ? Number(m[1]) : null; };
+  const state = line?.[1].toLowerCase() === 'yes' ? 'checked' : line?.[1].toLowerCase() === 'could not check' ? 'blocked' : null;
+  if (state === 'checked') return { state, on, ctas: num(/(\d+)\s+visible/i), broken: num(/(\d+)\s+broken/i) };
+  if (claim) return { state: 'unverified', on, ctas: null, broken: null };
+  return state ? { state, on, ctas: null, broken: null } : null;
 }
 
 /** "## Prospect N: Name (what and where)" sections of a weekly prospect brief. */
@@ -152,6 +178,7 @@ export function mergeProspects(rows) {
       note: cur.note ?? r.note ?? null,
       found: [cur.found, r.found].filter(Boolean).sort()[0] ?? null,
       source: cur.source ?? r.source ?? null,
+      ...((cur.check ?? r.check) ? { check: cur.check ?? r.check } : {}),
       test: cur.test || !!r.test,
       status,
     });
