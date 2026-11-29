@@ -8,8 +8,9 @@ import { isStale, GUARD_KINDS } from '../sync-guard';
 import { badge, countBy, esc, filterChips, fmtDay, fmtMoney, fmtTime, itemHref, visible, PROJECT_TONE, PROSPECT_TONE, type Tone } from './view';
 import { logButton, statusBadge } from './taps-view';
 
-const PT: Record<string, Tone> = { ...PROSPECT_TONE, ...PROJECT_TONE };
-export const stageChip = (s: string) => badge(s, PT[s] ?? 'plain');
+// read at call time: view.ts and this file import each other
+const tone = (s: string): Tone => PROSPECT_TONE[s] ?? PROJECT_TONE[s] ?? 'plain';
+export const stageChip = (s: string) => badge(s, tone(s));
 
 /** "Brief checked" / "Unverified claim" / "Could not check": words plus tone, never colour alone. */
 export function checkChip(p: Prospect): string {
@@ -73,7 +74,7 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
   const head = `<div class="psearch"><label class="field search"><span>Search</span><input id="q" type="search" value="${esc(query)}" placeholder="Name, area or note" autocomplete="off" /></label>${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div>`;
   const pcard = (p: Prospect) => {
     const key = `prospect:${p.id}`;
-    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${statusBadge(p.status, PT[p.status], p.logged, p.fileStatus)}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? '—')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? '—')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></li>`;
+    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${statusBadge(p.status, tone(p.status), p.logged, p.fileStatus)}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? '—')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? '—')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></li>`;
   };
   const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length

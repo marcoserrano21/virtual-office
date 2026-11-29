@@ -1,6 +1,7 @@
 // 2.0 dashboard unit tests: v2 ingest and bodies, the goal parser, the charts (unknown is a
 // gap, never 0; the trend's one-week empty state), the drawer's safe renderer, item info,
 // the new tabs, and the bodies builder on the fixture briefs.
+import { applyCards } from '../src/board.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -164,11 +165,14 @@ t('hours show only when a scorecard records them', () => {
   const withHours = { ...exs, scorecards: exs.scorecards.map((c, i) => (i ? c : { ...c, hours: { used: 12, planned: null, max: null } })) };
   assert.match(kpis(withHours, st), /Hours this week.*12 h.*Plan 24, max 30/s);
 });
-t('pipeline kanban: a column per stage, a scrollable region, cards open the drawer', () => {
-  const html = pipeline(exs, st);
-  assert.match(html, /class="kanban" role="region" aria-labelledby="board-h" tabindex="0"/);
-  assert.equal((html.match(/class="kcol"/g) ?? []).length >= 5, true);
+t('pipeline board (2.2 replaces the read-only kanban): 4 prospect columns, 3 project columns, cards open the drawer', () => {
+  const html = pipeline(exs, { ...st, board: applyCards(exs, []) });
+  assert.equal((html.match(/class="kcol[ "]/g) ?? []).length, 4);
+  assert.match(html, /To review[\s\S]*Recommended[\s\S]*Reaching out[\s\S]*Closed/);
   assert.match(html, /data-item="prospect:example-river-florist"/);
+  assert.match(html, /data-card-menu="prospect:example-river-florist"/);
+  const projects = pipeline(exs, { ...st, board: applyCards(exs, []), boardKind: 'project' });
+  assert.equal((projects.match(/class="kcol[ "]/g) ?? []).length, 3);
 });
 t('shelf: read-only files by group, notes on this device only, no invoices', () => {
   const html = shelf(exs, { ...st, tab: 'shelf' });
