@@ -2,27 +2,26 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 24, 2026, 7:30 PM ET.
+Updated Nov 28, 2026, 9:17 PM ET.
 
 ## Live vs candidate
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **2.0.0** | master `89806f6` (merge of PR #9), Cloudflare version `fd703224-f320-40cd-8f62-771e60ce4f4a` | Deployed Nov 24, 2026, 5:59 PM ET. Previous version `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1). |
-| **Candidate** | **2.1.0** | branch `feature/2.1-one-tap-logging`, one PR to master | **Not merged, not deployed.** Needs Marco's OK for both. |
+| **Production (live)** | **2.1.0** | master `bd2d241` (merge of PR #10), Cloudflare version `a9224265-9d82-46d5-860c-7a14cde45b0f` | Deployed Nov 25, 2026, 2:23 PM ET. Previous version `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0). |
 
-2.1.0 is the candidate, not live. Everything this doc marks "2.1" (one-tap logging, undo, the merge with the files, Follow-up due, `GET /api/followups`, the editable follow-up rule) exists only on the branch until Marco approves a merge and a deploy. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.0.0.
+There is no open candidate. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.1.0. Master later gained docs-only PR #11 (`7d027f8`, Nov 25, 7:43 PM ET), which does not change the running Worker.
 
-### What is live (1.8.1)
+### What is live (2.1.0)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
 - 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
 - Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
 - 1.8.0 (live since Nov 16, 5:53 PM ET): personal space for walkers, handoffs that arrive, ambient strolls, Yor at the front desk, the logo mark and favicons, the boot split, and `/dashboard` (Needs you, scorecards, prospects, communications, projects) with real synced data.
 - 1.8.1 (live since Nov 16, 7:27 PM ET): no accent or card borders on the dashboard; form fields keep a 3:1 border; the selected tab is a filled pill on desktop and phone.
 - Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
-- Production dashboard data: synced Nov 16, 5:56 PM ET (1 scorecard, 9 prospects, 5 communications, 1 project; test rows hidden by default). Nothing syncs it on a schedule yet.
+- Production dashboard data: synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files; test rows hidden by default). Nothing syncs it on a schedule yet.
 
-### What 2.1.0 adds (candidate)
+### What 2.1.0 added (live since Nov 25, 2026, 2:23 PM ET)
 See "Dashboard 2.1" below, the 2.1.0 entry in CHANGELOG, and [decisions/0005](decisions/0005-one-tap-logging.md). In short: a Log button on every message, prospect and project row (and in Needs you) records Sent, Replied, Follow-up needed, Hours or Paid in the Durable Object with the time; a 10 s Undo toast plus Undo any time in the item's log; the funnel, KPIs and revenue chart blend the taps with the synced files and say which numbers you logged; a Follow-up due list after Needs you (default 5 business days, editable); and a read-only `GET /api/followups` for a bot to draft follow-ups for Marco to approve. Nothing sends anything.
 
 ### What 2.0.0 added (live since Nov 24, 5:59 PM ET)
@@ -72,7 +71,7 @@ See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [dec
 | `POST /api/dashboard/tap` | Session + step-up (2.1) | Logs one tap `{ key, kind, hours?, week?, amount?, date?, clientId? }`; a repeat `clientId` returns the first tap (`duplicate: true`) only when the item, kind and values match (Snooze: item and kind); any other tap with that id is 409: kinds `sent`, `replied`, `followup`, `done`, `snooze` (3 days, the server sets the date), `hours` (0.25 to 80 in quarter hours, a Monday week up to 8 back), `paid` (whole dollars 1 to 1,000,000, a date from the same day a year earlier to today ET, Feb 29 back to Feb 28). Same-origin with an Origin header, JSON under 2 KB; 403 other origin, 415 not JSON, 400 bad values, 404 not in the snapshot, 429 over 30 a minute (checked first). Returns the tap with the item's title. |
 | `POST /api/dashboard/tap/<id>/undo` | Session + step-up (2.1) | Marks a tap undone (`undone_at`); nothing is deleted. Same checks and the same 30 a minute; 404 unknown id. |
 | `GET/PUT /api/dashboard/followup-rule` | Session + step-up (2.1) | The follow-up rule `{ businessDays }`, default 5. PUT: 1 to 30 whole days, same-origin JSON, 20 a minute. |
-| `GET /api/followups` | Bearer only: the shared token or Yor's own token; other bot tokens 403. If Yor leaves the roster, the shared token only (2.1) | What is due: `{ now, rule, owner, note, due: [{ key, kind, title, who, reason, sentDay, dueDay, daysOverdue }] }`. No bodies, no test rows, `private, no-store`. GET only (405 otherwise); the page session is refused; 429 over 6 a minute. For the 9 AM reminder routine Marco will set up himself. |
+| `GET /api/followups` | Bearer only: the shared token or Yor's own token; other bot tokens 403. If Yor leaves the roster, the shared token only (2.1) | What is due: `{ now, rule, owner, note, due: [{ key, kind, title, who, reason, sentDay, dueDay, daysOverdue }] }`. No bodies, no test rows, `private, no-store`. GET only (405 otherwise); the page session is refused; 429 over 6 a minute. Read by the 9 AM weekday follow-up reminder routine. |
 | `GET/PUT /api/dashboard/goal` | Session + step-up (2.0) | The revenue goal and its last 20 changes. PUT: same-origin with an Origin header, JSON `{ amount, date }`, whole dollars 1 to 1,000,000, a real date 2000 to 2100; 403 other origin, 415 not JSON, 400 bad values, 429 over 20 a minute. Bot tokens can't set it. |
 
 `/api/state` and `/api/waiting` are GET only (405 with `Allow: GET` otherwise).
@@ -153,7 +152,7 @@ Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With 
 - **Scorecards, Prospects, Communications, Projects** tabs. Communications use exactly the five statuses: Draft prepared, Awaiting Marco's approval, Approved, Sent, Follow-up required. Statuses are always words plus a shape, never color only.
 - Phone first: segmented sticky tab bar, cards with a label per field. From 720 px: the same filled selected-tab pill as on a phone (no colored underline) and real tables with sticky headers. Surfaces have no accent bars, card borders or shadows; hierarchy comes from spacing, type weight and background tone. Inputs and selects keep a 1px border at 3:1 or better (WCAG 1.4.11); cards stay borderless. Neutral hairlines stay between list and table rows. Light, dark and auto themes; high contrast (`prefers-contrast: more`, 7:1) and forced colors keep plain neutral separators for legibility; reduced motion; full keyboard use (`:focus-visible` outline-offset ring). Times in ET; refreshes every minute while visible. Colors and field borders are checked by `npm run test:contrast`.
 
-### Dashboard 2.0 (candidate, branch only)
+### Dashboard 2.0 (live since Nov 24, 2026, 5:59 PM ET)
 - **Lock:** the office cookie alone sends `/dashboard` to `/dashboard/unlock`. Type the password (and a code, if TOTP is on) and it stays unlocked for 8 hours on that browser. The ... menu has Lock the dashboard, Sign out on this device, and Log out everywhere.
 - **Tabs:** Overview, Pipeline (kanban), Analytics (charts), Scorecards, Prospects, Communications, Projects, Shelf. Ctrl K / Cmd K or `/` opens search and commands.
 - **Overview:** Needs you first, then the KPI strip (revenue collected vs the stretch goal, prospects in play, waiting on you, open work, and hours only when the scorecard records them), the revenue and pipeline charts, and the weekly funnel (bars are running totals; hatched or `?` means the scorecard says unknown).
@@ -163,12 +162,12 @@ Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With 
 - **Shelf:** read-only cards for `/workspace/strategy/*.md` and the briefs, grouped (Pitch and pricing, Proposals and scope, Payments, Scorecards, Prospect briefs, Other), each opening in the drawer. Notes and a checklist saved in this browser only (`localStorage` key `dash-notes-v1`), never synced or sent.
 - **Weight:** the dashboard bundle is about 30.8 kB gzip in 2.1 (23 kB in 2.0) (budget 40 kB) and never loads three.js; the office bundle has no dashboard code (`npm run test:bundle`).
 
-### Dashboard 2.1 (candidate, branch only)
+### Dashboard 2.1 (live since Nov 25, 2026, 2:23 PM ET)
 - **Log.** Messages and prospects offer Sent, Replied, Follow-up needed. Proposals offer Sent, Replied, Paid. Other projects offer Hours and Paid. A bottom sheet on phones, a centered dialog from 720 px; 52 px tap buttons. The row then shows one status chip (the winner) with a visible "logged by you", and "File: ..." when the file says something else. The page says "Follow-up needed" everywhere; files keep "Follow-up required".
 - **Merge** (`src/dashboard-taps.ts`, pure, shared by the Worker and the page): the file status is the start, the tap wins unless the file was updated on a later day and says something further along (Sent, then Follow-up, then Replied). Hours and Paid only add. Taps on items a later sync drops show under "Logged, not in files".
 - **Funnel blend:** before the first week with taps for a stage the scorecards stand as written; from then on a week with taps counts the taps and any other week counts the scorecard, never both. Marked "Logged by you", or "Logged by you. Earlier weeks unknown." when an unknown is in the chain; the scorecard history marks those weeks too. The first Paid per client counts toward Clients acquired.
-- **Follow-up due:** your latest Sent with no Replied or Done after it, once the rule's business days have passed; Follow-up needed is due at once. Replied, Snooze 3 days, Done. "Yor drafts the follow-up for you to approve. Nothing is sent from here." The 9 AM reminder routine is not built; Marco sets it up after the merge.
-- **Lanes:** Kurapika owns prospect briefs only; Yor keeps outreach drafts, follow-ups and client replies. The office roster's lanes are unchanged.
+- **Follow-up due:** your latest Sent with no Replied or Done after it, once the rule's business days have passed; Follow-up needed is due at once. Replied, Snooze 3 days, Done. "Yor drafts the follow-up for you to approve. Nothing is sent from here." A 9 AM weekday follow-up reminder routine reads `GET /api/followups`.
+- **Lanes:** Kurapika is the only prospect lane; Yor keeps outreach drafts, follow-ups and client replies; Jin-Woo does weekly automation and template briefs only. The office roster in `src/team.ts` is unchanged.
 
 ### Rules
 - **No invented data.** Every row comes from a file a bot wrote. Missing numbers show as unknown, never 0. With nothing synced the page says "No dashboard data yet". Example rows appear only when the snapshot is flagged `example`, with an **Example data** banner on every tab.
@@ -206,7 +205,7 @@ node scripts/sync-dashboard.mjs --fixture --post --local-dev-vars   # fictional 
 node scripts/sync-dashboard.mjs --post --remote # production: needs Marco's OK the first time
 ```
 - Reads `OFFICE_URL` / `OFFICE_STATUS_TOKEN` like the status scripts and never prints the token. `--post` alone only talks to localhost; anything else needs `--remote`. `--local-dev-vars` uses the throwaway token in `.dev.vars`. `--briefs` and `--scorecards` change the folders (defaults `/workspace/briefs`, `/workspace/briefs/scorecards`).
-- Nothing runs it on a schedule yet. Production was first synced Nov 16, 5:56 PM ET.
+- Nothing runs it on a schedule yet. Production was first synced Nov 16, 5:56 PM ET, and last synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files).
 - 2.0: it also reads `/workspace/strategy` for the shelf (`--strategy <dir>`), and `--no-bodies` sends rows only. If the office still runs 1.8.x (it answers "version must be 1" or "under 256 KB"), the script resends the same rows as version 1 without texts, so a sync from this branch before the deploy still works.
 
 | List | Files | How |
@@ -314,18 +313,16 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 ## Deploy (needs Marco's OK)
 1. Merge the approved PR to master. Deploy from a clean `git archive` of that commit, after `npm ci`, typecheck, unit tests and build.
 2. Record the current version (`npx wrangler deployments list`) and a PITR reference time, and back up `/api/state` and `/api/waiting`.
-3. With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exported in the shell (never in a file): `npm run deploy`. It builds the office and `/demo`, stamps the deploy time for the About panel, and runs `wrangler deploy`.
+3. With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exported in the shell (never in a file): `npm run deploy`. It builds the office and `/demo`, stamps the deploy time for the About panel, and runs `wrangler deploy`. Without the account id, wrangler fails with Cloudflare authentication error 9106.
 4. Secrets only when they change, piped so they never land in a file or history: `printf '%s' "$OFFICE_SITE_PASSWORD" | npx wrangler secret put SITE_PASSWORD`, `openssl rand -hex 32 | tr -d '\n' | npx wrangler secret put SESSION_SECRET`. A new `STATUS_TOKEN` goes straight into `~/.config/virtual-office/env` on every bot machine. A new `SESSION_SECRET` logs everyone out.
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 2.0.0 that is `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1). After a 2.1.0 deploy it would be `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0).
-- Data: rollbacks don't touch the Durable Object. 1.8.0 adds one `dashboard` table; older code ignores it. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy.
+- Code: `npx wrangler rollback <previous version id>`. For the live 2.1.0 that is `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0).
+- Data: rollbacks don't touch the Durable Object. `tap_log` (with `title` and `client_id`) and `followup_rule` are additive; 2.0.0 never reads them, so no data step is needed. Taps logged on 2.1 stay stored and reappear if 2.1 is redeployed. No migration deletes anything. If state ever has to be restored, use the PITR reference taken before the deploy (for this release, 2026-11-25T19:23:31Z, 2:23:31 PM ET).
 - Then rerun the checks in step 5 and record it in CHANGELOG.
 
 ## Open items
-- 2.1.0 is waiting on Marco's review, merge and deploy. 2.1 adds two tables (`tap_log`, `followup_rule`); 2.0 code ignores them, so a rollback keeps the taps for later.
-- The 9 AM follow-up reminder routine: Marco creates it after the merge; it reads `GET /api/followups` with a bot token.
 - TOTP and per-bot tokens are built but off; both need Marco to set secrets.
 - No scheduled dashboard sync yet; Marco approved a weekly routine, which runs `node scripts/sync-dashboard.mjs --post --remote`.
 - Per-bot token rollout; passkeys; a ping when a bot has waited a long time; usage readings on a schedule; the Figma file is behind the code.

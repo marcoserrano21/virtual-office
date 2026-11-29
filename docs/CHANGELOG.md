@@ -2,9 +2,12 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.1.0 (candidate, branch `feature/2.1-one-tap-logging`, not merged, not deployed)
+## 2.1.0, Nov 25, 2026 (live)
 
-One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Follow-up needed, Hours, Paid) with one tap, and the dashboard blends it with what the bots synced. Approved by Marco on Nov 24, 2026, 6:34 PM ET ("Approve, build all at once"), with question 3 corrected: Kurapika owns prospect briefs only, Yor keeps outreach drafts, follow-ups and client replies, and the office roster's lanes do not change. Scope: `/workspace/audit/dashboard-2.1-plan/SCOPE.md` (outside the repo). Reasons: [decisions/0005](decisions/0005-one-tap-logging.md). Production stays 2.0.0 until Marco approves a merge and a deploy.
+One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Follow-up needed, Hours, Paid) with one tap, and the dashboard blends it with what the bots synced. Approved by Marco on Nov 24, 2026, 6:34 PM ET ("Approve, build all at once"), with question 3 corrected: Kurapika owns prospect briefs only, Yor keeps outreach drafts, follow-ups and client replies, and the office roster's lanes do not change. Scope: `/workspace/audit/dashboard-2.1-plan/SCOPE.md` (outside the repo). Reasons: [decisions/0005](decisions/0005-one-tap-logging.md).
+
+### Deployed
+- Nov 25, 2026, 2:23 PM ET, master `bd2d241` (merge of PR #10), Cloudflare version `a9224265-9d82-46d5-860c-7a14cde45b0f`. Previous `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0). Records: `/workspace/audit/v2.1-deploy/` (outside the repo).
 
 ### Added
 - **Log button** on every prospect, message and project row and on Needs you items. A sheet (bottom sheet on phones, centered from 720 px) offers the taps that fit the item: Sent, Replied, Follow-up needed for messages and prospects; Sent, Replied, Paid for proposals; Hours and Paid for other projects. Hours in quarter hours with the week's running total against the scorecard's plan; Paid in whole dollars with a date up to today.
@@ -46,7 +49,7 @@ One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Fol
 - `scripts/test-tap-store.mjs` (7: the tap SQL on node:sqlite, the additive schema and missing-column migration, client ids and value matching, 2,600 taps against the 2,000 cap).
 - Dashboard bundle 30.8 kB gzip of 40 kB (2.0: 23 kB).
 
-## 2.0.0, Nov 24, 2026 (live)
+## 2.0.0, Nov 24, 2026 (deployed, superseded by 2.1.0)
 
 ### Deployed
 - Nov 24, 2026, 5:59 PM ET, master `89806f6` (merge of PR #9), Cloudflare version `fd703224-f320-40cd-8f62-771e60ce4f4a`. Previous `4ade67c0-c5db-4469-a550-b33531ad7323` (1.8.1). Records: `/workspace/audit/v2.0-deploy/` (outside the repo).
