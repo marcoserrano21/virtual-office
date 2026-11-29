@@ -530,6 +530,29 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
   check(cm.del === 0 && !/Delete/.test(cm.note), `${tag}: a message's Log offers no Delete… and doesn't mention it`);
   await save(page, `${tag}-log-message`);
   await page.keyboard.press('Escape');
+  // Ctrl K after cut 2: item search only, no commands
+  await go(page, 'overview');
+  await page.locator('#open-palette').click();
+  await page.waitForSelector('#palette[open]');
+  const pEmpty = await page.locator('#palette-list').innerText();
+  await page.keyboard.type('bakery');
+  await settle(page);
+  const pHit = await page.locator('#palette-list').innerText();
+  check(/Sample Street Bakery/.test(pHit) && !/Nothing matches/.test(pEmpty) && !/Go to |Edit the|Theme:|Refresh the data|Lock the dashboard/.test(pEmpty + pHit), `${tag}: Ctrl K searches items only, no commands (cut 2)`);
+  check(await noSideways(page) && !(await smallTargets(page)).length, `${tag}: the search sheet fits and its targets are at least 44x44`);
+  await save(page, `${tag}-search-only`);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('palette').open);
+  for (const [btn, dlg] of [['[data-goal-edit]', 'goal'], ['[data-frule-edit]', 'frule']]) {
+    await page.locator(`#panel ${btn}:visible`).first().click();
+    await page.waitForSelector(`#${dlg}[open]`);
+    await settle(page, 300);
+    check(await page.locator(`#${dlg} details, #${dlg}-log`).count() === 0, `${tag}: the ${dlg === 'goal' ? 'goal' : 'follow-up rule'} dialog has no change list (cut 2)`);
+    check(!(await smallTargets(page)).length, `${tag}: the ${dlg} dialog's targets are at least 44x44`);
+    await save(page, `${tag}-${dlg}-dialog`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((d) => !document.getElementById(d).open, dlg);
+  }
   check(!errors.length, `${tag} nav: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
   await ctx.close();
 }
