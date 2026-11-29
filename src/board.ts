@@ -45,6 +45,8 @@ export function fileFields(kind: BoardKind, row: Prospect | Project): Fields {
   const p = row as Project;
   return { status: p.stage, client: p.client, value: p.value };
 }
+export const nameOf = (r: Prospect | Project) => ('name' in r ? r.name : r.title);
+export const statusOf = (r: Prospect | Project) => ('name' in r ? r.status : r.stage);
 export const rowOf = (s: DashboardSnapshot, key: string): { kind: BoardKind; row: Prospect | Project } | null => {
   const i = key.indexOf(':'), kind = key.slice(0, i), id = key.slice(i + 1);
   const row = kind === 'prospect' ? s.prospects.find((x) => x.id === id) : kind === 'project' ? s.projects.find((x) => x.id === id) : undefined;

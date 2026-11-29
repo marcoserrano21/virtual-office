@@ -9,8 +9,12 @@ import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type Goal
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
 import { initNotes } from './notes';
-import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, parseTapInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
+import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
+import { applyCards, rowOf, type BoardKind } from '../board';
+import { cardDrawer, checkFact, staleNote } from './board-view';
+import { failText, initBoard, newClientId, type Saved } from './board-ui';
+import { beacon } from '../beacon';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
@@ -44,7 +48,7 @@ document.addEventListener('click', (e) => {
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
-const st: ViewState = { tab: 'overview', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null };
+const st: ViewState = { tab: 'overview', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, boardKind: 'prospect', stage: '' };
 let data: DashboardResponse | null = null;
 let loadError = '';
 /** the item open in the drawer, if any */
@@ -68,7 +72,7 @@ function announce(msg: string) {
 
 function renderTabs() {
   const nav = $('tabs');
-  const counts = tabCounts(eff(), st.showTest);
+  const counts = tabCounts(eff(), st.showTest, st);
   nav.innerHTML = TABS.map((t) => {
     const c = counts[t.id];
     const n = c ? ` <span class="tab-n${c.tone ? ` ${c.tone}` : ''}"><span class="sr-only">(</span>${esc(c.n)}<span class="sr-only">${t.id === 'overview' ? ' need you' : ''})</span></span>` : '';
@@ -79,7 +83,11 @@ function renderTabs() {
 
 function render(focusPanel = false) {
   const now = Date.now();
-  applied = data?.snapshot ? applyTaps(data.snapshot, data.taps ?? [], now, data.followup ?? FOLLOWUP_DEFAULT, data.tapsOlder ?? null) : null;
+  // 2.2: Marco's board moves and edits first, then his taps (a Contacted tap still wins its row)
+  const board = data?.snapshot ? applyCards(data.snapshot, data.cards ?? []) : null;
+  applied = board ? applyTaps(board.snapshot, data!.taps ?? [], now, data!.followup ?? FOLLOWUP_DEFAULT, data!.tapsOlder ?? null) : null;
+  st.board = board && applied ? { ...board, snapshot: applied.snapshot } : null;
+  st.res = data;
   renderTabs();
   const s = eff();
   st.goal = data?.goal;
@@ -88,7 +96,7 @@ function render(focusPanel = false) {
   st.orphans = applied?.orphans ?? [];
   st.taps = data?.taps ?? [];
   st.now = now;
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) : 'Loading…';
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + staleNote(data) : 'Loading…';
   $('fresh').classList.toggle('err', !!loadError);
   $('banner').innerHTML = exampleBanner(s);
   const panel = $('panel');
@@ -146,7 +154,7 @@ async function openItem(key: string) {
   const info = itemInfo(eff(), key);
   $('drawer-kind').textContent = info?.kind ?? 'Item';
   $('drawer-title').textContent = info?.title ?? (data ? 'Not in the latest sync' : 'Loading…');
-  $('drawer-info').innerHTML = (info ? infoHtml(info) : data ? '<p class="note">This link points to something that is not in the latest sync. It may have been renamed or removed on the box.</p>' : '') + (info ? drawerLogHtml(key, info.title) : '');
+  $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(key) : data ? '<p class="note">This link points to something that is not in the latest sync. It may have been removed on the box or deleted here.</p>' : '') + (info ? drawerLogHtml(key, info.title) : '');
   if (!drawer.open) {
     if (!opener.el) opener = { key, el: document.activeElement as HTMLElement | null };
     drawer.showModal();
@@ -188,9 +196,6 @@ function closeDrawer(updateHash = true) {
   void key;
 }
 drawer.addEventListener('close', () => { if (openKey) closeDrawer(); });
-drawer.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('[data-close]') || e.target === drawer) closeDrawer();
-});
 
 // ---------- search and commands (Ctrl K / Cmd K) ----------
 const pal = $<HTMLDialogElement>('palette');
@@ -261,7 +266,6 @@ palList.addEventListener('click', (e) => {
   const li = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
   if (li) runPal(Number(li.dataset.i));
 });
-pal.addEventListener('click', (e) => { if (e.target === pal) pal.close(); });
 pal.addEventListener('close', () => {
   // if the command did not move focus somewhere new (a drawer, a dialog), go back
   requestAnimationFrame(() => { if (!drawer.open && !goalDlg.open && !logDlg.open && !fruleDlg.open && palOpener?.isConnected && (document.activeElement === document.body || !document.activeElement)) palOpener.focus(); });
@@ -286,20 +290,25 @@ function openGoal() {
   $('goal-err').textContent = '';
   goalDlg.showModal();
   $<HTMLInputElement>('goal-amount').focus();
-  void loadGoalLog();
+  void changeLog('goal', '/api/dashboard/goal', (c: GoalChange) => `$${esc(c.amount.toLocaleString('en-US'))} by ${esc(fmtDay(c.date))}`, '');
 }
-async function loadGoalLog() {
-  const ul = $('goal-log');
+/** The goal's and the follow-up rule's change logs (newest first). */
+async function changeLog<T extends { at: number }>(id: string, url: string, row: (c: T) => string, dflt: string) {
+  const ul = $(`${id}-log`);
   ul.innerHTML = '<li class="note">Loading…</li>';
   try {
-    const r = await fetch('/api/dashboard/goal', { credentials: 'same-origin', cache: 'no-store' });
+    const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
     if (!r.ok) throw new Error();
-    const { changes } = (await r.json()) as { changes: GoalChange[] };
-    ul.innerHTML = changes.length ? changes.map((c) => `<li>$${esc(c.amount.toLocaleString('en-US'))} by ${esc(fmtDay(c.date))} <span class="note">set ${esc(fmtTime(c.at))}</span></li>`).join('') : '<li class="note">No changes yet. It is still the default.</li>';
+    const { changes } = (await r.json()) as { changes: T[] };
+    ul.innerHTML = changes.length ? changes.map((c) => `<li>${row(c)} <span class="note">set ${esc(fmtTime(c.at))}</span></li>`).join('') : `<li class="note">No changes yet. It is still the default${dflt}.</li>`;
   } catch { ul.innerHTML = '<li class="note">Could not load the change log.</li>'; }
 }
+// every dialog: Close buttons and the backdrop close it (each dialog's close event puts focus back)
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement, d = t.closest('dialog');
+  if (d && (t === d || t.closest('[data-close]'))) d.close();
+});
 document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-goal-edit]')) openGoal(); });
-goalDlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]') || e.target === goalDlg) goalDlg.close(); });
 goalDlg.addEventListener('close', () => {
   // a save re-renders the panel before this event runs, so an Edit goal opener is found again
   const o = goalOpener;
@@ -321,17 +330,17 @@ goalForm.addEventListener('submit', async (e) => {
     return;
   }
   err.textContent = 'Saving…';
-  try {
-    const r = await fetch('/api/dashboard/goal', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(v.value) });
-    if (r.status === 401) return reauth(r);
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) { err.textContent = body.error ? `Not saved: ${body.error}.` : 'Not saved. Try again.'; return; }
+  {
+    const r = await postJson('/api/dashboard/goal', v.value, 'PUT');
+    if (!r) return;
+    const body = r.body as { error?: string; goal: NonNullable<DashboardResponse['goal']> };
+    if (!r.ok) { err.textContent = failText(r, 'Not saved'); return; }
     if (data) data.goal = body.goal;
     err.textContent = '';
     goalDlg.close();
     render();
     announce(`Goal saved: $${v.value.amount.toLocaleString('en-US')} by ${fmtDay(v.value.date)}.`);
-  } catch { err.textContent = 'Not saved. The office did not answer.'; }
+  }
 });
 
 // ---------- 2.1: one-tap logging ----------
@@ -350,6 +359,13 @@ function fileStatus(key: string): string | null {
   if (kind === 'project') return s.projects.find((x) => x.id === id)?.stage ?? null;
   return null;
 }
+/** 2.2: the drawer's brief check, conflict compare and Move to / Edit / Delete. */
+function drawerCard(key: string): string {
+  const f = eff() ? rowOf(eff()!, key) : null;
+  if (!f) return '';
+  const chk = f.kind === 'prospect' ? checkFact(f.row as never) : null;
+  return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}`;
+}
 function drawerLogHtml(key: string, name: string): string {
   return drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name);
 }
@@ -357,7 +373,7 @@ function refreshOpenViews() {
   render();
   if (openKey && drawer.open) {
     const info = itemInfo(eff(), openKey);
-    $('drawer-info').innerHTML = (info ? infoHtml(info) : '') + (info ? drawerLogHtml(openKey, info.title) : '');
+    $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(openKey) : '') + (info ? drawerLogHtml(openKey, info.title) : '');
   }
   if (logKey && logDlg.open) { const l = logDlg.querySelector<HTMLElement>('[data-log-list]'); if (l) l.innerHTML = tapList(data?.taps ?? [], logKey); }
 }
@@ -377,7 +393,6 @@ function openLog(key: string, el: HTMLElement | null) {
   logDlg.showModal();
   (logDlg.querySelector<HTMLElement>('.tap-btn, .log-form input') ?? $('log-title')).focus();
 }
-logDlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]') || e.target === logDlg) logDlg.close(); });
 logDlg.addEventListener('close', () => {
   const o = logOpener;
   logKey = null;
@@ -412,20 +427,31 @@ logDlg.addEventListener('submit', (e) => {
   else void postTap(logKey, 'paid', { amount: val('amount'), date: val('date') }, form).finally(done);
 });
 
-// the toast: what was just logged, Undo for 10 seconds (longer while it has focus)
+// the toast: what just happened, with one action (Undo, Retry) for 10 seconds (longer while it has focus)
 const toast = $('toast');
-let toastTap: Tap | null = null;
+let toastAct: { label: string; run: () => void } | null = null;
 let toastTimer = 0;
-function showToast(msg: string, tap: Tap | null) {
-  toastTap = tap;
+function showToast(msg: string, act: { label: string; run: () => void } | null = null, focus = false) {
+  toastAct = act;
   $('toast-msg').textContent = msg;
-  $('toast-undo').hidden = !tap;
+  $('toast-undo').hidden = !act;
+  $('toast-undo').textContent = act?.label ?? '';
   toast.hidden = false;
+  if (act && focus) $('toast-undo').focus();
   clearTimeout(toastTimer);
-  const hide = () => { if (toast.contains(document.activeElement)) { toastTimer = window.setTimeout(hide, 2000); return; } toast.hidden = true; toastTap = null; };
+  const hide = () => { if (toast.contains(document.activeElement)) { toastTimer = window.setTimeout(hide, 2000); return; } toast.hidden = true; toastAct = null; };
   toastTimer = window.setTimeout(hide, UNDO_TOAST_MS);
 }
-$('toast-undo').addEventListener('click', () => { if (toastTap) void undoTap(toastTap.id, true); });
+$('toast-undo').addEventListener('click', () => { const a = toastAct; toast.hidden = true; toastAct = null; a?.run(); });
+
+/** 2.2: the one save helper. Same-origin JSON; a 401 goes to sign-in or unlock; null means it did. */
+async function postJson(url: string, body: unknown, method = 'POST'): Promise<Saved | null> {
+  try {
+    const r = await fetch(url, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 401) { reauth(r); return null; }
+    return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
+  } catch { return { ok: false, status: 0, body: { error: 'the office did not answer' } }; }
+}
 
 const describe = (key: string, kind: TapKind) => `${TAP_LABEL[kind]} logged for ${itemInfo(eff(), key)?.title ?? 'that item'}.`;
 /**
@@ -434,29 +460,21 @@ const describe = (key: string, kind: TapKind) => `${TAP_LABEL[kind]} logged for 
  * The id is dropped once the office answers; it is kept only when the request never got through.
  */
 const pendingIds = new Map<string, string>();
-const newClientId = () => (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
 async function postTap(key: string, kind: TapKind, extra: Record<string, string> = {}, form: HTMLFormElement | null = null) {
   const err = form ? $('log-err') : null;
   const fromSheet = logDlg.open;
-  // the same checks as the office, so a bad value never leaves the page (Paid: the last 12 months)
-  const check = parseTapInput({ key, kind, ...extra }, Date.now());
-  if (!check.ok) {
-    const msg = `Not logged: ${check.error}.`;
-    if (err) { err.textContent = msg; form?.querySelector<HTMLInputElement>('input')?.setAttribute('aria-invalid', 'true'); form?.querySelector<HTMLInputElement>('input')?.focus(); }
-    else showToast(msg, null);
-    return;
-  }
+  // 2.2: the office checks the value (one copy of the rules, parseTapInput); its error shows here as before
   const sig = `${key}|${kind}|${JSON.stringify(extra)}`;
   const clientId = pendingIds.get(sig) ?? newClientId();
   pendingIds.set(sig, clientId);
   if (err) err.textContent = 'Saving…';
-  try {
-    const r = await fetch('/api/dashboard/tap', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, kind, ...extra, clientId }) });
-    pendingIds.delete(sig);
-    if (r.status === 401) return reauth(r);
-    const body = await r.json().catch(() => ({}));
+  {
+    const r = await postJson('/api/dashboard/tap', { key, kind, ...extra, clientId });
+    if (!r) return;
+    if (r.status) pendingIds.delete(sig);
+    const body = r.body;
     if (!r.ok) {
-      const msg = body.error ? `Not logged: ${body.error}.` : 'Not logged. Try again.';
+      const msg = failText(r, 'Not logged');
       if (err) { err.textContent = msg; form?.querySelector<HTMLInputElement>('input')?.setAttribute('aria-invalid', 'true'); form?.querySelector<HTMLInputElement>('input')?.focus(); }
       else showToast(msg, null);
       return;
@@ -468,19 +486,17 @@ async function postTap(key: string, kind: TapKind, extra: Record<string, string>
     // a one-tap button outside the sheet (Follow-up due) is gone after the re-render: land nearby
     if (!fromSheet && !drawer.open) (document.querySelector<HTMLElement>(`#panel [data-log="${CSS.escape(key)}"]`) ?? document.querySelector<HTMLElement>('#fu-h') ?? $('panel')).focus();
     const msg = describe(key, kind);
-    showToast(msg, body.tap as Tap);
+    const t = body.tap as Tap;
+    showToast(msg, { label: 'Undo', run: () => void undoTap(t.id, true) });
     announce(msg);
-  } catch {
-    if (err) err.textContent = 'Not logged. The office did not answer.';
-    else showToast('Not logged. The office did not answer.', null);
   }
 }
 async function undoTap(id: number, fromToast = false) {
-  try {
-    const r = await fetch(`/api/dashboard/tap/${id}/undo`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
-    if (r.status === 401) return reauth(r);
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) { showToast(body.error ? `Not undone: ${body.error}.` : 'Not undone. Try again.', null); return; }
+  {
+    const r = await postJson(`/api/dashboard/tap/${id}/undo`, {});
+    if (!r) return;
+    const body = r.body;
+    if (!r.ok) { showToast(failText(r, 'Not undone')); return; }
     const tap = body.tap as Tap;
     if (data) data.taps = (data.taps ?? []).map((t) => (t.id === tap.id ? tap : t));
     refreshOpenViews();
@@ -488,7 +504,7 @@ async function undoTap(id: number, fromToast = false) {
     showToast(msg, null);
     announce(msg);
     if (fromToast) (document.querySelector<HTMLElement>(`#panel [data-log="${CSS.escape(tap.key)}"]`) ?? $('panel')).focus();
-  } catch { showToast('Not undone. The office did not answer.', null); }
+  }
 }
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
@@ -510,18 +526,8 @@ function openFrule() {
   $('frule-err').textContent = '';
   fruleDlg.showModal();
   $<HTMLInputElement>('frule-days').focus();
-  void (async () => {
-    const ul = $('frule-log');
-    ul.innerHTML = '<li class="note">Loading…</li>';
-    try {
-      const r = await fetch('/api/dashboard/followup-rule', { credentials: 'same-origin', cache: 'no-store' });
-      if (!r.ok) throw new Error();
-      const { changes } = (await r.json()) as { changes: { days: number; at: number }[] };
-      ul.innerHTML = changes.length ? changes.map((c) => `<li>${esc(c.days)} business ${c.days === 1 ? 'day' : 'days'} <span class="note">set ${esc(fmtTime(c.at))}</span></li>`).join('') : '<li class="note">No changes yet. It is still the default (5).</li>';
-    } catch { ul.innerHTML = '<li class="note">Could not load the change log.</li>'; }
-  })();
+  void changeLog('frule', '/api/dashboard/followup-rule', (c: { days: number; at: number }) => `${esc(c.days)} business ${c.days === 1 ? 'day' : 'days'}`, ' (5)');
 }
-fruleDlg.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]') || e.target === fruleDlg) fruleDlg.close(); });
 fruleDlg.addEventListener('close', () => {
   const o = fruleOpener;
   fruleOpener = null;
@@ -535,17 +541,17 @@ $<HTMLFormElement>('frule-form').addEventListener('submit', async (e) => {
   const v = parseFollowupInput({ days: el.value.trim() });
   if (!v.ok) { err.textContent = 'Use a whole number of business days from 1 to 30.'; el.setAttribute('aria-invalid', 'true'); el.focus(); return; }
   err.textContent = 'Saving…';
-  try {
-    const r = await fetch('/api/dashboard/followup-rule', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(v.value) });
-    if (r.status === 401) return reauth(r);
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) { err.textContent = body.error ? `Not saved: ${body.error}.` : 'Not saved. Try again.'; return; }
+  {
+    const r = await postJson('/api/dashboard/followup-rule', v.value, 'PUT');
+    if (!r) return;
+    const body = r.body as { error?: string; rule: NonNullable<DashboardResponse['followup']> };
+    if (!r.ok) { err.textContent = failText(r, 'Not saved'); return; }
     if (data) data.followup = body.rule;
     err.textContent = '';
     fruleDlg.close();
     render();
     announce(`Follow-up rule saved: ${v.value.days} business ${v.value.days === 1 ? 'day' : 'days'}.`);
-  } catch { err.textContent = 'Not saved. The office did not answer.'; }
+  }
 });
 
 // ---------- filters, search, week picker (delegated, since the panel re-renders) ----------
@@ -559,7 +565,22 @@ panel.addEventListener('click', (e) => {
   else if (c) { st.commStatus = c.dataset.cstatus ?? ''; render(); panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(st.commStatus)}"]`)?.focus(); }
   else if (k && k.dataset.tabLink === 'communications') { st.commStatus = ''; }
   else if (t.id === 'retry') void load();
+  const bk = t.closest<HTMLElement>('[data-board]'), sg = t.closest<HTMLElement>('[data-stage]'), sy = t.closest<HTMLButtonElement>('[data-sync]');
+  if (bk) { st.boardKind = bk.dataset.board as BoardKind; st.stage = ''; render(); panel.querySelector<HTMLElement>(`[data-board="${st.boardKind}"]`)?.focus(); }
+  else if (sg) { st.stage = sg.dataset.stage!; render(); panel.querySelector<HTMLElement>(`[data-stage="${CSS.escape(st.stage)}"]`)?.focus(); }
+  else if (sy) void decideSync(sy);
 });
+/** 2.2: Marco's answer to a sync item ("OK to sync", "Confirm the drop", or not). */
+async function decideSync(b: HTMLButtonElement) {
+  b.disabled = true;
+  const r = await postJson(`/api/dashboard/sync/${b.dataset.sync}`, { decision: b.dataset.decision });
+  if (!r) return;
+  if (!r.ok) { b.disabled = false; showToast(failText(r, 'Not saved')); return; }
+  await load();
+  showToast('Saved.');
+  announce('Saved.');
+  $('panel').focus();
+}
 panel.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
   if (t.id !== 'q') return;
@@ -607,11 +628,15 @@ async function load(background = false) {
     $('refresh').removeAttribute('aria-busy');
   }
   render();
+  if (data && !beaconOn) { beaconOn = true; const t = Math.round(performance.now()); beacon('dashboard', () => ({ load: t })); }
   // a deep link (#comm:...) waits for the data so it opens over the right tab
   const { item } = parseHash();
   if (item && !openKey) route(false);
   else if (openKey) void openItem(openKey);
 }
+
+let beaconOn = false;
+initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
 const first = parseHash();
 st.tab = first.tab ?? 'overview';

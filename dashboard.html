@@ -125,6 +125,46 @@
     </form>
   </dialog>
 
+  <!-- 2.2: a card's menu: Move to (the same list is the keyboard and screen reader path for drag), Edit, Delete -->
+  <dialog id="cmenu" class="log-sheet" aria-labelledby="cmenu-title">
+    <div class="log-box">
+      <header class="log-head">
+        <div class="drawer-titles"><p class="drawer-kind" id="cmenu-kind">Move to</p><h2 id="cmenu-title" tabindex="-1"></h2></div>
+        <button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="log-body"><ul id="cmenu-list" class="move-list" aria-label="Stages"></ul><div id="cmenu-more" class="row-btns"><button type="button" class="btn" data-cm="edit">Edit</button><button type="button" class="btn" data-cm="delete">Delete</button></div></div>
+    </div>
+  </dialog>
+
+  <!-- 2.2: edit a card (saves on Save, never on blur) -->
+  <dialog id="cedit" class="goal-dialog" aria-labelledby="cedit-title">
+    <form id="cedit-form" class="goal-box" novalidate>
+      <h2 id="cedit-title">Edit</h2>
+      <p class="note">Your edit shows on the dashboard right away and can be undone. The owning bot updates the brief file. If the file changes too, you pick which one stays.</p>
+      <fieldset id="cedit-prospect" class="stack bare"><legend class="sr-only">Prospect</legend>
+        <label class="field"><span>Area</span><input name="area" type="text" maxlength="80" autocomplete="off" /></label>
+        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not set</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+        <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="200"></textarea></label>
+      </fieldset>
+      <fieldset id="cedit-project" class="stack bare"><legend class="sr-only">Project</legend>
+        <label class="field"><span>Client</span><input name="client" type="text" maxlength="80" autocomplete="off" /></label>
+        <label class="field"><span>Value in dollars</span><input name="value" type="text" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+      </fieldset>
+      <p id="cedit-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <!-- 2.2: permanent delete. Names the item; Cancel has focus first; Esc and the backdrop cancel. -->
+  <dialog id="cdel" class="goal-dialog" role="alertdialog" aria-labelledby="cdel-title" aria-describedby="cdel-body">
+    <div class="goal-box">
+      <h2 id="cdel-title"></h2>
+      <p id="cdel-body">This removes it for good, with any Paid and Hours logged on it, and the totals drop to match. You can't undo this.</p>
+      <p id="cdel-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="button" class="btn" data-close id="cdel-cancel">Cancel</button><button type="button" class="btn btn-dark" id="cdel-go"></button></div>
+    </div>
+  </dialog>
+
   <!-- 2.1: what was just logged, with Undo for 10 seconds -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" class="btn btn-sm">Undo</button></div>
 
