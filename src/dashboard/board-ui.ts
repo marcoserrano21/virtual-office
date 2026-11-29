@@ -71,7 +71,7 @@ export function initBoard(ctx: BoardCtx) {
     const name = nameOf(f.row), cols = BOARDS[f.kind], col = columnOf(f.kind, status)!;
     if (statusOf(f.row) === status) { say(`${name} is already in ${col.label}.`); return; }
     const i = cols.indexOf(col);
-    void save({ key, op: 'move', status }, `${name} moved to ${col.label}${col.drop.length > 1 ? ` (${status})` : ''}, column ${i + 1} of ${cols.length}.`, `Couldn't move ${name}`).then(() => focusCard(key));
+    void save({ key, op: 'move', status }, `${name} moved to ${col.label}${col.drop.length > 1 ? ` (${status})` : ''}, column ${i + 1} of ${cols.length}.`, `Couldn't move ${name}`).then((ok) => ok && focusCard(key)); // a failure keeps focus on Retry
   }
 
   // ---------- the card menu: Move to, Edit, Delete ----------

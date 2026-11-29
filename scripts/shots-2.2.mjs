@@ -192,8 +192,9 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     await page.locator(`#panel .kcard[data-card="${BIKE}"] .kcard-link`).click();
     await page.waitForSelector('#drawer[open] .conflict');
     await settle(page, 350);
-    const fills = await page.evaluate(() => { const c = document.querySelector('#drawer .conflict'); const b = c.querySelector('[data-resolve]'); return [getComputedStyle(c).backgroundColor, getComputedStyle(b).backgroundColor, b.getBoundingClientRect().height]; });
-    check(fills[0] !== fills[1] && fills[2] >= 44, `${tag}: the conflict choices are filled buttons, not labels (${fills.join(' / ')})`);
+    // forced colours paints both with system colours; there the button edge (ButtonText border) is the affordance
+    const fills = await page.evaluate(() => { const c = document.querySelector('#drawer .conflict'); const b = c.querySelector('[data-resolve]'); return [getComputedStyle(c).backgroundColor, getComputedStyle(b).backgroundColor, b.getBoundingClientRect().height, getComputedStyle(b).borderTopStyle]; });
+    check((fills[0] !== fills[1] || (th.name === 'forced' && fills[3] !== 'none')) && fills[2] >= 44, `${tag}: the conflict choices are filled buttons, not labels (${fills.join(' / ')})`);
     const dt = await page.locator('#drawer .conflict').innerText();
     check(/Dashboard says/.test(dt) && /The brief says/.test(dt) && /Recommended/.test(dt) && /Not a fit/.test(dt) && /Keep the dashboard/.test(dt) && /Keep the brief/.test(dt), `${tag}: the conflict compares Dashboard says Recommended with The brief says Not a fit`);
     const small = await smallTargets(page);
@@ -366,6 +367,7 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.waitForSelector('#cdel[open]');
   const small = await smallTargets(page);
   check(!small.length, `375: the delete dialog's targets are at least 44x44${small.length ? ` (${small.join(' | ')})` : ''}`);
+  await settle(page, 400);
   const sheet = await page.evaluate(() => { const r = document.getElementById('cdel').getBoundingClientRect(); return [Math.round(r.bottom), innerHeight, Math.round(r.width), innerWidth]; });
   check(Math.abs(sheet[0] - sheet[1]) <= 1 && sheet[2] === sheet[3], `375: the delete confirm is a bottom sheet (${sheet.join(' / ')})`);
   await page.evaluate(() => { document.getElementById('toast').hidden = true; });
