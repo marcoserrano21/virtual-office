@@ -114,7 +114,7 @@ const isOver = (r: Vital, k: Met[1]) => r[k] !== null && r[k]! > (k === 'draws' 
 export function vitalsHtml(v: Record<string, Vital[]> = {}): string {
   const one = (page: string, label: string) => {
     const rows = v[page] ?? [], cs = page === 'office' ? MET : MET.slice(0, 4), r0 = rows[0];
-    return `<section class="card card-pad"><h3>${label}</h3>${r0 ? `<table class="rows"><thead><tr><th>When</th>${cs.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td data-label="When">${esc(fmtTime(r.at))}</td>${cs.map(([l, k, f]) => `<td class="num" data-label="${l}">${f(r[k])}${isOver(r, k) ? ' <span class="over">over</span>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="note">No loads recorded yet.</p>'}</section>`;
+    return `<section class="card card-pad"><h3>${label}</h3>${r0 ? `<table class="rows"><thead><tr><th>When</th>${cs.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td data-label="When">${esc(fmtTime(r.at))}</td>${cs.map(([l, k, f]) => `<td class="num" data-label="${l}"><span class="v">${f(r[k])}${isOver(r, k) ? ' <span class="over">over</span>' : ''}</span></td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="note">No loads recorded yet.</p>'}</section>`;
   };
   return `<section class="section" aria-labelledby="vit-h"><div class="section-head"><h2 id="vit-h">Speed on your devices</h2><span class="aside">Real device, a trend, not a score. Last 10 loads.</span></div><div class="stack">${one('office', 'Office')}${one('dashboard', 'Dashboard')}</div></section>`;
 }

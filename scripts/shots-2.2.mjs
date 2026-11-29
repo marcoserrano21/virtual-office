@@ -159,6 +159,8 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     check(/Data changed: .*OK to sync\?/.test(needs) && /OK to sync/.test(needs) && /Not now/.test(needs), `${tag}: Needs you asks "OK to sync?" with OK to sync and Not now`);
     check(/Big drop held: prospects 7 to 0/.test(needs) && /Confirm the drop/.test(needs) && /Keep the old data/.test(needs), `${tag}: Needs you holds the big drop (prospects 7 to 0) with Confirm the drop and Keep the old data`);
     const callP = await page.evaluate(() => { const p = [...document.querySelectorAll('#panel p')].find((x) => /Your change and the brief disagree/.test(x.textContent)); return p ? { text: p.textContent.trim(), last: p.lastElementChild?.tagName, lines: Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight || '20')) } : null; });
+    const callPad = await page.evaluate(() => { const p = [...document.querySelectorAll('#panel p')].find((x) => /Your change and the brief disagree/.test(x.textContent)); const c = p.closest('.card').getBoundingClientRect(), r = p.getBoundingClientRect(), cs = getComputedStyle(p); return [Math.round(r.left + parseFloat(cs.paddingLeft) - c.left), Math.round(c.right - r.right + parseFloat(cs.paddingRight))]; });
+    check(callPad[0] >= 12 && callPad[1] >= 12, `${tag}: the Needs your call line sits inside the card padding (${callPad.join(' / ')})`);
     check(callP && /Needs your call Your change and the brief disagree\. Open the card on the board$/.test(callP.text) && callP.last === 'A', `${tag}: Needs you: the conflict is one sentence with the link at the end (${callP?.text})`);
     // the board: phone pills or columns; projects too
     await go(page, 'pipeline');
@@ -192,9 +194,9 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     await page.locator(`#panel .kcard[data-card="${BIKE}"] .kcard-link`).click();
     await page.waitForSelector('#drawer[open] .conflict');
     await settle(page, 350);
-    // forced colours paints both with system colours; there the button edge (ButtonText border) is the affordance
+    // forced colours too: the buttons use Highlight, so they never match the Canvas behind them
     const fills = await page.evaluate(() => { const c = document.querySelector('#drawer .conflict'); const b = c.querySelector('[data-resolve]'); return [getComputedStyle(c).backgroundColor, getComputedStyle(b).backgroundColor, b.getBoundingClientRect().height, getComputedStyle(b).borderTopStyle]; });
-    check((fills[0] !== fills[1] || (th.name === 'forced' && fills[3] !== 'none')) && fills[2] >= 44, `${tag}: the conflict choices are filled buttons, not labels (${fills.join(' / ')})`);
+    check(fills[0] !== fills[1] && fills[2] >= 44, `${tag}: the conflict choices are filled buttons, not labels (${fills.join(' / ')})`);
     const dt = await page.locator('#drawer .conflict').innerText();
     check(/Dashboard says/.test(dt) && /The brief says/.test(dt) && /Recommended/.test(dt) && /Not a fit/.test(dt) && /Keep the dashboard/.test(dt) && /Keep the brief/.test(dt), `${tag}: the conflict compares Dashboard says Recommended with The brief says Not a fit`);
     const small = await smallTargets(page);
@@ -205,6 +207,9 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     await go(page, 'analytics');
     const sp = await page.evaluate(() => { const sec = document.getElementById('vit-h').closest('section'); const tds = [...sec.querySelectorAll('td')]; return { inner: [...sec.querySelectorAll('.card')].every((c) => c.scrollWidth <= c.clientWidth + 1), labeled: tds.length > 0 && tds.every((t) => t.dataset.label && (getComputedStyle(t).display === 'table-cell' || getComputedStyle(t, '::before').content.includes(t.dataset.label))), thead: getComputedStyle(sec.querySelector('thead')).position }; });
     check(sp.inner && sp.labeled, `${tag}: the speed rows fit their cards with a label on every value (${JSON.stringify(sp)})`);
+    const ov = await page.evaluate(() => [...document.querySelectorAll('#panel .over')].map((o) => { const v = o.parentElement, td = o.closest('td'), lab = td.getBoundingClientRect(); const r = o.getBoundingClientRect(), vr = v.getBoundingClientRect(); return v.classList.contains('v') && r.top >= vr.top - 1 && r.bottom <= vr.bottom + 1 && r.right <= vr.right + 1 && (getComputedStyle(td).display === 'table-cell' ? r.right <= lab.right + 1 : true); }));
+    check(ov.length > 0 && ov.every(Boolean), `${tag}: every "over" sits next to its own value (${ov.length} found)`);
+    check(await noSideways(page), `${tag}: Analytics with speed rows has no sideways scroll`);
     const at = await page.locator('#panel').innerText();
     check(/Speed on your devices/.test(at) && /3,?400|3\.4 s/.test(at), `${tag}: Analytics lists the speed rows`);
     if (await page.locator('#panel h2#vit-h').count()) await page.locator('#panel h2#vit-h').first().scrollIntoViewIfNeeded();
@@ -373,6 +378,15 @@ for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   await page.evaluate(() => { document.getElementById('toast').hidden = true; });
   await settle(page, 400);
   check(/This removes it and everything logged on it, not just Paid and Hours\. Totals drop to match\. You can't undo this\./.test(await page.locator('#cdel-body').innerText()), '375: the delete sheet says everything logged on the item goes');
+  for (const h of [812, 667]) {
+    await page.setViewportSize({ width: 375, height: h });
+    await settle(page, 300);
+    const fit = await page.evaluate(() => { const d = document.getElementById('cdel').getBoundingClientRect(), g = document.getElementById('cdel-go').getBoundingClientRect(), c = document.getElementById('cdel-cancel').getBoundingClientRect(); return [Math.round(d.top), Math.round(d.bottom), Math.round(g.top), Math.round(g.bottom), Math.round(c.bottom), innerHeight]; });
+    check(fit[0] >= 0 && fit[1] <= fit[5] + 1 && fit[2] >= 0 && fit[3] <= fit[5] && fit[4] <= fit[5], `375x${h}: the whole delete sheet fits and Cancel and Delete are on screen (${fit.join(' / ')})`);
+    if (h === 667) await save(page, '375x667-delete-confirm');
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await settle(page, 300);
   await save(page, '375-delete-confirm');
   await page.locator('#cdel-cancel').click();
   check(!errors.length, `375 board: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
