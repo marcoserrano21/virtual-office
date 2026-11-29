@@ -124,7 +124,7 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .fresh.err { color: var(--alert-ink); font-weight: 600; }
 .actions { display: flex; align-items: center; gap: var(--s-1); flex: none; margin-left: auto; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 44px; min-width: 44px; padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--surface-2); color: var(--ink); font: 600 var(--t-sm)/1 var(--font); text-decoration: none; cursor: pointer; }
-.btn:hover { background: var(--plain-bg); }
+@media (hover: hover) { .btn:hover { background: var(--plain-bg); } }
 .btn svg, .ic { width: 18px; height: 18px; flex: none; }
 .ic { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .btn[aria-busy="true"] svg { opacity: 0.5; }
@@ -665,3 +665,5 @@ body.dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; 
 }
 @media (forced-colors: active) { .drop-on { outline: 2px solid Highlight; } .btn-dark { border: 1px solid ButtonText; } .conflict .btn { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 .bare { border: 0; padding: 0; margin: 0; min-width: 0; }
+/* 720 to 1099 px: the 8 tabs scroll, so the row's end fades instead of clipping a label mid-word; the end padding lets the last tab scroll clear of the fade. */
+@media (min-width: 720px) and (max-width: 1099px) { .tabs { mask-image: linear-gradient(90deg, #000 calc(100% - 32px), #0000); padding-right: 32px; scroll-padding-right: 32px; } }

@@ -2,9 +2,27 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.2.0, Nov 28, 2026 (candidate, branch `feature/2.2.0-dashboard`, not merged, not deployed)
+## 2.2.1, Nov 29, 2026 (pending deploy, branch `release/2.2.1`, not merged)
+
+Small fixes from Frieren's recheck of 2.2.0 (`/workspace/audit/dashboard-2.2-plan/frieren-recheck-2.2.0-a4f492e.md`, outside the repo), routed by Killua. Production stays 2.2.0 until Marco approves the merge and the deploy.
+
+### Fixed
+- **Delete… had a grey fill on phones** (Frieren's must-fix, P2). The button hover fill stuck after a tap, so in the Log 2x2 Delete… looked like a fourth status. `.btn:hover` now applies only under `@media (hover: hover)`; Delete… keeps no fill.
+- **The tab row at 720 to 1099 px clipped "Communications" mid-word.** The row still scrolls (the page doesn't), but its end now fades over 32 px, with end padding so the last tab scrolls clear of the fade. At 1100 px and up all 8 tabs fit and there is no fade.
+- **Area** falls back to "Not recorded" instead of an em dash on prospect cards, matching confidence (Frieren's P3-3 leftover).
+
+### Tests
+- `scripts/shots-2.2.mjs` checks that Delete… has no fill at 375, 768 and 1280 in every theme (forced colours aside), and that the tab row fades where it scrolls and has no fade where it fits.
+- Dashboard bundle 40,834 of 40,960 bytes gzip (2.2.0: 40,757).
+
+## 2.2.0, Nov 29, 2026 (live)
 
 Dashboard 2.2: a board Marco can work on, prospects he can scan, syncs that ask first, brief claims that say whether a browser checked them, and real-device speed numbers. Approved by Marco on Nov 28, 2026, 10:32 PM ET (option (b): Levi builds it and opens one PR, no merge or deploy). Scope: `/workspace/audit/dashboard-2.2-plan/LEVI-ENGINEERING-SCOPE.md` and `frieren-design-direction.md` (outside the repo). Reasons: [decisions/0006](decisions/0006-dashboard-2.2.md).
+
+### Deployed
+- Nov 29, 2026, 11:14 AM ET, master `097c837` (merge of PR #13, approved by Marco Nov 29, 11:12 AM ET), Cloudflare version `7194f048-fffb-4dbe-9d28-00bdd5f79236`. Previous `a9224265-9d82-46d5-860c-7a14cde45b0f` (2.1.0). Built from a clean `git archive` of `097c837` after `npm ci`, typecheck, unit (18/18), contrast, build and the bundle check (40,757 of 40,960 bytes). No secret, env var or config change. Records: `/workspace/audit/v2.2-deploy/` (outside the repo).
+- Checked LIVE after the deploy, signed out only: `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel code at 2.2.0, `/` 302 to `/login`, `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, and the dashboard itself, its board and Log), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
+- Rollback (needs Marco's OK): `npx wrangler rollback a9224265-9d82-46d5-860c-7a14cde45b0f` returns the code to 2.1.0. The 2.2 tables are additive and 2.1 ignores them, so no data step; PITR reference 2026-11-29T16:13:44Z (11:13:44 AM ET).
 
 ### Added
 - **Pipeline board** (Prospects and Projects). Stages come from config (`src/board.ts`): prospects To review, Recommended, Reaching out, Closed; projects Proposal, Active (Paused shows as a chip), Done. Phones show one column with a stage pill switcher (the pills are drop targets), 768 px two columns, 1280 px all columns. Move a card by mouse drag, a 300 ms touch long-press, the keyboard (Space lifts, arrows pick a column, Space or Enter drops, Escape cancels) or its "Move to…" menu (arrows and Enter). A column with two statuses (Closed, Done) asks which one. Pointer Events only, no drag library. The drop target is shown by a fill, not an accent border.
@@ -41,7 +59,7 @@ Dashboard 2.2: a board Marco can work on, prospects he can scan, syncs that ask 
 - `scripts/test-board.mjs` (21: the board model, three-way merge, card store and delete cascade on node:sqlite, the guard edges, the stale rule, vitals parsing, reader access, the sync decision). `scripts/test-board-api.mjs` (16, local wrangler: auth, step-up, Origin, 415/413/400/404/405/409, rate limits, delete cascade and totals, board-changes 401/403, the check and the guard, vitals, /demo). `scripts/test-verify-links.mjs` (7, local fixtures only). `scripts/shots-2.2.mjs` (761 checks and 218 shots in `/tmp/office-shots/2.2/`, including reduced motion, the failed-move Retry toast, the Cancel focus ring, a Paused project, the empty and filtered-empty boards, and the delete sheet at 375x812 and 375x667).
 - Dashboard bundle 39.80 kB gzip of 40 kB (40,757 of 40,960 bytes) with the fixed check, after the nav and button work and cut 2; the tabs, bar, More sheet and icon sprite are static HTML (`dashboard.html` is not in the budget; the source grew from 3,992 to 4,888 bytes gzip, 4,945 as built) (master 30.90 kB with the same check).
 
-## 2.1.0, Nov 25, 2026 (live)
+## 2.1.0, Nov 25, 2026 (deployed, superseded by 2.2.0)
 
 One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Follow-up needed, Hours, Paid) with one tap, and the dashboard blends it with what the bots synced. Approved by Marco on Nov 24, 2026, 6:34 PM ET ("Approve, build all at once"), with question 3 corrected: Kurapika owns prospect briefs only, Yor keeps outreach drafts, follow-ups and client replies, and the office roster's lanes do not change. Scope: `/workspace/audit/dashboard-2.1-plan/SCOPE.md` (outside the repo). Reasons: [decisions/0005](decisions/0005-one-tap-logging.md).
 

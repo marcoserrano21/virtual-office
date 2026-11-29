@@ -1,6 +1,6 @@
 # 0005: One-tap logging (Dashboard 2.1)
 
-Status: built on branch `feature/2.1-one-tap-logging`, not merged and not deployed. Date: Nov 24, 2026 (approved Nov 24, 2026, 6:34 PM ET).
+Status: merged (PR #10, `bd2d241`) and deployed Nov 25, 2026, 2:23 PM ET (Cloudflare version `a9224265-9d82-46d5-860c-7a14cde45b0f`); superseded in production by 2.2.0. Date: Nov 24, 2026 (approved Nov 24, 2026, 6:34 PM ET).
 
 ## Context
 The dashboard only knew what the bots wrote to files, and the files lag what Marco actually did: he sends the message, gets the reply, does the hours, gets paid, and the scorecard catches up days later. He asked for one-tap logging on the Dashboard page only, follow-up reminders for anything he marked sent, and Kurapika as the prospect lane. Scope: `/workspace/audit/dashboard-2.1-plan/SCOPE.md` (outside the repo).
