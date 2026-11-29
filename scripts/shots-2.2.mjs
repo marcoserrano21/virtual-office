@@ -490,6 +490,24 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
   const small0 = await smallTargets(page);
   check(!small0.length, `${tag}: every target on Overview is at least 44x44${small0.length ? ` (${small0.join(' | ')})` : ''}`);
   await save(page, `${tag}-nav`);
+  if (wd.w >= 720) {
+    // 2.2.2: arrow keys, Home and End select a tab and keep focus on it (the redraw used to move focus to the panel)
+    await page.focus('#tab-overview');
+    const steps = [['ArrowRight', 'pipeline'], ['ArrowLeft', 'overview'], ['ArrowLeft', 'shelf'], ['ArrowRight', 'overview'], ['End', 'shelf'], ['Home', 'overview'], ['End', 'shelf']];
+    const got = [];
+    for (const [key, want] of steps) {
+      await page.keyboard.press(key);
+      const ok = await page.waitForFunction((w) => document.activeElement?.id === `tab-${w}` && document.activeElement.getAttribute('aria-selected') === 'true' && location.hash === `#${w}`, want, { timeout: 3000 }).then(() => true, () => false);
+      await settle(page, 150);
+      const still = await page.evaluate((w) => document.activeElement?.id === `tab-${w}` && document.activeElement.matches(':focus-visible'), want);
+      got.push(`${key}->${ok && still ? want : 'lost:' + (await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName))}`);
+    }
+    check(got.every((g) => !g.includes('lost')), `${tag}: ArrowLeft, ArrowRight, Home and End select the tab and focus stays on it (${got.join(', ')})`);
+    await save(page, `${tag}-tab-arrow-focus`);
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => location.hash === '#overview');
+    await settle(page, 200);
+  }
   if (wd.w < 720) {
     await page.locator('#more-btn').click();
     await page.waitForSelector('#more[open]');

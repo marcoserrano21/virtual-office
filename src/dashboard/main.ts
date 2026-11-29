@@ -134,7 +134,8 @@ function route(fromHashChange: boolean) {
 addEventListener('hashchange', () => route(true));
 $('tabs').addEventListener('keydown', (e) => {
   const i = TABS.findIndex((t) => t.id === st.tab);
-  const go = (j: number) => { e.preventDefault(); const t = TABS[(j + TABS.length) % TABS.length].id; location.hash = t; requestAnimationFrame(() => $(`tab-${t}`)?.focus()); };
+  // focus the new tab after the hashchange render (which moves focus to the panel), so arrow keys keep working
+  const go = (j: number) => { e.preventDefault(); const t = TABS[(j + TABS.length) % TABS.length].id, f = () => $(`tab-${t}`)?.focus(); if (t === st.tab) f(); else { addEventListener('hashchange', f, { once: true }); location.hash = t; } };
   if (e.key === 'ArrowRight') go(i + 1);
   else if (e.key === 'ArrowLeft') go(i - 1);
   else if (e.key === 'Home') go(0);
