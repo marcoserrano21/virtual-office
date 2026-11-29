@@ -162,12 +162,12 @@ async function main() {
   console.log(`posted to ${host}: ${text.slice(0, 200)}`);
 }
 
-/** 2.2: true when the office-side flag file or env turns unattended posting on. Default OFF. */
+/** 2.2: true only when OFFICE_SYNC_UNATTENDED=1 is in the env (or the env file). Default OFF. */
 export const unattended = (env = process.env) => env.OFFICE_SYNC_UNATTENDED === '1';
 
 /**
  * 2.2: the --if-changed decision. Returns { post, confirm }. Pure apart from the one check request,
- * so scripts/test-sync-guard.mjs drives it with a fake answer.
+ * so scripts/test-board.mjs drives it with a fake answer.
  */
 export function decide(answer, isUnattended, localTrips = []) {
   if (!answer.changed) return { post: false, why: 'unchanged since the last post (check recorded, nothing posted)' };
