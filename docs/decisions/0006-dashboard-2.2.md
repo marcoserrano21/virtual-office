@@ -1,0 +1,20 @@
+# 0006: Dashboard 2.2 (board, asking sync, drop guard, brief checks, speed beacon)
+
+Status: built on branch `feature/2.2.0-dashboard`, not merged and not deployed. Date: Nov 28, 2026 (approved Nov 28, 2026, 10:32 PM ET).
+
+## Decisions
+
+### 1. Board changes are an op log on top of the files
+A move or edit is a row in `board_card` with the fields it set and the file values it was made against. The page shows the files with the newest live ops applied, field by field (a three-way merge): if the file changed a field after Marco did, that field is a conflict and waits for "Keep my move" or "Use the brief". Undo marks an op undone; nothing is rewritten. Bots read the ops with `GET /api/board-changes` (the shared token, Yor or Kurapika; bot ids are looked up safely, so a renamed bot just loses access) and carry them into the briefs.
+
+### 2. Delete is the one permanent thing, and it takes the taps with it
+Marco asked for a real delete. The page sends the name its dialog showed and the Worker refuses a mismatch (409), so a stale page can't delete the wrong item. Delete removes all of the item's taps (not only Paid and Hours) so no orphan totals remain, and records the key so a sync that still lists it does not resurrect it.
+
+### 3. Ask before every post, guard in the Worker
+The ask lives in the sync script (the Worker can't tell a bot from a person posting with the token); `--post` by hand still posts without an ask, as in 2.1. The drop guard lives in the Worker so no client can skip it: more than 25% down (from 4 rows up) or to 0 from 3 or more is 409 until Marco confirms that exact drop in Needs you and the post names the same counts.
+
+### 4. Speed numbers from real devices, never from /demo
+The beacon is web-vitals 6.2.3, loaded lazily in the office and shared with the dashboard as one small chunk. It needs a session, so /demo (served before the session check, with no beacon code) can't write. 200 rows are kept; 10 per page are shown as a trend, not a score.
+
+### 5. Budget choices
+To stay under 40 kB gzip: moves are not optimistic, the page doesn't pre-validate taps (the Worker does), the edit and delete dialogs are static HTML, and the speed panel has no summary line. 39.95 kB with the fixed check.

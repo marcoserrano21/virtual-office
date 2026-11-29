@@ -2,6 +2,37 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 2.2.0, Nov 28, 2026 (candidate, branch `feature/2.2.0-dashboard`, not merged, not deployed)
+
+Dashboard 2.2: a board Marco can work on, prospects he can scan, syncs that ask first, brief claims that say whether a browser checked them, and real-device speed numbers. Approved by Marco on Nov 28, 2026, 10:32 PM ET (option (b): Levi builds it and opens one PR, no merge or deploy). Scope: `/workspace/audit/dashboard-2.2-plan/LEVI-ENGINEERING-SCOPE.md` and `frieren-design-direction.md` (outside the repo). Reasons: [decisions/0006](decisions/0006-dashboard-2.2.md).
+
+### Added
+- **Pipeline board** (Prospects and Projects). Stages come from config (`src/board.ts`): prospects To review, Recommended, Reaching out, Closed; projects Proposal, Active (Paused shows as a chip), Done. Phones show one column with a stage pill switcher (the pills are drop targets), 768 px two columns, 1280 px all columns. Move a card by mouse drag, a 300 ms touch long-press, the keyboard (Space lifts, arrows pick a column, Space or Enter drops, Escape cancels) or its "Move to…" menu (arrows and Enter). A column with two statuses (Closed, Done) asks which one. Pointer Events only, no drag library. The drop target is shown by a fill, not an accent border.
+- **Edit** a card's fields (prospects: area, note, confidence; projects: the scope fields) and **Undo** any move or edit from the toast. A failed save leaves the card where it was and says "Couldn't move <name>. Try again." with focus on Retry.
+- **Permanent delete** behind a dialog that names the item ("Delete <name>?", Cancel focused). It removes the item from the board and every tap logged on it (Paid and Hours included), so the totals drop. It can't be undone. A later sync that still lists the item does not bring it back; the board says "Deleted here, still in the files".
+- **Conflicts.** When the brief changes a field after Marco moved or edited it, the card carries "Needs your call" and the drawer compares "Dashboard says" with "File says": "Keep my move" or "Use the brief". Conflicts also show in Needs you.
+- **Prospects page** per Frieren: a sticky search and filter chips, groups by status, cards on phones (two columns from 720 px) and a lean table grid at 1280 px, sorted by confidence then newest.
+- **Brief browser check.** `scripts/verify-links.mjs` opens a brief's site in Playwright at 390 and 1280 px, looks only at visible controls, and blocks every non-GET request. A blocked or walled site reads "Could not check", never "broken". The brief's `check` field shows on the card and in the drawer as "Brief checked", "Unverified claim" or "Could not check".
+- **Sync that asks.** `sync-dashboard.mjs --if-changed` hashes the snapshot (generatedAt aside) and calls `POST /api/dashboard/check`. Unchanged: nothing is posted. Changed: one "Data changed … OK to sync?" item in Needs you, and the script holds until Marco taps "OK to sync". `OFFICE_SYNC_UNATTENDED=1` would skip the ask; it is off by default.
+- **Drop guard** in the Worker: a sync that drops a kind by more than 25% (from 4 rows up), or to 0 from 3 or more, gets 409 and a "Big drop held" item in Needs you ("Confirm the drop" or "Keep the old data"). It posts only after Marco confirms that exact drop and the post carries the matching `x-sync-confirm`.
+- **Stale line.** "No sync check since …" after 26 h on weekdays, 74 h across a weekend.
+- **Speed beacon.** web-vitals 6.2.3 on the office (lazy) and the dashboard: LCP, INP, CLS, load and the office's draws go to `POST /api/vitals` (a session, same-origin JSON under 1 KB, numbers only, 10 a minute). The Durable Object keeps 200 rows; Analytics shows the last 10 per page as "Speed on your devices". `/demo` has no beacon code and never reaches the route.
+- **Endpoints:** `POST /api/dashboard/card`, `/card/<id>/undo`, `/card/delete`, `/sync/<id>` (step-up, same-origin JSON, card 30 and sync decisions 20 a minute, client ids with 409 on reuse); `POST /api/dashboard/check` (shared token, 6 a minute); `GET /api/board-changes` (bearer: the shared token, Yor or Kurapika; other bots 403; 6 a minute); `POST /api/vitals`.
+- **Storage (additive):** `board_card`, `board_deleted`, `sync_ask` and `vitals` tables in the Durable Object (`CREATE TABLE IF NOT EXISTS`); the sync meta row gains the hash and check time. Nothing is dropped.
+
+### Changed
+- Every tab, the theme toggle, card links and "Edit goal" are at least 44 px; no page scrolls sideways at 375, 768, 1280 or 1440 px (Analytics had a chart grid that did at 375 and 768).
+- The old read-only kanban is replaced by the board; the phone uses the pill switcher instead of a sideways scroll.
+- `scripts/test-bundle.mjs` counts every chunk a page can load (lazy ones too) and the build no longer adds the module-preload polyfill.
+- Moves are not optimistic: the card moves when the office says it saved. The page no longer pre-checks Hours and Paid input; the Worker's checks (unchanged) answer with the same messages. Both keep the dashboard under its 40 kB budget.
+
+### Unchanged
+- `src/team.ts` and the lanes. Nothing on the site sends a message. No new secrets or services. New cards are not in scope.
+
+### Tests added
+- `scripts/test-board.mjs` (21: the board model, three-way merge, card store and delete cascade on node:sqlite, the guard edges, the stale rule, vitals parsing, reader access, the sync decision). `scripts/test-board-api.mjs` (16, local wrangler: auth, step-up, Origin, 415/413/400/404/405/409, rate limits, delete cascade and totals, board-changes 401/403, the check and the guard, vitals, /demo). `scripts/test-verify-links.mjs` (7, local fixtures only). `scripts/shots-2.2.mjs` (450 checks and 130 shots in `/tmp/office-shots/2.2/`).
+- Dashboard bundle 39.95 kB gzip of 40 kB with the fixed check (master 30.90 kB with the same check).
+
 ## 2.1.0, Nov 25, 2026 (live)
 
 One-tap logging on `/dashboard`: Marco records what happened (Sent, Replied, Follow-up needed, Hours, Paid) with one tap, and the dashboard blends it with what the bots synced. Approved by Marco on Nov 24, 2026, 6:34 PM ET ("Approve, build all at once"), with question 3 corrected: Kurapika owns prospect briefs only, Yor keeps outreach drafts, follow-ups and client replies, and the office roster's lanes do not change. Scope: `/workspace/audit/dashboard-2.1-plan/SCOPE.md` (outside the repo). Reasons: [decisions/0005](decisions/0005-one-tap-logging.md).
