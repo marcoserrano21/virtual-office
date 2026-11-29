@@ -24,7 +24,7 @@ export function tapsOffered(key: string, s: DashboardSnapshot | null): TapKind[]
 
 /** The Log button on a row. 44 px, with the item named for screen readers. */
 export const logButton = (key: string, name: string) =>
-  `<button type="button" class="btn btn-sm log-btn" data-log="${esc(key)}" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log<span class="sr-only"> for ${esc(name)}</span></button>`;
+  `<button type="button" class="btn btn-sm log-btn" data-log="${esc(key)}" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log<span class="sr-only"> for ${esc(name)}</span></button>`;
 
 /**
  * One status chip per row: the winner of the merge. When your tap won, the chip says what you
@@ -92,9 +92,11 @@ export function logSheet(key: string, name: string, offered: TapKind[], now: num
 <div class="log-fields"><label class="field"><span>Amount in dollars</span><input name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="log-err" /></label>
 <label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="${esc(paidEarliest(etDay(now)))}" required /></label></div>
 <button type="submit" class="btn btn-primary">Log payment</button></form>` : '';
-  return `${buttons ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}</div>` : ''}${hours}${paid}
+  // 2.2: board items (prospects, projects) end the grid with Delete…, which opens the permanent-delete confirm
+  const del = /^pro/.test(key) ? `<button type="button" class="btn tap-del" data-close data-card-del="${esc(key)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete…</button>` : '';
+  return `${buttons + del ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}${del}</div>` : ''}${hours}${paid}
 <p id="log-err" class="form-err" role="alert"></p>
-<p class="note">Saved in the office with the time, and you can undo it. Nothing is sent to anyone.</p>
+<p class="note">Sent, Replied and Follow-up save with the time, and you can undo them. Nothing is sent to anyone.${del ? ' Delete is permanent.' : ''}</p>
 <details class="goal-log"><summary>This item's log</summary>${'<div data-log-list></div>'}</details>`;
 }
 

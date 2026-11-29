@@ -115,7 +115,7 @@ async function unlock(page) {
 }
 async function go(page, tab) {
   await page.evaluate((t) => { location.hash = t; }, tab);
-  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`);
+  await page.waitForSelector(`#tab-${tab}[aria-selected="true"]`, { state: "attached" }); // 2.2: under 720 px the tabs are the bottom bar
   await settle(page);
 }
 async function openLog(page, key) {
@@ -220,6 +220,7 @@ for (const vw of VIEWS) {
       await page.locator('#panel [data-frule-edit]').click();
       await page.waitForSelector('#frule[open]');
       check(await focusIs(page, '#frule-days'), `${tag}: Edit the rule opens with focus on the days`);
+      check(await page.locator('#frule .goal-log, #frule-log').count() === 0, `${tag}: the rule editor has no change list (2.2 cut 2)`);
       await page.fill('#frule-days', '0');
       await page.click('#frule-form button[type=submit]');
       check(/1 to 30/.test(await page.locator('#frule-err').innerText()) && await page.getAttribute('#frule-days', 'aria-invalid') === 'true', `${tag}: 0 days is refused with a clear error`);

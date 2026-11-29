@@ -72,6 +72,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 900,
+      // 2.2: every browser we target supports modulepreload, so the polyfill is dead weight (about 0.4 kB a page).
+      modulePreload: { polyfill: false },
       sourcemap: false,
       outDir: demo ? 'dist/demo' : 'dist',
       emptyOutDir: true,

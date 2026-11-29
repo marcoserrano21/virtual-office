@@ -134,7 +134,15 @@ export interface Prospect {
   logged?: 'sent' | 'followup' | 'replied' | null;
   /** 2.1: the file's own status when a tap won, so the row can say what the file says */
   fileStatus?: string | null;
+  /** 2.2: the brief's browser check (scripts/verify-links.mjs), or null when the brief has none */
+  check?: BriefCheck | null;
 }
+/**
+ * 2.2: what the brief says about its browser check. `unverified`: the brief claims something is
+ * broken without a passing "Checked in a browser" line. `blocked`: the check could not load the site.
+ */
+export const CHECK_STATES = ['checked', 'unverified', 'blocked'] as const;
+export interface BriefCheck { state: (typeof CHECK_STATES)[number]; on: string | null; ctas: number | null; broken: number | null }
 export interface Communication {
   id: string;
   title: string;
@@ -216,7 +224,17 @@ export interface DashboardResponse {
   followup?: import('./dashboard-taps.ts').FollowupRule;
   /** 2.1 (Levi P2): live taps older than the list, summed in SQL; null when the list has them all */
   tapsOlder?: import('./dashboard-taps.ts').TapsOlder | null;
+  /** 2.2: board moves and edits (newest 2,000, undone ones included) */
+  cards?: import('./board.ts').CardOp[];
+  /** 2.2: permanently deleted items a sync still lists (the owning bot should clean the files) */
+  deleted?: { key: string; title: string; at: number }[];
+  /** 2.2: the last 10 speed beacons per page */
+  vitals?: Record<string, import('./vitals.ts').Vital[]>;
+  /** 2.2: last post and check, and open sync asks and guard trips (Needs you) */
+  sync?: { postAt: number | null; checkAt: number | null; open: SyncItem[] };
 }
+/** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
+export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }
 
 // ---------- validation ----------
 
@@ -302,8 +320,16 @@ function prospect(r: Record<string, unknown>, at: string): Result<Prospect> {
   if (!status) return { ok: false, error: `${at}.status must be one of ${PROSPECT_STATUSES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), test: r.test === true, source: cleanText(r.source, 100), hasBody: false },
+    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
   };
+}
+
+/** 2.2: an optional, validated check; anything malformed is dropped rather than guessed. */
+function briefCheck(v: unknown): { check?: BriefCheck } {
+  if (!isObj(v)) return {};
+  const state = oneOf(CHECK_STATES, v.state);
+  const n = (x: unknown) => (Number.isInteger(x) && (x as number) >= 0 && (x as number) < 10_000 ? (x as number) : null);
+  return state ? { check: { state, on: date(v.on), ctas: n(v.ctas), broken: n(v.broken) } } : {};
 }
 
 function communication(r: Record<string, unknown>, at: string): Result<Communication> {

@@ -62,3 +62,13 @@ export const tapRules: Rule[] = [{ key: 'tap', max: 30, windowMs: WINDOW_MS }];
 export const followupsReadRules: Rule[] = [{ key: 'followups-read', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
 /** 2.1: follow-up rule edits, like the goal. */
 export const followupRules: Rule[] = [{ key: 'followup-rule', max: 20, windowMs: WINDOW_MS }];
+/** 2.2: board moves, edits, undo and deletes from the dashboard. 30 a minute, its own key. */
+export const cardRules: Rule[] = [{ key: 'card', max: 30, windowMs: WINDOW_MS }];
+/** 2.2: GET /api/board-changes, 6 a minute like /api/followups. */
+export const boardReadRules: Rule[] = [{ key: 'board-read', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
+/** 2.2: POST /api/vitals, 10 a minute (one per page load is plenty). */
+export const vitalsRules: Rule[] = [{ key: 'vitals', max: 10, windowMs: WINDOW_MS }];
+/** 2.2: POST /api/dashboard/check from the sync script, 6 a minute. */
+export const syncCheckRules: Rule[] = [{ key: 'sync-check', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
+/** 2.2: Marco's answers to sync asks and guard trips, like the goal. */
+export const syncDecideRules: Rule[] = [{ key: 'sync-decide', max: 20, windowMs: WINDOW_MS }];

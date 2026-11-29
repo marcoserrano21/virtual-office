@@ -10,6 +10,8 @@ import {
 import { funnelChart, messageMixChart, pipelineChart, revenueChart, trendChart } from './charts';
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
 import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
+import type { Board, BoardKind } from '../board';
+import { boardHtml, needsCount, prospectsHtml, syncItems, vitalsHtml } from './board-view';
 
 export const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -38,6 +40,11 @@ export interface ViewState {
   orphans?: ItemLog[];
   taps?: Tap[];
   now?: number;
+  /** 2.2: the board after your moves and edits, which board and stage shows, and the rest of the 2.2 response. */
+  board?: Board | null;
+  boardKind?: BoardKind;
+  stage?: string;
+  res?: DashboardResponse | null;
 }
 
 /** Marco's weekly capacity: 24 planned hours, 30 max. Shown only next to hours a scorecard recorded. */
@@ -76,10 +83,10 @@ export type Tone = 'plain' | 'warn' | 'alert' | 'ok' | 'info';
 export const COMM_TONE: Record<string, Tone> = {
   'Draft prepared': 'plain', "Awaiting Marco's approval": 'warn', Approved: 'ok', Sent: 'info', 'Follow-up required': 'alert',
 };
-const PROSPECT_TONE: Record<string, Tone> = {
+export const PROSPECT_TONE: Record<string, Tone> = {
   New: 'plain', 'In review': 'info', Recommended: 'ok', 'Outreach drafted': 'warn', Contacted: 'info', 'Not a fit': 'plain', Dropped: 'plain',
 };
-const PROJECT_TONE: Record<string, Tone> = {
+export const PROJECT_TONE: Record<string, Tone> = {
   Scoping: 'plain', Proposal: 'warn', 'Proposal sent': 'info', Active: 'ok', Delivered: 'ok', Paused: 'plain', Closed: 'plain',
 };
 export function badge(text: string, tone: Tone = 'plain', cls = ''): string {
@@ -135,11 +142,11 @@ export function noData(): string {
 }
 
 /** Counts shown in the tab bar. Needs you on Overview, row counts elsewhere. */
-export function tabCounts(s: DashboardSnapshot | null, showTest: boolean): Partial<Record<TabId, { n: number; tone?: 'warn' }>> {
+export function tabCounts(s: DashboardSnapshot | null, showTest: boolean, st?: ViewState): Partial<Record<TabId, { n: number }>> {
   if (!s) return {};
-  const needs = needsYou(visible(s.communications, showTest)).length;
+  const needs = needsYou(visible(s.communications, showTest)).length + needsCount(st?.res?.sync, st?.board ?? null);
   return {
-    overview: needs ? { n: needs, tone: 'warn' } : undefined,
+    overview: needs ? { n: needs } : undefined,
     pipeline: { n: visible(s.prospects, showTest).filter((p) => p.status !== 'Dropped' && p.status !== 'Not a fit').length },
     shelf: { n: visible(s.shelf ?? [], showTest).length },
     prospects: { n: visible(s.prospects, showTest).length },
@@ -208,6 +215,10 @@ export function overview(s: DashboardSnapshot, st: ViewState): string {
   const sum = summarize(s);
   const needs = needsYou(visible(s.communications, st.showTest));
   const latest: Scorecard | null = s.scorecards[0] ?? null;
+  const sync = syncItems(st.res?.sync);
+  const extra = needsCount(st.res?.sync, st.board ?? null);
+  const nc = st.board?.conflicts.length ?? 0;
+  const callList = nc ? `<p class="item">${badge('Needs your call', 'warn')} Your change and the brief disagree. <a href="#pipeline" data-tab-link="pipeline">Open the card${nc === 1 ? '' : 's'} on the board</a></p>` : '';
   const tally = [
     [sum.awaiting, 'awaiting your approval', 'warn'],
     [sum.followUps, sum.followUps === 1 ? 'follow-up needed' : 'follow-ups needed', 'alert'],
@@ -215,11 +226,11 @@ export function overview(s: DashboardSnapshot, st: ViewState): string {
   ] as const;
   const needList = needs.length
     ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><p class="item-sub">${esc(c.title)}${c.channel ? ` · ${esc(c.channel)}` : ''} · ${esc(NEED_HINT[c.status] ?? '')}</p><div class="item-meta">${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}${logButton(`comm:${c.id}`, c.who ?? c.title)}</div></li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">You're all caught up</p><p>Nothing is waiting on you. No draft needs approval and no follow-up is needed.</p></div>`;
+    : sync || callList ? '' : `<div class="empty"><p class="empty-title">You're all caught up</p><p>Nothing is waiting on you. No draft needs approval and no follow-up is needed.</p></div>`;
   const hero = `<section class="card hero section" aria-labelledby="needs-h">
-${sectionHead('needs-h', `Needs you${needs.length ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length}</span>` : ''}`, needs.length ? '<a href="#communications" data-tab-link="communications">All messages</a>' : '')}
+${sectionHead('needs-h', `Needs you${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? '<a href="#communications" data-tab-link="communications">All messages</a>' : '')}
 ${needs.length ? `<div class="tally">${tally.filter(([n]) => n > 0).map(([n, l, tone]) => badge(`${n} ${l}`, tone)).join('')}</div>` : ''}
-${needList}
+${sync}${callList}${needList}
 <p class="note pad">Nothing on this page sends anything. Open a message to read the draft, then send it yourself.</p>
 </section>`;
   const live = visible(s.prospects, st.showTest);
@@ -275,28 +286,14 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
 
 // ---------- prospects ----------
 
-function filterChips(name: string, all: readonly string[], counts: Map<string, number>, cur: string): string {
+export function filterChips(name: string, all: readonly string[], counts: Map<string, number>, cur: string): string {
   const btn = (v: string, label: string, n: number) => `<button type="button" class="fchip" data-${name}="${esc(v)}" aria-pressed="${cur === v}">${esc(label)} <span class="n">${n}</span></button>`;
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
   return `<div class="chips" role="group" aria-label="Filter by status">${btn('', 'All', total)}${all.filter((s) => counts.get(s)).map((s) => btn(s, statusText(s), counts.get(s)!)).join('')}</div>`;
 }
-const countBy = <T>(xs: T[], k: (x: T) => string) => xs.reduce((m, x) => m.set(k(x), (m.get(k(x)) ?? 0) + 1), new Map<string, number>());
+export const countBy = <T>(xs: T[], k: (x: T) => string) => xs.reduce((m, x) => m.set(k(x), (m.get(k(x)) ?? 0) + 1), new Map<string, number>());
 
-const P_COLS: Col[] = [{ label: 'Business' }, { label: 'Area' }, { label: 'Status', status: true }, { label: 'Found', num: true }, { label: 'By' }, { label: 'Confidence' }, { label: 'Note', wide: true }, LOG_COL];
-export function prospects(s: DashboardSnapshot, st: ViewState): string {
-  const base = visible(s.prospects, st.showTest);
-  const q = st.query.trim().toLowerCase();
-  const rows = base.filter((p) => (!st.prospectStatus || p.status === st.prospectStatus) && (!q || `${p.name} ${p.area ?? ''} ${p.note ?? ''} ${p.by ?? ''}`.toLowerCase().includes(q)));
-  return `<div class="stack">
-<div class="toolbar has-search"><label class="field search"><span>Search</span><input id="q" type="search" value="${esc(st.query)}" placeholder="Name, area or note" autocomplete="off" /></label>${filterChips('pstatus', PROSPECT_STATUSES, countBy(base, (p) => p.status), st.prospectStatus)}</div>
-<p class="count" aria-live="polite">${rows.length} of ${base.length} prospects</p>
-${table('Prospects', P_COLS, rows.map(prospectRow), base.length ? { title: 'No prospects match', body: 'Try another status or clear the search.' } : { title: 'No prospects synced yet', body: 'Prospect briefs show up here after the next sync.' })}
-</div>`;
-}
-function prospectRow(p: Prospect): string {
-  const b = statusBadge(p.status, PROSPECT_TONE[p.status], p.logged, p.fileStatus);
-  return `<tr>${titleCell(esc(p.name), testBadge(p), b, `prospect:${p.id}`)}${cell(P_COLS[1], p.area ? esc(p.area) : dash)}${cell(P_COLS[2], b)}${cell(P_COLS[3], esc(fmtDay(p.found)))}${cell(P_COLS[4], p.by ? esc(p.by) : dash)}${cell(P_COLS[5], p.confidence ? esc(p.confidence) : dash)}${cell(P_COLS[6], p.note ? esc(p.note) : dash)}${cell(LOG_COL, logButton(`prospect:${p.id}`, p.name))}</tr>`;
-}
+export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(visible(s.prospects, st.showTest), st.query, st.prospectStatus, st.board ?? null);
 
 // ---------- communications ----------
 
@@ -335,26 +332,7 @@ export function testCount(s: DashboardSnapshot): number {
 
 // ---------- 2.0: pipeline board ----------
 
-const PROSPECT_HINT: Record<string, string> = {
-  New: 'Just found', 'In review': 'Bots are checking', Recommended: 'Worth a look', 'Outreach drafted': 'A draft waits for you',
-  Contacted: 'You reached out', 'Not a fit': 'Ruled out', Dropped: 'Dropped',
-};
-export function pipeline(s: DashboardSnapshot, st: ViewState): string {
-  const base = visible(s.prospects, st.showTest);
-  const projs = visible(s.projects, st.showTest);
-  if (!base.length && !projs.length) return emptyBox('Nothing in the pipeline yet', 'Prospect briefs and proposals show up here after the next sync.');
-  const col = (title: string, hint: string, cards: string[], id: string) => `<section class="kcol" aria-labelledby="${id}"><h3 id="${id}" class="kcol-h"><span>${esc(title)}</span><span class="tab-n">${cards.length}</span></h3><p class="kcol-hint">${esc(hint)}</p>${cards.length ? `<ul class="kcards">${cards.join('')}</ul>` : '<p class="kempty">None</p>'}</section>`;
-  const pcard = (p: Prospect) => `<li class="kcard">${itemLink(`prospect:${p.id}`, `<span class="kname">${esc(p.name)}</span>`, 'kcard-link')}<span class="kmeta">${[p.area, p.found ? fmtDay(p.found) : null, p.confidence ? `confidence ${p.confidence}` : null].filter(Boolean).map(esc).join(' · ') || 'No details'}</span>${testBadge(p)}</li>`;
-  const jcard = (p: Project) => `<li class="kcard">${itemLink(`project:${p.id}`, `<span class="kname">${esc(p.title)}</span>`, 'kcard-link')}<span class="kmeta">${[p.client, p.updated ? fmtDay(p.updated) : null, p.value !== null ? fmtMoney(p.value) : null].filter(Boolean).map(esc).join(' · ') || 'No details'}</span>${testBadge(p)}</li>`;
-  const pcols = PROSPECT_STATUSES.map((stt, i) => col(stt, PROSPECT_HINT[stt], base.filter((p) => p.status === stt).map(pcard), `kp-${i}`)).join('');
-  const jcols = PROJECT_STAGES.filter((stg) => projs.some((p) => p.stage === stg) || ['Scoping', 'Proposal', 'Proposal sent', 'Active'].includes(stg))
-    .map((stg, i) => col(stg, '', projs.filter((p) => p.stage === stg).map(jcard), `kj-${i}`)).join('');
-  return `<div class="stack">
-<section class="section" aria-labelledby="board-h">${sectionHead('board-h', 'Prospects by stage', '<span class="aside">Scroll sideways for every stage</span>')}<div class="kanban" role="region" aria-labelledby="board-h" tabindex="0">${pcols}</div></section>
-<section class="section" aria-labelledby="board2-h">${sectionHead('board2-h', 'Projects by stage')}<div class="kanban" role="region" aria-labelledby="board2-h" tabindex="0">${jcols}</div></section>
-<p class="note">Read only. Stages come from the bot briefs and message status lines. Moving a card happens in the files, not here.</p>
-</div>`;
-}
+export const pipeline = (_s: DashboardSnapshot, st: ViewState) => (st.board ? boardHtml(st.board, st.boardKind ?? 'prospect', st.stage ?? '', st.showTest, st.res?.deleted) : noData());
 
 // ---------- 2.0: analytics ----------
 
@@ -366,6 +344,7 @@ export function analytics(s: DashboardSnapshot, st: ViewState): string {
 <div class="grid2">${revenueChart(sum.revenue, st.goal ?? GOAL_DEFAULT, latest?.week ?? null, true, !!latest?.funnel.revenue.tapped)}${messageMixChart(visible(s.communications, st.showTest))}</div>
 <div class="grid2">${funnelChart(latest)}${pipelineChart(visible(s.prospects, st.showTest))}</div>
 ${trendChart(s.scorecards)}
+${vitalsHtml(st.res?.vitals)}
 </div>`;
 }
 

@@ -2,15 +2,16 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 28, 2026, 9:17 PM ET.
+Updated Nov 29, 2026, 12:20 AM ET.
 
 ## Live vs candidate
 
 | | Version | Where | Status |
 |---|---|---|---|
 | **Production (live)** | **2.1.0** | master `bd2d241` (merge of PR #10), Cloudflare version `a9224265-9d82-46d5-860c-7a14cde45b0f` | Deployed Nov 25, 2026, 2:23 PM ET. Previous version `fd703224-f320-40cd-8f62-771e60ce4f4a` (2.0.0). |
+| Candidate | 2.2.0 | branch `feature/2.2.0-dashboard` (one PR to master) | Built and tested locally Nov 28, 2026. Not merged, not deployed. See the 2.2.0 entry in CHANGELOG and [decisions/0006](decisions/0006-dashboard-2.2.md). |
 
-There is no open candidate. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.1.0. Master later gained docs-only PR #11 (`7d027f8`, Nov 25, 7:43 PM ET), which does not change the running Worker.
+The 2.2.0 candidate waits for Marco's review; production is unchanged. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.1.0. Master later gained docs-only PR #11 (`7d027f8`, Nov 25, 7:43 PM ET), which does not change the running Worker.
 
 ### What is live (2.1.0)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.

@@ -8,6 +8,10 @@ import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 import { FOLLOWUP_DEFAULT, type FollowupRule, type Tap, type TapInput, type TapsOlder } from '../src/dashboard-taps';
 import { byClientId, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
+import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, isDeleted, readDeleted, deleteItem, insertVital, readVitals, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
+import { applyCards, cardState, fileFields, resolveFields, rowOf, type CardInput, type CardOp, type Fields } from '../src/board';
+import { countsKey, countsOf, guardTrips, type Counts, type Trip } from '../src/sync-guard';
+import type { VitalsInput } from '../src/vitals';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 
 // Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
@@ -139,6 +143,8 @@ export class OfficeState extends DurableObject<Env> {
     // Undo sets undone_at; nothing is deleted. A sync never touches this table.
     // Additive columns (title, client_id) and indexes live in worker/tap-store.ts.
     ensureTapSchema(this.q);
+    // 2.2: card_log, card_deleted, vitals, sync_ask (worker/card-store.ts). Additive only.
+    ensureBoardSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -195,15 +201,69 @@ export class OfficeState extends DurableObject<Env> {
    * in the same call (all old bodies go, so a file removed on the box disappears here too).
    * The storage API runs the writes of one call atomically.
    */
-  async pushDashboard(rules: Rule[], snap: DashboardSnapshot, now: number, bodies: ItemBody[] = []): Promise<RateResult> {
+  async pushDashboard(rules: Rule[], snap: DashboardSnapshot, now: number, bodies: ItemBody[] = [], hash: string | null = null, confirm: string | null = null): Promise<RateResult & { trips?: Trip[]; trip?: SyncAsk }> {
     const r = this.rate(rules, now);
     if (!r.ok) return r;
+    // 2.2: the drop guard. A post that loses data (see src/sync-guard.ts) is refused with 409 unless
+    // Marco confirmed that exact drop in Needs you AND the post names the same counts. Every refusal
+    // is logged as a trip, which shows in Needs you.
+    const prev = this.storedSnapshot();
+    const next = countsOf(snap);
+    const trips = guardTrips(prev ? countsOf(prev) : null, next);
+    if (trips.length) {
+      const ok = openAsks(this.q).some((a) => a.kind === 'trip' && a.decision === 'ok' && countsKey(a.counts) === countsKey(next));
+      if (!ok || confirm !== countsKey(next)) return { ...r, trips, trip: upsertAsk(this.q, 'trip', null, next, countsOf(prev!), now) };
+    }
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(`INSERT INTO dashboard (id, body, received_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, received_at = excluded.received_at`, JSON.stringify(snap), now);
       this.sql.exec(`DELETE FROM dashboard_body`);
       for (const b of bodies) this.sql.exec(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES (?, ?, ?, ?, ?)`, b.key, b.title, b.source, b.text, JSON.stringify(b.links));
+      if (hash) this.setMeta('syncHash', hash);
+      this.setMeta('syncPostAt', String(now));
+      closeAsks(this.q, now);
     });
     return r;
+  }
+
+  /** 2.2: the stored snapshot, parsed, or null. */
+  private storedSnapshot(): DashboardSnapshot | null {
+    const row = this.sql.exec<{ body: string }>(`SELECT body FROM dashboard WHERE id = 1`).toArray()[0];
+    if (!row) return null;
+    try { return upgradeStored(JSON.parse(row.body) as DashboardSnapshot); } catch { return null; }
+  }
+  /** 2.2: the snapshot without permanently deleted items, plus the deleted keys a sync still lists. */
+  private liveSnapshot(s: DashboardSnapshot): { snapshot: DashboardSnapshot; stillInFiles: { key: string; title: string; at: number }[] } {
+    const del = readDeleted(this.q);
+    if (!del.length) return { snapshot: s, stillInFiles: [] };
+    const gone = new Set(del.map((d) => d.key));
+    const has = new Set([...s.prospects.map((p) => `prospect:${p.id}`), ...s.projects.map((p) => `project:${p.id}`)]);
+    return {
+      snapshot: { ...s, prospects: s.prospects.filter((p) => !gone.has(`prospect:${p.id}`)), projects: s.projects.filter((p) => !gone.has(`project:${p.id}`)) },
+      stillInFiles: del.filter((d) => has.has(d.key)),
+    };
+  }
+
+  /**
+   * 2.2: POST /api/dashboard/check (the sync script, shared token). Records the check time; when the
+   * hash differs from the last post, opens (or returns) the one "data changed, OK to sync?" ask.
+   */
+  async syncCheck(rules: Rule[], hash: string, counts: Counts, now: number): Promise<RateResult & { changed?: boolean; ask?: SyncAsk; trips?: Trip[]; tripOk?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    this.setMeta('syncCheckAt', String(now));
+    if (this.getMeta('syncHash') === hash) return { ...r, changed: false };
+    const prevSnap = this.storedSnapshot();
+    const prev = prevSnap ? countsOf(prevSnap) : null;
+    const trips = guardTrips(prev, counts);
+    const ask = upsertAsk(this.q, 'ask', hash, counts, prev, now);
+    const tripOk = openAsks(this.q).some((a) => a.kind === 'trip' && a.decision === 'ok' && countsKey(a.counts) === countsKey(counts));
+    return { ...r, changed: true, ask, trips, tripOk };
+  }
+  /** 2.2: Marco's answer to a sync ask or a guard trip, from Needs you. */
+  async decideSync(rules: Rule[], id: number, decision: 'ok' | 'no', now: number): Promise<RateResult & { ask?: SyncAsk | null }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    return { ...r, ask: decideAsk(this.q, id, decision, now) };
   }
 
   /** 1.8.0: the latest dashboard snapshot, or null when no sync has run yet. 2.0: plus the goal. */
@@ -212,17 +272,22 @@ export class OfficeState extends DurableObject<Env> {
     // 2.1: the taps and the follow-up rule ride along; the page merges them over the rows.
     // Levi P2: the list is capped; anything older arrives summed in SQL (tapsOlder) and still counts.
     const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
-    const row = this.sql.exec<{ body: string; received_at: number }>(`SELECT body, received_at FROM dashboard WHERE id = 1`).toArray()[0];
-    if (!row) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup };
-    try {
-      return { now, snapshot: upgradeStored(JSON.parse(row.body) as DashboardSnapshot), receivedAt: row.received_at, goal, taps, tapsOlder, followup };
-    } catch {
-      return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup };
-    }
+    // 2.2: board ops, deletes still listed in the files, speed rows and the sync state
+    const extra = { cards: readCards(this.q), vitals: readVitals(this.q), sync: this.syncState() };
+    const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
+    const stored = this.storedSnapshot();
+    if (!row || !stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
+    const live = this.liveSnapshot(stored);
+    return { now, snapshot: live.snapshot, receivedAt: row.received_at, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles };
+  }
+
+  private syncState() {
+    return { postAt: numOrNull(this.getMeta('syncPostAt')), checkAt: numOrNull(this.getMeta('syncCheckAt')), open: openAsks(this.q) };
   }
 
   /** 2.0: one detail body, or null when none was synced for that key. */
   async dashboardItem(key: string): Promise<ItemResponse | null> {
+    if (isDeleted(this.q, key)) return null;
     const row = this.sql.exec<{ key: string; title: string; source: string | null; text: string; links: string }>(`SELECT key, title, source, text, links FROM dashboard_body WHERE key = ?`, key).toArray()[0];
     if (!row) return null;
     const at = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0]?.received_at ?? 0;
@@ -266,6 +331,7 @@ export class OfficeState extends DurableObject<Env> {
    * something never synced is refused). The title is stored with the tap (Levi P3).
    */
   private itemTitle(key: string): string | null | undefined {
+    if (isDeleted(this.q, key)) return undefined;
     const row = this.sql.exec<{ body: string }>(`SELECT body FROM dashboard WHERE id = 1`).toArray()[0];
     if (!row) return undefined;
     try {
@@ -332,11 +398,94 @@ export class OfficeState extends DurableObject<Env> {
     // Levi P3: GET /api/followups is rate limited like the dashboard push.
     const r = this.rate(rules, now);
     if (!r.ok) return r;
-    const row = this.sql.exec<{ body: string }>(`SELECT body FROM dashboard WHERE id = 1`).toArray()[0];
-    let snapshot: DashboardSnapshot | null = null;
-    if (row) try { snapshot = upgradeStored(JSON.parse(row.body) as DashboardSnapshot); } catch { /* none */ }
+    // 2.2: deleted items are gone, and board moves count (the same merge the page runs)
+    const stored = this.storedSnapshot();
+    const snapshot = stored ? applyCards(this.liveSnapshot(stored).snapshot, readCards(this.q)).snapshot : null;
     const taps = readListed(this.q);
     return { ...r, snapshot, taps, tapsOlder: readOlder(this.q, taps), rule: this.readFollowupRule() };
+  }
+
+  // ---------- 2.2: the board ----------
+
+  /**
+   * One move, edit or conflict choice. Order (as taps): the rate limit first, then a repeat of the
+   * same client id (returns the first result; a different op with that id is a conflict), then the
+   * sync check (an item not in the latest sync, or deleted, is missing). The base is the file's
+   * value from the latest sync, taken here, never from the page.
+   */
+  async addCard(rules: Rule[], input: CardInput, now: number): Promise<RateResult & { op?: CardOp; missing?: boolean; duplicate?: boolean; conflict?: boolean; nothing?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    if (input.clientId) {
+      const prev = cardByClientId(this.q, input.clientId);
+      if (prev) return prev.kind === 'op' && prev.input === inputSig(input) ? { ...r, op: prev.op, duplicate: true } : { ...r, conflict: true };
+    }
+    const stored = this.storedSnapshot();
+    const found = stored && !isDeleted(this.q, input.key) ? rowOf(stored, input.key) : null;
+    if (!found) return { ...r, missing: true };
+    const file = fileFields(found.kind, found.row);
+    let value: Fields = input.fields;
+    if (input.op === 'resolve') {
+      value = resolveFields(cardState(found.kind, input.key, file, readCards(this.q)), input.pick!);
+      if (!Object.keys(value).length) return { ...r, nothing: true };
+    }
+    const base: Fields = Object.fromEntries(Object.keys(value).map((f) => [f, file[f] ?? null]));
+    const title = 'name' in found.row ? found.row.name : found.row.title;
+    return { ...r, op: insertCard(this.q, input, value, base, title, now) };
+  }
+
+  async undoCard(rules: Rule[], id: number, now: number): Promise<RateResult & { op?: CardOp; missing?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    const op = undoCardRow(this.q, id, now);
+    return op ? { ...r, op } : { ...r, missing: true };
+  }
+
+  /**
+   * Permanent delete (Marco, Nov 28). The page sends the name its confirm dialog showed; it must
+   * match the item's current name, so a stale or forged request can't delete something else.
+   * A repeat of the same client id returns the first result. Ops, taps and text all go at once.
+   */
+  async deleteCard(rules: Rule[], key: string, name: string, clientId: string | null, now: number): Promise<RateResult & { deleted?: { key: string; title: string; at: number; tapsRemoved: number }; missing?: boolean; duplicate?: boolean; conflict?: boolean; wrongName?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    if (clientId) {
+      const prev = cardByClientId(this.q, clientId);
+      if (prev) return prev.kind === 'delete' && prev.key === key ? { ...r, deleted: { key: prev.key, title: prev.title, at: prev.at, tapsRemoved: prev.tapsRemoved }, duplicate: true } : { ...r, conflict: true };
+    }
+    const stored = this.storedSnapshot();
+    const found = stored && !isDeleted(this.q, key) ? rowOf(stored, key) : null;
+    if (!found) return { ...r, missing: true };
+    const view = applyCards(stored!, readCards(this.q)).snapshot;
+    const shown = rowOf(view, key)!.row;
+    const title = 'name' in found.row ? found.row.name : found.row.title;
+    if (name !== title && name !== ('name' in shown ? shown.name : shown.title)) return { ...r, wrongName: true };
+    let tapsRemoved = 0;
+    this.ctx.storage.transactionSync(() => { tapsRemoved = deleteItem(this.q, key, title, clientId, now); });
+    return { ...r, deleted: { key, title, at: now, tapsRemoved } };
+  }
+
+  /** GET /api/board-changes for the owning bots: ops and deletes, keys and titles only, no bodies. */
+  async boardChanges(rules: Rule[], now: number): Promise<RateResult & { changes?: BoardChanges }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    const ops = readCards(this.q, 500);
+    const stored = this.storedSnapshot();
+    const conflicts = stored ? applyCards(this.liveSnapshot(stored).snapshot, ops).conflicts.map((c) => ({ key: c.key, fields: c.conflicts })) : [];
+    return { ...r, changes: {
+      now,
+      note: 'Marco moved or edited these on the dashboard. Update the brief files to match; conflicts wait for Marco. Never contact a client from this.',
+      ops: ops.map((o) => ({ id: o.id, key: o.key, title: o.title, op: o.op, value: o.value, fileBefore: o.base, at: o.at, undone: o.undoneAt !== null })),
+      deleted: readDeleted(this.q),
+      conflicts,
+    } };
+  }
+
+  /** 2.2: one speed beacon (validated by the Worker). The newest 200 rows are kept. */
+  async addVital(rules: Rule[], v: VitalsInput, now: number): Promise<RateResult> {
+    const r = this.rate(rules, now);
+    if (r.ok) insertVital(this.q, v, now);
+    return r;
   }
 
   async goal(): Promise<{ goal: Goal; changes: GoalChange[] }> {
@@ -500,6 +649,15 @@ export class OfficeState extends DurableObject<Env> {
   async recoveryUsedCount(): Promise<number> {
     return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM recovery_used`).one().n;
   }
+}
+
+/** 2.2: what GET /api/board-changes returns. */
+export interface BoardChanges {
+  now: number;
+  note: string;
+  ops: { id: number; key: string; title: string | null; op: string; value: Fields; fileBefore: Fields; at: number; undone: boolean }[];
+  deleted: { key: string; title: string; at: number }[];
+  conflicts: { key: string; fields: { field: string; mine: string | number | null; file: string | number | null }[] }[];
 }
 
 /** Stored `with` back to an object. Only ever written by setStatus after validation. */

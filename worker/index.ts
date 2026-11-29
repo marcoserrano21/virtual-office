@@ -1,10 +1,13 @@
 import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, TEAM, type BotState } from '../src/team';
 import { parseWith, formatWith, withStateError } from '../src/with';
-import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, type RateResult } from './rate-limit';
+import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, vitalsRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
+import { parseCardInput } from '../src/board';
+import { parseVitals, VITALS_MAX_BYTES } from '../src/vitals';
+import { countsKey, countsOf, parseCounts, snapshotHash, tripText } from '../src/sync-guard';
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
 import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession } from './crypto';
-import { canReadFollowups, identifyBearer, ownerBotIdOf, type Bearer } from './bot-tokens';
+import { canReadAs, canReadFollowups, identifyBearer, ownerBotIdOf, type Bearer } from './bot-tokens';
 import { normalizeRecovery, parseRecoveryHashes, totpKey, verifyTotp } from './totp';
 import type { Env } from './env';
 import { loginPage } from './login-page';
@@ -89,11 +92,11 @@ function toMs(v: unknown): number | null {
   return null;
 }
 
-async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+async function readJson(req: Request, max = MAX_BODY): Promise<Record<string, unknown> | null> {
   const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > MAX_BODY) return null;
+  if (len > max) return null;
   const text = await req.text();
-  if (text.length > MAX_BODY) return null;
+  if (new TextEncoder().encode(text).length > max) return null;
   try {
     const v = JSON.parse(text);
     return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -233,6 +236,21 @@ function clearCookies(url: URL): Headers {
 const FOLLOWUP_OWNER_BOT_ID = ownerBotIdOf(TEAM, FOLLOWUP_OWNER.key);
 
 const TAP_UNDO = /^\/api\/dashboard\/tap\/([1-9]\d{0,15})\/undo$/;
+// 2.2: board routes (step-up, Origin, JSON, rate limit first), Marco's sync answers, and who reads board changes
+const CARD_UNDO = /^\/api\/dashboard\/card\/([1-9]\d{0,15})\/undo$/;
+const SYNC_DECIDE = /^\/api\/dashboard\/sync\/([1-9]\d{0,15})$/;
+/** Yor (follow-ups) and Kurapika (prospect briefs) may read board changes with their own tokens. */
+const BOARD_READER_IDS = [FOLLOWUP_OWNER_BOT_ID, ownerBotIdOf(TEAM, 'kurapika')];
+
+/** Same-origin JSON writes from the page: Origin header required, JSON content type, small body. */
+async function pageJson(req: Request, url: URL, max = MAX_BODY): Promise<Response | Record<string, unknown>> {
+  if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+  if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
+  const len = Number(req.headers.get('content-length') ?? '0');
+  if (len > max) return json({ error: `body must be under ${max} bytes` }, 413);
+  const body = await readJson(req, max);
+  return body ?? json({ error: `body must be a JSON object under ${max} bytes` }, 400);
+}
 
 /** 2.1: GET /api/followups. Merged on the server with the same code the page uses. */
 async function followupsResponse(env: Env): Promise<Response> {
@@ -317,9 +335,12 @@ async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
   // 2.0: the rows the page loads stay small; bodies are stored apart and loaded one at a time.
   if (new TextEncoder().encode(JSON.stringify(v)).length > DASHBOARD_ROWS_MAX_BYTES) return json({ error: `rows must be under ${DASHBOARD_ROWS_MAX_BYTES / 1024} KB without bodies` }, 413);
   const now = Date.now();
-  const r = await office(env).pushDashboard(dashboardRules, v, now, ing.value.bodies);
+  // 2.2: the hash of what was posted (generatedAt aside) lets the sync script skip unchanged runs.
+  const hash = await snapshotHash(v, ing.value.bodies);
+  const r = await office(env).pushDashboard(dashboardRules, v, now, ing.value.bodies, hash, req.headers.get('x-sync-confirm'));
   if (!r.ok) return limited(r);
-  return json({ ok: true, receivedAt: now, counts: { scorecards: v.scorecards.length, prospects: v.prospects.length, communications: v.communications.length, projects: v.projects.length, shelf: v.shelf.length, bodies: ing.value.bodies.length }, example: v.example });
+  if (r.trips) return json({ error: 'shrink_guard', detail: `this sync drops ${tripText(r.trips)}. It waits in Needs you for Marco to confirm, then post again with x-sync-confirm.`, trips: r.trips, confirm: countsKey(countsOf(v)), trip: r.trip?.id, decision: r.trip?.decision ?? null }, 409);
+  return json({ ok: true, receivedAt: now, hash, counts: { scorecards: v.scorecards.length, prospects: v.prospects.length, communications: v.communications.length, projects: v.projects.length, shelf: v.shelf.length, bodies: ing.value.bodies.length }, example: v.example });
 }
 
 export default {
@@ -380,6 +401,28 @@ export default {
       if (can === 'forbidden') return json({ error: 'only the shared token or Yor can read follow-ups', code: 'NOT_FOLLOWUP_OWNER' }, 403);
       return followupsResponse(env);
     }
+    // 2.2: board changes for the owning bots (bearer only, read only, keys and titles, no bodies).
+    if (path === '/api/board-changes') {
+      if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+      const can = canReadAs(await bearerOf(req, env), BOARD_READER_IDS);
+      if (can === 'unauthorized') return json({ error: 'unauthorized' }, 401);
+      if (can === 'forbidden') return json({ error: 'only the shared token, Yor or Kurapika can read board changes', code: 'NOT_BOARD_READER' }, 403);
+      const r = await office(env).boardChanges(boardReadRules, Date.now());
+      if (!r.ok) return limited(r);
+      return withHeaders(json(r.changes), { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+    }
+    // 2.2: the sync script's check (shared token only): "unchanged", or the open "OK to sync?" ask.
+    if (path === '/api/dashboard/check') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+      const body = await readJson(req);
+      if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+      const counts = parseCounts(body.counts);
+      if (typeof body.hash !== 'string' || !/^[0-9a-f]{64}$/.test(body.hash) || !counts) return json({ error: 'hash (sha-256 hex) and counts are required' }, 400);
+      const r = await office(env).syncCheck(syncCheckRules, body.hash, counts, Date.now());
+      if (!r.ok) return limited(r);
+      return json(r.changed ? { changed: true, ask: { id: r.ask!.id, decision: r.ask!.decision }, trips: r.trips, tripConfirmed: r.tripOk, confirm: countsKey(counts) } : { changed: false });
+    }
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
     if (path === '/login') return handleLogin(req, env, url);
     if (path === '/logout') {
@@ -416,6 +459,19 @@ export default {
       if (req.method !== 'POST') return withHeaders(new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } }));
       if (!sameOrigin(req, url, true)) return withHeaders(new Response('That request came from somewhere else.', { status: 403 }));
       return withHeaders(new Response(null, { status: 303, headers: { Location: '/', 'Set-Cookie': cookieHeader('', 0, url.protocol === 'https:', DASH_COOKIE) } }), { 'Cache-Control': 'no-store' });
+    }
+    // 2.2: the speed beacon. A session (the office sends it too), same-origin JSON under 1 KB, numbers
+    // only, 10 a minute. /demo never reaches this: it is served before the session check, GET only,
+    // and the demo build has no beacon code.
+    if (path === '/api/vitals') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url, VITALS_MAX_BYTES);
+      if (body instanceof Response) return body;
+      const v = parseVitals(body);
+      if (!v.ok) return json({ error: v.error }, 400);
+      const r = await office(env).addVital(vitalsRules, v.value, now);
+      if (!r.ok) return limited(r);
+      return json({ ok: true });
     }
     // 2.0: the dashboard page and its data need the step-up cookie as well (8 hours).
     const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/');
@@ -492,6 +548,46 @@ export default {
       if (r.conflict) return json({ error: 'that clientId was already used for a different tap' }, 409);
       if (r.missing) return json({ error: 'that item is not in the latest sync' }, 404);
       return json({ ok: true, tap: r.tap, ...(r.duplicate ? { duplicate: true } : {}) });
+    }
+    // 2.2: the board. Same rules as taps: step-up (checked above), Origin, JSON, small bodies, the
+    // rate limit first, client ids (a retry returns the first result, a reuse is 409). No token can write.
+    const cardUndo = path.match(CARD_UNDO), syncDecide = path.match(SYNC_DECIDE);
+    if (path === '/api/dashboard/card' || path === '/api/dashboard/card/delete' || cardUndo || syncDecide) {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url);
+      if (body instanceof Response) return body;
+      if (syncDecide) {
+        if (body.decision !== 'ok' && body.decision !== 'no') return json({ error: 'decision must be ok or no' }, 400);
+        const r = await office(env).decideSync(syncDecideRules, Number(syncDecide[1]), body.decision, now);
+        if (!r.ok) return limited(r);
+        if (!r.ask || r.ask.closedAt !== null) return json({ error: 'no open sync item with that id' }, 404);
+        return json({ ok: true, item: r.ask });
+      }
+      if (cardUndo) {
+        const r = await office(env).undoCard(cardRules, Number(cardUndo[1]), now);
+        if (!r.ok) return limited(r);
+        if (r.missing) return json({ error: 'no such change' }, 404);
+        return json({ ok: true, op: r.op });
+      }
+      if (path === '/api/dashboard/card/delete') {
+        if (typeof body.key !== 'string' || !/^(prospect|project):[a-z0-9][a-z0-9-]{0,79}$/.test(body.key)) return json({ error: 'key must be prospect: or project: plus an id' }, 400);
+        if (typeof body.name !== 'string' || !body.name || body.name.length > 200) return json({ error: 'name must be the name the confirm dialog showed' }, 400);
+        if (body.clientId !== undefined && (typeof body.clientId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.clientId))) return json({ error: 'clientId must be 16 to 64 letters, digits, - or _' }, 400);
+        const r = await office(env).deleteCard(cardRules, body.key, body.name, typeof body.clientId === 'string' ? body.clientId : null, now);
+        if (!r.ok) return limited(r);
+        if (r.conflict) return json({ error: 'that clientId was already used for something else' }, 409);
+        if (r.missing) return json({ error: 'that item is not in the latest sync, or was already deleted' }, 404);
+        if (r.wrongName) return json({ error: 'the name does not match that item' }, 409);
+        return json({ ok: true, deleted: r.deleted, ...(r.duplicate ? { duplicate: true } : {}) });
+      }
+      const p = parseCardInput(body);
+      if (!p.ok) return json({ error: p.error }, 400);
+      const r = await office(env).addCard(cardRules, p.value, now);
+      if (!r.ok) return limited(r);
+      if (r.conflict) return json({ error: 'that clientId was already used for a different change' }, 409);
+      if (r.missing) return json({ error: 'that item is not in the latest sync' }, 404);
+      if (r.nothing) return json({ error: 'nothing to resolve on that item' }, 409);
+      return json({ ok: true, op: r.op, ...(r.duplicate ? { duplicate: true } : {}) });
     }
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
 
