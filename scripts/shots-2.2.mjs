@@ -475,6 +475,8 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
   });
   if (wd.w < 720) {
     check(nav.bar && !nav.tabs && nav.barItems === 5 && nav.icons >= 5, `${tag}: under 720 px the sections are a bottom bar of 4 tabs plus More, with icons (${JSON.stringify({ bar: nav.bar, tabs: nav.tabs, n: nav.barItems, icons: nav.icons })})`);
+    check(!/rgba\(.*, 0(\.\d+)?\)$/.test(nav.barBg), `${tag}: the bottom bar is opaque (${nav.barBg})`);
+    check(nav.countLines <= 1, `${tag}: the Overview dot and count sit on one line`);
   } else {
     check(!nav.bar && nav.tabs && nav.icons === 8, `${tag}: from 720 px the top tabs show all 8 icons and no bottom bar`);
     if (th.name !== 'forced') check(nav.countBg === 'rgba(0, 0, 0, 0)', `${tag}: tab counts are neutral, no fill (${nav.countBg})`);
