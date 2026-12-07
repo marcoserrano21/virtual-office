@@ -47,15 +47,15 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
  });
  await t('simulation moves scenery visually while the active summary stays at 11 bots',async()=>{
   const sceneryIds=TEAM.filter(m=>m.scenery).map(m=>m.botId);
-  await page.click('#sim-btn');
-  assert.equal(await page.locator('#sim-label').isHidden(),false);
+  await page.$eval('#sim-btn',b=>b.click());
+  assert.equal(await page.$eval('#sim-label',e=>e.hidden),false);
   await page.waitForFunction(ids=>ids.every(id=>{const r=window.__office.botRects().find(x=>x.botId===id);return r&&r.state!=='idle';}),sceneryIds);
   assert.match(await page.locator('#summary').textContent()??'',new RegExp(`^${activeN} bots`));
   const needs=await page.$$eval('#needs [data-bot]',els=>els.map(e=>e.dataset.bot));
   for(const id of sceneryIds)assert.equal(needs.includes(id),false);
   await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('izuku');});
-  await page.click('#sim-btn');
-  assert.equal(await page.locator('#sim-label').isHidden(),true);
+  await page.$eval('#sim-btn',b=>b.click());
+  assert.equal(await page.$eval('#sim-label',e=>e.hidden),true);
   await page.waitForFunction(ids=>ids.every(id=>window.__office.botRects().find(r=>r.botId===id).state==='idle'),sceneryIds);
  });
  await t('active simulated meeting and explicit handoff reach their seats',async()=>{
@@ -63,7 +63,7 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
   await page.waitForFunction(()=>window.__office.gathering().filter(g=>g.kind==='meeting'&&!g.walking).length>=4,null,{timeout:60000});
   await page.evaluate(()=>window.__office.simHandoff('yor'));
   await page.waitForFunction(botId=>window.__office.gathering().some(g=>g.botId===botId&&g.kind==='visit'&&!g.walking),id('yor'),{timeout:60000});
-  await page.click('#sim-btn');
+  await page.$eval('#sim-btn',b=>b.click());
  });
  await t('no browser runtime errors',async()=>assert.deepEqual(pageErrors,[]));
  await ctx.close();

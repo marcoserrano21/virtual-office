@@ -505,6 +505,9 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 /* 1.8.0: the dashboard link is part of the private office only. 2.3: so is Sign out (the demo has no account). */
 .dash-link { text-decoration: none; }
 html[data-demo="1"] .dash-link, html[data-demo="1"] .signout { display: none !important; }
+/* 2.3 (spec 1.11): the tagline, How it's built, the case study link and Simulate work are for visitors:
+   /demo keeps them, the private office shows the brand and controls only (About still has the links). */
+html:not([data-demo="1"]) :is(.hook, .built, .sim-wrap) { display: none; }
 /* 2.3 (spec 1.13): on a phone the Dashboard link takes the Keyboard shortcuts spot in the toolbar
    (shortcuts are keyboard only), so it is one tap from the office instead of hidden in Settings. */
 @media (max-width: 640px) {
