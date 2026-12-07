@@ -1,0 +1,15 @@
+/* 2.3 (spec 2.1): the shared design tokens, imported by the office (src/style.css) and the
+   dashboard (src/dashboard/dashboard.css). Brand colors, a 4px space scale (no 20), one type
+   scale (13 / 15 / 18 / 28; form fields stay 16 so phones don't zoom), radius and Satoshi.
+   Each page's light and dark surfaces still live in its own file, built on these. */
+@font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-500.woff2) format('woff2'); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-700.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+:root {
+  /* Off-White, Charcoal, Terracotta (fills on light only) and the accent text cut (4.5:1 on Off-White) */
+  --c-off: #f7f6f3; --c-char: #141416; --c-terra: #d85a38; --c-accent: #b14a2e;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --t-sm: 13px; --t-md: 15px; --t-lg: 18px; --t-xl: 28px;
+  --r-sm: 8px; --r-md: 12px; --r-pill: 999px;
+  --font: "Satoshi", system-ui, -apple-system, "Segoe UI", sans-serif;
+}

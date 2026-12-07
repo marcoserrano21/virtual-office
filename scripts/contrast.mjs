@@ -19,7 +19,11 @@ function block(selector) {
   for (const m of body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
   return vars;
 }
-const day = block(':root');
+// 2.3: both pages build on the shared tokens (src/styles/tokens.css)
+const tokCss = readFileSync(join(root, 'src/styles/tokens.css'), 'utf8');
+const tok = {};
+for (const m of tokCss.slice(tokCss.indexOf(':root {')).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) tok[m[1]] = m[2].trim();
+const day = { ...tok, ...block(':root') };
 const night = { ...day, ...block('html[data-theme="night"]') };
 
 function parse(c, vars) {
@@ -102,7 +106,7 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     for (const m of src.slice(i, src.indexOf('}', i)).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
     return vars;
   };
-  const light = blockIn(dcss, ':root');
+  const light = { ...tok, ...blockIn(dcss, ':root') };
   const dark = { ...light, ...blockIn(dcss, 'html[data-theme="dark"]') };
   const hc = dcss.indexOf('@media (prefers-contrast: more)');
   const hcBoth = blockIn(dcss, ':root, html[data-theme="dark"]', hc);
