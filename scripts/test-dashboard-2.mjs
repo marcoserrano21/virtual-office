@@ -165,7 +165,11 @@ t('hours show only when a scorecard records them', () => {
   const noHours = { ...exs, scorecards: exs.scorecards.map((c) => ({ ...c, hours: { ...c.hours, used: null } })) };
   assert.doesNotMatch(kpis(noHours, st), /Hours this week/);
   const withHours = { ...exs, scorecards: exs.scorecards.map((c, i) => (i ? c : { ...c, hours: { used: 12, planned: null, max: null } })) };
-  assert.match(kpis(withHours, st), /Hours this week.*12 h.*Plan 24, max 30/s);
+  assert.match(kpis(withHours, st), /Hours this week.*12 h.*24 planned \/ 30 max/s);
+  // 2.3: a scorecard's own planned/max (old briefs said 10 and 15) never replaces the 24 / 30 capacity
+  const oldBrief = { ...exs, scorecards: exs.scorecards.map((c, i) => (i ? c : { ...c, hours: { used: 8, planned: 10, max: 15 } })) };
+  assert.match(kpis(oldBrief, st), /24 planned \/ 30 max/);
+  assert.doesNotMatch(kpis(oldBrief, st), /\b10\b.*planned|max 15/);
 });
 t('pipeline board (2.2 replaces the read-only kanban): 4 prospect columns, 3 project columns, cards open the drawer', () => {
   const html = pipeline(exs, { ...st, board: applyCards(exs, []) });

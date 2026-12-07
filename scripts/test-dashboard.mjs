@@ -111,7 +111,7 @@ t('a whole fixture folder becomes a valid snapshot with the right statuses', () 
   assert.deepEqual(s.projects.map((x) => [x.title, x.stage, x.value, x.test]), [['Order Form', 'Proposal sent', null, true]]);
   assert.equal(s.scorecards[0].week, '2030-01-07');
   assert.deepEqual(s.scorecards[0].funnel.proposals, { week: 0, total: null });
-  assert.deepEqual(s.scorecards[0].hours, { used: 6, planned: 10, max: 15 });
+  assert.deepEqual(s.scorecards[0].hours, { used: 6, planned: 24, max: 30 });
 });
 t('nothing sensitive survives the parse and clean (no emails, phones or links)', () => {
   const r = parseSnapshot(snapshotFrom(fixtureDir, `${fixtureDir}/scorecards`, 1));

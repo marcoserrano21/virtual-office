@@ -47,8 +47,10 @@ export interface ViewState {
   res?: DashboardResponse | null;
 }
 
-/** Marco's weekly capacity: 24 planned hours, 30 max. Shown only next to hours a scorecard recorded. */
+/** Marco's weekly capacity: 24 planned hours, 30 max. Shown only next to hours a scorecard recorded.
+ *  2.3: always these numbers; a scorecard's own planned/max (old briefs said 10 and 15) no longer overrides them. */
 export const CAPACITY = { planned: 24, max: 30 } as const;
+const CAP = `${CAPACITY.planned} planned / ${CAPACITY.max} max`;
 
 /** 2.0: a link that opens an item in the detail drawer. */
 export const itemHref = (key: string) => `#${key}`;
@@ -195,7 +197,7 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const revKey = latest?.hasBody ? `scorecard:${latest.week}` : undefined;
   const h = latest?.hours;
   const hours = h && h.used !== null
-    ? stat('Hours this week', `${h.used} h`, `Plan ${h.planned ?? CAPACITY.planned}, max ${h.max ?? CAPACITY.max}${latest?.hoursTapped ? ', logged by you' : ''}`, 'scorecards', '', latest?.hasBody ? `scorecard:${latest.week}` : undefined)
+    ? stat('Hours this week', `${h.used} h`, `${CAP}${latest?.hoursTapped ? ', logged by you' : ''}`, 'scorecards', '', latest?.hasBody ? `scorecard:${latest.week}` : undefined)
     : '';
   return `<section class="section" aria-labelledby="kpi-h">
 ${sectionHead('kpi-h', 'This week', latest ? `<span class="aside">Scorecard week of ${esc(fmtDay(latest.week))}</span>` : '<span class="aside">No scorecard yet</span>')}
@@ -257,7 +259,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const cur = s.scorecards.find((c) => c.week === st.week) ?? s.scorecards[0];
   const weeks = `<label class="field"><span>Week</span><select id="week-select">${s.scorecards.map((c) => `<option value="${esc(c.week)}"${c.week === cur.week ? ' selected' : ''}>Week of ${esc(fmtDay(c.week))}</option>`).join('')}</select></label>`;
   const h = cur.hours;
-  const hrs = h.used === null && h.planned === null ? 'Unknown' : `${fmtNum(h.used)} used of ${fmtNum(h.planned ?? CAPACITY.planned)} planned, ${h.max ?? CAPACITY.max} max${cur.hoursTapped ? ' (logged by you)' : ''}`;
+  const hrs = h.used === null ? 'Unknown' : `${fmtNum(h.used)} used, ${CAP}${cur.hoursTapped ? ' (logged by you)' : ''}`;
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Outreach sent', num: true }, { label: 'Proposals', num: true }, { label: 'Clients', num: true }, { label: 'Revenue', num: true }];
   const history = table('Weekly history', cols, s.scorecards.map((c) => `<tr>${titleCell(esc(`Week of ${fmtDay(c.week)}`), weekLogged(c), '', `scorecard:${c.week}`)}${cell(cols[1], esc(fmtNum(c.funnel.prospects.week)))}${cell(cols[2], esc(fmtNum(c.funnel.sent.week)))}${cell(cols[3], esc(fmtNum(c.funnel.proposals.week)))}${cell(cols[4], esc(fmtNum(c.funnel.clients.week)))}${cell(cols[5], esc(fmtMoney(c.funnel.revenue.total)))}</tr>`), { title: '', body: '' });
   return `<div class="stack">

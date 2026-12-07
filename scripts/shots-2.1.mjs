@@ -296,7 +296,7 @@ for (const vw of VIEWS) {
       await page.selectOption('#week-select', thisWeek);
       await settle(page);
       const wk = await page.locator('#panel').innerText();
-      check(/2\.5 used of 24 planned, 30 max \(logged by you\)/.test(wk), `${tag}: the week's hours read the logged hours against 24 planned, 30 max`);
+      check(/2\.5 used, 24 planned \/ 30 max \(logged by you\)/.test(wk), `${tag}: the week's hours read the logged hours against 24 planned, 30 max`);
       check(/No scorecard file for this week yet/.test(wk), `${tag}: a week with taps but no scorecard file says so`);
       const hist = await page.locator('#panel section[aria-labelledby="hist-h"]').innerText();
       check(/Logged by you/.test(hist), `${tag}: the scorecard history marks the weeks your taps count in`);
