@@ -39,23 +39,25 @@
           <nav class="toolbar" aria-label="Office tools">
             <button class="icon" type="button" data-panel="search" aria-label="Search bots (/)" aria-expanded="false" aria-controls="panel-search" title="Search ( / )">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
-            <button class="icon" type="button" data-panel="filters" aria-label="Filter by status (F)" aria-expanded="false" aria-controls="panel-filters" title="Filter ( F )">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
             <button id="roster-toggle" class="icon" type="button" data-panel="roster" aria-label="Bot list" aria-expanded="false" aria-controls="roster" title="Bot list">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
             <a class="icon dash-link" href="/dashboard" aria-label="Dashboard: scorecards, prospects, messages and projects" title="Dashboard">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="4.5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="13.5" width="7" height="6.5" rx="1.5"/></svg></a>
-            <button class="icon" type="button" data-panel="settings" aria-label="Settings" aria-expanded="false" aria-controls="panel-settings" title="Settings">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h8M17 7h2M5 17h2M11 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
-            <button class="icon" type="button" data-panel="help" aria-label="Keyboard shortcuts (?)" aria-expanded="false" aria-controls="panel-help" title="Shortcuts ( ? )">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.5v.5"/><circle cx="12" cy="17" r=".6"/></svg></button>
-            <button class="icon" type="button" data-panel="about" aria-label="About this site" aria-expanded="false" aria-controls="panel-about" title="About">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6"/></svg></button>
+            <button id="menu-btn" class="icon" type="button" data-panel="menu" aria-label="Menu: settings, about, sign out" aria-expanded="false" aria-controls="panel-menu" title="Menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
           </nav>
-          <a class="signout desk-only" href="/logout">Sign out</a>
         </div>
 
-        <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status" hidden>
+        <!-- 2.3 (spec 2.6): one menu for Settings, Keyboard shortcuts (keyboards only), About and Sign out -->
+        <div id="panel-menu" class="panel menu" role="group" aria-label="Menu" hidden>
+          <button type="button" data-panel="settings">Settings</button>
+          <button type="button" data-panel="help" class="desk-only">Keyboard shortcuts</button>
+          <button type="button" data-panel="about">About</button>
+          <a class="signout" href="/logout">Sign out</a>
+        </div>
+
+        <!-- 2.3 (spec 2.6): the status filters are always-on state chips above the scene -->
+        <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status">
           <button type="button" class="fchip" data-filter="working" aria-pressed="false"><span class="dot s-working"></span>Working <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="waiting" aria-pressed="false"><span class="dot s-waiting"></span>Waiting <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="blocked" aria-pressed="false"><span class="dot s-blocked"></span>Blocked <span class="n"></span></button>
@@ -85,7 +87,6 @@
           </div>
           <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /><span>Sound</span><em>Soft room tone and a chime when a bot finishes. Off by default.</em></label>
           <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /><span>Reduce motion</span><em>Follows your system setting until you change it. Also turns off the glide after you let go of a turn.</em></label>
-          <a class="signout phone-only" href="/logout">Sign out</a>
         </div>
 
         <div id="panel-help" class="panel help" role="dialog" aria-label="Keyboard shortcuts" hidden>
@@ -94,7 +95,7 @@
             <dt><kbd>/</kbd></dt><dd>Search bots</dd>
             <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move through results</dd>
             <dt><kbd>Enter</kbd></dt><dd>Fly to that bot</dd>
-            <dt><kbd>F</kbd></dt><dd>Filters</dd>
+            <dt><kbd>F</kbd></dt><dd>Jump to the status filters</dd>
             <dt><kbd>R</kbd></dt><dd>Back to the starting view</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>

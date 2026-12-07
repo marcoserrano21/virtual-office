@@ -26,7 +26,7 @@ export interface HudHooks {
   motion(reduce: boolean): void;
 }
 
-type PanelName = 'search' | 'filters' | 'roster' | 'settings' | 'help' | 'about';
+type PanelName = 'search' | 'menu' | 'roster' | 'settings' | 'help' | 'about';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const clock = (ms: number) => formatET(ms, false).replace(/ ET$/, '');
@@ -47,8 +47,9 @@ export class Hud {
     this.byId = new Map(agents.map((a) => [a.member.botId, a]));
 
     // toolbar buttons
-    document.querySelectorAll<HTMLButtonElement>('.toolbar [data-panel]').forEach((b) =>
-      b.addEventListener('click', () => this.toggle(b.dataset.panel as PanelName, b)));
+    // 2.3 (spec 2.6): menu items open their panel as if from the menu button, so focus goes back there
+    document.querySelectorAll<HTMLButtonElement>('.toolbar [data-panel], #panel-menu [data-panel]').forEach((b) =>
+      b.addEventListener('click', () => this.toggle(b.dataset.panel as PanelName, b.closest('#panel-menu') ? $('menu-btn') : b)));
     $('feed-pill').addEventListener('click', () => this.setFeedOpen(true, true));
 
     // filters
@@ -191,7 +192,7 @@ export class Hud {
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); this.show('search'); }
     else if (e.key === '?') { e.preventDefault(); this.open === 'help' ? this.close(true) : this.show('help'); }
-    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); this.open === 'filters' ? this.close(true) : this.show('filters'); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); document.querySelector<HTMLElement>('#panel-filters .fchip')?.focus(); }
   }
 
   /** True while any panel (not the card) wants Esc. */
@@ -232,7 +233,6 @@ export class Hud {
       if (f) { const on = this.active.has(f); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); }
     });
     (document.querySelector('#panel-filters .clear') as HTMLElement).hidden = this.active.size === 0;
-    document.querySelector('.toolbar [data-panel=filters]')!.classList.toggle('dotted', this.active.size > 0);
   }
 
   /**

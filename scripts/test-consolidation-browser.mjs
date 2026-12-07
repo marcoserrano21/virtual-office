@@ -28,11 +28,10 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
  await t('roster labels 16 scenery entries and counts only 11 active',async()=>{assert.equal(await page.locator('#roster-list li').count(),28);assert.equal(await page.locator('#roster-list li').filter({hasText:'Scenery · archival'}).count(),sceneryN);assert.match(await page.locator('#summary').textContent(),new RegExp(`^${activeN} bots`));});
  await t('archival waiting/error cannot trigger active banner or feed',async()=>{const text=await page.locator('#needs').textContent();assert.ok(text.includes('Yor'));assert.ok(!text.includes('Chrome')&&!text.includes('Denji'));assert.ok(!(await page.locator('#feed-list').textContent()).includes('Chrome'));});
  await t('filters exclude all scenery, including idle/no-update matches',async()=>{
-  await page.click('.toolbar [data-panel=filters]');
   assert.equal(await page.locator('[data-filter=waiting] .n').textContent(),'1');assert.equal(await page.locator('[data-filter=error] .n').textContent(),'0');
   await page.click('[data-filter=waiting]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),1);
   await page.click('[data-filter=waiting]');await page.click('[data-filter=none]');assert.equal(await page.locator('#tags .tag:not(.faded)').count(),activeN - 2);
-  await page.click('[data-filter=none]');await page.click('.toolbar [data-panel=filters]');
+  await page.click('[data-filter=none]');
  });
  await t('long active role cards fit; Levi and scenery cards remain accessible',async()=>{
   for(const key of ['levi','jinwoo','yor','killua','chrome']){
