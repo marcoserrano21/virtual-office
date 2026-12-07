@@ -200,7 +200,12 @@ for (const v of VIEWS) {
       await page.waitForSelector('#panel .kpis');
       const ov = await page.locator('#panel').innerText();
       check(/\$6,500 stretch goal by Aug 31, 2027/.test(ov) && /stretch target, not a forecast/i.test(ov), `${tag}: the saved goal shows on the overview, still a stretch target`);
+      // 2.3: the revenue chart lives on Analytics only (Overview de-dupe)
+      await page.evaluate(() => { location.hash = 'analytics'; });
+      await page.waitForSelector('#ch-rev-d');
       check(/\$6,500 by Aug 31, 2027/.test(await page.locator('#ch-rev-d').innerText()), `${tag}: the revenue chart reads the new goal`);
+      await page.evaluate(() => { location.hash = 'overview'; });
+      await page.waitForSelector('#panel .goal-note');
       // keyboard: open it from the overview's Edit goal and restore the default
       await page.locator('#panel .goal-note [data-goal-edit]').focus();
       await page.keyboard.press('Enter');

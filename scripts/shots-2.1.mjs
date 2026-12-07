@@ -271,8 +271,8 @@ for (const vw of VIEWS) {
       await page.click('#log [data-form="paid"] button[type=submit]');
       await closed(page, 'log');
       await hideToast(page);
-      // the funnel marks what your taps count (Paid, the first Paid per client)
-      await go(page, 'overview');
+      // the funnel marks what your taps count (Paid, the first Paid per client). 2.3: the funnel lives on Scorecards (Overview de-dupe)
+      await go(page, 'scorecards');
       const fn = await page.locator('#panel table.funnel').innerText();
       check(/Logged by you/.test(fn) && !/logged, earlier unknown/.test(fn), `${tag}: the funnel marks logged rows in plain words`);
       check(/Rows marked Logged by you use your taps/.test(await page.locator('#panel').innerText()), `${tag}: the funnel note explains the mark`);
@@ -283,7 +283,7 @@ for (const vw of VIEWS) {
       check((await postFixture({ ...fixture, scorecards: [...fixture.scorecards, early] })).status === 200, `${tag}: a sync with an unknown earlier week is accepted`);
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('#panel .stack');
-      await go(page, 'overview');
+      await go(page, 'scorecards');
       check(/Logged by you\. Earlier weeks unknown\./.test(await page.locator('#panel table.funnel').innerText()), `${tag}: with an unknown earlier week the mark says Earlier weeks unknown`);
       await page.locator('#panel table.funnel').scrollIntoViewIfNeeded();
       await save(page, `${tag}-14-funnel-partial`);

@@ -116,7 +116,7 @@ for (const wd of WIDTHS) for (const th of THEMES) {
   check(d.cur === 'Dashboard' && d.office, `dashboard ${tag}: the shared header has Office and Dashboard, Dashboard is current`);
   if (th.name !== 'forced') check(d.curBg === d.ink, `dashboard ${tag}: the current view is the ink pill (${d.curBg})`);
   check(d.figures === 0 && d.goal === 1 && !d.waiting && !d.tally, `dashboard ${tag}: Overview de-dupe: no charts, the goal once, the needs-you count only in its heading (${JSON.stringify({ f: d.figures, g: d.goal, w: d.waiting, t: d.tally })})`);
-  check(d.search === null, `dashboard ${tag}: Search's name is its visible text`);
+  check(d.search === 'Search', `dashboard ${tag}: Search is named Search on every width (no stale "and commands")`);
   const sd = await small(page, 'header a, header button, header summary');
   check(!sd.length, `dashboard ${tag}: every header target is at least 44x44${sd.length ? ` (${sd.join(' | ')})` : ''}`);
   check(await noSideways(page), `dashboard ${tag}: no sideways scroll`);
