@@ -611,7 +611,7 @@ table.rows td.act-col::before { display: none; }
 /* ---------- 2.2: cards, drag, the card menu, conflicts, prospects, sync items, speed ---------- */
 .kcard { padding-right: 52px; }
 .kchips, .pcard .pstatus { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.kmenu { position: absolute; top: 0; right: 0; z-index: 2; background: transparent; }
+.kmenu { position: absolute; top: 0; right: 0; z-index: 2; background: transparent; border-color: transparent; }
 .kmenu svg, .icon svg { width: 18px; height: 18px; }
 .board .kcard { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .kcard.lifting { opacity: 0.35; }
