@@ -151,12 +151,14 @@ t('rows with text link to the drawer by hash', () => {
 });
 
 // ---------- new tabs ----------
-t('overview: Needs you first, then the KPI strip and the charts', () => {
+t('overview (2.3 de-dupe): Needs you first, then this week; the count and the goal show once, no charts', () => {
   const html = overview(exs, st);
   const i = (s) => html.indexOf(s);
-  assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"') && i('id="kpi-h"') < i('id="ch-rev-t"'));
+  assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"'));
   assert.match(html, /Nothing on this page sends anything/);
-  assert.match(html, /Waiting on you/);
+  assert.doesNotMatch(html, /Waiting on you/, 'the needs-you count is only in the Needs you heading');
+  assert.equal((html.match(/stretch goal by/g) ?? []).length, 1, 'the goal shows once');
+  assert.doesNotMatch(html, /<figure|id="funnel-h"/, 'revenue, pipeline and funnel charts live on Analytics and Scorecards');
   assert.match(html, /Open work/);
 });
 t('hours show only when a scorecard records them', () => {

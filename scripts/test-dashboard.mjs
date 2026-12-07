@@ -174,10 +174,11 @@ t('every message status has one badge tone and keeps its words', () => {
 });
 t('overview shows the counts, the needs list and the revenue meter from the scorecard', () => {
   const html = overview(ex, st);
-  // Needs you comes first, with its tally, before the numbers at a glance
+  // Needs you comes first, before this week's numbers. 2.3: no tally row; each row carries its own status.
   assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'Needs you is the first section');
-  assert.match(html, /1 awaiting your approval</);
-  assert.match(html, /1 follow-up needed</);
+  assert.doesNotMatch(html, /class="tally"/);
+  assert.match(html, /Awaiting Marco&#39;s approval/);
+  assert.match(html, />Follow-up needed</);
   assert.doesNotMatch(html, /Follow-up required/, "2.1: the page says Follow-up needed, the file term stays in the data only");
   assert.match(html, /Example River Florist/);
   assert.match(html, /role="meter"/);

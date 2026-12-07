@@ -188,7 +188,6 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const latest: Scorecard | null = s.scorecards[0] ?? null;
   const rev = sum.revenue;
   const pct = rev === null ? null : Math.min(100, Math.round((rev / goal.amount) * 100));
-  const needs = needsYou(visible(s.communications, st.showTest)).length;
   const drafts = visible(s.communications, st.showTest).filter((c) => c.status === 'Draft prepared').length;
   const openProjects = visible(s.projects, st.showTest).filter((p) => p.stage !== 'Delivered' && p.stage !== 'Closed').length;
   const meter = rev === null ? ''
@@ -199,11 +198,10 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
     ? stat('Hours this week', `${h.used} h`, `Plan ${h.planned ?? CAPACITY.planned}, max ${h.max ?? CAPACITY.max}${latest?.hoursTapped ? ', logged by you' : ''}`, 'scorecards', '', latest?.hasBody ? `scorecard:${latest.week}` : undefined)
     : '';
   return `<section class="section" aria-labelledby="kpi-h">
-${sectionHead('kpi-h', 'At a glance', latest ? `<span class="aside">Scorecard week of ${esc(fmtDay(latest.week))}</span>` : '<span class="aside">No scorecard yet</span>')}
+${sectionHead('kpi-h', 'This week', latest ? `<span class="aside">Scorecard week of ${esc(fmtDay(latest.week))}</span>` : '<span class="aside">No scorecard yet</span>')}
 <ul class="stats kpis">
-${stat('Revenue collected', rev === null ? 'Unknown' : fmtMoney(rev), rev === null ? (latest ? 'Not in the latest scorecard' : 'No scorecard synced yet') : `of the ${goalLine(goal)}. Not a forecast.`, latest ? 'scorecards' : 'analytics', meter, revKey, rev === null)}
+${stat('Revenue collected', rev === null ? 'Unknown' : fmtMoney(rev), rev === null ? (latest ? 'Not in the latest scorecard' : 'No scorecard synced yet') : `of ${money0(goal.amount)}`, latest ? 'scorecards' : 'analytics', meter, revKey, rev === null)}
 ${stat('Prospects in play', String(sum.prospectsTracked), 'Not dropped or ruled out', 'pipeline')}
-${stat('Waiting on you', String(needs), needs ? 'Approvals, follow-ups, ready to send' : 'Nothing waiting', 'overview')}
 ${stat('Open work', String(openProjects + drafts), `${openProjects} open ${openProjects === 1 ? 'project' : 'projects'}, ${drafts} ${drafts === 1 ? 'draft' : 'drafts'} in progress`, 'projects')}
 ${hours}
 </ul>
@@ -212,34 +210,23 @@ ${hours}
 }
 
 export function overview(s: DashboardSnapshot, st: ViewState): string {
-  const sum = summarize(s);
   const needs = needsYou(visible(s.communications, st.showTest));
-  const latest: Scorecard | null = s.scorecards[0] ?? null;
   const sync = syncItems(st.res?.sync);
   const extra = needsCount(st.res?.sync, st.board ?? null);
   const nc = st.board?.conflicts.length ?? 0;
   const callList = nc ? `<p class="item">${badge('Needs your call', 'warn')} Your change and the brief disagree. <a href="#pipeline" data-tab-link="pipeline">Open the card${nc === 1 ? '' : 's'} on the board</a></p>` : '';
-  const tally = [
-    [sum.awaiting, 'awaiting your approval', 'warn'],
-    [sum.followUps, sum.followUps === 1 ? 'follow-up needed' : 'follow-ups needed', 'alert'],
-    [sum.approvedNotSent, 'approved, not sent', 'ok'],
-  ] as const;
   const needList = needs.length
     ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><p class="item-sub">${esc(c.title)}${c.channel ? ` · ${esc(c.channel)}` : ''} · ${esc(NEED_HINT[c.status] ?? '')}</p><div class="item-meta">${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}${logButton(`comm:${c.id}`, c.who ?? c.title)}</div></li>`).join('')}</ul>`
     : sync || callList ? '' : `<div class="empty"><p class="empty-title">You're all caught up</p><p>Nothing is waiting on you. No draft needs approval and no follow-up is needed.</p></div>`;
   const hero = `<section class="card hero section" aria-labelledby="needs-h">
 ${sectionHead('needs-h', `Needs you${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? '<a href="#communications" data-tab-link="communications">All messages</a>' : '')}
-${needs.length ? `<div class="tally">${tally.filter(([n]) => n > 0).map(([n, l, tone]) => badge(`${n} ${l}`, tone)).join('')}</div>` : ''}
 ${sync}${callList}${needList}
 <p class="note pad">Nothing on this page sends anything. Open a message to read the draft, then send it yourself.</p>
 </section>`;
-  const live = visible(s.prospects, st.showTest);
-  const charts = `<div class="grid2">${revenueChart(sum.revenue, st.goal ?? GOAL_DEFAULT, latest?.week ?? null, true, !!latest?.funnel.revenue.tapped)}${pipelineChart(live)}</div>`;
-  const funnelCard = latest
-    ? `<section class="card card-pad section" aria-labelledby="funnel-h">${sectionHead('funnel-h', "This week's funnel", `<span class="aside">${latest.hasBody ? itemLink(`scorecard:${latest.week}`, 'Open the scorecard', '') : `Week of ${esc(fmtDay(latest.week))}`}</span>`)}${funnel(latest)}</section>`
-    : `<section class="section" aria-labelledby="funnel-h">${sectionHead('funnel-h', 'Weekly funnel')}${emptyBox('No scorecard synced yet', 'The funnel appears after the first Monday scorecard is synced.')}</section>`;
   const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, st.now ?? Date.now());
-  return `<div class="stack">${hero}${fu}${kpis(s, st)}${charts}${funnelCard}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  // 2.3 de-dupe: the needs-you count lives in this heading only and the goal in the KPI strip only;
+  // the revenue, pipeline and funnel charts live on Analytics and Scorecards, not here too.
+  return `<div class="stack">${hero}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
