@@ -71,12 +71,12 @@ t('every place that shows the goal reads the setting, and says stretch target, n
   const goal = { amount: 12000, date: '2027-09-30', updatedAt: Date.UTC(2026, 10, 17, 4), isDefault: false };
   const html = overview(exs, { ...st, goal });
   assert.match(html, /\$12,000 stretch goal by Sep 30, 2027/);
-  assert.match(html, /stretch target, not a forecast/i);
+  assert.match(html, /stretch goal by Sep 30, 2027, not a forecast/i);
   assert.doesNotMatch(html, /\$5,000/);
   assert.match(kpis(exs, { ...st, goal }), /aria-valuemax="12000"/);
   const chart = revenueChart(1200, goal, '2030-01-21', true);
   assert.match(chart, /Stretch target, not a forecast: \$12,000 by Sep 30, 2027/);
-  assert.match(chart, /10% of the stretch goal/);
+  assert.match(chart, /10% collected so far/);
   assert.match(chart, /data-goal-edit/);
   assert.match(analytics(exs, { ...st, goal }), /\$12,000/);
   assert.match(overview(exs, st), /\$5,000 stretch goal by Jun 30, 2027/, 'the default when nothing is set');
@@ -158,6 +158,8 @@ t('overview (2.3 de-dupe): Needs you first, then this week; the count and the go
   assert.doesNotMatch(html, /Nothing on this page sends anything/, 'spec 1.6: the helper note is gone');
   assert.doesNotMatch(html, /Waiting on you/, 'the needs-you count is only in the Needs you heading');
   assert.equal((html.match(/stretch goal by/g) ?? []).length, 1, 'the goal shows once');
+  assert.equal((html.replace(/<[^>]+>/g, ' ').match(/stretch/gi) ?? []).length, 1, 'spec 1.7: "stretch" once on Overview');
+  assert.equal((html.match(/data-goal-edit/g) ?? []).length, 1, 'spec 1.7: one Edit goal');
   assert.doesNotMatch(html, /<figure|id="funnel-h"/, 'revenue, pipeline and funnel charts live on Analytics and Scorecards');
   assert.match(html, /Open work/);
 });

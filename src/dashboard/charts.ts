@@ -56,9 +56,9 @@ export function revenueChart(collected: number | null, goal: Goal, week: string 
   const pct = collected === null ? null : Math.min(100, (collected / goal.amount) * 100);
   const head = collected === null
     ? `<p class="big unk">Unknown</p><p class="note">${week ? 'The latest scorecard does not record revenue collected.' : 'No scorecard synced yet.'}</p>`
-    : `<p class="big">${money(collected)} <span class="of">of ${money(goal.amount)}</span></p><p class="note">${Math.round(pct!)}% of the stretch goal, collected so far${logged ? ', including what you logged as Paid' : week ? ` (scorecard, week of ${day(week)})` : ''}.</p>`;
+    : `<p class="big">${money(collected)} <span class="of">of ${money(goal.amount)}</span></p><p class="note">${Math.round(pct!)}% collected so far${logged ? ', including what you logged as Paid' : week ? ` (scorecard, week of ${day(week)})` : ''}.</p>`;
   const track = `<div class="rev-track">${bar(pct, 'a')}</div><div class="rev-scale" aria-hidden="true"><span>$0</span><span>${money(goal.amount)} by ${day(goal.date)}</span></div>`;
-  return figure('ch-rev', 'Revenue collected vs the stretch goal', `Stretch target, not a forecast: ${money(goal.amount)} by ${day(goal.date)}. ${logged ? 'A week you logged Paid in counts your taps; any other week counts the scorecard. Never both.' : 'Only money the scorecard says was collected counts.'}`,
+  return figure('ch-rev', 'Revenue collected vs the goal', `Stretch target, not a forecast: ${money(goal.amount)} by ${day(goal.date)}. ${logged ? 'A week you logged Paid in counts your taps; any other week counts the scorecard. Never both.' : 'Only money the scorecard says was collected counts.'}`,
     `${head}${track}`,
     { head: ['', 'Amount'], rows: [['Collected', collected === null ? 'Unknown' : money(collected)], ['Stretch goal', money(goal.amount)], ['Goal date', day(goal.date)]] }, edit);
 }

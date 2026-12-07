@@ -207,7 +207,7 @@ ${stat('Prospects in play', String(sum.prospectsTracked), 'Not dropped or ruled 
 ${stat('Open work', String(openProjects + drafts), `${openProjects} open ${openProjects === 1 ? 'project' : 'projects'}, ${drafts} ${drafts === 1 ? 'draft' : 'drafts'} in progress`, 'projects')}
 ${hours}
 </ul>
-<p class="note goal-note">${esc(goalLine(goal))} is a stretch target, not a forecast.${goal.isDefault ? '' : ` You set it on ${esc(fmtTime(goal.updatedAt!))}.`} <button type="button" class="linkish" data-goal-edit>Edit goal</button></p>
+<p class="note goal-note">${esc(goalLine(goal))}, not a forecast.${goal.isDefault ? '' : ` You set it on ${esc(fmtTime(goal.updatedAt!))}.`} <button type="button" class="linkish" data-goal-edit>Edit goal</button></p>
 </section>`;
 }
 
