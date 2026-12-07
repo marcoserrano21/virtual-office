@@ -67,7 +67,7 @@ export function stateLabel(a: BotAgent, now = officeNow()) {
     case 'quiet': return 'No recent update';
     case 'stale': return 'Working (no update in 2+ hr)';
     case 'working': return 'Working';
-    case 'waiting': return `Waiting on Marco for ${ageLabel(f.ageMs)}`;
+    case 'waiting': return `Waiting on you for ${ageLabel(f.ageMs)}`;
     case 'blocked': { const on = blockedOnName(a); return `Blocked${on ? ` on ${on}` : ''}${f.ageMs! >= 60000 ? ` for ${ageLabel(f.ageMs)}` : ''}`; }
     case 'error': return `Hit a problem${f.ageMs! >= 60000 ? `, ${agoLabel(f.ageMs)}` : ''}`;
     case 'done': return `Done${f.ageMs! >= 60000 ? `, ${agoLabel(f.ageMs)}` : ', just now'}`;
@@ -132,7 +132,7 @@ export class Tags {
     // Phase 1.1: an unreadable time is unknown, so no waiting, blocked or error cue either.
     if (showOp && !expanded && f.kind !== 'unknown') {
       // Phase 1: words on desktop, a glyph on a phone (style.css), so no state is color only.
-      if (e.state === 'waiting') extra = `<span class="waiting">waiting on Marco, ${esc(ageLabel(f.ageMs))}</span><span class="cue" aria-hidden="true">?</span>`;
+      if (e.state === 'waiting') extra = `<span class="waiting">waiting on you, ${esc(ageLabel(f.ageMs))}</span><span class="cue" aria-hidden="true">?</span>`;
       else if (e.state === 'blocked') extra = `<span class="blocked">${blockedOnName(a) ? `blocked on ${esc(blockedOnName(a)!)}` : 'blocked'}</span><span class="cue" aria-hidden="true">⊘</span>`;
       else if (e.state === 'error') extra = `<span class="cue" aria-hidden="true">!</span>`;
     }

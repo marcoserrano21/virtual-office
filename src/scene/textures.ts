@@ -710,7 +710,7 @@ export class UsageBoard {
     // right: today, from real status history only
     const R = 860, RW = W - R - 60;
     label('TODAY', R, 120);
-    const rows: [string, string[]][] = today ? [['Done', today.done], ['Waiting on Marco', today.waiting], ['Hit a problem', today.error]] : [];
+    const rows: [string, string[]][] = today ? [['Done', today.done], ['Waiting on you', today.waiting], ['Hit a problem', today.error]] : [];
     if (!today || rows.every(([, l]) => !l.length)) {
       g.fillStyle = '#efe6d8';
       g.font = `600 64px ${SERIF}`;

@@ -27,7 +27,7 @@ export const DASHBOARD_MAX_ROWS = 300;
 /** Marco's client message states, in order. A draft is never counted as sent. */
 export const COMM_STATUSES = ['Draft prepared', "Awaiting Marco's approval", 'Approved', 'Sent', 'Follow-up required'] as const;
 /** 2.1: what a status reads as on the page. Files say "Follow-up required"; the page says "Follow-up needed" everywhere, the same words as the Log button. */
-export const statusText = (s: string) => (s === 'Follow-up required' ? 'Follow-up needed' : s);
+export const statusText = (s: string) => (s === 'Follow-up required' ? 'Follow-up needed' : s === "Awaiting Marco's approval" ? 'Needs your approval' : s); // 2.3 (spec 2.5): second person on screen
 export type CommStatus = (typeof COMM_STATUSES)[number];
 
 export const PROSPECT_STATUSES = ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted', 'Not a fit', 'Dropped'] as const;
@@ -43,8 +43,8 @@ export type Confidence = (typeof CONFIDENCE)[number];
 export const FUNNEL = [
   { key: 'prospects', label: 'Prospects identified' },
   { key: 'qualified', label: 'Qualified' },
-  { key: 'approved', label: 'Outreach approved by Marco' },
-  { key: 'sent', label: 'Outreach sent by Marco' },
+  { key: 'approved', label: 'Outreach you approved' },
+  { key: 'sent', label: 'Outreach you sent' },
   { key: 'discovery', label: 'Discovery conversations' },
   { key: 'proposals', label: 'Proposals' },
   { key: 'clients', label: 'Clients acquired' },

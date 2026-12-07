@@ -209,7 +209,7 @@ t('overview funnel: bars are running totals; an unknown total is hatched and nev
   const row = (label) => rows.find((r) => r.includes(`>${label}<`)) ?? '';
   assert.match(row('Prospects identified'), /bar-track unknown/);
   assert.match(row('Qualified'), /width:100%/, 'the largest known total sets the scale, not a week value');
-  assert.match(row('Outreach approved by Marco'), /width:50%/);
+  assert.match(row('Outreach you approved'), /width:50%/);
   assert.match(html, /Bars show the running total/);
 });
 

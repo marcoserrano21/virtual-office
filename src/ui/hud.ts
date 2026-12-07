@@ -15,7 +15,7 @@ import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter, typ
 export type { Filter } from '../status-view';
 
 const VERB: Record<BotState, string> = {
-  working: 'started working', waiting: 'is waiting on Marco', blocked: 'got blocked', error: 'hit a problem', done: 'finished', idle: 'went idle',
+  working: 'started working', waiting: 'is waiting on you', blocked: 'got blocked', error: 'hit a problem', done: 'finished', idle: 'went idle',
 };
 
 export interface HudHooks {

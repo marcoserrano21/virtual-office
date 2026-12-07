@@ -177,7 +177,8 @@ t('overview shows the counts, the needs list and the revenue meter from the scor
   // Needs you comes first, before this week's numbers. 2.3: no tally row; each row carries its own status.
   assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'Needs you is the first section');
   assert.doesNotMatch(html, /class="tally"/);
-  assert.match(html, /Awaiting Marco&#39;s approval/);
+  assert.match(html, /Needs your approval/); // 2.3 (spec 2.5): second person on screen
+  assert.doesNotMatch(html.replace(/<[^>]+>/g, ' '), /Marco/);
   assert.match(html, />Follow-up needed</);
   assert.doesNotMatch(html, /Follow-up required/, "2.1: the page says Follow-up needed, the file term stays in the data only");
   assert.match(html, /Example River Florist/);
