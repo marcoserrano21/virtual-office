@@ -145,19 +145,10 @@ for (const v of VIEWS) {
       check(/not a forecast/i.test(await page.locator('#panel .goal-note').innerText()), `${tag}: the goal line says it is not a forecast`);
     }
 
-    // shelf and notes
+    // shelf (2.3, D3: the local notes and checklist are gone)
     await page.evaluate(() => { location.hash = 'shelf'; });
-    await page.waitForSelector('#panel .notes-panel');
-    if (full) {
-      await page.fill('#notes-text', 'Local test note');
-      await page.fill('#check-new', 'Check the scorecard');
-      await page.press('#check-new', 'Enter');
-      await page.waitForTimeout(600);
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector('#panel .notes-panel');
-      check(await page.inputValue('#notes-text') === 'Local test note', `${tag}: notes survive a reload (this device only)`);
-      check(/Check the scorecard/.test(await page.locator('#check-list').innerText()), `${tag}: the checklist item survives a reload`);
-    }
+    await page.waitForSelector('#panel .shelf-list, #panel .empty');
+    if (full) check(!(await page.locator('#notes-text, #check-list').count()), `${tag}: the shelf has no notes or checklist`);
     await settle(page);
     await save(page, `${tag}-5-shelf`, { fullPage: v.name === 'desktop' });
 

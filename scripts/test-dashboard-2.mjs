@@ -153,11 +153,10 @@ t('pipeline board (2.2 replaces the read-only kanban): 4 prospect columns, 3 pro
   const projects = pipeline(exs, { ...st, board: applyCards(exs, []), boardKind: 'project' });
   assert.equal((projects.match(/class="kcol[ "]/g) ?? []).length, 3);
 });
-t('shelf: read-only files by group, notes on this device only, no invoices', () => {
+t('shelf: read-only files by group, no invoices, no notes (2.3, D3)', () => {
   const html = shelf(exs, { ...st, tab: 'shelf' });
   assert.match(html, /Pitch and pricing/);
-  assert.match(html, /On this device only/);
-  assert.match(html, /id="notes-text"/);
+  assert.doesNotMatch(html, /id="notes-text"|check-list/);
   assert.match(html, /No invoices or payments live here/);
   assert.match(shelf(parseIngest(base()).value.snapshot, st), /No files on the shelf yet/);
 });

@@ -1,14 +1,13 @@
 // Dashboard page (/dashboard). Lightweight: no three.js, one fetch of /api/dashboard, a
 // refresh every minute while the tab is visible. Rendering is in view.ts.
 // 2.0: the detail drawer (#<kind>:<id> deep links), the Ctrl/Cmd K palette, the editable
-// revenue goal, and the on-this-device notes. Every dialog is a native <dialog> opened with
+// revenue goal. Every dialog is a native <dialog> opened with
 // showModal(), so focus stays inside, the page behind is inert and Esc closes it; focus goes
 // back to whatever opened it.
 import './dashboard.css';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
-import { initNotes } from './notes';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
 import { applyCards, rowOf, type BoardKind } from '../board';
@@ -110,7 +109,6 @@ function render(focusPanel = false) {
   if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">Loading the dashboard…</p></div>`;
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">Could not load the dashboard</p><p>The office did not answer. Check the connection, then try again.</p><button type="button" class="btn" id="retry">Try again</button></div>` : noData();
   else panel.innerHTML = exampleBanner(s) + tabBody(s, st);
-  if (st.tab === 'shelf') initNotes(panel);
   if (focusPanel) panel.focus({ preventScroll: true });
 }
 

@@ -337,18 +337,8 @@ export function shelf(s: DashboardSnapshot, st: ViewState): string {
   const files = groups.length
     ? groups.map(([g, xs], gi) => `<section class="section" aria-labelledby="sh-${gi}">${sectionHead(`sh-${gi}`, esc(g), `<span class="aside">${xs.length}</span>`)}<ul class="shelf-list">${xs.map((f) => `<li class="card shelf-item">${itemLink(`file:${f.id}`, `<span class="kname">${esc(f.title)}</span>`, 'kcard-link')}<span class="kmeta">${esc(f.source ?? '')}${f.updated ? ` · ${esc(fmtDay(f.updated))}` : ''}</span>${testBadge(f)}</li>`).join('')}</ul></section>`).join('')
     : emptyBox('No files on the shelf yet', 'The pitch package, scorecard format, scopes and the payments plan show up here after the next sync.');
-  return `<div class="shelf-grid">
-<div class="stack">${sectionHead('shelf-h', 'Your files', '<span class="aside">Read only, synced from the box</span>')}${files}
-<p class="note">No invoices or payments live here. The payments notes are plans the bots wrote, nothing more.</p></div>
-<aside class="card card-pad notes-panel" aria-labelledby="notes-h">
-<div class="section-head"><h2 id="notes-h">Notes and checklist</h2><span class="badge tone-plain"><span class="dot" aria-hidden="true"></span>On this device only</span></div>
-<p class="note">Saved in this browser only. Not synced, not backed up, and the bots can't see it.</p>
-<label class="field"><span>Notes</span><textarea id="notes-text" rows="6" maxlength="20000" placeholder="Anything you want to remember"></textarea></label>
-<form id="check-add" class="check-add"><label class="field grow"><span>New checklist item</span><input id="check-new" type="text" maxlength="200" autocomplete="off" /></label><button type="submit" class="btn">Add</button></form>
-<ul id="check-list" class="check-list" aria-label="Checklist"></ul>
-<p id="notes-status" class="note" aria-live="polite"></p>
-</aside>
-</div>`;
+  return `<div class="stack">${sectionHead('shelf-h', 'Your files', '<span class="aside">Read only, synced from the box</span>')}${files}
+<p class="note">No invoices or payments live here. The payments notes are plans the bots wrote, nothing more.</p></div>`;
 }
 
 export function tabBody(s: DashboardSnapshot, st: ViewState): string {
