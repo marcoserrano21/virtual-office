@@ -5,7 +5,7 @@
 // it's built / Simulate, the closed roster inert with focus back on its toggle, the menu handing focus
 // back. Dashboard: the Phase 1 deletions, 64px Needs you rows, dot status chips, second person, ghost
 // card menus, Hours at 24 planned / 30 max. Light / dark / high contrast / forced colors at 375 and 1280.
-// The office keeps its Orlando-time theme (Phase 3 held). Reads SITE_PASSWORD and STATUS_TOKEN from
+// One theme rule (Phase 3): device setting plus a remembered Light / Dark choice, shared by both pages. Reads SITE_PASSWORD and STATUS_TOKEN from
 // .dev.vars and never prints them. Seeds the example fixture itself.
 //   node scripts/shots-2.3.mjs http://127.0.0.1:8822 /tmp/office-shots/2.3/redesign
 import { chromium } from 'playwright';
@@ -76,7 +76,7 @@ for (const wd of WIDTHS) for (const th of THEMES) {
       summary: !!document.getElementById('summary'), chips: vis('panel-filters'), hook: vis('hook'), built: vis('built'), sim: vis('sim-btn'),
       feedHead: document.querySelector('#feed-toggle span')?.textContent, feedRows: document.querySelectorAll('#feed-list li button').length, detail: document.querySelectorAll('#feed-list .ln').length };
   });
-  check(o.theme === 'day' || o.theme === 'night', `office ${tag}: keeps the Orlando-time theme (${o.theme}; Phase 3 held)`);
+  if (th.name === 'light' || th.name === 'dark') check(o.theme === th.name, `office ${tag}: the page theme follows the device, not the room clock (${o.theme})`);
   check(JSON.stringify(o.tools) === JSON.stringify(['search', 'roster', 'dashboard', 'menu']) && o.dashH >= 44, `office ${tag}: toolbar is Search, Bot list, Dashboard, Menu; Dashboard 44px (${JSON.stringify(o.tools)}, ${o.dashH})`);
   check(o.chips, `office ${tag}: the status filters are always-on chips above the scene`);
   check(!o.summary, `office ${tag}: no summary line (#summary gone)`);
@@ -115,8 +115,19 @@ for (const wd of WIDTHS) for (const th of THEMES) {
     await page.click('#panel-menu [data-panel="settings"]'); await page.waitForTimeout(250);
     check(await page.evaluate(() => !document.getElementById('panel-settings').hidden && document.getElementById('panel-menu').hidden), `office ${tag}: Settings opens from the menu`);
     await save(page, `office-${tag}-settings`);
+    // Phase 3: Settings, Theme, Dark sticks and carries to the dashboard; Auto goes back to the device
+    await page.click('#panel-settings [data-theme-set="dark"]');
+    check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark' && localStorage.getItem('dash-theme') === 'dark'), `office ${tag}: Settings, Theme, Dark switches the chrome to dark and remembers it`);
+    await save(page, `office-${tag}-settings-dark`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     check(await page.evaluate(() => document.activeElement?.id === 'menu-btn'), `office ${tag}: Esc closes Settings and focus is back on the menu button`);
+    await page.reload({ waitUntil: 'load' }); await officeReady(page);
+    check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark'), `office ${tag}: Dark survives a reload`);
+    await save(page, `office-${tag}-dark-choice`);
+    await page.goto(`${base}/dashboard#overview`); await page.waitForSelector('#panel .stack');
+    check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.querySelector('[data-theme-set="dark"]').getAttribute('aria-pressed') === 'true'), `dashboard ${tag}: the office's Dark choice carries over`);
+    await page.evaluate(() => localStorage.removeItem('dash-theme'));
+    await page.goto(`${base}/?perf=fixed`); await officeReady(page);
     if (wd.phone) {
       await Promise.all([page.waitForURL((x) => x.pathname === '/dashboard'), page.click('.toolbar a[href="/dashboard"]')]);
       check(true, `office ${tag}: one tap on Dashboard in the phone toolbar opens /dashboard`);

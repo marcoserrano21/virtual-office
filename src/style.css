@@ -44,9 +44,9 @@
   /* 2.3: the tray behind segmented controls and the text on a filled (ink) pill, as on the dashboard */
   --tray: #efede8; --on-ink: #f7f6f3;
 }
-/* After hours: the HUD follows the room lights (Orlando time). 2.3: the same charcoal surfaces and
-   #ec8466 accent text as the dashboard's dark theme, so both pages share one dark palette. */
-html[data-theme="night"] {
+/* 2.3 Phase 3: dark follows the system or your choice (src/theme.ts), the same charcoal surfaces and
+   #ec8466 accent text as the dashboard's dark theme. The room lights no longer switch it. */
+html[data-theme="dark"] {
   --tray: #242428; --on-ink: #141416;
   --paper: #141416;
   --paper-2: #1c1c1f;
@@ -144,10 +144,13 @@ body { overflow: hidden; overscroll-behavior: none; }
 }
 .hud-top > * { pointer-events: auto; }
 .brand { display: flex; gap: var(--s-3); align-items: flex-start; }
+/* 2.3 Phase 3: the theme no longer follows the room lights, so text over the room gets the theme's own
+   borderless backing and reads in any lighting (dark chrome over a day room, light over a night one). */
+.brand, .built { padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3); border-radius: 16px; background: var(--paper); }
 /* Serrano Signal mark. Terracotta on Off-White and on Charcoal, as on the brand sheet. */
 .logo-mark { width: 56px; height: auto; aspect-ratio: 190 / 96; margin-top: 6px; flex: none; display: block; color: var(--terra); overflow: visible; }
 @media (max-width: 640px) { .logo-mark { width: 44px; margin-top: 4px; } }
-@media (prefers-contrast: more) { .logo-mark { color: #b14a2e; } html[data-theme="night"] .logo-mark { color: var(--terra); } }
+@media (prefers-contrast: more) { .logo-mark { color: #b14a2e; } html[data-theme="dark"] .logo-mark { color: var(--terra); } }
 @media (forced-colors: active) { .logo-mark { color: CanvasText; } }
 .wordmark { margin: 0 0 2px; font: 700 var(--t-sm)/1.15 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-ink); }
 .brand h1 { margin: 0; font: 700 var(--t-xl)/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
@@ -202,8 +205,8 @@ body { overflow: hidden; overscroll-behavior: none; }
 .results li .tt { color: var(--muted); font-size: var(--t-sm); margin-left: auto; text-align: right; }
 .results li.sel { background: rgba(46, 39, 35, 0.07); }
 @media (hover: hover) { .results li:hover { background: rgba(46, 39, 35, 0.07); } }
-html[data-theme="night"] .results li.sel { background: rgba(241, 234, 223, 0.08); }
-@media (hover: hover) { html[data-theme="night"] .results li:hover { background: rgba(241, 234, 223, 0.08); } }
+html[data-theme="dark"] .results li.sel { background: rgba(241, 234, 223, 0.08); }
+@media (hover: hover) { html[data-theme="dark"] .results li:hover { background: rgba(241, 234, 223, 0.08); } }
 .results li.empty { color: var(--muted); cursor: default; }
 .search .hint { margin: var(--s-2) var(--s-1) 0; font-size: var(--t-sm); color: var(--muted); }
 /* Settings (rebuilt in 1.3.1): a plain label over an equal-width segmented control.
@@ -350,7 +353,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .card .about { margin: var(--s-3) 0 0; font-size: var(--t-md); line-height: var(--lh-body); color: var(--ink-2); }
 .card .meta { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0 0; }
 .chip { font-size: var(--t-sm); line-height: 1; padding: 6px 10px; border-radius: 999px; background: rgba(46, 39, 35, 0.07); color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
-html[data-theme="night"] .chip { background: rgba(241, 234, 223, 0.09); }
+html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
 .chip .dot { width: 8px; height: 8px; }
 .chip.status { font-weight: 600; color: var(--ink); }
 .card .chip.status { background: none; padding-left: 0; } /* 2.3 (spec 2.3): dot + neutral text */
@@ -511,7 +514,7 @@ html:not([data-demo="1"]) :is(.hook, .built, .sim-wrap) { display: none; }
    Follows the system "increase contrast" setting, day and after hours. */
 @media (prefers-contrast: more) {
   :root { --ink-2: #141416; --muted: #2e2d2b; --line: rgba(20, 20, 22, 0.85); --accent-ink: #8a3820; --focus: #141416; --tag-bg: rgba(10, 10, 12, 0.95); }
-  html[data-theme="night"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
+  html[data-theme="dark"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
   .toolbar, .pill, .panel, .card, .feed, .filters, .needs { box-shadow: 0 0 0 2px var(--line) !important; }
   .tag { box-shadow: 0 0 0 1.5px #fbf7f0; }
   :focus-visible { outline-width: 3px; }

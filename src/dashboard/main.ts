@@ -5,6 +5,7 @@
 // showModal(), so focus stays inside, the page behind is inert and Esc closes it; focus goes
 // back to whatever opened it.
 import './dashboard.css';
+import { initTheme } from '../theme';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
@@ -15,34 +16,8 @@ import { cardDrawer, checkFact, staleNote } from './board-view';
 import { failText, initBoard, newClientId, type Saved } from './board-ui';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const root = document.documentElement;
-const THEME_KEY = 'dash-theme';
-type Theme = 'auto' | 'light' | 'dark';
-
-// ---------- theme: Auto follows the system, Light and Dark stick ----------
-const darkMq = matchMedia('(prefers-color-scheme: dark)');
-function readTheme(): Theme {
-  try { const v = localStorage.getItem(THEME_KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch { return 'auto'; }
-}
-function applyTheme(t: Theme) {
-  root.dataset.theme = t === 'auto' ? (darkMq.matches ? 'dark' : 'light') : t;
-  root.dataset.themeChoice = t;
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = root.dataset.theme === 'dark' ? '#141416' : '#f7f6f3';
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-theme-set]')) b.setAttribute('aria-pressed', String(b.dataset.themeSet === t));
-}
-let theme = readTheme();
-applyTheme(theme);
-darkMq.addEventListener('change', () => theme === 'auto' && applyTheme('auto'));
-function setTheme(t: Theme) {
-  theme = t;
-  try { theme === 'auto' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ }
-  applyTheme(theme);
-}
-document.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-theme-set]');
-  if (b) setTheme(b.dataset.themeSet as Theme);
-});
+// 2.3: the theme rule is shared with the office (src/theme.ts)
+initTheme();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);

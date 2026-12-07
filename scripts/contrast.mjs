@@ -24,7 +24,7 @@ const tokCss = readFileSync(join(root, 'src/styles/tokens.css'), 'utf8');
 const tok = {};
 for (const m of tokCss.slice(tokCss.indexOf(':root {')).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) tok[m[1]] = m[2].trim();
 const day = { ...tok, ...block(':root') };
-const night = { ...day, ...block('html[data-theme="night"]') };
+const night = { ...day, ...block('html[data-theme="dark"]') }; // 2.3: the office dark theme (was "night")
 
 function parse(c, vars) {
   c = c.trim();

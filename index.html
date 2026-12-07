@@ -77,7 +77,16 @@
         <div id="panel-settings" class="panel settings" role="dialog" aria-label="Settings" hidden>
           <h2>Settings</h2>
           <div class="field">
-            <span class="field-label" id="light-label">Lighting</span>
+            <span class="field-label" id="theme-label">Theme</span>
+            <div class="seg" role="group" aria-labelledby="theme-label">
+              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div>
+            <p class="note">Auto follows your device. The dashboard uses the same choice.</p>
+          </div>
+          <div class="field">
+            <span class="field-label" id="light-label">Room lighting</span>
             <div class="seg" role="radiogroup" aria-labelledby="light-label">
               <label><input type="radio" name="light" value="auto" /><span>Auto</span></label>
               <label><input type="radio" name="light" value="day" /><span>Day</span></label>
