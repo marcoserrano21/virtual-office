@@ -850,9 +850,6 @@ async function boot() {
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) {
       shown = true; mark('firstDraw'); loading.classList.add('done'); runIntro();
-      // 2.2: the speed beacon, loaded after the first draw so it never slows the load it measures.
-      // Load = navigation to this first draw (the moment scripts/budget.mjs times). Never in the demo.
-      if (!DEMO) { const load = Math.round(performance.now()); setTimeout(() => void import('./beacon').then((b) => b.beacon('office', () => ({ load, draws: renderer.info.render.calls }))).catch(() => {}), 0); }
     }
   };
 

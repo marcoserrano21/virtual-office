@@ -14,7 +14,6 @@ import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from 
 import { applyCards, rowOf, type BoardKind } from '../board';
 import { cardDrawer, checkFact, staleNote } from './board-view';
 import { failText, initBoard, newClientId, type Saved } from './board-ui';
-import { beacon } from '../beacon';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
@@ -609,14 +608,12 @@ async function load(background = false) {
     $('refresh').removeAttribute('aria-busy');
   }
   render();
-  if (data && !beaconOn) { beaconOn = true; const t = Math.round(performance.now()); beacon('dashboard', () => ({ load: t })); }
   // a deep link (#comm:...) waits for the data so it opens over the right tab
   const { item } = parseHash();
   if (item && !openKey) route(false);
   else if (openKey) void openItem(openKey);
 }
 
-let beaconOn = false;
 initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
 const first = parseHash();
