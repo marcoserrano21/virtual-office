@@ -266,7 +266,9 @@ export class Hud {
     if (key === this.feedKey) return;
     this.feedKey = key;
     const ol = $('feed-list');
-    $('feed-count').textContent = history.length ? `last ${history.length}, ET` : '';
+    // 2.3 (spec 2.7): "Latest" shows the 4 newest changes, no detail line; the bot card has the rest
+    history = history.slice(0, 4);
+    $('feed-count').textContent = history.length ? 'ET' : '';
     if (!history.length) {
       ol.innerHTML = `<li class="empty">No status changes logged yet.${since ? ` Logging since ${esc(formatET(since))}.` : ''}</li>`;
       return;
@@ -277,7 +279,7 @@ export class Hud {
       return `<li><button type="button" data-bot="${esc(h.botId)}">
         <time${validTs(h.at) ? ` datetime="${new Date(h.at).toISOString()}"` : ''}>${esc(clock(h.at))}</time>
         <span class="dot s-${h.state}" aria-hidden="true"></span>
-        <span class="what"><b>${esc(name)}</b> ${VERB[h.state]}${h.line ? `<span class="ln">${esc(h.line)}</span>` : ''}</span>
+        <span class="what"><b>${esc(name)}</b> ${VERB[h.state]}</span>
       </button></li>`;
     }).join('');
   }

@@ -261,7 +261,6 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .feed-list .dot { width: 7px; height: 7px; transform: translateY(-1px); }
 .feed-list .what { font-size: var(--t-sm); line-height: 1.35; color: var(--ink-2); }
 .feed-list .what b { color: var(--ink); font-weight: 600; }
-.feed-list .ln { display: block; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .feed-list li.empty { font-size: var(--t-sm); color: var(--muted); padding: 0 var(--s-2) var(--s-2); line-height: 1.4; }
 
 .compass {
