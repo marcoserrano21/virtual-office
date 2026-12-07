@@ -290,9 +290,13 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
   border: 0; border-radius: 999px; padding: 12px 18px; cursor: pointer; box-shadow: var(--shadow);
 }
 @media (hover: hover) { .btn:hover { filter: brightness(1.15); } }
-.btn.secondary { background: var(--paper-2); color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
-.btn.warm { background: #e6c45c; color: #2e2723; }
-.btn.ghost { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+/* 2.3 (spec 2.2): four button variants on both pages. Primary: the ink fill above. Secondary: tonal
+   with a 1px neutral control line (3:1). Ghost: no fill or line at rest. Destructive: alert ink.
+   Disabled: 40% with aria-disabled. Pressed: a touch darker. */
+.btn.secondary { background: var(--tray); color: var(--ink); box-shadow: inset 0 0 0 1px var(--muted); }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: none; }
+.btn:active { filter: brightness(0.92); }
+.btn[aria-disabled="true"], .btn:disabled { opacity: 0.4; cursor: not-allowed; filter: none; }
 .sim-label {
   font: 600 var(--t-sm)/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--ink-2); background: var(--paper-2); padding: 9px 12px; border-radius: 999px;

@@ -390,7 +390,6 @@ export class Card {
     q('[data-ask]').innerHTML = waiting
       ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}. Open the chat to approve or reply.</p>`
       : blocked ? `<p class="ask blocked"><span class="qmark" aria-hidden="true">⊘</span>Blocked${blockedOn ? ` on ${esc(blockedOn)}` : ' on another bot'}, not on you.</p>` : '';
-    this.el.querySelector('a.btn')?.classList.toggle('warm', waiting);
     const sp = q('[data-speech]');
     sp.classList.toggle('empty', !a.eff.line);
     // The note is the bot's real line, nothing else (cardText in status-view.ts). Phase 1.1:
@@ -457,7 +456,7 @@ export class Card {
     // bots never read approvals from this site, so a button would only pretend.
     const href = `grokbot://app/v1/agent?id=${encodeURIComponent(m.botId)}`;
     const chat = uiFlags.demo
-      ? `<span class="btn ghost" aria-disabled="true">Open chat (off in the demo)</span>`
+      ? `<span class="btn secondary" aria-disabled="true">Open chat (off in the demo)</span>`
       : `<a class="btn" href="${href}">Open chat</a>`;
     const left = `
       ${portrait(m, '#' + c.skin.getHexString(), '#' + c.hair.getHexString(), '#' + c.hair2.getHexString())}
