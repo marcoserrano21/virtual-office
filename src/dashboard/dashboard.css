@@ -532,6 +532,15 @@ table.rows td.act-col::before { display: none; }
 .log-btn { gap: var(--s-1); }
 .log-btn svg { width: 16px; height: 16px; }
 .item-meta .log-btn { margin-left: auto; }
+/* 2.3 (spec 2.4): Needs you rows are 64px: name and what on the left, one status, the date and Log
+   (44x44) on the right. The "logged by you" note stays for screen readers. */
+.hero li.item { grid-template-columns: minmax(0, 1fr) auto; min-height: 64px; padding-block: 10px; }
+.hero li .item-title, .hero li .item-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero li .item-meta { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: auto auto; justify-items: end; gap: 0 var(--s-2); padding: 0; }
+.hero li .item-meta time { grid-area: 2 / 1; }
+.hero li .log-btn { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+.hero li :is(.tap-mark, .file-was) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 720px) { .hero li .item-meta { display: flex; align-items: center; } }
 .badge.logged { font-weight: 700; }
 /* the file's own status when your tap won: one quiet line, not a second chip */
 .file-was { display: block; flex-basis: 100%; margin-top: 2px; color: var(--muted); font-size: var(--t-sm); line-height: 1.4; }

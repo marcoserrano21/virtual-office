@@ -165,12 +165,6 @@ export function needsYou(comms: Communication[]): Communication[] {
     .filter((c) => NEED_ORDER.includes(c.status))
     .sort((a, b) => NEED_ORDER.indexOf(a.status) - NEED_ORDER.indexOf(b.status) || (b.updated ?? '').localeCompare(a.updated ?? ''));
 }
-const NEED_HINT: Record<string, string> = {
-  "Awaiting Marco's approval": 'Review the draft',
-  'Follow-up required': 'Needs a reply or a nudge',
-  Approved: 'Ready for you to send',
-};
-
 function stat(label: string, value: string, note: string, href?: string, extra = '', key?: string, unknown = false): string {
   const inner = `<span class="stat-label">${esc(label)}</span><span class="stat-value${unknown ? ' unk' : ''}">${esc(value)}</span><span class="stat-note">${esc(note)}</span>${extra}`;
   if (key) return `<li><a class="card stat" href="${esc(itemHref(key))}" data-item="${esc(key)}">${inner}</a></li>`;
@@ -218,7 +212,7 @@ export function overview(s: DashboardSnapshot, st: ViewState): string {
   const nc = st.board?.conflicts.length ?? 0;
   const callList = nc ? `<p class="item">${badge('Needs your call', 'warn')} Your change and the brief disagree. <a href="#pipeline" data-tab-link="pipeline">Open the card${nc === 1 ? '' : 's'} on the board</a></p>` : '';
   const needList = needs.length
-    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><p class="item-sub">${esc(c.title)}${c.channel ? ` · ${esc(c.channel)}` : ''} · ${esc(NEED_HINT[c.status] ?? '')}</p><div class="item-meta">${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}${logButton(`comm:${c.id}`, c.who ?? c.title)}</div></li>`).join('')}</ul>`
+    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><p class="item-sub">${esc(c.title)}</p><div class="item-meta">${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}${logButton(`comm:${c.id}`, c.who ?? c.title)}</div></li>`).join('')}</ul>`
     : sync || callList ? '' : `<div class="empty"><p class="empty-title">You're all caught up</p><p>Nothing is waiting on you. No draft needs approval and no follow-up is needed.</p></div>`;
   const hero = `<section class="card hero section" aria-labelledby="needs-h">
 ${sectionHead('needs-h', `Needs you${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? '<a href="#communications" data-tab-link="communications">All messages</a>' : '')}
