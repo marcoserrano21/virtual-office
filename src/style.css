@@ -1,3 +1,4 @@
+@import "./shell.css";
 /* Satoshi, ITF Free Font License. See public/fonts/Satoshi-LICENSE.txt.
    No 600 cut exists, so semibold UI uses the official Medium file. Bold is the 700 file. */
 @font-face { font-family: "Satoshi"; src: url(/fonts/satoshi-400.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
@@ -48,23 +49,22 @@
   --lh-tight: 1.15; --lh-body: 1.45;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
 }
-/* After hours: the HUD follows the room lights. */
-/* Night panels stay near charcoal so brand terracotta still clears 4.5:1 as text.
-   #d85a38 on #18181a is 4.59:1. A lighter panel would need a different accent. */
-html[data-theme="night"] {
+/* 2.3 dark: the dashboard's palette (src/theme.ts picks it, from the system or Settings).
+   Accent text is the lighter #ec8466 so it clears 4.5:1 on every dark panel. */
+html[data-theme="dark"] {
   --paper: #141416;
-  --paper-2: #161618;
-  --paper-3: #18181a;
+  --paper-2: #1c1c1f;
+  --paper-3: #1c1c1f;
   --ink: #f7f6f3;
   --ink-2: #e4e2dc;
   --muted: #b7b4ae;
   --line: rgba(247, 246, 243, 0.16);
-  --accent-ink: #d85a38;
+  --accent-ink: #ec8466;
   --amber-bg: #4a3d1c;
   --amber-ink: #f3dc96;
   --warn: #f0a58e;
   --s-blocked: #a585c6;
-  --focus: #d85a38;
+  --focus: #ec8466;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
@@ -147,26 +147,30 @@ body { overflow: hidden; overscroll-behavior: none; }
   pointer-events: none;
 }
 .hud-top > * { pointer-events: auto; }
-.brand { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.brand { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; padding: var(--sp-2) var(--sp-4) var(--sp-3) var(--sp-3); border-radius: 16px; background: var(--paper); }
+/* 2.3 shared header: mark, wordmark and the Office | Dashboard switch on one row. The brand sits on its
+   own borderless card, so it reads over the room in any lighting now the chrome follows the device theme. */
+.brand-row { display: flex; align-items: center; gap: var(--sp-3); }
 /* Serrano Signal mark. Terracotta on Off-White and on Charcoal, as on the brand sheet. */
-.logo-mark { width: 56px; height: auto; aspect-ratio: 190 / 96; margin-top: 6px; flex: none; display: block; color: var(--terra); overflow: visible; }
-@media (max-width: 640px) { .logo-mark { width: 44px; margin-top: 4px; } }
-@media (prefers-contrast: more) { .logo-mark { color: #b14a2e; } html[data-theme="night"] .logo-mark { color: var(--terra); } }
+.logo-mark { width: 40px; height: auto; aspect-ratio: 190 / 96; flex: none; display: block; color: var(--terra); overflow: visible; }
+@media (prefers-contrast: more) { .logo-mark { color: #b14a2e; } html[data-theme="dark"] .logo-mark { color: var(--terra); } }
 @media (forced-colors: active) { .logo-mark { color: CanvasText; } }
-.wordmark { margin: 0 0 2px; font: 700 12px/1.15 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-ink); }
+.wordmark { margin: 0; font: 700 12px/1.15 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-ink); }
 .brand h1 { margin: 0; font: 700 22px/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
 .hook { margin: 2px 0 0; font: 600 var(--fs-2)/1.3 var(--font-display); font-style: italic; color: var(--ink-2); }
 .summary { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); position: relative; }
 .toolbar-row { display: flex; gap: var(--sp-2); align-items: center; }
 .toolbar { display: flex; gap: var(--sp-1); background: var(--paper-2); border-radius: 999px; padding: var(--sp-1); box-shadow: 0 0 0 1px var(--line); }
-.icon { position: relative; width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.icon { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.icon:hover, .icon.on { background: rgba(46, 39, 35, 0.08); color: var(--ink); }
-html[data-theme="night"] .icon:hover, html[data-theme="night"] .icon.on { background: rgba(241, 234, 223, 0.1); }
+.icon.on { background: var(--ink); color: var(--on-ink); }
+@media (hover: hover) { .icon:not(.on):hover { background: var(--tray); color: var(--ink); } }
 .icon.dotted::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--terra); }
 .signout { font-size: var(--fs-1); color: var(--muted); text-decoration: none; padding: 6px 2px; }
-.signout:hover { color: var(--ink); }
+@media (hover: hover) { .signout:hover { color: var(--ink); } }
+/* 2.3: over the room it gets the theme's own backing, so it reads in any lighting */
+.toolbar-row .signout { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--paper); color: var(--ink-2); }
 .phone-only { display: none; }
 
 /* feed-alive pill: calm, not an alarm */
@@ -208,7 +212,7 @@ html[data-theme="night"] .icon:hover, html[data-theme="night"] .icon.on { backgr
 .results li .nm { font-weight: 600; }
 .results li .tt { color: var(--muted); font-size: var(--fs-1); margin-left: auto; text-align: right; }
 .results li.sel, .results li:hover { background: rgba(46, 39, 35, 0.07); }
-html[data-theme="night"] .results li.sel, html[data-theme="night"] .results li:hover { background: rgba(241, 234, 223, 0.08); }
+html[data-theme="dark"] .results li.sel, html[data-theme="dark"] .results li:hover { background: rgba(241, 234, 223, 0.08); }
 .results li.empty { color: var(--muted); cursor: default; }
 .search .hint { margin: var(--sp-2) var(--sp-1) 0; font-size: var(--fs-1); color: var(--muted); }
 /* Settings (rebuilt in 1.3.1): a plain label over an equal-width segmented control.
@@ -216,12 +220,12 @@ html[data-theme="night"] .results li.sel, html[data-theme="night"] .results li:h
    label like "After hours" can never push past the edge. */
 .field { margin: 0; min-width: 0; }
 .field-label { display: block; font-size: var(--fs-1); line-height: 1.2; color: var(--muted); margin: 0 0 var(--sp-2); }
-.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); padding: var(--sp-1); margin: 0; background: rgba(46, 39, 35, 0.06); border-radius: 12px; min-width: 0; }
-html[data-theme="night"] .seg { background: rgba(241, 234, 223, 0.08); }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); padding: 3px; margin: 0; background: var(--tray); border-radius: 999px; min-width: 0; }
 .seg label { position: relative; min-width: 0; display: flex; }
 .seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.seg span { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; justify-content: center; text-align: center; font: 600 var(--fs-2)/1.2 var(--font-ui); padding: var(--sp-2) var(--sp-1); border-radius: 8px; color: var(--ink-2); overflow-wrap: break-word; hyphens: auto; }
-.seg input:checked + span { background: var(--paper-3); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+/* 2.3: same filled pill as the header switch and the dashboard, 44px tall */
+.seg span, .seg button { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; font: 600 var(--fs-2)/1.2 var(--font-ui); padding: var(--sp-2) var(--sp-1); border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); overflow-wrap: break-word; hyphens: auto; cursor: pointer; }
+.seg input:checked + span, .seg [aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .seg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
 .switch { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 2px; align-items: start; margin-top: var(--sp-4); cursor: pointer; }
 .switch input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; grid-row: 1; }
@@ -285,7 +289,7 @@ kbd { font: 600 var(--fs-1)/1 var(--font-ui); background: var(--paper-3); box-sh
 }
 .hud-bottom > * { pointer-events: auto; }
 .sim-wrap { display: flex; gap: 10px; align-items: center; }
-.built { position: absolute; right: 22px; bottom: max(22px, env(safe-area-inset-bottom)); margin: 0; max-width: 360px; text-align: right; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.built { position: absolute; right: 22px; bottom: max(22px, env(safe-area-inset-bottom)); margin: 0; max-width: 360px; padding: 6px 10px; border-radius: 10px; background: var(--paper); text-align: right; font-size: 11px; line-height: 1.4; color: var(--muted); }
 .btn {
   font: 600 var(--fs-2)/1 var(--font-ui); color: var(--paper-2); background: var(--ink);
   border: 0; border-radius: 999px; padding: 12px 18px; cursor: pointer; box-shadow: var(--shadow);
@@ -349,7 +353,7 @@ kbd { font: 600 var(--fs-1)/1 var(--font-ui); background: var(--paper-3); box-sh
 .card .about { margin: var(--sp-3) 0 0; font-size: var(--fs-2); line-height: var(--lh-body); color: var(--ink-2); }
 .card .meta { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0 0; }
 .chip { font-size: var(--fs-1); line-height: 1; padding: 6px 10px; border-radius: 999px; background: rgba(46, 39, 35, 0.07); color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
-html[data-theme="night"] .chip { background: rgba(241, 234, 223, 0.09); }
+html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
 .chip .dot { width: 8px; height: 8px; }
 .chip.status { font-weight: 600; color: var(--ink); }
 .card .updated { font-size: var(--fs-1); color: var(--muted); margin-top: var(--sp-2); }
@@ -496,27 +500,27 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
   .needs { font-size: 12.5px; max-width: calc(100vw - 32px); }
 }
 
-/* 1.8.0: the dashboard link is part of the private office only. */
-.dash-link { text-decoration: none; }
-html[data-demo="1"] .dash-link, html[data-demo="1"] .dash-phone { display: none !important; }
-/* On a phone the toolbar is full: the dashboard link moves into Settings, so the feed pill keeps its words. */
+/* 1.8.0: the dashboard link is part of the private office only. 2.3: so is the Office | Dashboard switch. */
+html[data-demo="1"] .views { display: none !important; }
+/* 2.3: phones get the switch in the header; the shortcuts list is keyboard only, so it leaves the phone toolbar. */
 @media (max-width: 640px) {
-  .toolbar .dash-link { display: none; }
-  .settings .dash-phone { display: block; margin-top: var(--sp-4); color: var(--accent-ink); font-weight: 600; }
-  .settings .dash-phone + .signout { margin-top: var(--sp-2); }
+  .brand { width: 100%; }
+  .brand-row .wordmark { display: none; }
+  .toolbar [data-panel="help"] { display: none; }
 }
 
 /* 1.8.0 high contrast: solid panel edges, full-strength secondary text, no faint tints.
    Follows the system "increase contrast" setting, day and after hours. */
 @media (prefers-contrast: more) {
   :root { --ink-2: #141416; --muted: #2e2d2b; --line: rgba(20, 20, 22, 0.85); --accent-ink: #8a3820; --focus: #141416; --tag-bg: rgba(10, 10, 12, 0.95); }
-  html[data-theme="night"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
+  html[data-theme="dark"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
   .toolbar, .pill, .panel, .card, .feed, .filters, .needs { box-shadow: 0 0 0 2px var(--line) !important; }
   .tag { box-shadow: 0 0 0 1.5px #fbf7f0; }
   :focus-visible { outline-width: 3px; }
 }
 /* Forced colors (Windows High Contrast): system colors, visible edges, and status dots that keep a shape. */
 @media (forced-colors: active) {
+  .seg input:checked + span, .seg [aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .btn, .icon, .tag, .chip, .fchip { border: 1px solid CanvasText; }
   .icon.on, .fchip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .dot { forced-color-adjust: none; border: 1px solid CanvasText; }

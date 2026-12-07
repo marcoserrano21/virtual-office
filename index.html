@@ -23,10 +23,14 @@
     <div id="demo-banner" class="demo-banner" role="note" hidden></div>
     <header class="hud-top">
       <div class="brand">
-        <!-- Serrano Signal mark (src/brand-mark.ts). Decorative: the wordmark text beside it names the brand. -->
-        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
-        <div>
+        <div class="brand-row">
+          <!-- Serrano Signal mark (src/brand-mark.ts). Decorative: the wordmark text beside it names the brand. -->
+          <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
           <p id="wordmark" class="wordmark">Serrano Signal</p>
+          <!-- 2.3 shared header (src/shell.css): the same Office | Dashboard switch as the dashboard, on phones too. -->
+          <nav class="views" aria-label="Switch view"><a href="/" aria-current="page">Office</a><a class="dash-link" href="/dashboard">Dashboard</a></nav>
+        </div>
+        <div>
           <h1 id="site-name">Domain Expansion</h1>
           <p id="hook" class="hook"></p>
           <p id="summary" class="summary" aria-live="polite">Loading the floor…</p>
@@ -44,8 +48,6 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
             <button id="roster-toggle" class="icon" type="button" data-panel="roster" aria-label="Bot list" aria-expanded="false" aria-controls="roster" title="Bot list">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
-            <a class="icon dash-link" href="/dashboard" aria-label="Dashboard: scorecards, prospects, messages and projects" title="Dashboard">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="4.5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="13.5" width="7" height="6.5" rx="1.5"/></svg></a>
             <button class="icon" type="button" data-panel="settings" aria-label="Settings" aria-expanded="false" aria-controls="panel-settings" title="Settings">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h8M17 7h2M5 17h2M11 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
             <button class="icon" type="button" data-panel="help" aria-label="Keyboard shortcuts (?)" aria-expanded="false" aria-controls="panel-help" title="Shortcuts ( ? )">
@@ -76,7 +78,7 @@
         <div id="panel-settings" class="panel settings" role="dialog" aria-label="Settings" hidden>
           <h2>Settings</h2>
           <div class="field">
-            <span class="field-label" id="light-label">Lighting</span>
+            <span class="field-label" id="light-label">Room lighting</span>
             <div class="seg" role="radiogroup" aria-labelledby="light-label">
               <label><input type="radio" name="light" value="auto" /><span>Auto</span></label>
               <label><input type="radio" name="light" value="day" /><span>Day</span></label>
@@ -84,9 +86,17 @@
             </div>
             <p class="note" id="light-note"></p>
           </div>
+          <div class="field">
+            <span class="field-label" id="theme-label">Theme</span>
+            <div class="seg" role="group" aria-labelledby="theme-label">
+              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div>
+            <p class="note">Auto follows your device. The dashboard uses the same choice.</p>
+          </div>
           <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /><span>Sound</span><em>Soft room tone and a chime when a bot finishes. Off by default.</em></label>
           <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /><span>Reduce motion</span><em>Follows your system setting until you change it. Also turns off the glide after you let go of a turn.</em></label>
-          <a class="signout phone-only dash-phone" href="/dashboard">Dashboard: scorecards, prospects, messages</a>
           <a class="signout phone-only" href="/logout">Sign out</a>
         </div>
 
