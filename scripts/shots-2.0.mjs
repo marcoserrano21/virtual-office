@@ -136,14 +136,13 @@ for (const v of VIEWS) {
 
     // analytics
     await page.evaluate(() => { location.hash = 'analytics'; });
-    await page.waitForSelector('#panel figure.chart');
+    // 2.3 (D2, D22): no charts; Analytics is the goal line with one Edit goal
+    await page.waitForSelector('#panel #goal-h');
     await settle(page);
-    await save(page, `${tag}-4-charts`, { fullPage: true });
+    await save(page, `${tag}-4-analytics`, { fullPage: true });
     if (full) {
-      check(await page.locator('#panel figure.chart').count() === 5, `${tag}: five charts`);
-      check(/not a forecast/i.test(await page.locator('#ch-rev-d').innerText()), `${tag}: the revenue chart says it is not a forecast`);
-      await page.locator('#panel details.chart-data summary').first().click();
-      check(await page.locator('#panel details.chart-data[open] table').count() === 1, `${tag}: Show the numbers opens a data table`);
+      check(await page.locator('#panel figure').count() === 0, `${tag}: Analytics has no charts`);
+      check(/not a forecast/i.test(await page.locator('#panel .goal-note').innerText()), `${tag}: the goal line says it is not a forecast`);
     }
 
     // shelf and notes
@@ -199,11 +198,11 @@ for (const v of VIEWS) {
       await page.evaluate(() => { location.hash = 'overview'; });
       await page.waitForSelector('#panel .kpis');
       const ov = await page.locator('#panel').innerText();
-      check(/\$6,500 stretch goal by Aug 31, 2027/.test(ov) && /stretch target, not a forecast/i.test(ov), `${tag}: the saved goal shows on the overview, still a stretch target`);
-      // 2.3: the revenue chart lives on Analytics only (Overview de-dupe)
+      check(/\$6,500 stretch goal by Aug 31, 2027/.test(ov) && /not a forecast/i.test(ov), `${tag}: the saved goal shows on the overview, still a stretch target`);
+      // 2.3: Analytics' goal line reads the new goal too (the charts are gone, D2)
       await page.evaluate(() => { location.hash = 'analytics'; });
-      await page.waitForSelector('#ch-rev-d');
-      check(/\$6,500 by Aug 31, 2027/.test(await page.locator('#ch-rev-d').innerText()), `${tag}: the revenue chart reads the new goal`);
+      await page.waitForSelector('#panel .goal-note');
+      check(/\$6,500 stretch goal by Aug 31, 2027/.test(await page.locator('#panel .goal-note').innerText()), `${tag}: Analytics reads the new goal`);
       await page.evaluate(() => { location.hash = 'overview'; });
       await page.waitForSelector('#panel .goal-note');
       // keyboard: open it from the overview's Edit goal and restore the default

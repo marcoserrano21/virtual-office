@@ -44,7 +44,7 @@
   /* 1.4.11: field border, 3:1 vs --bg (6.36:1) and --surface (6.87:1) */
   --control-line: #5c5a57;
   /* Selected tab pill: lighter than the tray, so it reads as raised. */
-  --c-a: #c4502f; --c-b: #3f7088; --c-c: #4f7a3f; --c-d: #8a6508; --c-e: #5c5a57; --c-unk: #8a8781;
+  --c-unk: #8a8781;
   --scrim: rgba(20, 20, 22, 0.45);
   --nav-bg: rgba(247, 246, 243, 0.94);
   --nav-h: 52px;
@@ -84,7 +84,7 @@ html[data-theme="dark"] {
   /* 1.4.11: field border, 3:1 vs --bg (6.31:1) and --surface (5.83:1) */
   --control-line: #9a978f;
   /* Lighter than --surface-2 (#242428), unlike --surface which sat below the tray and read as pressed in. */
-  --c-a: #ec8466; --c-b: #79aec6; --c-c: #8fbf78; --c-d: #e0b84a; --c-e: #b7b4ae; --c-unk: #8a8781;
+  --c-unk: #8a8781;
   --scrim: rgba(0, 0, 0, 0.6);
   --nav-bg: rgba(20, 20, 22, 0.94);
 }
@@ -361,50 +361,9 @@ table.rows.linked tr:has(.row-link:focus-visible), .linked-item:has(.row-link:fo
 /* KPI strip: two up on phones, then as many as fit */
 .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-/* ---------- charts ---------- */
-.chart { margin: 0; display: grid; gap: var(--s-3); align-content: start; min-width: 0; }
-.chart figcaption { display: grid; gap: var(--s-1); }
-.chart-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
-.chart-head h2 { font-size: var(--t-lg); font-weight: 700; }
-.chart-empty { padding: var(--s-5) var(--s-3); }
-.cchart, .legend, .mix-list, .ccols { list-style: none; margin: 0; padding: 0; }
-.cchart { display: grid; gap: var(--s-3); }
-.crow { display: grid; grid-template-columns: minmax(7rem, 38%) 1fr; gap: var(--s-1) var(--s-3); align-items: center; font-size: var(--t-sm); }
-.clabel { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); }
-.cbars { display: grid; gap: 4px; }
-.crow-bar { display: grid; grid-template-columns: 1fr 4.5rem; gap: var(--s-2); align-items: center; }
-.cbar { display: block; width: 100%; height: 12px; }
-.cval { font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--t-sm); text-align: right; }
-.cval.unk { color: var(--muted); font-weight: 600; }
-.legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); font-size: var(--t-sm); color: var(--ink-2); font-weight: 600; }
-.legend li, .mix-list li { display: flex; align-items: center; gap: var(--s-2); }
-.swatch { width: 14px; height: 14px; flex: none; }
-.cstack { display: block; width: 100%; height: 18px; border-radius: 4px; overflow: hidden; }
-.mix-list { display: grid; gap: var(--s-2); font-size: var(--t-sm); }
-.mix-list li .cval { margin-left: auto; }
+/* 2.3: the goal figure on Analytics (the charts are gone, D2) */
 .big { font-size: var(--t-xl); font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .big .of { font-size: var(--t-md); font-weight: 600; color: var(--muted); }
-.rev-track .cbar { height: 16px; }
-.rev-scale { display: flex; justify-content: space-between; gap: var(--s-3); font-size: var(--t-sm); color: var(--muted); }
-.trend-row { display: grid; gap: var(--s-1); }
-.ccols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); }
-.ccols li { display: grid; justify-items: center; gap: 2px; font-size: var(--t-sm); }
-.ccol { width: 100%; height: 40px; display: block; }
-.cwk { color: var(--muted); white-space: nowrap; }
-.chart-data summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font-size: var(--t-sm); font-weight: 600; color: var(--accent-ink); }
-.table-scroll { overflow-x: auto; }
-table.data { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
-table.data th, table.data td { padding: var(--s-2); border-top: 1px solid var(--line); text-align: left; }
-table.data thead th { border-top: 0; color: var(--muted); font-size: var(--t-sm); }
-table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
-/* chart fills: a different shape per series, so colour is never the only cue */
-.c-track { fill: var(--surface-2); }
-.p-a { fill: var(--c-a); }
-.p-b-bg { fill: color-mix(in srgb, var(--c-b) 25%, var(--surface)); } .p-b { fill: var(--c-b); }
-.p-c-bg { fill: color-mix(in srgb, var(--c-c) 25%, var(--surface)); } .p-c { fill: var(--c-c); }
-.p-d-bg { fill: color-mix(in srgb, var(--c-d) 25%, var(--surface)); } .p-d { fill: var(--c-d); }
-.p-e-bg { fill: color-mix(in srgb, var(--c-e) 20%, var(--surface)); } .p-e { fill: var(--c-e); }
-.p-u-bg { fill: var(--surface); } .p-u { fill: var(--c-unk); }
 .bar-track.unknown { background: repeating-linear-gradient(-45deg, var(--surface-2) 0 4px, var(--c-unk) 4px 5.5px); }
 
 /* ---------- 2.2 board: one stage at a time on phones (pill switcher), 2 columns at 720+, all at 1024+ ---------- */
@@ -502,8 +461,8 @@ dialog::backdrop { background: var(--scrim); }
   #open-palette .kbd { display: none; }
 }
 @media (prefers-contrast: more) {
-  html[data-theme], :root { --c-a: var(--ink); --c-b: var(--ink); --c-c: var(--ink); --c-d: var(--ink); --c-e: var(--ink); --c-unk: var(--ink); --scrim: rgba(0, 0, 0, 0.7); }
-  .kcol, .kcard, .shelf-item, dialog, #palette-q, .field textarea, .drawer-text, .chart { border: 1.5px solid var(--ink); }
+  html[data-theme], :root { --c-unk: var(--ink); --scrim: rgba(0, 0, 0, 0.7); }
+  .kcol, .kcard, .shelf-item, dialog, #palette-q, .field textarea, .drawer-text { border: 1.5px solid var(--ink); }
   #palette-list [role="option"][aria-selected="true"] { background: var(--ink); color: var(--bg); }
   #palette-list [role="option"][aria-selected="true"] .pal-hint { color: var(--bg); }
   .c-track { fill: var(--surface); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }

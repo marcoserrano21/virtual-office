@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT, GOAL_MAX, DASHBOARD_MAX_BODIES, ITEM_KEY } from '../src/dashboard-model.ts';
-import { bar, funnelChart, revenueChart, pipelineChart, messageMixChart, trendChart } from '../src/dashboard/charts.ts';
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
 import { overview, kpis, pipeline, analytics, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
@@ -74,46 +73,18 @@ t('every place that shows the goal reads the setting, and says stretch target, n
   assert.match(html, /stretch goal by Sep 30, 2027, not a forecast/i);
   assert.doesNotMatch(html, /\$5,000/);
   assert.match(kpis(exs, { ...st, goal }), /aria-valuemax="12000"/);
-  const chart = revenueChart(1200, goal, '2030-01-21', true);
-  assert.match(chart, /Stretch target, not a forecast: \$12,000 by Sep 30, 2027/);
-  assert.match(chart, /10% collected so far/);
-  assert.match(chart, /data-goal-edit/);
-  assert.match(analytics(exs, { ...st, goal }), /\$12,000/);
+  const an = analytics(exs, { ...st, goal }); // 2.3 (D2): Analytics is the goal line, no charts
+  assert.match(an, /\$12,000 stretch goal by Sep 30, 2027, not a forecast/);
+  assert.equal((an.match(/data-goal-edit/g) ?? []).length, 1);
+  assert.doesNotMatch(an, /<figure/);
   assert.match(overview(exs, st), /\$5,000 stretch goal by Jun 30, 2027/, 'the default when nothing is set');
 });
 
-// ---------- charts ----------
-t('unknown is a hatched gap with a label, never a zero bar', () => {
-  assert.match(bar(null), /pat-unknown/);
-  assert.doesNotMatch(bar(null), /c-sa/);
-  assert.doesNotMatch(bar(0), /c-sa/, 'zero draws only the track');
-  assert.match(bar(50, 'b'), /width="50.00"[^>]*pat-b/);
+// ---------- 2.3: the charts are gone (D2, D22); unknown on the Scorecards funnel is still a hatched gap ----------
+t('the Scorecards funnel shows unknown as a hatched gap, never a zero bar', () => {
   const c = exs.scorecards[0];
-  const withUnknown = { ...c, funnel: { ...c.funnel, discovery: { week: null, total: null } } };
-  const html = funnelChart(withUnknown);
-  assert.match(html, /Unknown/);
-  assert.match(html, /pat-unknown/);
-  assert.match(revenueChart(null, GOAL_DEFAULT, '2030-01-21'), /Unknown.*does not record revenue/s);
-});
-t('charts have a title, a description and a data table toggle', () => {
-  for (const html of [funnelChart(exs.scorecards[0]), revenueChart(100, GOAL_DEFAULT, null), pipelineChart(exs.prospects), messageMixChart(exs.communications), trendChart(exs.scorecards)]) {
-    assert.match(html, /<figure[^>]+aria-labelledby="[^"]+-t"[^>]+aria-describedby="[^"]+-d"/);
-    assert.match(html, /<h2 id="[^"]+-t">/); // 2.3: h2, no skip from the page h1
-  }
-  assert.match(pipelineChart(exs.prospects), /Show the numbers/);
-  assert.match(messageMixChart(exs.communications), /A draft is never counted as sent/);
-});
-t('the trend needs two weeks; one week is an empty state, not a fake line', () => {
-  const one = trendChart([exs.scorecards[0]]);
-  assert.match(one, /A trend needs two weeks\. One scorecard is synced so far\./);
-  assert.doesNotMatch(one, /ccol/);
-  assert.match(trendChart([]), /No scorecard synced yet/);
-  if (exs.scorecards.length >= 2) assert.match(trendChart(exs.scorecards), /class="ccol"/);
-});
-t('empty charts say so', () => {
-  assert.match(pipelineChart([]), /No prospects synced yet/);
-  assert.match(messageMixChart([]), /No client messages synced yet/);
-  assert.match(funnelChart(null), /No scorecard synced yet/);
+  const withUnknown = { ...exs, scorecards: [{ ...c, funnel: { ...c.funnel, discovery: { week: null, total: null } } }, ...exs.scorecards.slice(1)] };
+  assert.match(tabBody(withUnknown, { ...st, tab: 'scorecards' }), /bar-track unknown/);
 });
 
 // ---------- the drawer ----------

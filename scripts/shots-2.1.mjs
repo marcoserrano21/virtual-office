@@ -302,11 +302,9 @@ for (const vw of VIEWS) {
       check(/Logged by you/.test(hist), `${tag}: the scorecard history marks the weeks your taps count in`);
       await save(page, `${tag}-9-scorecards-logged`, { fullPage: true });
       await go(page, 'analytics');
-      const rev = await page.locator('#panel figure:has(#ch-rev-t)').innerText();
-      check(/Charts use synced facts plus what you log here/.test(await page.locator('#panel').innerText()), `${tag}: Analytics says charts include your taps`);
-      check(/\$250/.test(rev) && /including what you logged as Paid/.test(rev) && /not a forecast/i.test(rev), `${tag}: the revenue chart counts the Paid tap, still not a forecast`);
-      check(await page.locator('#panel figure.chart').count() === 5, `${tag}: still five charts`);
-      await save(page, `${tag}-6-charts`, { fullPage: true });
+      const rev = await page.locator('#panel').innerText();
+      check(/\$250/.test(rev) && /Includes what you logged as Paid/.test(rev) && /not a forecast/i.test(rev) && !(await page.locator('#panel figure').count()), `${tag}: Analytics' goal line counts the Paid tap, still not a forecast, no charts (2.3, D2)`);
+      await save(page, `${tag}-6-analytics`, { fullPage: true });
       // the drawer: Your log, Undo there
       await go(page, 'projects');
       await page.locator(`#panel [data-item="${DELIVERED}"]`).first().click();

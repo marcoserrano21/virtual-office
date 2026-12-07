@@ -13,7 +13,6 @@ import { canReadFollowups, ownerBotIdOf } from '../worker/bot-tokens.ts';
 import { TEAM } from '../src/team.ts';
 import { followupSection, logButton, statusBadge, drawerLog, logSheet, tapsOffered, hoursHint, orphansSection, tapList } from '../src/dashboard/taps-view.ts';
 import { overview, prospects, communications, projects, funnel, kpis, analytics, scorecards } from '../src/dashboard/view.ts';
-import { revenueChart } from '../src/dashboard/charts.ts';
 
 let n = 0, fails = 0;
 function t(name, fn) {
@@ -169,8 +168,9 @@ t('revenue: never both for one week; files up to the first logged week, then onl
   const wk = a.snapshot.scorecards[0];
   assert.deepEqual([wk.funnel.revenue.week, wk.funnel.revenue.total], [750, 2750], 'the 900 in the file for this week is not added on top');
   assert.equal(a.snapshot.scorecards[1].funnel.revenue.total, 2000);
-  assert.match(revenueChart(2750, { amount: 5000, date: '2027-06-30', updatedAt: null, isDefault: true }, wk.week, true, true), /including what you logged as Paid/);
-  assert.match(revenueChart(2750, { amount: 5000, date: '2027-06-30', updatedAt: null, isDefault: true }, wk.week, true, true), /not a forecast/);
+  const an = analytics(a.snapshot, { ...st, tab: 'analytics' }); // 2.3: the goal line replaces the revenue chart (D2)
+  assert.match(an, /Includes what you logged as Paid/);
+  assert.match(an, /not a forecast/);
 });
 t('revenue: a later week with no taps counts its file week value; a tapped week counts only the taps', () => {
   const rev = (w, tot) => ({ ...card('x').funnel, revenue: { week: w, total: tot } });
@@ -327,7 +327,7 @@ t('the Worker resolves the owner with the safe lookup (no non-null assertion at 
 t('Frieren fixes: Analytics says taps count, history marks logged weeks, one follow-up term', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-24'))], NOW);
-  assert.match(html(analytics(a.snapshot, { ...st, tab: 'analytics' })), /Charts use synced facts plus what you log here/);
+  assert.doesNotMatch(html(analytics(a.snapshot, { ...st, tab: 'analytics' })), /Charts use/, '2.3 (D2): no charts, no chart intro');
   const sc = html(scorecards(a.snapshot, { ...st, tab: 'scorecards' }));
   assert.match(sc.slice(sc.indexOf('hist-h')), /tap-mark">Logged by you</, 'the history marks the tapped week');
   const ov = html(overview(applyTaps(s, [tap('comm:draft', 'followup', at('2026-11-24'))], NOW).snapshot, { ...st, tab: 'overview' }));
@@ -386,11 +386,11 @@ t('the drawer log lists taps newest first with Undo, and shows undone ones struc
   assert.equal((l.match(/data-undo=/g) || []).length, 1, 'no Undo on an undone tap');
   assert.equal(drawerLog('file:x', null, undefined, [], 'x'), '', 'files take no taps');
 });
-t('analytics still has five charts and the revenue chart reads the taps', () => {
+t('analytics (2.3, D2): no charts; the goal line reads the taps', () => {
   const s = snap({ scorecards: [card('2026-11-23')], projects: [{ id: 'p', title: 'P', stage: 'Active' }] });
   const a = applyTaps(s, [tap('project:p', 'paid', at('2026-11-24'), { amount: 250, date: '2026-11-24' })], NOW);
   const h = analytics(a.snapshot, { ...st, tab: 'analytics' });
-  assert.equal((h.match(/<figure class="chart/g) || []).length, 5);
+  assert.doesNotMatch(h, /<figure/);
   assert.match(h, /\$250/);
 });
 t('projects table has a Log column with a hidden header', () => {

@@ -7,7 +7,6 @@ import {
   COMM_STATUSES, FUNNEL, statusText, GOAL_DEFAULT, PROJECT_STAGES, PROSPECT_STATUSES, SHELF_GROUPS, summarize,
   type Communication, type DashboardResponse, type DashboardSnapshot, type Goal, type Project, type Prospect, type Scorecard,
 } from '../dashboard-model';
-import { funnelChart, messageMixChart, pipelineChart, revenueChart, trendChart } from './charts';
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
 import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
 import type { Board, BoardKind } from '../board';
@@ -220,7 +219,7 @@ ${sync}${callList}${needList}
 </section>`;
   const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, st.now ?? Date.now());
   // 2.3 de-dupe: the needs-you count lives in this heading only and the goal in the KPI strip only;
-  // the revenue, pipeline and funnel charts live on Analytics and Scorecards, not here too.
+  // the funnel lives on Scorecards, not here too.
   return `<div class="stack">${hero}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
@@ -319,14 +318,15 @@ export const pipeline = (_s: DashboardSnapshot, st: ViewState) => (st.board ? bo
 // ---------- 2.0: analytics ----------
 
 export function analytics(s: DashboardSnapshot, st: ViewState): string {
-  const sum = summarize(s);
-  const latest = s.scorecards[0] ?? null;
-  return `<div class="stack">
-<p class="note">Charts use synced facts plus what you log here. Hatched means unknown, never zero. A figure marked Logged by you uses your taps for the weeks you logged, and the scorecard for the rest. Every chart has its numbers one click away.</p>
-<div class="grid2">${revenueChart(sum.revenue, st.goal ?? GOAL_DEFAULT, latest?.week ?? null, true, !!latest?.funnel.revenue.tapped)}${messageMixChart(visible(s.communications, st.showTest))}</div>
-<div class="grid2">${funnelChart(latest)}${pipelineChart(visible(s.prospects, st.showTest))}</div>
-${trendChart(s.scorecards)}
-</div>`;
+  // 2.3 (D2, D22, Marco 6:43 PM): the charts are gone; Analytics keeps the goal line with the number
+  // collected so far (one Edit goal). The weekly numbers are on Scorecards.
+  const goal = st.goal ?? GOAL_DEFAULT;
+  const rev = summarize(s).revenue;
+  const logged = !!s.scorecards[0]?.funnel.revenue.tapped;
+  return `<div class="stack"><section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">Revenue collected</h2>
+<p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
+<p class="note goal-note">${esc(goalLine(goal))}, not a forecast.${logged ? ' Includes what you logged as Paid.' : ''} <button type="button" class="linkish" data-goal-edit>Edit goal</button></p>
+</section><p class="note">The weekly numbers are on <a href="#scorecards" data-tab-link="scorecards">Scorecards</a>.</p></div>`;
 }
 
 // ---------- 2.0: freelancer shelf ----------
