@@ -1,4 +1,3 @@
-@import "../shell.css";
 /* 1.8.1 dashboard. Mobile first, one design system:
    - tokens: space (--s-1..--s-8), type (--t-xs..--t-2xl), radius, the Serrano Signal palette
    - components: header, tab bar, section, card, stat, list item, badge, data table, empty state
@@ -114,10 +113,13 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 
 /* ---------- header ---------- */
 .top { padding-top: max(var(--s-4), env(safe-area-inset-top)); }
-.head-row, .brand { display: flex; align-items: center; gap: var(--s-3); }
-/* 2.3 shared header: mark (and wordmark from 560 px), the Office | Dashboard switch, then the actions */
-.logo-mark { width: 40px; aspect-ratio: 190 / 96; flex: none; color: var(--accent); }
-.wordmark { display: none; font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-ink); }
+.top .head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+/* the brand never squeezes: on the narrowest phones the buttons drop to their own row */
+.brand { display: flex; align-items: center; gap: var(--s-3); flex: 1 0 auto; }
+.logo-mark { width: 40px; height: auto; aspect-ratio: 190 / 96; flex: none; color: var(--accent); }
+.brand-text { min-width: 0; }
+.wordmark { font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-ink); line-height: 1.2; }
+.brand h1 { font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .fresh { font-size: var(--t-xs); color: var(--muted); padding: var(--s-1) 0 0; }
 .fresh.err { color: var(--alert-ink); font-weight: 600; }
 .actions { display: flex; align-items: center; gap: var(--s-1); flex: none; margin-left: auto; }
@@ -271,7 +273,6 @@ table.rows .num { text-align: left; }
 @media (min-width: 560px) {
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .btn .lbl { display: inline; }
-  .wordmark { display: block; }
   .chips { flex-wrap: wrap; overflow: visible; }
   .item { grid-template-columns: 1fr auto; }
   .item-meta { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: end; gap: var(--s-1); padding: 0; }
@@ -279,6 +280,8 @@ table.rows .num { text-align: left; }
 }
 @media (min-width: 720px) {
   .wrap { padding: 0 var(--s-6); }
+  .logo-mark { width: 48px; }
+  .brand h1 { font-size: var(--t-2xl); }
   /* Same segmented track and filled selected pill as the phone; shrink-wrap so the track does not span the header. */
   .tabs { flex: 0 1 auto; margin: 0; align-self: center; }
   @media (hover: hover) { .tabs [role="tab"]:hover { color: var(--ink); } }

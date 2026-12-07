@@ -141,7 +141,11 @@ async function boot() {
 
   // Time-of-day lighting (America/New_York). Tests pin it so screenshots stay identical.
   const lighting = new Lighting({ hemi, sun, fill, scene, renderer, sky: world.lightMats.sky, shade: world.lightMats.shade }, PERF_FIXED);
-  // 2.3: the page chrome follows the shared theme (src/theme.ts), not the room lights.
+  const themeMeta = document.querySelector('meta[name=theme-color]');
+  lighting.onTheme = (night) => {
+    document.documentElement.dataset.theme = night ? 'night' : 'day';
+    themeMeta?.setAttribute('content', night ? '#27241f' : '#f1ebe1');
+  };
   const forcedLight = params.get('light');
   const startMode: LightMode = forcedLight === 'night' || forcedLight === 'day' || forcedLight === 'auto' ? forcedLight : PERF_FIXED ? 'day' : prefs.light;
   lighting.setMode(startMode, true);

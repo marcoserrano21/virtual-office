@@ -471,7 +471,7 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
       icons: [...document.querySelectorAll(vis(bar) ? '#bbar svg.ic' : '#tabs a svg.ic')].length,
       selBg: getComputedStyle(sel).backgroundColor, ink: getComputedStyle(document.body).color,
       dot: getComputedStyle(ov, '::before').content, countBg: getComputedStyle(ov).backgroundColor, countLines: Math.round(ov.getBoundingClientRect().height / parseFloat(getComputedStyle(ov).lineHeight || '18')),
-      btnBorder: getComputedStyle(document.getElementById('open-palette')).borderTopStyle, tabMask: getComputedStyle(tabs).maskImage, tabScroll: tabs.scrollWidth > tabs.clientWidth + 1 };
+      btnBorder: getComputedStyle(document.getElementById('refresh')).borderTopStyle, tabMask: getComputedStyle(tabs).maskImage, tabScroll: tabs.scrollWidth > tabs.clientWidth + 1 };
   });
   if (wd.w < 720) {
     check(nav.bar && !nav.tabs && nav.barItems === 5 && nav.icons >= 5, `${tag}: under 720 px the sections are a bottom bar of 4 tabs plus More, with icons (${JSON.stringify({ bar: nav.bar, tabs: nav.tabs, n: nav.barItems, icons: nav.icons })})`);

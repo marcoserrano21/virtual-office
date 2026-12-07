@@ -4,7 +4,6 @@
 // (main.ts, three.js) as separate chunks. A phone sees who needs Marco before the 3D
 // office has finished downloading.
 import './style.css';
-import { initTheme } from './theme';
 import { fetchState, type Snapshot } from './api';
 import { ACTIVE_TEAM } from './team';
 import { classify } from './freshness';
@@ -13,7 +12,6 @@ import { summaryLine } from './status-view';
 
 declare global { interface Window { __voFirstState?: Promise<Snapshot> } }
 
-initTheme();
 const DEMO = import.meta.env.MODE === 'demo';
 performance.mark('vo:bootstrap');
 if (!DEMO) {

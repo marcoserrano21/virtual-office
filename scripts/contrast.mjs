@@ -20,7 +20,7 @@ function block(selector) {
   return vars;
 }
 const day = block(':root');
-const night = { ...day, ...block('html[data-theme="dark"]') };
+const night = { ...day, ...block('html[data-theme="night"]') };
 
 function parse(c, vars) {
   c = c.trim();
