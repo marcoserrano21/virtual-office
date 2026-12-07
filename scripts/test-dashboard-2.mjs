@@ -155,7 +155,7 @@ t('overview (2.3 de-dupe): Needs you first, then this week; the count and the go
   const html = overview(exs, st);
   const i = (s) => html.indexOf(s);
   assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"'));
-  assert.match(html, /Nothing on this page sends anything/);
+  assert.doesNotMatch(html, /Nothing on this page sends anything/, 'spec 1.6: the helper note is gone');
   assert.doesNotMatch(html, /Waiting on you/, 'the needs-you count is only in the Needs you heading');
   assert.equal((html.match(/stretch goal by/g) ?? []).length, 1, 'the goal shows once');
   assert.doesNotMatch(html, /<figure|id="funnel-h"/, 'revenue, pipeline and funnel charts live on Analytics and Scorecards');

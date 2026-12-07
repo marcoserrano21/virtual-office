@@ -223,7 +223,6 @@ export function overview(s: DashboardSnapshot, st: ViewState): string {
   const hero = `<section class="card hero section" aria-labelledby="needs-h">
 ${sectionHead('needs-h', `Needs you${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? '<a href="#communications" data-tab-link="communications">All messages</a>' : '')}
 ${sync}${callList}${needList}
-<p class="note pad">Nothing on this page sends anything. Open a message to read the draft, then send it yourself.</p>
 </section>`;
   const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, st.now ?? Date.now());
   // 2.3 de-dupe: the needs-you count lives in this heading only and the goal in the KPI strip only;
