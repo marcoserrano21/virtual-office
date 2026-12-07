@@ -45,12 +45,11 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
   const body = rows.length
     ? `<div class="board" data-kind="${kind}">${cols.map((c, i) => {
       const cards = inCol(c.id);
-      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h2><p class="kcol-hint">${esc(c.hint)}</p>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
+      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h2>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
     }).join('')}</div>`
     : `<div class="card empty"><p class="empty-title">Nothing in the pipeline yet. Briefs show up after the next sync.</p></div>`;
   const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
-  return `<div class="stack board-wrap"><div class="toolbar">${sw}</div>${stages}${body}
-<p class="note">Drag a card or use its menu. Moves and edits can be undone; delete can't. The bots update the brief files.</p>${gone.length ? `<p class="note">Deleted here, still in the files: ${gone.map((d) => esc(d.title)).join(', ')}.</p>` : ''}</div>`;
+  return `<div class="stack board-wrap"><div class="toolbar">${sw}</div>${stages}${body}${gone.length ? `<p class="note">Deleted here, still in the files: ${gone.map((d) => esc(d.title)).join(', ')}.</p>` : ''}</div>`;
 }
 
 /** The drawer's board block: flags, the conflict compare, and Move, Edit, Delete. */

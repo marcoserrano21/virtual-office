@@ -414,7 +414,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
 .board .kcol:not(.cur) { display: none; }
 .kcol { display: grid; align-content: start; gap: var(--s-2); padding: var(--s-3); background: var(--surface); border-radius: var(--r-md); min-width: 0; }
 .kcol-h { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); font-size: var(--t-md); font-weight: 700; }
-.kcol-hint, .kempty { font-size: var(--t-xs); color: var(--muted); }
+.kempty { font-size: var(--t-xs); color: var(--muted); }
 .kcards, .move-list, .pcards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
 .kcard { display: grid; gap: 2px; padding: var(--s-3); min-height: 44px; border-radius: var(--r-sm); background: var(--surface-2); }
 @media (hover: hover) { .kcard:hover { background: var(--plain-bg); } }
