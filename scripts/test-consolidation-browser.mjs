@@ -50,7 +50,7 @@ for(const view of [{name:'desktop',viewport:{width:1440,height:900}},{name:'phon
   await page.$eval('#sim-btn',b=>b.click());
   assert.equal(await page.$eval('#sim-label',e=>e.hidden),false);
   await page.waitForFunction(ids=>ids.every(id=>{const r=window.__office.botRects().find(x=>x.botId===id);return r&&r.state!=='idle';}),sceneryIds);
-  assert.match(await page.locator('#summary').textContent()??'',new RegExp(`^${activeN} bots`));
+  assert.equal(await page.locator('#summary').count(),0); // 2.3 (spec 1.12): no summary line
   const needs=await page.$$eval('#needs [data-bot]',els=>els.map(e=>e.dataset.bot));
   for(const id of sceneryIds)assert.equal(needs.includes(id),false);
   await page.evaluate(()=>{window.__office.simMeet('chrome');window.__office.simHandoff('izuku');});

@@ -11,7 +11,7 @@ import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, type Snapshot } from './api';
-import { Tags, Card, summaryText, uiFlags, filterOfAgent } from './ui';
+import { Tags, Card, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
 import { planGatherings, parseWith, formatWith, type Gathering, type With } from './with';
 import { Lighting, type LightMode } from './scene/lighting';
@@ -250,7 +250,6 @@ async function boot() {
   // UI
   const tags = new Tags(document.getElementById('tags')!, agents);
   const card = new Card(document.getElementById('card')!, () => undefined);
-  const summary = document.getElementById('summary')!;
   const simBtn = document.getElementById('sim-btn') as HTMLButtonElement;
   const simLabel = document.getElementById('sim-label')!;
 
@@ -450,8 +449,7 @@ async function boot() {
 
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
-    // boot.ts may already show the real counts; keep them until the first poll lands here
-    if (!(uiFlags.feed === 'unknown' && summary.dataset.owner === 'boot')) { summary.textContent = summaryText(agents); summary.dataset.owner = 'main'; }
+    // 2.3 (spec 1.12): no summary line; the Needs you banner and the filter counts carry the counts
     hud.needs();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
