@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// 2.3 redesign: browser checks plus the review screenshots, LOCAL office only (never port 8787).
-// The shared header (Office | Dashboard switch on both pages, phones included), one theme for both
-// (device setting plus a manual override), light / dark / high contrast / forced colors, the Overview
-// de-dupe, Hours at 24 planned / 30 max, the closed office roster being inert with focus going back
-// to its toggle, and the public demo without Sign out. Reads SITE_PASSWORD and STATUS_TOKEN from
+// 2.3 redesign (spec Phases 1 and 2): browser checks plus the review screenshots, LOCAL office only
+// (never port 8787). Office: toolbar is Search, Bot list, Dashboard and a menu (Dashboard on phones too),
+// always-on state chips, no summary line, "Latest" with 4 rows, the private view without tagline / How
+// it's built / Simulate, the closed roster inert with focus back on its toggle, the menu handing focus
+// back. Dashboard: the Phase 1 deletions, 64px Needs you rows, dot status chips, second person, ghost
+// card menus, Hours at 24 planned / 30 max. Light / dark / high contrast / forced colors at 375 and 1280.
+// The office keeps its Orlando-time theme (Phase 3 held). Reads SITE_PASSWORD and STATUS_TOKEN from
 // .dev.vars and never prints them. Seeds the example fixture itself.
 //   node scripts/shots-2.3.mjs http://127.0.0.1:8822 /tmp/office-shots/2.3/redesign
 import { chromium } from 'playwright';
@@ -67,12 +69,19 @@ for (const wd of WIDTHS) for (const th of THEMES) {
   await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load' });
   await officeReady(page);
   const o = await page.evaluate(() => {
-    const a = document.querySelector('header .views a[href="/dashboard"]'); const r = a?.getBoundingClientRect();
-    return { theme: document.documentElement.dataset.theme, dashVisible: !!a && !!a.offsetParent && r.width > 0, dashH: r ? Math.round(r.height) : 0, inSettings: !!document.querySelector('#panel-settings a[href="/dashboard"]'),
-      current: document.querySelector('header .views [aria-current="page"]')?.textContent, rosterInert: document.getElementById('roster').inert };
+    const dash = document.querySelector('.toolbar a[href="/dashboard"]'); const r = dash?.getBoundingClientRect();
+    const tools = [...document.querySelectorAll('.toolbar > *')].filter((e) => e.offsetParent).map((e) => e.dataset.panel || (e.getAttribute('href') === '/dashboard' ? 'dashboard' : e.tagName));
+    const vis = (id) => !!document.getElementById(id)?.offsetParent;
+    return { theme: document.documentElement.dataset.theme, tools, dashH: r ? Math.round(r.height) : 0, rosterInert: document.getElementById('roster').inert,
+      summary: !!document.getElementById('summary'), chips: vis('panel-filters'), hook: vis('hook'), built: vis('built'), sim: vis('sim-btn'),
+      feedHead: document.querySelector('#feed-toggle span')?.textContent, feedRows: document.querySelectorAll('#feed-list li button').length, detail: document.querySelectorAll('#feed-list .ln').length };
   });
-  if (th.name === 'light' || th.name === 'dark') check(o.theme === th.name, `office ${tag}: the page theme follows the device (${o.theme})`);
-  check(o.dashVisible && o.dashH >= 44 && !o.inSettings && o.current === 'Office', `office ${tag}: the Dashboard link is in the header, 44 px tall, not in Settings, and Office is the filled pill (${JSON.stringify(o)})`);
+  check(o.theme === 'day' || o.theme === 'night', `office ${tag}: keeps the Orlando-time theme (${o.theme}; Phase 3 held)`);
+  check(JSON.stringify(o.tools) === JSON.stringify(['search', 'roster', 'dashboard', 'menu']) && o.dashH >= 44, `office ${tag}: toolbar is Search, Bot list, Dashboard, Menu; Dashboard 44px (${JSON.stringify(o.tools)}, ${o.dashH})`);
+  check(o.chips, `office ${tag}: the status filters are always-on chips above the scene`);
+  check(!o.summary, `office ${tag}: no summary line (#summary gone)`);
+  check(!o.hook && !o.built && !o.sim, `office ${tag}: private view hides the tagline, How it's built and Simulate (${JSON.stringify({ h: o.hook, b: o.built, s: o.sim })})`);
+  check(o.feedHead === 'Latest' && o.feedRows <= 4 && !o.detail, `office ${tag}: "Latest" with at most 4 rows and no detail line (${o.feedHead}, ${o.feedRows})`);
   check(o.rosterInert, `office ${tag}: the closed bot list is inert`);
   const so = await small(page, 'header a, header button');
   check(!so.length, `office ${tag}: every header target is at least 44x44${so.length ? ` (${so.join(' | ')})` : ''}`);
@@ -95,34 +104,60 @@ for (const wd of WIDTHS) for (const th of THEMES) {
     await page.keyboard.press('Enter'); await page.waitForTimeout(200);
     await page.click('#roster-toggle'); await page.waitForTimeout(200);
     check(await page.evaluate(() => document.activeElement?.id === 'roster-toggle' && document.getElementById('roster').inert), `office ${tag}: closing with the toggle also returns focus to it`);
-    // the shared theme: Dark in office Settings carries to the dashboard, Auto goes back to the device
-    await page.click('button[data-panel="settings"]');
-    await page.click('#panel-settings [data-theme-set="dark"]');
-    check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark'), `office ${tag}: Settings, Theme, Dark switches the office chrome to dark`);
-    await save(page, `office-${tag}-settings-dark`);
-    await page.goto(`${base}/dashboard#overview`); await page.waitForSelector('#panel .stack');
-    check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.querySelector('[data-theme-set="dark"]').getAttribute('aria-pressed') === 'true'), `dashboard ${tag}: the office's Dark choice carries over`);
-    await page.evaluate(() => localStorage.removeItem('dash-theme'));
+    // the menu from the keyboard: Enter opens it, Settings opens from it, Esc hands focus back to the menu button
+    await page.focus('#menu-btn'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+    const menu = await page.evaluate(() => ({ open: !document.getElementById('panel-menu').hidden, focusIn: !!document.activeElement?.closest('#panel-menu'),
+      items: [...document.querySelectorAll('#panel-menu > *')].filter((e) => e.offsetParent).map((e) => e.textContent.trim()),
+      small: [...document.querySelectorAll('#panel-menu > *')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).length }));
+    const want = wd.phone ? ['Settings', 'About', 'Sign out'] : ['Settings', 'Keyboard shortcuts', 'About', 'Sign out'];
+    check(menu.open && menu.focusIn && JSON.stringify(menu.items) === JSON.stringify(want) && !menu.small, `office ${tag}: the menu opens from the keyboard with ${want.join(', ')}, 44px rows (${JSON.stringify(menu)})`);
+    await save(page, `office-${tag}-menu`);
+    await page.click('#panel-menu [data-panel="settings"]'); await page.waitForTimeout(250);
+    check(await page.evaluate(() => !document.getElementById('panel-settings').hidden && document.getElementById('panel-menu').hidden), `office ${tag}: Settings opens from the menu`);
+    await save(page, `office-${tag}-settings`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    check(await page.evaluate(() => document.activeElement?.id === 'menu-btn'), `office ${tag}: Esc closes Settings and focus is back on the menu button`);
+    if (wd.phone) {
+      await Promise.all([page.waitForURL((x) => x.pathname === '/dashboard'), page.click('.toolbar a[href="/dashboard"]')]);
+      check(true, `office ${tag}: one tap on Dashboard in the phone toolbar opens /dashboard`);
+    }
   }
   // ---- dashboard ----
   await page.goto(`${base}/dashboard#overview`, { waitUntil: 'load' });
   await page.waitForSelector('#panel .stack', { timeout: 15000 }); await page.waitForTimeout(400);
   const d = await page.evaluate(() => {
     const t = document.getElementById('panel').innerText;
-    const cur = document.querySelector('header .views [aria-current="page"]');
-    return { cur: cur?.textContent, curBg: cur ? getComputedStyle(cur).backgroundColor : '', ink: getComputedStyle(document.body).color, figures: document.querySelectorAll('#panel figure').length, goal: (t.match(/stretch goal by/g) || []).length, waiting: /Waiting on you/.test(t), tally: !!document.querySelector('#panel .tally'),
-      office: !!document.querySelector('header .views a[href="/"]'), search: document.getElementById('open-palette').getAttribute('aria-label') };
+    const rows = [...document.querySelectorAll('.hero li.item')].map((e) => Math.round(e.getBoundingClientRect().height));
+    const b = document.querySelector('#panel .hero .badge');
+    return { figures: document.querySelectorAll('#panel figure').length, goal: (t.match(/stretch goal by/g) || []).length, stretch: (t.match(/stretch/gi) || []).length,
+      edits: document.querySelectorAll('#panel [data-goal-edit]').length, waiting: /Waiting on you/.test(t), tally: !!document.querySelector('#panel .tally'), note: /Nothing on this page sends/.test(t),
+      marco: /Marco/.test(t), approval: /Needs your approval/.test(t), rows, badgeBg: b ? getComputedStyle(b).backgroundColor : '',
+      office: !!document.querySelector('header a[href="/"]'), search: document.getElementById('open-palette').getAttribute('aria-label') };
   });
-  check(d.cur === 'Dashboard' && d.office, `dashboard ${tag}: the shared header has Office and Dashboard, Dashboard is current`);
-  if (th.name !== 'forced') check(d.curBg === d.ink, `dashboard ${tag}: the current view is the ink pill (${d.curBg})`);
-  check(d.figures === 0 && d.goal === 1 && !d.waiting && !d.tally, `dashboard ${tag}: Overview de-dupe: no charts, the goal once, the needs-you count only in its heading (${JSON.stringify({ f: d.figures, g: d.goal, w: d.waiting, t: d.tally })})`);
+  check(d.office, `dashboard ${tag}: the header keeps its Office link (Phase 3 shared header held)`);
+  check(d.figures === 0 && d.goal === 1 && d.stretch === 1 && d.edits === 1 && !d.waiting && !d.tally && !d.note, `dashboard ${tag}: Overview de-dupe: no charts, one goal line, "stretch" once, one Edit goal, no helper note (${JSON.stringify({ f: d.figures, g: d.goal, s: d.stretch, e: d.edits, w: d.waiting, t: d.tally, n: d.note })})`);
+  check(!d.marco && d.approval, `dashboard ${tag}: second person: "Needs your approval", no third-person Marco on Overview`);
+  check(d.rows.length > 0 && d.rows.every((h) => h >= 60 && h <= 72), `dashboard ${tag}: Needs you rows are about 64px (${d.rows.join(', ')})`);
+  if (th.name !== 'forced' && th.name !== 'hc') check(/rgba\(0, 0, 0, 0\)|transparent/.test(d.badgeBg), `dashboard ${tag}: status chips are a dot and text, no tinted fill (${d.badgeBg})`);
   check(d.search === 'Search', `dashboard ${tag}: Search is named Search on every width (no stale "and commands")`);
   const sd = await small(page, 'header a, header button, header summary');
   check(!sd.length, `dashboard ${tag}: every header target is at least 44x44${sd.length ? ` (${sd.join(' | ')})` : ''}`);
   check(await noSideways(page), `dashboard ${tag}: no sideways scroll`);
   await save(page, `dash-overview-${tag}`);
   await page.evaluate(() => { location.hash = 'pipeline'; }); await page.waitForTimeout(600);
+  const pl = await page.evaluate(() => {
+    const m = [...document.querySelectorAll('#panel .kmenu')].filter((e) => e.offsetParent);
+    const cs = m[0] ? getComputedStyle(m[0]) : null;
+    return { hints: document.querySelectorAll('#panel .kcol-hint').length, drag: /Drag a card/.test(document.getElementById('panel').innerText), n: m.length,
+      ghost: cs ? cs.borderTopColor === 'rgba(0, 0, 0, 0)' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' : false, hit: m.every((e) => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }) };
+  });
+  check(!pl.hints && !pl.drag, `dashboard ${tag}: Pipeline columns are header and count only, no drag hint`);
+  if (th.name !== 'forced') check(pl.n > 0 && pl.ghost && pl.hit, `dashboard ${tag}: card ··· is a ghost button with a 44x44 hit area (${JSON.stringify(pl)})`);
   await save(page, `dash-pipeline-${tag}`);
+  await page.evaluate(() => { location.hash = 'prospects'; }); await page.waitForTimeout(600);
+  const pr = await page.evaluate(() => ({ sort: /sorted by/.test(document.getElementById('panel').innerText), rowStatus: document.querySelectorAll('#panel .pcard .pstatus .badge:not(.test):not(.logged)').length }));
+  check(!pr.sort && pr.rowStatus === 0, `dashboard ${tag}: Prospects: the group heading is the only status label, no sort line (${JSON.stringify(pr)})`);
+  await save(page, `dash-prospects-${tag}`);
   if (th.name === 'light') {
     await page.evaluate(() => { location.hash = 'scorecards'; }); await page.waitForTimeout(600);
     const sc = await page.locator('#panel').innerText();
@@ -134,15 +169,16 @@ for (const wd of WIDTHS) for (const th of THEMES) {
   check(!errors.length, `${tag}: no page errors${errors.length ? ` (${errors.join(' | ')})` : ''}`);
   await ctx.close();
 }
-// ---- the public demo: no Sign out, no switch ----
+// ---- the public demo: no Sign out or Dashboard; the tagline, How it's built and Simulate stay ----
 for (const wd of WIDTHS) {
   const ctx = await browser.newContext({ viewport: { width: wd.w, height: wd.h }, isMobile: wd.phone, hasTouch: wd.phone });
   const page = await ctx.newPage();
   await page.goto(`${base}/demo/`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('done'), null, { timeout: 120000 });
   await page.waitForTimeout(800);
-  const dm = await page.evaluate(() => ({ signout: [...document.querySelectorAll('.signout')].filter((e) => e.offsetParent).length, views: !!document.querySelector('.views')?.offsetParent, hook: !!document.getElementById('hook')?.offsetParent }));
-  check(dm.signout === 0 && !dm.views && dm.hook, `demo ${wd.w}: no Sign out, no switch, the tagline stays (${JSON.stringify(dm)})`);
+  const dm = await page.evaluate(() => ({ signout: [...document.querySelectorAll('.signout')].filter((e) => e.offsetParent).length, dash: !!document.querySelector('.toolbar a[href="/dashboard"]')?.offsetParent,
+    hook: !!document.getElementById('hook')?.offsetParent, sim: !!document.getElementById('sim-btn')?.offsetParent }));
+  check(dm.signout === 0 && !dm.dash && dm.hook && dm.sim, `demo ${wd.w}: no Sign out or Dashboard; the tagline and Simulate stay (${JSON.stringify(dm)})`);
   await save(page, `demo-${wd.w}`);
   await ctx.close();
 }
