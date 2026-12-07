@@ -3,7 +3,6 @@
 // text, file text or number can become markup (no stored XSS). node tests them.
 import { BOARDS, columnOf, nameOf, statusOf, type Board, type BoardKind, type CardState } from '../board';
 import { CONFIDENCE, PROSPECT_STATUSES, type DashboardResponse, type Prospect, type Project, type SyncItem } from '../dashboard-model';
-import { VITALS_LIMITS, type Vital } from '../vitals';
 import { isStale, GUARD_KINDS } from '../sync-guard';
 import { badge, countBy, esc, filterChips, fmtDay, fmtMoney, fmtTime, itemHref, visible, PROJECT_TONE, PROSPECT_TONE, type Tone } from './view';
 import { logButton, statusBadge } from './taps-view';
@@ -102,18 +101,3 @@ export function staleNote(res: DashboardResponse): string {
   return isStale(last, res.now) ? ` · No sync check since ${fmtTime(last!)}. The daily sync may have missed a run.` : '';
 }
 
-// ---------- speed on your devices ----------
-const ms = (v: number | null) => (v === null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
-const L = VITALS_LIMITS;
-type Met = [string, 'load' | 'lcp' | 'inp' | 'cls' | 'draws', (v: number | null) => string];
-const MET: Met[] = [['Load', 'load', ms], ['LCP', 'lcp', ms], ['INP', 'inp', ms], ['CLS', 'cls', (v) => v?.toFixed(3) ?? '—'], ['Draws', 'draws', (v) => String(v ?? '—')]];
-const isOver = (r: Vital, k: Met[1]) => r[k] !== null && r[k]! > (k === 'draws' ? L.draws - 1 : L[k]);
-/** One small table per page, newest first, with "over" next to anything past its budget:
- * labeled stacked rows on phones (table.rows), a table from 720 px. */
-export function vitalsHtml(v: Record<string, Vital[]> = {}): string {
-  const one = (page: string, label: string) => {
-    const rows = v[page] ?? [], cs = page === 'office' ? MET : MET.slice(0, 4), r0 = rows[0];
-    return `<section class="card card-pad"><h3>${label}</h3>${r0 ? `<table class="rows"><thead><tr><th>When</th>${cs.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td data-label="When">${esc(fmtTime(r.at))}</td>${cs.map(([l, k, f]) => `<td class="num" data-label="${l}"><span class="v">${f(r[k])}${isOver(r, k) ? ' <span class="over">over</span>' : ''}</span></td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="note">No loads recorded yet.</p>'}</section>`;
-  };
-  return `<section class="section" aria-labelledby="vit-h"><div class="section-head"><h2 id="vit-h">Speed on your devices</h2><span class="aside">Real device, a trend, not a score. Last 10 loads.</span></div><div class="stack">${one('office', 'Office')}${one('dashboard', 'Dashboard')}</div></section>`;
-}

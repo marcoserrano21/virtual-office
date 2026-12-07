@@ -13,7 +13,7 @@ import { canReadAs, canReadFollowups, ownerBotIdOf } from '../worker/bot-tokens.
 import { applyTaps } from '../src/dashboard-taps.ts';
 import { briefCheckOf, parseProspectBrief } from './lib/dashboard-parse.mjs';
 import { decide, unattended } from './sync-dashboard.mjs';
-import { boardHtml, prospectsHtml, cardDrawer, syncItems, vitalsHtml, checkChip, byConfidence } from '../src/dashboard/board-view.ts';
+import { boardHtml, prospectsHtml, cardDrawer, syncItems, checkChip, byConfidence } from '../src/dashboard/board-view.ts';
 
 let n = 0, fails = 0;
 async function t(name, fn) { n++; try { await fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); } }
@@ -263,7 +263,6 @@ await t('views escape every edited or synced value and use the agreed words', ()
   assert.match(checkChip(b.snapshot.prospects[0]), /Unverified claim/);
   assert.match(boardHtml(b, 'prospect', '', true), /None yet/);
   assert.match(boardHtml(b, 'project', '', true), /Paused/, 'Paused shows as a chip in Active');
-  assert.match(vitalsHtml({}), /a trend, not a score/);
   assert.match(syncItems({ postAt: null, checkAt: null, open: [{ id: 3, kind: 'trip', counts: C(1), prev: C(7), at: 1, decision: null }] }), /Confirm the drop[\s\S]*Keep the old data/);
   assert.match(syncItems({ postAt: null, checkAt: null, open: [{ id: 4, kind: 'ask', counts: C(8), prev: C(7), at: 1, decision: null }] }), /OK to sync\?[\s\S]*OK to sync<\/button>/);
   assert.equal(syncItems({ postAt: null, checkAt: null, open: [{ id: 4, kind: 'ask', counts: C(8), prev: C(7), at: 1, decision: 'no' }] }), '');

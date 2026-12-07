@@ -11,7 +11,7 @@ import { funnelChart, messageMixChart, pipelineChart, revenueChart, trendChart }
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
 import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
 import type { Board, BoardKind } from '../board';
-import { boardHtml, needsCount, prospectsHtml, syncItems, vitalsHtml } from './board-view';
+import { boardHtml, needsCount, prospectsHtml, syncItems } from './board-view';
 
 export const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -326,7 +326,6 @@ export function analytics(s: DashboardSnapshot, st: ViewState): string {
 <div class="grid2">${revenueChart(sum.revenue, st.goal ?? GOAL_DEFAULT, latest?.week ?? null, true, !!latest?.funnel.revenue.tapped)}${messageMixChart(visible(s.communications, st.showTest))}</div>
 <div class="grid2">${funnelChart(latest)}${pipelineChart(visible(s.prospects, st.showTest))}</div>
 ${trendChart(s.scorecards)}
-${vitalsHtml(st.res?.vitals)}
 </div>`;
 }
 

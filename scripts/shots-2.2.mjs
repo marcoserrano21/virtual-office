@@ -211,7 +211,7 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     check(ov.length > 0 && ov.every(Boolean), `${tag}: every "over" sits next to its own value (${ov.length} found)`);
     check(await noSideways(page), `${tag}: Analytics with speed rows has no sideways scroll`);
     const at = await page.locator('#panel').innerText();
-    check(/Speed on your devices/.test(at) && /3,?400|3\.4 s/.test(at), `${tag}: Analytics lists the speed rows`);
+    check(!/Speed on your devices/.test(at), `${tag}: Analytics has no speed tables (2.3, Marco 6:43 PM)`);
     if (await page.locator('#panel h2#vit-h').count()) await page.locator('#panel h2#vit-h').first().scrollIntoViewIfNeeded();
     await save(page, `${tag}-speed`);
     check(!errors.length, `${tag}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
