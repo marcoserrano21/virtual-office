@@ -655,7 +655,8 @@ for (const v of VIEWS) {
     const res = [];
     await closeAll();
     res.push(await fit('.hud-top')); // the header, status pill and toolbar
-    for (const p of ['search', 'filters', 'settings', 'help', 'about', 'roster']) {
+    // 2.3: the shortcuts list is keyboard only, so its button leaves the phone toolbar (all these widths are phones)
+    for (const p of ['search', 'filters', 'settings', 'about', 'roster']) {
       await closeAll();
       await page.click(`button[data-panel="${p}"]`);
       await page.waitForTimeout(350);
