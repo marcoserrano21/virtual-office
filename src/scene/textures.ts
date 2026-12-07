@@ -185,8 +185,8 @@ function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number,
     };
     const widest = () => Math.max(...lines.map(measure));
     while (widest() > maxW && size > 8) size *= 0.95;
-    g.fillStyle = zone.ink;
-    g.globalAlpha = 0.82;
+    g.fillStyle = zone.text;
+    g.globalAlpha = 1;
     g.textBaseline = 'middle';
     lines.forEach((text, li) => {
       const total = measure(text);
