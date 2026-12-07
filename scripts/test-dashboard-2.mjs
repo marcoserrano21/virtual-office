@@ -98,7 +98,7 @@ t('unknown is a hatched gap with a label, never a zero bar', () => {
 t('charts have a title, a description and a data table toggle', () => {
   for (const html of [funnelChart(exs.scorecards[0]), revenueChart(100, GOAL_DEFAULT, null), pipelineChart(exs.prospects), messageMixChart(exs.communications), trendChart(exs.scorecards)]) {
     assert.match(html, /<figure[^>]+aria-labelledby="[^"]+-t"[^>]+aria-describedby="[^"]+-d"/);
-    assert.match(html, /<h3 id="[^"]+-t">/);
+    assert.match(html, /<h2 id="[^"]+-t">/); // 2.3: h2, no skip from the page h1
   }
   assert.match(pipelineChart(exs.prospects), /Show the numbers/);
   assert.match(messageMixChart(exs.communications), /A draft is never counted as sent/);

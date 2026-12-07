@@ -45,7 +45,7 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
   const body = rows.length
     ? `<div class="board" data-kind="${kind}">${cols.map((c, i) => {
       const cards = inCol(c.id);
-      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h3 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h3><p class="kcol-hint">${esc(c.hint)}</p>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
+      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h2><p class="kcol-hint">${esc(c.hint)}</p>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
     }).join('')}</div>`
     : `<div class="card empty"><p class="empty-title">Nothing in the pipeline yet. Briefs show up after the next sync.</p></div>`;
   const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
@@ -78,7 +78,7 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
   };
   const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length
-    ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span>Status</span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h3 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h3><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
+    ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span>Status</span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h2 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h2><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
     : all.length ? `<div class="card empty"><p class="empty-title">No prospects match</p><button type="button" class="btn" data-pstatus="" data-clear>Clear filters</button></div>` : `<div class="card empty"><p class="empty-title">No prospects synced yet</p></div>`;
   return `<div class="stack">${head}<p class="count" aria-live="polite">${rows.length} of ${all.length} prospects · sorted by confidence, then newest</p>${list}</div>`;
 }

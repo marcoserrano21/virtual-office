@@ -135,12 +135,15 @@ export class Hud {
   }
 
   show(p: PanelName, btn?: HTMLElement) {
-    if (this.open) this.close(false);
+    if (this.open) this.close(false, true);
     this.open = p;
     this.opener = btn ?? document.querySelector<HTMLElement>(`.toolbar [data-panel=${p}]`);
     this.opener?.setAttribute('aria-expanded', 'true');
     this.opener?.classList.add('on');
     if (p === 'roster') {
+      $('roster').inert = false;
+      // 2.3: open just under the header, whatever its height, so it never covers the toolbar
+      $('roster').style.top = `${Math.round(document.querySelector('.hud-top')!.getBoundingClientRect().bottom) + 8}px`;
       $('roster').classList.remove('sr-only');
       $('roster').classList.add('panel', 'open');
       $('roster-list').querySelector<HTMLElement>('button')?.focus();
@@ -158,7 +161,9 @@ export class Hud {
     }
   }
 
-  close(restoreFocus: boolean) {
+  /** 2.3: the closed roster is inert (no hidden tab stops), and closing it always hands focus back to
+   *  its toggle, unless another panel is opening and takes focus itself. */
+  close(restoreFocus: boolean, switching = false) {
     const p = this.open;
     if (!p) return;
     this.open = null;
@@ -167,6 +172,8 @@ export class Hud {
     if (p === 'roster') {
       $('roster').classList.add('sr-only');
       $('roster').classList.remove('panel', 'open');
+      $('roster').inert = true;
+      if (!switching) restoreFocus = true;
     } else {
       $(`panel-${p}`).hidden = true;
     }

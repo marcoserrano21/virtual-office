@@ -364,7 +364,7 @@ table.rows.linked tr:hover, .linked-item:hover, .kcard:hover, .shelf-item:hover 
 .chart { margin: 0; display: grid; gap: var(--s-3); align-content: start; min-width: 0; }
 .chart figcaption { display: grid; gap: var(--s-1); }
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
-.chart-head h3 { font-size: var(--t-lg); font-weight: 700; }
+.chart-head h2 { font-size: var(--t-lg); font-weight: 700; }
 .chart-empty { padding: var(--s-5) var(--s-3); }
 .cchart, .legend, .mix-list, .ccols { list-style: none; margin: 0; padding: 0; }
 .cchart { display: grid; gap: var(--s-3); }

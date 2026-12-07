@@ -29,7 +29,7 @@ function figure(id: string, title: string, desc: string, body: string, table: { 
   const tbl = table
     ? `<details class="chart-data"><summary>Show the numbers</summary><div class="table-scroll"><table class="data"><caption class="sr-only">${esc(title)}</caption><thead><tr>${table.head.map((h, i) => `<th scope="col"${i ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td class="num">${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</tbody></table></div></details>`
     : '';
-  return `<figure class="chart card card-pad" aria-labelledby="${id}-t" aria-describedby="${id}-d"><figcaption><div class="chart-head"><h3 id="${id}-t">${esc(title)}</h3>${aside}</div><p id="${id}-d" class="note">${esc(desc)}</p></figcaption>${body}${tbl}</figure>`;
+  return `<figure class="chart card card-pad" aria-labelledby="${id}-t" aria-describedby="${id}-d"><figcaption><div class="chart-head"><h2 id="${id}-t">${esc(title)}</h2>${aside}</div><p id="${id}-d" class="note">${esc(desc)}</p></figcaption>${body}${tbl}</figure>`;
 }
 const legend = (items: [Series, string][]) => `<ul class="legend" aria-hidden="true">${items.map(([s, l]) => `<li><svg class="swatch" viewBox="0 0 12 12"><rect class="c-s${s}" width="12" height="12" rx="2" fill="url(#pat-${s})"/></svg>${esc(l)}</li>`).join('')}</ul>`;
 const val = (n: number | null) => (n === null ? 'Unknown' : String(n));
