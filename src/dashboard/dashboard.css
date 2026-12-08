@@ -338,7 +338,7 @@ table.rows .num { text-align: left; }
 .kbd, kbd { font: 600 var(--t-sm)/1 var(--font); padding: 3px 5px; border-radius: 5px; background: var(--surface); color: var(--muted); }
 .btn .kbd { background: var(--surface); }
 /* 2.3 (spec 2.2): four variants. Primary: Charcoal fill (Off-White in dark). Secondary: .btn, tonal with
-   the 1px control line. Ghost: no fill or line at rest (.kmenu). Destructive: alert ink (.tap-del).
+   the 1px control line. Ghost: no fill or line at rest (.kmenu). Destructive: alert ink, no fill at rest (.tap-del).
    Disabled 40% with aria-disabled; pressed a touch darker. */
 .btn-primary, .btn-dark, .move-opt[aria-current] { background: var(--ink); color: var(--bg); }
 .btn-primary, .btn-dark, .tap-del, .toast .btn, .move-opt[aria-current] { border-color: transparent; }
@@ -511,7 +511,8 @@ table.rows td.act-col::before { display: none; }
 .log-body { display: grid; gap: var(--s-4); }
 .tap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
 .tap-grid .btn { min-height: 56px; border-radius: 12px; font-size: var(--t-md); }
-.tap-del { background: var(--alert-bg); color: var(--alert-ink); }
+.tap-del { background: transparent; color: var(--alert-ink); } /* 2.2.1: no fill at rest */
+@media (hover: hover) { .tap-del:hover { background: var(--alert-bg); } }
 .log-form { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--bg); }
 .log-form h3 { font-size: var(--t-md); font-weight: 700; }
 .log-fields { display: grid; gap: var(--s-3); grid-template-columns: 1fr; }

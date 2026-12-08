@@ -144,7 +144,10 @@ export class Hud {
     if (p === 'roster') {
       $('roster').inert = false;
       // 2.3: open just under the header, whatever its height, so it never covers the toolbar
-      $('roster').style.top = `${Math.round(document.querySelector('.hud-top')!.getBoundingClientRect().bottom) + 8}px`;
+      const top = Math.round(document.querySelector('.hud-top')!.getBoundingClientRect().bottom) + 8;
+      $('roster').style.top = `${top}px`;
+      // 2.3: the list ends above the screen edge even when the state chips wrap to two rows on small phones
+      $('roster').style.maxHeight = `${Math.max(160, innerHeight - top - 14)}px`;
       $('roster').classList.remove('sr-only');
       $('roster').classList.add('panel', 'open');
       $('roster-list').querySelector<HTMLElement>('button')?.focus();
