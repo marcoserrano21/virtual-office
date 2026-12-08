@@ -466,15 +466,32 @@ table.rows td.act-col::before { display: none; }
 .log-btn { gap: var(--s-1); }
 .log-btn svg { width: 16px; height: 16px; }
 .item-meta .log-btn { margin-left: auto; }
-/* 2.3 (spec 2.4): Needs you rows are 64px: name and what on the left, one status, the date and Log
-   (44x44) on the right. The "logged by you" note stays for screen readers. */
-.hero li.item { grid-template-columns: minmax(0, 1fr) auto; min-height: 64px; padding-block: 10px; }
-.hero li .item-title, .hero li .item-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hero li .item-meta { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: auto auto; justify-items: end; gap: 0 var(--s-2); padding: 0; }
-.hero li .item-meta time { grid-area: 2 / 1; }
-.hero li .log-btn { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+/* 2.3 (spec 2.4, Frieren M4): Needs you rows. 720 and up: one 64px row, name and what on the left, one status, the
+   date and Log (44x44) on the right. Under 720: the name on its own line (2 lines at most, no ellipsis), then
+   what · status · date wrapping below it, with Log centered on the right. The "logged by you" note stays for screen readers. */
+.hero li.item { grid-template-columns: minmax(0, 1fr) 44px; column-gap: var(--s-3); min-height: 64px; padding: var(--s-3) var(--s-4); align-items: center; }
+@media (min-width: 720px) { .hero li.item { padding-block: 10px; } }
+.hero li .item-title { grid-area: 1 / 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--t-md); font-weight: 500; line-height: 1.3; }
+.hero li .item-line { grid-area: 2 / 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-2); font-size: var(--t-sm); min-width: 0; }
+.hero li .item-sub { font-size: var(--t-sm); color: var(--muted); }
+.hero li .item-line time { font-size: var(--t-sm); color: var(--muted); }
+.hero li .item-line > :not(:last-child)::after { content: "·"; margin-left: var(--s-2); color: var(--muted); }
+.hero li .item-meta { grid-area: 1 / 2 / 3 / 3; padding: 0; display: block; }
+.hero li .log-btn { margin: 0; width: 44px; min-width: 44px; padding: 0; justify-self: end; }
+.hero li .log-btn svg { display: none; }
 .hero li :is(.tap-mark, .file-was) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (min-width: 720px) { .hero li .item-meta { display: flex; align-items: center; } }
+@media (min-width: 720px) {
+  .hero li.item { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .hero li .item-line { display: contents; }
+  .hero li .item-title { white-space: nowrap; display: block; text-overflow: ellipsis; }
+  .hero li .item-sub { grid-area: 2 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero li .item-line .badge { grid-area: 1 / 2 / 3 / 3; justify-self: end; }
+  .hero li .item-line time { grid-area: 1 / 3 / 3 / 4; justify-self: end; }
+  .hero li .item-line > :not(:last-child)::after { display: none; }
+  .hero li .item-meta { grid-area: 1 / 4 / 3 / 5; }
+  .hero li .log-btn { width: auto; padding: 0 var(--s-3); }
+  .hero li .log-btn svg { display: block; }
+}
 .badge.logged { font-weight: 700; }
 /* the file's own status when your tap won: one quiet line, not a second chip */
 .file-was { display: block; flex-basis: 100%; margin-top: 2px; color: var(--muted); font-size: var(--t-sm); line-height: 1.4; }
