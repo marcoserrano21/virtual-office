@@ -440,8 +440,8 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
   .pill #feed-pill-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .pill::after { content: attr(data-short); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desk-only { display: none; }
-  /* 2.3: every state chip stays on screen; they wrap instead of scrolling off the edge */
-  .filters { justify-content: flex-start; flex-wrap: wrap; gap: 0; border-radius: 22px; }
+  /* 2.3: one row of 44px state chips that scrolls sideways, so the header stays short and the scene's top row stays tappable */
+  .filters { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-radius: 999px; }
   .fchip { flex: none; }
   .panel { left: 0; right: 0; width: auto; top: 56px; max-height: 60vh; max-height: calc(100dvh - 260px - env(safe-area-inset-bottom)); min-height: 0; }
   .roster.panel { left: 14px; right: 14px; width: auto; top: 150px; max-height: 60vh; }

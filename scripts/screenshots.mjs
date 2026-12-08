@@ -639,6 +639,10 @@ for (const v of VIEWS) {
       // a sideways scroller (the card's tab strip) may run past its own box on purpose, but not past the panel
       const scroller = e.parentElement && e.parentElement !== root && /auto|scroll/.test(getComputedStyle(e.parentElement).overflowX) ? e.parentElement.getBoundingClientRect() : null;
       const box = scroller ?? pr;
+      // 2.3: an item scrolled out of a sideways scroller is clipped by it on purpose (the phone state chips); only check what shows
+      let clip = e.parentElement; while (clip && clip !== root && !/auto|scroll/.test(getComputedStyle(clip).overflowX)) clip = clip.parentElement;
+      const cr = clip && clip !== root ? clip.getBoundingClientRect() : null;
+      if (cr && (r.left < cr.left - 1 || r.right > cr.right + 1)) continue;
       if (r.left < box.left - 1 || r.right > box.right + 1) issues.push(`sticks out sideways: ${name(e)} ${Math.round(r.left)}..${Math.round(r.right)} vs ${Math.round(box.left)}..${Math.round(box.right)}`);
       if (r.left < -1 || r.right > vw + 1) issues.push(`off screen: ${name(e)}`);
       const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
