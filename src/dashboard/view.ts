@@ -186,7 +186,7 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const drafts = visible(s.communications, st.showTest).filter((c) => c.status === 'Draft prepared').length;
   const openProjects = visible(s.projects, st.showTest).filter((p) => p.stage !== 'Delivered' && p.stage !== 'Closed').length;
   const meter = rev === null ? ''
-    : `<span class="meter" role="meter" aria-label="Revenue collected toward the stretch goal" aria-valuemin="0" aria-valuemax="${goal.amount}" aria-valuenow="${Math.min(rev, goal.amount)}" aria-valuetext="${esc(fmtMoney(rev))} of ${esc(money0(goal.amount))}"><span style="width:${pct}%"></span></span>`;
+    : `<span class="meter" role="meter" aria-label="Revenue collected toward the stretch goal" aria-valuemin="0" aria-valuemax="${goal.amount}" aria-valuenow="${Math.min(rev, goal.amount)}" aria-valuetext="${esc(fmtMoney(rev))} of ${esc(money0(goal.amount))}"><span data-w="${pct}"></span></span>`;
   const revKey = latest?.hasBody ? `scorecard:${latest.week}` : undefined;
   const h = latest?.hours;
   const hours = h && h.used !== null
@@ -235,7 +235,7 @@ export function funnel(c: Scorecard): string {
     const w = money || v.total === null ? 0 : Math.round((v.total / max) * 100);
     const unknown = !money && v.total === null;
     const mark = v.tapped ? ` <span class="tap-mark">${v.partial ? 'Logged by you. Earlier weeks unknown.' : 'Logged by you'}</span>` : '';
-    return `<tr><th scope="row">${esc(f.label)}${mark}</th><td class="bar" aria-hidden="true"><span class="bar-track${unknown ? ' unknown' : ''}">${unknown ? '' : `<span style="width:${w}%"></span>`}</span></td><td class="num">${esc(wk)}</td><td class="num">${esc(tot)}</td></tr>`;
+    return `<tr><th scope="row">${esc(f.label)}${mark}</th><td class="bar" aria-hidden="true"><span class="bar-track${unknown ? ' unknown' : ''}">${unknown ? '' : `<span data-w="${w}"></span>`}</span></td><td class="num">${esc(wk)}</td><td class="num">${esc(tot)}</td></tr>`;
   }).join('');
   return `<table class="funnel"><caption class="sr-only">Funnel: this week and running total</caption><thead><tr><th scope="col"><span class="sr-only">Stage</span></th><th scope="col" class="bar"><span class="sr-only">Share</span></th><th scope="col" class="num">Week</th><th scope="col" class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
 <p class="note">Bars show the running total. A hatched bar or a question mark means the scorecard says unknown.${FUNNEL.some((f) => c.funnel[f.key].tapped) ? ' Rows marked Logged by you use your taps for the weeks you logged, and the scorecard for the rest.' : ''}${c.synthetic ? ' No scorecard file for this week yet: only your taps are counted.' : ''}</p>`;

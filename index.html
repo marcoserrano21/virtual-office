@@ -68,7 +68,7 @@
           <button type="button" data-panel="settings">Settings</button>
           <button type="button" data-panel="help" class="desk-only">Keyboard shortcuts</button>
           <button type="button" data-panel="about">About</button>
-          <a class="signout" href="/logout">Sign out</a>
+          <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
         </div>
 
         <div id="panel-search" class="panel search" role="dialog" aria-label="Search bots" hidden>

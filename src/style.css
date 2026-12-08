@@ -158,8 +158,6 @@ body { overflow: hidden; overscroll-behavior: none; }
 .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .icon.on { background: var(--ink); color: var(--on-ink); }
 @media (hover: hover) { .icon:not(.on):hover { background: var(--tray); color: var(--ink); } }
-.signout { font-size: var(--t-sm); color: var(--muted); text-decoration: none; padding: 6px 2px; }
-@media (hover: hover) { .signout:hover { color: var(--ink); } }
 
 /* feed-alive pill: calm, not an alarm */
 .pill {
@@ -229,8 +227,9 @@ html[data-theme="dark"] .results li.sel { background: rgba(241, 234, 223, 0.08);
 /* 2.3 (spec 2.6): the toolbar menu: Settings, Keyboard shortcuts, About, Sign out; 44px rows */
 .menu { display: grid; gap: 2px; padding: var(--s-2); min-width: 220px; }
 .menu > .menu-field { display: block; min-height: 0; padding: var(--s-2) var(--s-3) var(--s-3); }
-.menu > * { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-md); background: none; font: 600 var(--t-md)/1.2 var(--font-ui); color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
-@media (hover: hover) { .menu > :hover { background: var(--tray); } }
+.menu > form { margin: 0; padding: 0; display: flex; }
+.menu > button, .menu > form > button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-md); background: none; font: 600 var(--t-md)/1.2 var(--font-ui); color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+@media (hover: hover) { .menu > button:hover, .menu > form > button:hover { background: var(--tray); } }
 .help dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s-2) var(--s-3); margin: 0; font-size: var(--t-md); }
 .help dt { text-align: right; } .help dd { margin: 0; color: var(--ink-2); }
 kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line); border-radius: 6px; padding: 4px 6px; display: inline-block; min-width: 22px; text-align: center; }

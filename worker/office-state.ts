@@ -8,10 +8,9 @@ import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 import { FOLLOWUP_DEFAULT, type FollowupRule, type Tap, type TapInput, type TapsOlder } from '../src/dashboard-taps';
 import { byClientId, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
-import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, isDeleted, readDeleted, deleteItem, insertVital, readVitals, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
+import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, isDeleted, readDeleted, deleteItem, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
 import { applyCards, cardState, fileFields, resolveFields, rowOf, type CardInput, type CardOp, type Fields } from '../src/board';
 import { countsKey, countsOf, guardTrips, type Counts, type Trip } from '../src/sync-guard';
-import type { VitalsInput } from '../src/vitals';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 
 // Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
@@ -272,8 +271,8 @@ export class OfficeState extends DurableObject<Env> {
     // 2.1: the taps and the follow-up rule ride along; the page merges them over the rows.
     // Levi P2: the list is capped; anything older arrives summed in SQL (tapsOlder) and still counts.
     const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
-    // 2.2: board ops, deletes still listed in the files, speed rows and the sync state
-    const extra = { cards: readCards(this.q), vitals: readVitals(this.q), sync: this.syncState() };
+    // 2.2: board ops, deletes still listed in the files and the sync state (vitals stopped in 2.3)
+    const extra = { cards: readCards(this.q), sync: this.syncState() };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.storedSnapshot();
     if (!row || !stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
@@ -479,13 +478,6 @@ export class OfficeState extends DurableObject<Env> {
       deleted: readDeleted(this.q),
       conflicts,
     } };
-  }
-
-  /** 2.2: one speed beacon (validated by the Worker). The newest 200 rows are kept. */
-  async addVital(rules: Rule[], v: VitalsInput, now: number): Promise<RateResult> {
-    const r = this.rate(rules, now);
-    if (r.ok) insertVital(this.q, v, now);
-    return r;
   }
 
   async goal(): Promise<{ goal: Goal; changes: GoalChange[] }> {

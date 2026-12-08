@@ -83,7 +83,10 @@ function render(focusPanel = false) {
   }
   if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">Loading the dashboard…</p></div>`;
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">Could not load the dashboard</p><p>The office did not answer. Check the connection, then try again.</p><button type="button" class="btn" id="retry">Try again</button></div>` : noData();
-  else panel.innerHTML = exampleBanner(s) + tabBody(s, st);
+  else {
+    panel.innerHTML = exampleBanner(s) + tabBody(s, st);
+    for (const el of panel.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
+  }
   if (focusPanel) panel.focus({ preventScroll: true });
 }
 

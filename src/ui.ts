@@ -43,10 +43,6 @@ export function filterOfAgent(a: BotAgent, now = officeNow()): Filter {
 }
 export const reduceMotion = () => document.documentElement.dataset.reduceMotion === '1';
 
-const STATE_COLOR: Record<string, string> = {
-  working: 'var(--s-working)', waiting: 'var(--s-waiting)', blocked: 'var(--s-blocked)', error: 'var(--s-error)', done: 'var(--s-done)', idle: 'var(--s-idle)',
-};
-
 /** Phase 1: the dot class for a bot, by what its status means now. */
 export function dotOf(a: BotAgent, now = officeNow()): string {
   if (a.member.scenery) return 'none';
@@ -256,7 +252,19 @@ function portrait(m: TeamMember, skin: string, hair: string, hair2: string) {
     has('band') ? '<i class="pv-band"></i>' : '',
     has('glasses') ? '<i class="pv-glasses"></i>' : '',
   ].join('');
-  return `<div class="portrait" aria-hidden="true" style="--skin:${skin};--hair:${hair};--hair2:${hair2};--shirt:${COLORS[m.color]}">${parts}</div>`;
+  return `<div class="portrait" aria-hidden="true" data-skin="${skin}" data-hair="${hair}" data-hair2="${hair2}" data-shirt="${COLORS[m.color]}">${parts}</div>`;
+}
+
+/** Apply portrait and team swatch colors via CSSOM so strict style-src 'self' needs no unsafe-inline. */
+function applyCardStyles(root: HTMLElement) {
+  const p = root.querySelector<HTMLElement>('.portrait');
+  if (p) {
+    for (const k of ['skin', 'hair', 'hair2', 'shirt'] as const) {
+      const v = p.dataset[k];
+      if (v) p.style.setProperty(`--${k}`, v);
+    }
+  }
+  for (const sw of root.querySelectorAll<HTMLElement>('.sw[data-sw]')) sw.style.background = sw.dataset.sw!;
 }
 
 /**
@@ -382,7 +390,7 @@ export class Card {
     const waiting = known && timeOk && !scenery && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
-    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot${dot === 'none' ? ' s-none' : ''}"${dot === 'none' ? '' : ` style="background:${STATE_COLOR[dot]}"`}></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
+    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot s-${dot}"></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow(), scenery: !!a.member.scenery });
     q('[data-updated]').textContent = ct.updated;
     const blocked = known && timeOk && !scenery && a.eff.state === 'blocked';
@@ -425,7 +433,7 @@ export class Card {
   }
 
   private person(o: TeamMember) {
-    return `<li><button type="button" class="person" data-item data-jump="${esc(o.botId)}"><span class="sw" style="background:${COLORS[o.color]}"></span><span class="pn">${esc(o.name)}</span><span class="pt">${esc(o.title)}</span></button></li>`;
+    return `<li><button type="button" class="person" data-item data-jump="${esc(o.botId)}"><span class="sw" data-sw="${COLORS[o.color]}"></span><span class="pn">${esc(o.name)}</span><span class="pt">${esc(o.title)}</span></button></li>`;
   }
 
   private teamPanel(m: TeamMember) {
@@ -477,6 +485,7 @@ export class Card {
       skills: m.skills.length ? `<ul class="skills">${m.skills.map((k) => `<li data-item tabindex="-1"><span class="sk">${esc(k.name)}</span><span class="uf">Used for: ${esc(k.usedFor)}</span></li>`).join('')}</ul>` : `<p class="empty-note">${COMING_SOON}</p>`,
     };
     this.el.innerHTML = this.shell(left, TABS, panels, `${m.name} profile`);
+    applyCardStyles(this.el);
     this.el.setAttribute('aria-labelledby', 'card-name');
     this.select(this.tab, false);
   }
@@ -498,13 +507,14 @@ export class Card {
       <div class="title">${esc(m.title)}</div>
       <div class="sub">Founder, ${esc(WORDMARK)} · Final say on every bot</div>
       <p class="headline">${esc(ABOUT_ME.headline)}</p>
-      <div class="meta"><span class="chip status"><span class="dot" style="background:var(--s-lead)"></span>In charge</span></div>`;
+      <div class="meta"><span class="chip status"><span class="dot s-lead"></span>In charge</span></div>`;
     const panels = {
       about: `<ul class="lines">${ABOUT_ME.lines.map((l) => `<li data-item tabindex="-1">${esc(l)}</li>`).join('')}</ul>`,
       projects: `<ul class="projects">${chips}</ul>`,
       team: this.teamPanel(m),
     };
     this.el.innerHTML = this.shell(left, ME_TABS, panels, 'About Marco');
+    applyCardStyles(this.el);
     this.el.setAttribute('aria-labelledby', 'card-name');
     this.el.setAttribute('aria-label', `About ${ABOUT_ME.name}`);
     this.select(this.tab, false);
