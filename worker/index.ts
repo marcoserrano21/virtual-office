@@ -94,7 +94,7 @@ function toMs(v: unknown): number | null {
 
 type ReadTextResult = { ok: true; text: string } | { ok: false; tooLarge: true };
 
-/** Stream-read a request body with a strict byte cap before buffering the whole payload. */
+/** Stream-read a request body with a strict byte cap without buffering oversized payloads. */
 async function readTextCapped(req: Request, max: number): Promise<ReadTextResult> {
   const len = Number(req.headers.get('content-length') ?? '0');
   if (Number.isFinite(len) && len > max) return { ok: false, tooLarge: true };
@@ -102,6 +102,7 @@ async function readTextCapped(req: Request, max: number): Promise<ReadTextResult
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let over = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -109,14 +110,15 @@ async function readTextCapped(req: Request, max: number): Promise<ReadTextResult
       if (!value) continue;
       total += value.byteLength;
       if (total > max) {
-        await reader.cancel().catch(() => undefined);
-        return { ok: false, tooLarge: true };
+        if (!over) { over = true; chunks.length = 0; }
+        continue;
       }
       chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
+  if (over) return { ok: false, tooLarge: true };
   const out = new Uint8Array(total);
   let off = 0;
   for (const c of chunks) { out.set(c, off); off += c.byteLength; }
