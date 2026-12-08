@@ -14,11 +14,11 @@
 :root {
   color-scheme: light;
   --bg: var(--c-off);
-  --surface: #ffffff;
-  --surface-2: #efede8;
+  --surface: var(--c-surface);
+  --surface-2: var(--c-tray);
   --ink: var(--c-char);
-  --ink-2: #3a3936;
-  --muted: #5c5a57;
+  --ink-2: var(--c-ink-2);
+  --muted: var(--c-muted);
   --line: rgba(20, 20, 22, 0.12);
   --line-strong: rgba(20, 20, 22, 0.22);
   --accent: var(--c-terra);
@@ -54,17 +54,17 @@
 /* Dark: charcoal, so brand terracotta clears 4.5:1 as text on every surface. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #141416;
-  --surface: #1c1c1f;
-  --surface-2: #242428;
-  --ink: #f7f6f3;
-  --ink-2: #e4e2dc;
-  --muted: #b7b4ae;
+  --bg: var(--c-char);
+  --surface: var(--c-dk-surface);
+  --surface-2: var(--c-dk-tray);
+  --ink: var(--c-off);
+  --ink-2: var(--c-dk-ink-2);
+  --muted: var(--c-dk-muted);
   --line: rgba(247, 246, 243, 0.12);
   --line-strong: rgba(247, 246, 243, 0.24);
-  --accent: #d85a38;
-  --accent-ink: #ec8466;
-  --focus: #ec8466;
+  --accent: var(--c-terra);
+  --accent-ink: var(--c-dk-accent);
+  --focus: var(--c-dk-accent);
   --banner-bg: #3f3418;
   --banner-ink: #f3dc96;
   --warn-bg: #3f3418;

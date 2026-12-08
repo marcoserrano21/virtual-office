@@ -30,8 +30,9 @@ let openKey: string | null = null;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean } {
   const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'analytics') return { tab: 'scorecards', item: null, legacy: true };
   if (isTab(h)) return { tab: h, item: null };
   if (ITEM_KEY.test(h)) return { tab: null, item: h };
   return { tab: null, item: null };
@@ -92,8 +93,9 @@ function render(focusPanel = false) {
 
 // ---------- routing: #tab or #<kind>:<id> ----------
 function route(fromHashChange: boolean) {
-  const { tab, item } = parseHash();
+  const { tab, item, legacy } = parseHash();
   if (tab) {
+    if (legacy) history.replaceState(null, '', `#${tab}`);
     if (openKey) closeDrawer(false);
     const changed = st.tab !== tab;
     st.tab = tab;
@@ -593,6 +595,7 @@ async function load(background = false) {
 initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
 const first = parseHash();
+if (first.legacy && first.tab) history.replaceState(null, '', `#${first.tab}`);
 st.tab = first.tab ?? 'overview';
 render();
 void load();

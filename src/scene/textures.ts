@@ -200,10 +200,12 @@ export function labelAtlas(zones: Zone[]): { texture: THREE.CanvasTexture; uv: {
     g.save();
     g.translate(p.x, p.y);
     const lines = zone.label.toUpperCase().split('\n');
-    let size = (lines.length > 1 ? 0.26 : 0.34) * ppu;
-    const maxW = (zone.rect.x1 - zone.rect.x0) * ppu - 0.16 * ppu * 5;
-    const tracking = 0.18;
-    const measure = (text: string) => { g.font = `600 ${size}px ${SANS}`; return g.measureText(text).width + tracking * size * (text.length - 1); };
+    const baseSize = (lines.length > 1 ? 0.26 : 0.34) * ppu;
+    let size = baseSize;
+    const maxW = Math.max(p.W - 0.18 * ppu, (zone.rect.x1 - zone.rect.x0) * ppu - 0.16 * ppu * 5);
+    const measureWith = (text: string, tr: number) => { g.font = `700 ${size}px ${SANS}`; return g.measureText(text).width + tr * size * (text.length - 1); };
+    const tracking = Math.max(...lines.map((t) => measureWith(t, 0.18))) > maxW ? 0.14 : 0.18;
+    const measure = (text: string) => measureWith(text, tracking);
     while (Math.max(...lines.map(measure)) > maxW && size > 8) size *= 0.95;
     g.fillStyle = '#ffffff';
     g.textBaseline = 'middle';

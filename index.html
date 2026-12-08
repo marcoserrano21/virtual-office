@@ -18,9 +18,6 @@
 <body>
   <a class="skip" href="#roster-toggle">Skip to the bot list</a>
   <div id="app">
-    <canvas id="scene" role="img" aria-label="3D view of the office. Use the bot list button for a text version."></canvas>
-    <div id="tags" aria-hidden="true"></div>
-    <div id="demo-banner" class="demo-banner" role="note" hidden></div>
     <header class="hud-top">
       <div class="site-head">
         <!--SITE_HEAD:office-->
@@ -111,10 +108,20 @@
       </div>
     </header>
 
-    <section id="roster" class="roster sr-only" aria-labelledby="roster-h" inert>
-      <h2 id="roster-h">All bots</h2>
-      <ul id="roster-list"></ul>
-    </section>
+    <main class="stage">
+      <canvas id="scene" role="img" aria-label="3D view of the office. Use the bot list button for a text version."></canvas>
+      <div id="tags" aria-hidden="true"></div>
+      <div id="demo-banner" class="demo-banner" role="note" hidden></div>
+      <section id="roster" class="roster sr-only" aria-labelledby="roster-h" inert>
+        <h2 id="roster-h">All bots</h2>
+        <ul id="roster-list"></ul>
+      </section>
+      <section id="card" class="card" hidden aria-live="polite"></section>
+      <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
+      </button>
+      <div id="loading" class="loading">Setting up the office…</div>
+    </main>
 
     <aside id="feed" class="feed" aria-label="Latest activity">
       <button id="feed-toggle" class="feed-head" type="button" aria-expanded="true" aria-controls="feed-list">
@@ -123,10 +130,6 @@
       <ol id="feed-list" class="feed-list" aria-live="polite"></ol>
     </aside>
 
-    <section id="card" class="card" hidden aria-live="polite"></section>
-    <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
-    </button>
     <footer class="hud-bottom">
       <div class="sim-wrap">
         <div id="sim-label" class="sim-label" hidden>Simulation</div>
@@ -134,7 +137,6 @@
       </div>
       <p id="built" class="built"></p>
     </footer>
-    <div id="loading" class="loading">Setting up the office…</div>
   </div>
   <script type="module" src="/src/boot.ts"></script>
 </body>
