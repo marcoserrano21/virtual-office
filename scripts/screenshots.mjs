@@ -231,7 +231,9 @@ for (const v of VIEWS) {
         const ids = window.__office.botRects();
         for (const e of document.querySelectorAll('#tags .tag:not(.hidden):not(.lead)')) {
           const r = e.getBoundingClientRect();
-          if (r.left < 8 || r.right > innerWidth - 8 || r.top < 170 || r.bottom > vh - 120) continue;
+          // 2.3: clear of the real header (the state chips wrap on phones, so it is taller than the old 170px)
+          const hudBottom = Math.max(170, document.querySelector('.hud-top').getBoundingClientRect().bottom + 8);
+          if (r.left < 8 || r.right > innerWidth - 8 || r.top < hudBottom || r.bottom > vh - 120) continue;
           const bot = ids.find((b) => e.textContent.startsWith(b.name));
           if (bot) return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: bot.botId, name: bot.name };
         }
