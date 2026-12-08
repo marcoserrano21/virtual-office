@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#f7f6f3" />
-  <title>Dashboard · Domain Expansion</title>
+  <title>Dashboard · Serrano Signal</title>
   <link rel="preload" href="/fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/satoshi-700.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -17,21 +17,14 @@
 <body>
   <a class="skip" href="#panel">Skip to the dashboard</a>
   <header class="top">
-    <div class="wrap head-row">
-      <div class="brand">
-        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
-        <div class="brand-text">
-          <p class="wordmark">Serrano Signal</p>
-          <h1>Dashboard</h1>
-        </div>
-      </div>
-      <div class="actions">
-        <button id="open-palette" class="btn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd lbl" aria-hidden="true">Ctrl K</kbd></button>
-        <button id="refresh" class="btn" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
-        <a class="btn" href="/" aria-label="Office"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span class="lbl">Office</span></a>
+    <div class="site-head">
+      <!--SITE_HEAD:dashboard-->
+      <div class="hd-actions">
+        <button id="open-palette" class="hd-btn hd-search" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
         <details class="menu" id="menu">
-          <summary class="btn" aria-label="Display and account"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
+          <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
           <div class="menu-pop">
+            <button id="refresh" type="button" class="menu-act">Refresh now</button>
             <p class="label" id="theme-l">Theme</p>
             <div class="seg" role="group" aria-labelledby="theme-l">
               <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
@@ -48,6 +41,7 @@
       </div>
     </div>
     <div class="wrap">
+      <h1 class="sr-only">Dashboard</h1>
       <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
       <p id="announce" class="sr-only" aria-live="polite"></p>
     </div>

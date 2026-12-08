@@ -9,6 +9,7 @@
    for legibility. Text pairs and control borders are checked by scripts/contrast.mjs
    (4.5:1 text, 7:1 in high contrast, 3:1 non-text). */
 @import "../styles/tokens.css";
+@import "../styles/header.css";
 
 :root {
   color-scheme: light;
@@ -104,26 +105,14 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .wrap { max-width: var(--page); margin: 0 auto; padding: 0 var(--s-4); }
 
 /* ---------- header ---------- */
-.top { padding-top: max(var(--s-4), env(safe-area-inset-top)); }
-.top .head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
-/* the brand never squeezes: on the narrowest phones the buttons drop to their own row */
-.brand { display: flex; align-items: center; gap: var(--s-3); flex: 1 0 auto; }
-.logo-mark { width: 40px; height: auto; aspect-ratio: 190 / 96; flex: none; color: var(--accent); }
-.brand-text { min-width: 0; }
-.wordmark { font-size: var(--t-sm); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-ink); line-height: 1.2; }
-.brand h1 { font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .fresh { font-size: var(--t-sm); color: var(--muted); padding: var(--s-1) 0 0; }
 .fresh.err { color: var(--alert-ink); font-weight: 600; }
-.actions { display: flex; align-items: center; gap: var(--s-1); flex: none; margin-left: auto; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 44px; min-width: 44px; padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--surface-2); color: var(--ink); font: 600 var(--t-sm)/1 var(--font); text-decoration: none; cursor: pointer; }
 @media (hover: hover) { .btn:hover { background: var(--plain-bg); } }
 .btn svg, .ic { width: 18px; height: 18px; flex: none; }
 .ic { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .btn[aria-busy="true"] svg { opacity: 0.5; }
 .btn .lbl { display: none; }
-/* Search keeps its name from its own text on every width (axe label-content-name-mismatch) */
-#open-palette { position: relative; }
-#open-palette span.lbl { display: inline; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .menu { position: relative; }
 .menu > summary { list-style: none; }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -269,7 +258,6 @@ table.rows .num { text-align: left; }
 @media (min-width: 560px) {
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .btn .lbl { display: inline; }
-  #open-palette span.lbl { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .chips { flex-wrap: wrap; overflow: visible; }
   .item { grid-template-columns: 1fr auto; }
   .item-meta { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: end; gap: var(--s-1); padding: 0; }
@@ -277,8 +265,6 @@ table.rows .num { text-align: left; }
 }
 @media (min-width: 720px) {
   .wrap { padding: 0 var(--s-5); }
-  .logo-mark { width: 48px; }
-  .brand h1 { font-size: var(--t-xl); }
   /* Same segmented track and filled selected pill as the phone; shrink-wrap so the track does not span the header. */
   .tabs { flex: 0 1 auto; margin: 0; align-self: center; }
   @media (hover: hover) { .tabs [role="tab"]:hover { color: var(--ink); } }
@@ -318,7 +304,6 @@ table.rows .num { text-align: left; }
   .bar-track span, .meter span { background: var(--ink); }
   /* Plain neutral outlines only, so cards, chips and fields still read when tints drop out. */
   .card, .btn, .seg, .menu-pop, .field input, .field select, table.rows, table.rows tr { border: 1.5px solid var(--ink); box-shadow: none; }
-  :root:not([data-theme="dark"]) .logo-mark { color: #b14a2e; }
   :focus-visible { outline-width: 3px; }
 }
 /* Windows High Contrast and other forced palettes: let the system colors through. */
@@ -327,7 +312,6 @@ table.rows .num { text-align: left; }
   .seg button[aria-pressed="true"], .fchip[aria-pressed="true"], .tabs [aria-selected="true"], .bbar [aria-current] .bi, .move-opt[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .badge .dot, .bar-track span, .meter span { forced-color-adjust: none; background: CanvasText; }
   .bar-track, .meter { border: 1px solid CanvasText; }
-  .logo-mark { color: CanvasText; }
   :focus-visible { outline: 3px solid Highlight; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
@@ -450,9 +434,6 @@ dialog::backdrop { background: var(--scrim); }
   .stage-pills { display: none; }
 }
 @media (min-width: 1024px) {
-}
-@media (max-width: 559px) {
-  #open-palette .kbd { display: none; }
 }
 @media (prefers-contrast: more) {
   html[data-theme], :root { --c-unk: var(--ink); --scrim: rgba(0, 0, 0, 0.7); }

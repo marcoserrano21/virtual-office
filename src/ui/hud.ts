@@ -48,7 +48,7 @@ export class Hud {
 
     // toolbar buttons
     // 2.3 (spec 2.6): menu items open their panel as if from the menu button, so focus goes back there
-    document.querySelectorAll<HTMLButtonElement>('.toolbar [data-panel], #panel-menu [data-panel]').forEach((b) =>
+    document.querySelectorAll<HTMLButtonElement>('.site-head [data-panel], .toolbar [data-panel], #panel-menu [data-panel]').forEach((b) =>
       b.addEventListener('click', () => this.toggle(b.dataset.panel as PanelName, b.closest('#panel-menu') ? $('menu-btn') : b)));
     $('feed-pill').addEventListener('click', () => this.setFeedOpen(true, true));
 
@@ -62,6 +62,10 @@ export class Hud {
         this.syncFilters();
         this.hooks.filter(this.active);
       }));
+
+    $('panel-filters').addEventListener('scroll', () => this.fade(), { passive: true });
+    addEventListener('resize', () => this.fade());
+    requestAnimationFrame(() => this.fade());
 
     // search
     const input = $<HTMLInputElement>('search-input');
@@ -138,7 +142,7 @@ export class Hud {
   show(p: PanelName, btn?: HTMLElement) {
     if (this.open) this.close(false, true);
     this.open = p;
-    this.opener = btn ?? document.querySelector<HTMLElement>(`.toolbar [data-panel=${p}]`);
+    this.opener = btn ?? document.querySelector<HTMLElement>(`.site-head [data-panel=${p}], .toolbar [data-panel=${p}]`);
     this.opener?.setAttribute('aria-expanded', 'true');
     this.opener?.classList.add('on');
     if (p === 'roster') {
@@ -188,6 +192,7 @@ export class Hud {
   private onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     const typing = t && (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox' && (t as HTMLInputElement).type !== 'radio' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (this.open !== 'search') this.show('search'); return; }
     if (e.key === 'Escape') {
       if (this.open) { e.preventDefault(); this.close(true); }
       return;
@@ -195,7 +200,7 @@ export class Hud {
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); this.show('search'); }
     else if (e.key === '?') { e.preventDefault(); this.open === 'help' ? this.close(true) : this.show('help'); }
-    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); document.querySelector<HTMLElement>('#panel-filters .fchip')?.focus(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); document.querySelector<HTMLElement>('#panel-filters .fchip[data-filter]:not([data-filter=""])')?.focus(); }
   }
 
   /** True while any panel (not the card) wants Esc. */
@@ -235,7 +240,29 @@ export class Hud {
       const f = b.dataset.filter as Filter | '';
       if (f) { const on = this.active.has(f); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); }
     });
-    (document.querySelector('#panel-filters .clear') as HTMLElement).hidden = this.active.size === 0;
+    const clear = document.querySelector('#panel-filters .clear') as HTMLElement;
+    clear.hidden = this.active.size === 0;
+    // 2.3: with a filter on, Clear is the first chip and the pressed chip is brought into view (instant under reduced motion)
+    const tray = $('panel-filters');
+    if (this.active.size) {
+      const first = tray.querySelector<HTMLElement>('.fchip.on');
+      tray.scrollLeft = 0;
+      first?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'instant' as ScrollBehavior });
+    }
+    // polite live message: "Showing No update, 4 bots" (buckets are disjoint, so the counts add up)
+    const chips = [...this.active].map((f) => tray.querySelector<HTMLElement>(`[data-filter="${f}"]`)).filter((e): e is HTMLElement => !!e);
+    const names = chips.map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim());
+    const total = chips.reduce((a, e) => a + (Number(e.querySelector('.n')?.textContent) || 0), 0);
+    $('filter-live').textContent = this.active.size ? `Showing ${names.join(', ')}, ${total} ${total === 1 ? 'bot' : 'bots'}` : '';
+    this.fade();
+  }
+
+  /** 24px fade on whichever side of the chip row still has hidden chips; none at the ends. */
+  fade() {
+    const t = $('panel-filters');
+    const more = t.scrollWidth > t.clientWidth + 1;
+    const start = more && t.scrollLeft > 1, end = more && t.scrollLeft < t.scrollWidth - t.clientWidth - 1;
+    if (start && end) t.dataset.fade = 'both'; else if (start) t.dataset.fade = 'start'; else if (end) t.dataset.fade = 'end'; else delete t.dataset.fade;
   }
 
   /**
@@ -250,6 +277,7 @@ export class Hud {
       const f = b.dataset.filter as Filter;
       if (f) b.querySelector('.n')!.textContent = c ? String(c[f]) : '';
     });
+    this.fade();
   }
 
   // ---------- feed pill ----------

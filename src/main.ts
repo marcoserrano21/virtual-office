@@ -20,7 +20,7 @@ import { Hud, type Filter } from './ui/hud';
 import { officeNow, setServerClock, withoutLeads, onFetch, FETCH_START, type FetchStatus } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
-import { SITE_NAME, HOOK, DEMO_BANNER, WORDMARK } from './copy';
+import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
 import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
@@ -46,7 +46,6 @@ async function boot() {
   mark('boot');
   uiFlags.demo = DEMO;
   document.title = DEMO ? `${SITE_NAME} · demo` : SITE_NAME;
-  document.getElementById('wordmark')!.textContent = WORDMARK;
   document.getElementById('site-name')!.textContent = SITE_NAME;
   document.getElementById('hook')!.textContent = HOOK;
   if (DEMO) {

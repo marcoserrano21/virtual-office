@@ -1,6 +1,7 @@
 /* Satoshi, ITF Free Font License. See public/fonts/Satoshi-LICENSE.txt.
    No 600 cut exists, so semibold UI uses the official Medium file. Bold is the 700 file. */
 @import "./styles/tokens.css";
+@import "./styles/header.css";
 
 :root {
   /* Serrano Signal brand chrome. Room colors stay in src/scene/materials.ts.
@@ -135,28 +136,23 @@ body { overflow: hidden; overscroll-behavior: none; }
 .s-blocked { background: var(--s-blocked); }
 .dot.s-none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--s-idle); }
 
-/* HUD */
-.hud-top {
-  position: absolute; top: 0; left: 0; right: 0;
-  display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-4);
-  padding: max(18px, env(safe-area-inset-top)) 22px 0;
-  pointer-events: none;
-}
-.hud-top > * { pointer-events: auto; }
-.brand { display: flex; gap: var(--s-3); align-items: flex-start; }
-/* 2.3 Phase 3: the theme no longer follows the room lights, so text over the room gets the theme's own
-   borderless backing and reads in any lighting (dark chrome over a day room, light over a night one). */
-.brand, .built { padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3); border-radius: 16px; background: var(--paper); }
-/* Serrano Signal mark. Terracotta on Off-White and on Charcoal, as on the brand sheet. */
-.logo-mark { width: 56px; height: auto; aspect-ratio: 190 / 96; margin-top: 6px; flex: none; display: block; color: var(--terra); overflow: visible; }
-@media (max-width: 640px) { .logo-mark { width: 44px; margin-top: 4px; } }
-@media (prefers-contrast: more) { .logo-mark { color: #b14a2e; } html[data-theme="dark"] .logo-mark { color: var(--terra); } }
-@media (forced-colors: active) { .logo-mark { color: CanvasText; } }
-.wordmark { margin: 0 0 2px; font: 700 var(--t-sm)/1.15 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-ink); }
-.brand h1 { margin: 0; font: 700 var(--t-xl)/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
-.hook { margin: 2px 0 0; font: 600 var(--t-md)/1.3 var(--font-display); font-style: italic; color: var(--ink-2); }
-.hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-2); position: relative; }
-.toolbar-row { display: flex; gap: var(--s-2); align-items: center; }
+/* HUD. 2.3 Phase 3: row 1 is the shared header (src/styles/header.css); under it a row with the Needs you
+   card on the left and the feed pill and Bot list on the right, then the state chips, one row, never wrapped. */
+:root { --gutter: 16px; --hd-h: 56px; }
+@media (min-width: 720px) { :root { --hd-h: 64px; } }
+@media (min-width: 1100px) { :root { --gutter: 24px; } }
+.hud-top { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+.hud-top > *, .hud-top .site-head { pointer-events: auto; }
+.hud-sub { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--gutter) 0; pointer-events: none; }
+.hud-sub > * { pointer-events: auto; }
+.hud-chips { padding: var(--s-2) var(--gutter) 0; pointer-events: none; position: relative; }
+.hud-chips > .filters { pointer-events: auto; }
+.hud-panels { position: absolute; top: 0; left: 0; right: 0; height: 0; }
+.hud-panels > * { pointer-events: auto; }
+.hook, .built { padding: var(--s-2) var(--s-3); border-radius: 16px; background: var(--paper); }
+.hook { margin: 0; font: 600 var(--t-md)/1.3 var(--font-display); font-style: italic; color: var(--ink-2); flex: 1 1 100%; }
+.built { }
+.toolbar-row { display: flex; gap: var(--s-2); align-items: center; margin-left: auto; }
 .toolbar { display: flex; gap: var(--s-1); background: var(--paper-2); border-radius: 999px; padding: var(--s-1); }
 .icon { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -176,18 +172,23 @@ body { overflow: hidden; overscroll-behavior: none; }
 .pill[data-state="off"] .pdot { background: var(--s-error); }
 .pill[data-state="demo"] .pdot { background: var(--terra); }
 
-/* filters */
-.filters { display: flex; gap: var(--s-1); flex-wrap: wrap; justify-content: flex-end; background: var(--paper-2); padding: var(--s-1); border-radius: 999px; }
-.fchip { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--t-sm)/1 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; padding: 0 12px; min-height: 44px; border-radius: 999px; cursor: pointer; } /* 2.3: the chips are always on, so 44px targets */
+/* filters: one row of 44px chips on a tray, never wrapped. When some are out of view the row scrolls and a
+   24px fade shows on the side that still has hidden chips (set by hud.ts: data-fade="start|end|both"). */
+.filters { display: flex; flex-wrap: nowrap; gap: var(--s-1); width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 16px; background: var(--paper-2); padding: var(--s-1); border-radius: 999px; position: relative; }
+.filters::-webkit-scrollbar { display: none; }
+.filters[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.filters[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+.filters[data-fade="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 600 var(--t-sm)/1 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; padding: 0 12px; min-height: 44px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .fchip .n { font-weight: 400; color: var(--muted); }
 @media (hover: hover) { .fchip:hover { background: rgba(46, 39, 35, 0.06); } }
-.fchip.on { background: var(--ink); color: var(--paper-2); }
+.fchip.on { background: var(--ink); color: var(--on-ink); }
 .fchip.on .n { color: inherit; opacity: 0.8; }
 .fchip.clear { color: var(--muted); font-weight: 400; }
 
 /* popover panels */
 .panel {
-  position: absolute; top: 56px; right: 0; width: min(320px, calc(100vw - 28px)); max-width: 100%;
+  position: absolute; top: calc(var(--hd-h) + env(safe-area-inset-top) + 8px); right: var(--gutter); width: min(320px, calc(100vw - 2 * var(--gutter))); max-width: calc(100vw - 2 * var(--gutter));
   max-height: calc(100vh - 140px); max-height: calc(100dvh - 140px - env(safe-area-inset-bottom));
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   background: var(--paper-2); color: var(--ink); border-radius: 16px; box-shadow: var(--shadow);
@@ -227,6 +228,7 @@ html[data-theme="dark"] .results li.sel { background: rgba(241, 234, 223, 0.08);
 .switch em { grid-column: 2; font-style: normal; font-size: var(--t-sm); color: var(--muted); line-height: 1.4; min-width: 0; }
 /* 2.3 (spec 2.6): the toolbar menu: Settings, Keyboard shortcuts, About, Sign out; 44px rows */
 .menu { display: grid; gap: 2px; padding: var(--s-2); min-width: 220px; }
+.menu > .menu-field { display: block; min-height: 0; padding: var(--s-2) var(--s-3) var(--s-3); }
 .menu > * { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-md); background: none; font: 600 var(--t-md)/1.2 var(--font-ui); color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
 @media (hover: hover) { .menu > :hover { background: var(--tray); } }
 .help dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s-2) var(--s-3); margin: 0; font-size: var(--t-md); }
@@ -238,7 +240,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .panel a, .built a { color: inherit; text-underline-offset: 3px; }
 
 /* bot list (screen reader view, visible when opened) */
-.roster.panel { position: absolute; top: 120px; right: 22px; width: 340px; max-height: calc(100vh - 200px); }
+.roster.panel { position: absolute; top: 120px; right: var(--gutter); width: min(340px, calc(100vw - 2 * var(--gutter))); max-height: calc(100vh - 200px); }
 .roster h2 { margin: 0 0 var(--s-2); }
 .roster ul { list-style: none; margin: 0; padding: 0; }
 .roster li button { width: 100%; display: grid; grid-template-columns: 8px 1fr; column-gap: var(--s-2); align-items: center; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: var(--s-2); border-radius: 8px; cursor: pointer; }
@@ -248,7 +250,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 
 /* activity feed */
 .feed {
-  position: absolute; left: 22px; bottom: 22px; width: 280px; z-index: 4;
+  position: absolute; left: var(--gutter); bottom: var(--gutter); width: 280px; z-index: 4;
   background: var(--paper-2); border-radius: 16px; box-shadow: 0 6px 18px rgba(60, 40, 25, 0.08);
   overflow: hidden;
 }
@@ -306,7 +308,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 }
 .sim-label::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--terra); }
 .demo-banner {
-  position: absolute; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6;
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 6;
   font: 600 var(--t-sm)/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase;
   background: #974c34; color: #fffaf3; padding: 8px 12px; border-radius: 999px;
 }
@@ -431,23 +433,17 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
 
 @media (max-width: 1100px) { .built { display: none; } }
 @media (max-width: 640px) {
-  .hud-top { padding: max(14px, env(safe-area-inset-top)) 14px 0; flex-direction: column; gap: var(--s-2); }
-  .brand h1 { font-size: var(--t-lg); }
   .hook { font-size: var(--t-sm); }
-  .hud-right { width: 100%; align-items: stretch; }
-  .toolbar-row { justify-content: space-between; }
+  .toolbar-row { margin-left: 0; width: 100%; justify-content: space-between; }
   .pill { font-size: var(--t-sm); padding: 9px 10px; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pill #feed-pill-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .pill::after { content: attr(data-short); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desk-only { display: none; }
-  /* 2.3: one row of 44px state chips that scrolls sideways, so the header stays short and the scene's top row stays tappable */
-  .filters { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-radius: 999px; }
-  .fchip { flex: none; }
-  .panel { left: 0; right: 0; width: auto; top: 56px; max-height: 60vh; max-height: calc(100dvh - 260px - env(safe-area-inset-bottom)); min-height: 0; }
-  .roster.panel { left: 14px; right: 14px; width: auto; top: 150px; max-height: 60vh; }
+  .panel { left: var(--gutter); right: var(--gutter); width: auto; max-width: none; max-height: 60vh; max-height: calc(100dvh - 260px - env(safe-area-inset-bottom)); min-height: 0; }
+  .roster.panel { left: var(--gutter); right: var(--gutter); width: auto; top: 150px; max-height: 60vh; }
   .demo-banner { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .feed { left: 14px; bottom: max(18px, env(safe-area-inset-bottom)); width: auto; right: auto; max-width: 160px; }
-  .feed.open { right: 14px; max-width: none; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 12; }
+  .feed { left: var(--gutter); bottom: max(18px, env(safe-area-inset-bottom)); width: auto; right: auto; max-width: 160px; }
+  .feed.open { right: var(--gutter); max-width: none; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 12; }
   .feed-head { padding: 12px 14px; }
   .feed-list { max-height: 40vh; }
   .hud-bottom { justify-content: flex-end; padding-right: 14px; }
@@ -486,7 +482,7 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 }
 
 /* Phase 1: who is waiting on Marco, oldest first. Ages are text, the color only backs it up. */
-.needs { margin: var(--s-2) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); max-width: 560px; padding: 6px var(--s-3); border-radius: 12px; background: var(--amber-bg); color: var(--amber-ink); font-size: var(--t-sm); line-height: 1.3; box-shadow: 0 0 0 1px var(--line); }
+.needs { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); max-width: 560px; padding: 6px var(--s-3); border-radius: 12px; background: var(--amber-bg); color: var(--amber-ink); font-size: var(--t-sm); line-height: 1.3; box-shadow: 0 0 0 1px var(--line); }
 .needs .nlabel { font-weight: 600; }
 .needs ul { display: contents; list-style: none; margin: 0; padding: 0; }
 .needs li { display: inline; }
@@ -499,12 +495,11 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 .needs .err { color: var(--warn); }
 .needs.offline { background: var(--paper-2); color: var(--ink-2); }
 @media (max-width: 640px) {
-  .needs { font-size: var(--t-sm); max-width: calc(100vw - 32px); }
+  .needs { font-size: var(--t-sm); max-width: none; width: 100%; }
 }
 
 /* 1.8.0: the dashboard link is part of the private office only. 2.3: so is Sign out (the demo has no account). */
-.dash-link { text-decoration: none; }
-html[data-demo="1"] .dash-link, html[data-demo="1"] .signout { display: none !important; }
+html[data-demo="1"] .signout, html[data-demo="1"] .views { display: none !important; }
 /* 2.3 (spec 1.11): the tagline, How it's built, the case study link and Simulate work are for visitors:
    /demo keeps them, the private office shows the brand and controls only (About still has the links). */
 html:not([data-demo="1"]) :is(.hook, .built, .sim-wrap) { display: none; }
@@ -516,14 +511,14 @@ html:not([data-demo="1"]) :is(.hook, .built, .sim-wrap) { display: none; }
 @media (prefers-contrast: more) {
   :root { --ink-2: #141416; --muted: #2e2d2b; --line: rgba(20, 20, 22, 0.85); --accent-ink: #8a3820; --focus: #141416; --tag-bg: rgba(10, 10, 12, 0.95); }
   html[data-theme="dark"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
-  .toolbar, .pill, .panel, .card, .feed, .filters, .needs { box-shadow: 0 0 0 2px var(--line) !important; }
+  .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .hd-btn, .views { box-shadow: 0 0 0 2px var(--line) !important; }
   .tag { box-shadow: 0 0 0 1.5px #fbf7f0; }
   :focus-visible { outline-width: 3px; }
 }
 /* Forced colors (Windows High Contrast): system colors, visible edges, and status dots that keep a shape. */
 @media (forced-colors: active) {
   .seg input:checked + span, .seg [aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
-  .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .btn, .icon, .tag, .chip, .fchip { border: 1px solid CanvasText; }
+  .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .btn, .icon, .hd-btn, .views, .tag, .chip, .fchip { border: 1px solid CanvasText; }
   .icon.on, .fchip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .dot { forced-color-adjust: none; border: 1px solid CanvasText; }
   :focus-visible { outline: 3px solid Highlight; }

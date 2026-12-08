@@ -22,49 +22,53 @@
     <div id="tags" aria-hidden="true"></div>
     <div id="demo-banner" class="demo-banner" role="note" hidden></div>
     <header class="hud-top">
-      <div class="brand">
-        <!-- Serrano Signal mark (src/brand-mark.ts). Decorative: the wordmark text beside it names the brand. -->
-        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
-        <div>
-          <p id="wordmark" class="wordmark">Serrano Signal</p>
-          <h1 id="site-name">Domain Expansion</h1>
-          <p id="hook" class="hook"></p>
-          <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
+      <div class="site-head">
+        <!--SITE_HEAD:office-->
+        <div class="hd-actions">
+          <button class="hd-btn hd-search" type="button" data-panel="search" aria-expanded="false" aria-controls="panel-search" aria-keyshortcuts="/ Control+K Meta+K" title="Search ( / )">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
+          <button id="menu-btn" class="hd-btn hd-dots" type="button" data-panel="menu" aria-label="Menu" aria-expanded="false" aria-controls="panel-menu" title="Menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
         </div>
       </div>
-      <div class="hud-right">
+      <h1 id="site-name" class="sr-only">Domain Expansion</h1>
+      <div class="hud-sub">
+        <p id="hook" class="hook"></p>
+        <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
         <div class="toolbar-row">
           <button id="feed-pill" class="pill" type="button" aria-describedby="feed-pill-help"><span class="pdot" aria-hidden="true"></span><span id="feed-pill-text">Checking the feed…</span></button>
           <span id="feed-pill-help" class="sr-only">Shows when the status feed last heard from a bot. Opens the activity feed.</span>
           <nav class="toolbar" aria-label="Office tools">
-            <button class="icon" type="button" data-panel="search" aria-label="Search bots (/)" aria-expanded="false" aria-controls="panel-search" title="Search ( / )">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
             <button id="roster-toggle" class="icon" type="button" data-panel="roster" aria-label="Bot list" aria-expanded="false" aria-controls="roster" title="Bot list">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
-            <a class="icon dash-link" href="/dashboard" aria-label="Dashboard: scorecards, prospects, messages and projects" title="Dashboard">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="4.5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="13.5" width="7" height="6.5" rx="1.5"/></svg></a>
-            <button id="menu-btn" class="icon" type="button" data-panel="menu" aria-label="Menu: settings, about, sign out" aria-expanded="false" aria-controls="panel-menu" title="Menu">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
           </nav>
         </div>
-
-        <!-- 2.3 (spec 2.6): one menu for Settings, Keyboard shortcuts (keyboards only), About and Sign out -->
-        <div id="panel-menu" class="panel menu" role="group" aria-label="Menu" hidden>
-          <button type="button" data-panel="settings">Settings</button>
-          <button type="button" data-panel="help" class="desk-only">Keyboard shortcuts</button>
-          <button type="button" data-panel="about">About</button>
-          <a class="signout" href="/logout">Sign out</a>
-        </div>
-
-        <!-- 2.3 (spec 2.6): the status filters are always-on state chips above the scene -->
+      </div>
+      <div class="hud-chips">
         <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status">
+          <button type="button" class="fchip clear" data-filter="" hidden>Clear filter</button>
           <button type="button" class="fchip" data-filter="working" aria-pressed="false"><span class="dot s-working"></span>Working <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="waiting" aria-pressed="false"><span class="dot s-waiting"></span>Waiting <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="blocked" aria-pressed="false"><span class="dot s-blocked"></span>Blocked <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="error" aria-pressed="false"><span class="dot s-error"></span>Error <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="idle" aria-pressed="false"><span class="dot s-idle"></span>Idle <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, or nothing in 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
-          <button type="button" class="fchip clear" data-filter="" hidden>Clear</button>
+        </div>
+        <p id="filter-live" class="sr-only" aria-live="polite"></p>
+      </div>
+
+      <div class="hud-panels">
+        <div id="panel-menu" class="panel menu" role="group" aria-label="Menu" hidden>
+          <div class="menu-field"><span class="field-label" id="theme-label">Theme</span>
+            <div class="seg" role="group" aria-labelledby="theme-label">
+              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div></div>
+          <button type="button" data-panel="settings">Settings</button>
+          <button type="button" data-panel="help" class="desk-only">Keyboard shortcuts</button>
+          <button type="button" data-panel="about">About</button>
+          <a class="signout" href="/logout">Sign out</a>
         </div>
 
         <div id="panel-search" class="panel search" role="dialog" aria-label="Search bots" hidden>
@@ -76,15 +80,6 @@
 
         <div id="panel-settings" class="panel settings" role="dialog" aria-label="Settings" hidden>
           <h2>Settings</h2>
-          <div class="field">
-            <span class="field-label" id="theme-label">Theme</span>
-            <div class="seg" role="group" aria-labelledby="theme-label">
-              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
-              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
-              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
-            </div>
-            <p class="note">Auto follows your device. The dashboard uses the same choice.</p>
-          </div>
           <div class="field">
             <span class="field-label" id="light-label">Room lighting</span>
             <div class="seg" role="radiogroup" aria-labelledby="light-label">
