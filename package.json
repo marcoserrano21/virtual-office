@@ -26,8 +26,7 @@
   },
   "type": "module",
   "dependencies": {
-    "three": "^0.186.1",
-    "web-vitals": "^6.2.3"
+    "three": "^0.186.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1",
