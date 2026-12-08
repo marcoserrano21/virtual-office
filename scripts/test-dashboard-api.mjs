@@ -290,7 +290,21 @@ await t('tap: no Origin or another origin 403, not JSON 415, bad JSON or values 
   assert.equal((await tapPost(cookie, { key: TAP_KEY, kind: 'paid', amount: 5 })).status, 400, 'a message takes no Paid');
   assert.equal((await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'hours', hours: 0.1 })).status, 400);
   assert.equal((await tapPost(cookie, { key: 'project:example-river-florist-orders', kind: 'paid', amount: 5, date: '2099-01-01' })).status, 400, 'no future Paid');
-  assert.equal((await tapPost(cookie, JSON.stringify({ key: TAP_KEY, kind: 'sent', pad: 'x'.repeat(3000) }))).status, 400, 'over 2 KB');
+  assert.equal((await tapPost(cookie, JSON.stringify({ key: TAP_KEY, kind: 'sent', pad: 'x'.repeat(3000) }))).status, 413, 'over 2 KB');
+  const stream = new ReadableStream({
+    start(ctrl) {
+      const enc = new TextEncoder();
+      ctrl.enqueue(enc.encode('{"pad":"'));
+      for (let i = 0; i < 6; i++) ctrl.enqueue(enc.encode('x'.repeat(512)));
+      ctrl.enqueue(enc.encode('"}'));
+      ctrl.close();
+    },
+  });
+  const streamed = await fetch(url('/api/dashboard/tap'), {
+    method: 'POST', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' }, body: stream, duplex: 'half',
+  });
+  assert.equal(streamed.status, 413, 'streamed body without Content-Length over 2 KB is 413');
+  await streamed.text();
   const nf = await tapPost(cookie, { key: 'comm:not-in-the-sync', kind: 'sent' });
   assert.equal(nf.status, 404);
   assert.equal((await fetch(url('/api/dashboard/tap'), { headers: { cookie } })).status, 405);
@@ -491,6 +505,33 @@ function forge(prefix, expS, version) {
   const sig = createHmac('sha256', sessionSecret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
+
+// ---------- 2.3: strict CSP and POST-only same-origin /logout ----------
+await t('app pages ship strict style-src self CSP (no unsafe-inline)', async () => {
+  const cookie = await login();
+  for (const p of ['/', '/dashboard', '/demo/']) {
+    const r = await fetch(url(p), { headers: p === '/demo/' ? {} : { cookie } });
+    assert.equal(r.status, 200, p);
+    const csp = r.headers.get('content-security-policy') ?? '';
+    assert.match(csp, /style-src 'self'(?:;|$)/, `${p}: ${csp}`);
+    assert.doesNotMatch(csp, /style-src[^;]*unsafe-inline/, `${p}: ${csp}`);
+  }
+});
+await t('logout: POST-only with same-origin check clears cookies and redirects 303', async () => {
+  const cookie = await login();
+  const g = await fetch(url('/logout'), { headers: { cookie }, redirect: 'manual' });
+  assert.equal(g.status, 405);
+  assert.equal(g.headers.get('allow'), 'POST');
+  assert.equal((await fetch(url('/logout'), { method: 'POST', headers: { cookie }, redirect: 'manual' })).status, 403, 'missing Origin');
+  assert.equal((await fetch(url('/logout'), { method: 'POST', headers: { cookie, origin: 'https://evil.example' }, redirect: 'manual' })).status, 403, 'cross-origin');
+  const p = await fetch(url('/logout'), { method: 'POST', headers: { cookie, origin: ORIGIN }, redirect: 'manual' });
+  assert.equal(p.status, 303);
+  assert.equal(p.headers.get('location'), '/login');
+  assert.match(p.headers.get('cache-control') ?? '', /no-store/);
+  const cleared = p.headers.getSetCookie?.() ?? [p.headers.get('set-cookie') ?? ''];
+  assert.ok(cleared.some((c) => /vo_session=;/.test(c) && /Max-Age=0/.test(c)), 'clears session cookie');
+  assert.ok(cleared.some((c) => /vo_dash=;/.test(c) && /Max-Age=0/.test(c)), 'clears dash cookie');
+});
 
 // ---------- 2.0: log out everywhere (last, since it signs every cookie out) ----------
 await t('log out everywhere: every cookie on every device stops working at once', async () => {

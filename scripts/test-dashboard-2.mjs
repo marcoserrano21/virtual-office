@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT, GOAL_MAX, DASHBOARD_MAX_BODIES, ITEM_KEY } from '../src/dashboard-model.ts';
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
-import { overview, kpis, pipeline, analytics, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
+import { overview, kpis, pipeline, scorecards, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
 
 let n = 0, fails = 0;
@@ -73,10 +73,12 @@ t('every place that shows the goal reads the setting, and says stretch target, n
   assert.match(html, /stretch goal by Sep 30, 2027, not a forecast/i);
   assert.doesNotMatch(html, /\$5,000/);
   assert.match(kpis(exs, { ...st, goal }), /aria-valuemax="12000"/);
-  const an = analytics(exs, { ...st, goal }); // 2.3 (D2): Analytics is the goal line, no charts
-  assert.match(an, /\$12,000 stretch goal by Sep 30, 2027, not a forecast/);
-  assert.equal((an.match(/data-goal-edit/g) ?? []).length, 1);
-  assert.doesNotMatch(an, /<figure/);
+  const sc = scorecards(exs, { ...st, tab: 'scorecards', goal }); // 2.3: Analytics folded into Scorecards
+  assert.match(sc, /\$12,000 stretch goal by Sep 30, 2027, not a forecast/);
+  assert.equal((sc.match(/data-goal-edit/g) ?? []).length, 1);
+  assert.doesNotMatch(sc, /<figure/);
+  assert.equal(TABS.length, 7);
+  assert.ok(!TABS.some((x) => x.id === 'analytics'));
   assert.match(overview(exs, st), /\$5,000 stretch goal by Jun 30, 2027/, 'the default when nothing is set');
 });
 
@@ -178,8 +180,9 @@ t('overview funnel: bars are running totals; an unknown total is hatched and nev
   const rows = html.split('<tr>').slice(2);
   const row = (label) => rows.find((r) => r.includes(`>${label}<`)) ?? '';
   assert.match(row('Prospects identified'), /bar-track unknown/);
-  assert.match(row('Qualified'), /width:100%/, 'the largest known total sets the scale, not a week value');
-  assert.match(row('Outreach you approved'), /width:50%/);
+  assert.match(row('Qualified'), /data-w="100"/, 'the largest known total sets the scale, not a week value');
+  assert.match(row('Outreach you approved'), /data-w="50"/);
+  assert.doesNotMatch(html, /style="/, 'strict style-src self: no inline style attributes');
   assert.match(html, /Bars show the running total/);
 });
 

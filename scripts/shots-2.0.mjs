@@ -134,14 +134,14 @@ for (const v of VIEWS) {
       check(one, `${tag}: the phone board shows one column with a stage pill switcher`);
     }
 
-    // analytics
+    // analytics -> redirects to scorecards (folded in 2.3)
     await page.evaluate(() => { location.hash = 'analytics'; });
-    // 2.3 (D2, D22): no charts; Analytics is the goal line with one Edit goal
     await page.waitForSelector('#panel #goal-h');
     await settle(page);
-    await save(page, `${tag}-4-analytics`, { fullPage: true });
+    await save(page, `${tag}-4-scorecards`, { fullPage: true });
     if (full) {
-      check(await page.locator('#panel figure').count() === 0, `${tag}: Analytics has no charts`);
+      check(await page.evaluate(() => location.hash === '#scorecards'), `${tag}: #analytics redirects to #scorecards`);
+      check(await page.locator('#panel figure').count() === 0, `${tag}: Scorecards has no charts`);
       check(/not a forecast/i.test(await page.locator('#panel .goal-note').innerText()), `${tag}: the goal line says it is not a forecast`);
     }
 
@@ -190,10 +190,10 @@ for (const v of VIEWS) {
       await page.waitForSelector('#panel .kpis');
       const ov = await page.locator('#panel').innerText();
       check(/\$6,500 stretch goal by Aug 31, 2027/.test(ov) && /not a forecast/i.test(ov), `${tag}: the saved goal shows on the overview, still a stretch target`);
-      // 2.3: Analytics' goal line reads the new goal too (the charts are gone, D2)
-      await page.evaluate(() => { location.hash = 'analytics'; });
+      // 2.3: Scorecards' goal line reads the new goal too (Analytics folded into Scorecards)
+      await page.evaluate(() => { location.hash = 'scorecards'; });
       await page.waitForSelector('#panel .goal-note');
-      check(/\$6,500 stretch goal by Aug 31, 2027/.test(await page.locator('#panel .goal-note').innerText()), `${tag}: Analytics reads the new goal`);
+      check(/\$6,500 stretch goal by Aug 31, 2027/.test(await page.locator('#panel .goal-note').innerText()), `${tag}: Scorecards reads the new goal`);
       await page.evaluate(() => { location.hash = 'overview'; });
       await page.waitForSelector('#panel .goal-note');
       // keyboard: open it from the overview's Edit goal and restore the default

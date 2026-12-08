@@ -97,11 +97,10 @@ const ask = await syncCheck(countsOf(changed));
 check(ask.status === 200 && (await ask.json()).changed === true, 'setup: a sync check with a new hash opens "OK to sync?"');
 const shrink = await post({ ...changed, prospects: [] });
 check(shrink.status === 409, `setup: a sync that drops every prospect is held (409, got ${shrink.status})`);
-await room('vitals', 4);
-for (const b of [{ page: 'office', lcp: 1800, inp: 120, cls: 0.02, load: 2100, draws: 61, vw: 1280 }, { page: 'office', lcp: 3200, inp: 260, cls: 0.14, load: 3400, draws: 64, vw: 390 },
-  { page: 'dashboard', lcp: 900, inp: 80, cls: 0.01, load: 700, vw: 1280 }, { page: 'dashboard', lcp: 1400, inp: 90, cls: 0.03, load: 1100, vw: 390 }]) {
-  const r = await pagePost(p0, '/api/vitals', b);
-  if (r.status !== 200) check(false, `setup: a speed row is accepted (${r.status})`);
+// 2.3: /api/vitals returns 410 Gone
+{
+  const r = await pagePost(p0, '/api/vitals', { page: 'office', load: 1200 });
+  check(r.status === 410, `setup: /api/vitals returns 410 Gone (${r.status})`);
 }
 await ctx0.close();
 
@@ -118,7 +117,7 @@ const THEMES = [
   { name: 'hc', dash: 'light', media: { colorScheme: 'light', contrast: 'more' } },
   { name: 'forced', dash: 'dark', media: { colorScheme: 'dark', forcedColors: 'active' }, desktopOnly: true },
 ];
-const TABS = ['overview', 'pipeline', 'analytics', 'scorecards', 'prospects', 'communications', 'projects', 'shelf'];
+const TABS = ['overview', 'pipeline', 'scorecards', 'prospects', 'communications', 'projects', 'shelf'];
 async function open(wd, th, { stale = false, edit = null, media = {} } = {}) {
   const ctx = await browser.newContext({ storageState: state, viewport: { width: wd.w, height: wd.h }, deviceScaleFactor: wd.dpr, isMobile: !!wd.mobile, hasTouch: !!wd.mobile });
   await ctx.addInitScript((d) => { try { localStorage.setItem('dash-theme', d); } catch {} }, th.dash);
@@ -151,7 +150,7 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
       check(await noSideways(page), `${tag} ${tab}: no sideways scroll`);
       const small = await smallTargets(page);
       check(!small.length, `${tag} ${tab}: every control is at least 44x44${small.length ? ` (${small.slice(0, 6).join(' | ')})` : ''}`);
-      if (['overview', 'pipeline', 'prospects', 'analytics'].includes(tab)) await save(page, `${tag}-${tab}`, { fullPage: true });
+      if (['overview', 'pipeline', 'prospects', 'scorecards'].includes(tab)) await save(page, `${tag}-${tab}`, { fullPage: true });
     }
     // overview: Needs you has the ask, the held drop and the conflict line
     await go(page, 'overview');
@@ -203,12 +202,12 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     check(!small.length, `${tag}: the drawer's controls are at least 44x44${small.length ? ` (${small.slice(0, 6).join(' | ')})` : ''}`);
     await save(page, `${tag}-drawer-conflict`);
     await page.keyboard.press('Escape');
-    // 2.3 (Marco 6:43 PM): the speed tables are gone from Analytics
-    await go(page, 'analytics');
-    check(await noSideways(page), `${tag}: Analytics has no sideways scroll`);
+    // 2.3: Analytics folded into Scorecards; no speed tables
+    await go(page, 'scorecards');
+    check(await noSideways(page), `${tag}: Scorecards has no sideways scroll`);
     const at = await page.locator('#panel').innerText();
-    check(!/Speed on your devices/.test(at), `${tag}: Analytics has no speed tables (2.3, Marco 6:43 PM)`);
-    await save(page, `${tag}-analytics`);
+    check(!/Speed on your devices/.test(at), `${tag}: Scorecards has no speed tables (2.3)`);
+    await save(page, `${tag}-scorecards`);
     check(!errors.length, `${tag}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
     check(!three.length, `${tag}: the dashboard never loads three.js`);
     await ctx.close();
@@ -473,9 +472,9 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
     check(!/rgba\(.*, 0(\.\d+)?\)$/.test(nav.barBg), `${tag}: the bottom bar is opaque (${nav.barBg})`);
     check(nav.countLines <= 1, `${tag}: the Overview dot and count sit on one line`);
   } else {
-    check(!nav.bar && nav.tabs && nav.icons === 8, `${tag}: from 720 px the top tabs show all 8 icons and no bottom bar`);
+    check(!nav.bar && nav.tabs && nav.icons === 7, `${tag}: from 720 px the top tabs show all 7 icons and no bottom bar`);
     if (th.name !== 'forced') check(nav.countBg === 'rgba(0, 0, 0, 0)', `${tag}: tab counts are neutral, no fill (${nav.countBg})`);
-    // 2.2.1: where the 8 tabs scroll (720 to 1099 px) the row's end fades instead of clipping a label; where they fit, no fade
+    // 2.2.1: where the 7 tabs scroll (720 to 1099 px) the row's end fades instead of clipping a label; where they fit, no fade
     check(wd.w < 1100 ? nav.tabScroll && /gradient/.test(nav.tabMask) : !nav.tabScroll && nav.tabMask === 'none', `${tag}: the tab row ${wd.w < 1100 ? 'scrolls and its end fades' : 'fits with no fade'} (${nav.tabMask})`);
   }
   if (th.name !== 'forced') check(nav.selBg === nav.ink, `${tag}: the selected tab is the ink pill (Charcoal in light, Off-White in dark): ${nav.selBg}`);
@@ -508,12 +507,12 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
     await page.waitForSelector('#more[open]');
     await settle(page, 300);
     const m = await page.evaluate(() => [...document.querySelectorAll('#more a[data-tab]')].map((a) => a.textContent.trim()));
-    check(m.length === 4 && /Analytics/.test(m[0]) && /Shelf/.test(m[3]), `${tag}: More holds Analytics, Scorecards, Projects and Shelf (${m.join(', ')})`);
+    check(m.length === 3 && /Scorecards/.test(m[0]) && /Shelf/.test(m[2]), `${tag}: More holds Scorecards, Projects and Shelf (${m.join(', ')})`);
     check(!(await smallTargets(page)).length, `${tag}: the More sheet's targets are at least 44x44`);
     await save(page, `${tag}-more-sheet`);
-    await page.locator('#more a[data-tab="analytics"]').click();
-    await page.waitForFunction(() => !document.getElementById('more').open && location.hash === '#analytics');
-    check(await page.waitForFunction(() => document.getElementById('more-btn').getAttribute('aria-current') === 'page', null, { timeout: 3000 }).then(() => true, () => false), `${tag}: More is marked current while Analytics is open`);
+    await page.locator('#more a[data-tab="scorecards"]').click();
+    await page.waitForFunction(() => !document.getElementById('more').open && location.hash === '#scorecards');
+    check(await page.waitForFunction(() => document.getElementById('more-btn').getAttribute('aria-current') === 'page', null, { timeout: 3000 }).then(() => true, () => false), `${tag}: More is marked current while Scorecards is open`);
   }
   // Log on a prospect: 2x2 with Delete… last, and the shared confirm
   await go(page, 'prospects');

@@ -86,6 +86,7 @@ for (const wd of WIDTHS) for (const th of THEMES) {
   check(o.rosterInert, `office ${tag}: the closed bot list is inert`);
   const so = await small(page, 'header a, header button');
   check(!so.length, `office ${tag}: every header target is at least 44x44${so.length ? ` (${so.join(' | ')})` : ''}`);
+  check(await page.evaluate(() => document.querySelectorAll('main').length === 1 && !!document.querySelector('main #scene') && document.querySelector('a.hd-brand')?.getAttribute('href') === '/'), `office ${tag}: <main> landmark wraps scene and brand links to /`);
   check(await noSideways(page), `office ${tag}: no sideways scroll`);
   await save(page, `office-${tag}`);
   if (th.name === 'light') {

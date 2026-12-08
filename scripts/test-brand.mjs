@@ -26,6 +26,7 @@ for (const [name, s] of [['index.html', html], ['login page', login], ['dashboar
 // 2.3: one shared header partial (src/site-head.html) is injected into both pages at build time
 const head = readFileSync('src/site-head.html', 'utf8');
 t('header mark is decorative next to the wordmark text', /<svg class="logo-mark"[^>]*aria-hidden="true"/.test(head) && head.includes('class="hd-word">Serrano Signal<'));
+t('header brand links home', /<a class="hd-brand" href="\/">/.test(head));
 t('both pages take the shared header', html.includes('<!--SITE_HEAD:office-->') && dash.includes('<!--SITE_HEAD:dashboard-->'));
 t('login uses markSvg', login.includes("markSvg({ cls: 'logo-mark' })"));
 const worker = readFileSync('worker/index.ts', 'utf8');

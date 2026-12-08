@@ -301,10 +301,8 @@ for (const vw of VIEWS) {
       const hist = await page.locator('#panel section[aria-labelledby="hist-h"]').innerText();
       check(/Logged by you/.test(hist), `${tag}: the scorecard history marks the weeks your taps count in`);
       await save(page, `${tag}-9-scorecards-logged`, { fullPage: true });
-      await go(page, 'analytics');
       const rev = await page.locator('#panel').innerText();
-      check(/\$250/.test(rev) && /Includes what you logged as Paid/.test(rev) && /not a forecast/i.test(rev) && !(await page.locator('#panel figure').count()), `${tag}: Analytics' goal line counts the Paid tap, still not a forecast, no charts (2.3, D2)`);
-      await save(page, `${tag}-6-analytics`, { fullPage: true });
+      check(/\$250/.test(rev) && /Includes what you logged as Paid/.test(rev) && /not a forecast/i.test(rev) && !(await page.locator('#panel figure').count()), `${tag}: Scorecards' goal line counts the Paid tap, still not a forecast, no charts (2.3)`);
       // the drawer: Your log, Undo there
       await go(page, 'projects');
       await page.locator(`#panel [data-item="${DELIVERED}"]`).first().click();

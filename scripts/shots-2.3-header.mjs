@@ -79,12 +79,13 @@ for (const w of [375, 600, 768, 820, 1024, 1099, 1100, 1280, 1440]) {
     const dl = await page.evaluate(() => { const a = [...document.querySelectorAll('.views a')].find((x) => /Dashboard/.test(x.textContent)); const r = a.getBoundingClientRect(); return { w: r.width, shown: !!a.offsetParent, href: a.getAttribute('href') }; });
     check(dl.shown && dl.href === '/dashboard', `${tag}: Dashboard link is in the office header`);
   }
-  // tab order: skip, brand?, switch, Search, Menu
+  // tab order: skip, brand link, switch, Search, Menu
   await page.evaluate(() => document.activeElement?.blur());
   await page.evaluate(() => window.scrollTo(0, 0));
   const order = [];
   for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); order.push(await page.evaluate(() => { const e = document.activeElement; return (e.getAttribute('aria-label') || e.textContent || e.className).trim().replace(/\s+/g, ' ').slice(0, 24); })); }
-  if (w === 1280 || w === 375) check(/skip/i.test(order[0]) && /^Office\|Dashboard\|Search.*\|Menu$/.test(order.slice(1, 5).join('|')), `${tag}: tab order is ${order.join(' > ')}`);
+  if (w === 1280 || w === 375) check(/skip/i.test(order[0]) && /^Serrano Signal\|Office\|Dashboard\|Search.*\|Menu$/.test(order.slice(1, 6).join('|')), `${tag}: tab order is ${order.join(' > ')}`);
+  check(await page.evaluate(() => { const a = document.querySelector('a.hd-brand'); return a?.getAttribute('href') === '/'; }), `${tag}: header brand links to /`);
   // focus ring 3:1 (outline color against the page)
   const ring = await page.evaluate(() => { document.querySelector('.views a').focus(); const c = getComputedStyle(document.querySelector('.views a')); return { w: c.outlineWidth, s: c.outlineStyle }; });
   check(ring.s !== 'none' && parseFloat(ring.w) >= 2, `${tag}: focus ring is ${ring.w} ${ring.s}`);
@@ -206,7 +207,7 @@ for (const w of [375, 600, 719, 720, 1280]) {
 {
   const { ctx, page } = await open(1280, 800, '/demo/').catch((e) => { console.log(String(e.message).slice(0, 200)); return {}; });
   if (page) {
-    const d = await page.evaluate(() => ({ signout: [...document.querySelectorAll('.signout, a[href="/logout"]')].some((e) => e.offsetParent), views: !!document.querySelector('.views')?.offsetParent }));
+    const d = await page.evaluate(() => ({ signout: [...document.querySelectorAll('.signout, form[action="/logout"]')].some((e) => e.offsetParent), views: !!document.querySelector('.views')?.offsetParent }));
     check(!d.signout, 'demo: Sign out stays hidden');
     await shot(page, 'demo-1280'); await ctx.close();
   } else check(false, 'demo: could not open /demo/');

@@ -177,28 +177,18 @@ await t('board-changes is rate limited (6 a minute, then 429 with Retry-After)',
   assert.equal(last.status, 429); assert.ok(Number(last.headers.get('retry-after')) > 0);
 });
 
-// ---------- speed beacon ----------
-await t('vitals: a session is required (no step-up needed), same-origin JSON under 1 KB, numbers only; 405 for GET', async () => {
+// ---------- speed beacon (removed in 2.3 -> 410 Gone) ----------
+await t('vitals: 401 when unauthenticated or bearer, 410 Gone with a session, omitted from /api/dashboard', async () => {
   const b = { page: 'office', load: 1200, lcp: 900, inp: 40, cls: 0.01, draws: 61, vw: 1280 };
   assert.equal((await fetch(url('/api/vitals'), { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(b) })).status, 401);
   assert.equal((await fetch(url('/api/vitals'), { method: 'POST', headers: { authorization: `Bearer ${token}`, origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(b) })).status, 401, 'a token is not a session');
-  assert.equal((await pagePost(site, '/api/vitals', b, { origin: '' })).status, 403);
-  assert.equal((await pagePost(site, '/api/vitals', b, { origin: 'https://evil.example' })).status, 403);
-  assert.equal((await pagePost(site, '/api/vitals', b, { 'content-type': 'text/plain' })).status, 415);
-  assert.equal((await pagePost(site, '/api/vitals', { ...b, pad: 'x'.repeat(1100) })).status, 413);
-  assert.equal((await pagePost(site, '/api/vitals', { ...b, page: 'demo' })).status, 400);
-  assert.equal((await pagePost(site, '/api/vitals', { page: 'office', load: '<script>' })).status, 400);
-  assert.equal((await fetch(url('/api/vitals'), { headers: { cookie: site } })).status, 405);
-  assert.equal((await pagePost(site, '/api/vitals', b)).status, 200);
+  const postGone = await pagePost(site, '/api/vitals', b);
+  assert.equal(postGone.status, 410);
+  assert.equal((await postGone.json()).error, 'gone');
+  const getGone = await fetch(url('/api/vitals'), { headers: { cookie: site } });
+  assert.equal(getGone.status, 410);
   const d = await dash(both);
-  assert.equal(d.vitals.office[0].draws, 61);
-});
-await t('vitals are rate limited (10 a minute)', async () => {
-  await freshMinute();
-  const b = { page: 'dashboard', load: 500 };
-  let last;
-  for (let i = 0; i < 11; i++) last = await pagePost(site, '/api/vitals', b);
-  assert.equal(last.status, 429);
+  assert.equal('vitals' in d, false, 'GET /api/dashboard no longer reads or returns vitals');
 });
 await t('/demo never reaches the beacon: the demo build has no /api/vitals and no web-vitals code', async () => {
   const dir = new URL('../dist/demo/assets/', import.meta.url);
