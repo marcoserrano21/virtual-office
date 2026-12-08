@@ -178,7 +178,7 @@ body { overflow: hidden; overscroll-behavior: none; }
 
 /* filters */
 .filters { display: flex; gap: var(--s-1); flex-wrap: wrap; justify-content: flex-end; background: var(--paper-2); padding: var(--s-1); border-radius: 999px; }
-.fchip { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--t-sm)/1 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
+.fchip { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--t-sm)/1 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; padding: 0 12px; min-height: 44px; border-radius: 999px; cursor: pointer; } /* 2.3: the chips are always on, so 44px targets */
 .fchip .n { font-weight: 400; color: var(--muted); }
 @media (hover: hover) { .fchip:hover { background: rgba(46, 39, 35, 0.06); } }
 .fchip.on { background: var(--ink); color: var(--paper-2); }
@@ -440,7 +440,8 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
   .pill #feed-pill-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .pill::after { content: attr(data-short); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desk-only { display: none; }
-  .filters { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-radius: 999px; }
+  /* 2.3: every state chip stays on screen; they wrap instead of scrolling off the edge */
+  .filters { justify-content: flex-start; flex-wrap: wrap; gap: 0; border-radius: 22px; }
   .fchip { flex: none; }
   .panel { left: 0; right: 0; width: auto; top: 56px; max-height: 60vh; max-height: calc(100dvh - 260px - env(safe-area-inset-bottom)); min-height: 0; }
   .roster.panel { left: 14px; right: 14px; width: auto; top: 150px; max-height: 60vh; }

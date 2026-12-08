@@ -121,6 +121,9 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .ic { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .btn[aria-busy="true"] svg { opacity: 0.5; }
 .btn .lbl { display: none; }
+/* Search keeps its name from its own text on every width (axe label-content-name-mismatch) */
+#open-palette { position: relative; }
+#open-palette span.lbl { display: inline; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .menu { position: relative; }
 .menu > summary { list-style: none; }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -266,6 +269,7 @@ table.rows .num { text-align: left; }
 @media (min-width: 560px) {
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .btn .lbl { display: inline; }
+  #open-palette span.lbl { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .chips { flex-wrap: wrap; overflow: visible; }
   .item { grid-template-columns: 1fr auto; }
   .item-meta { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: end; gap: var(--s-1); padding: 0; }
@@ -531,7 +535,7 @@ table.rows td.act-col::before { display: none; }
 .fu > .note { padding: 0 var(--s-4); }
 .fu > .note:last-child { padding-bottom: var(--s-4); }
 .fu-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-top: var(--s-1); }
-.fu .fu-item { grid-template-columns: 1fr; }
+.fu .fu-item { grid-template-columns: 1fr; position: relative; } /* 2.3: the row link's hit area stays in its row (it covered Edit the rule) */
 .fu .fu-item .fu-acts { grid-column: 1; }
 .orphan { display: grid; gap: var(--s-2); padding-top: var(--s-3); }
 .orphan h3 { font-size: var(--t-sm); font-weight: 700; overflow-wrap: anywhere; }

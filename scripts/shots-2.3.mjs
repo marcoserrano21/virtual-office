@@ -143,7 +143,7 @@ for (const wd of WIDTHS) for (const th of THEMES) {
     return { figures: document.querySelectorAll('#panel figure').length, goal: (t.match(/stretch goal by/g) || []).length, stretch: (t.match(/stretch/gi) || []).length,
       edits: document.querySelectorAll('#panel [data-goal-edit]').length, waiting: /Waiting on you/.test(t), tally: !!document.querySelector('#panel .tally'), note: /Nothing on this page sends/.test(t),
       marco: /Marco/.test(t), approval: /Needs your approval/.test(t), rows, badgeBg: b ? getComputedStyle(b).backgroundColor : '',
-      office: !!document.querySelector('header a[href="/"]'), search: document.getElementById('open-palette').getAttribute('aria-label') };
+      office: !!document.querySelector('header a[href="/"]'), search: (() => { const b = document.getElementById('open-palette'); return b.getAttribute('aria-label') || b.querySelector('span.lbl').textContent.trim(); })() };
   });
   check(d.office, `dashboard ${tag}: the header keeps its Office link (Phase 3 shared header held)`);
   check(d.figures === 0 && d.goal === 1 && d.stretch === 1 && d.edits === 1 && !d.waiting && !d.tally && !d.note, `dashboard ${tag}: Overview de-dupe: no charts, one goal line, "stretch" once, one Edit goal, no helper note (${JSON.stringify({ f: d.figures, g: d.goal, s: d.stretch, e: d.edits, w: d.waiting, t: d.tally, n: d.note })})`);

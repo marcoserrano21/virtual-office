@@ -203,17 +203,12 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     check(!small.length, `${tag}: the drawer's controls are at least 44x44${small.length ? ` (${small.slice(0, 6).join(' | ')})` : ''}`);
     await save(page, `${tag}-drawer-conflict`);
     await page.keyboard.press('Escape');
-    // the speed list
+    // 2.3 (Marco 6:43 PM): the speed tables are gone from Analytics
     await go(page, 'analytics');
-    const sp = await page.evaluate(() => { const sec = document.getElementById('vit-h').closest('section'); const tds = [...sec.querySelectorAll('td')]; return { inner: [...sec.querySelectorAll('.card')].every((c) => c.scrollWidth <= c.clientWidth + 1), labeled: tds.length > 0 && tds.every((t) => t.dataset.label && (getComputedStyle(t).display === 'table-cell' || getComputedStyle(t, '::before').content.includes(t.dataset.label))), thead: getComputedStyle(sec.querySelector('thead')).position }; });
-    check(sp.inner && sp.labeled, `${tag}: the speed rows fit their cards with a label on every value (${JSON.stringify(sp)})`);
-    const ov = await page.evaluate(() => [...document.querySelectorAll('#panel .over')].map((o) => { const v = o.parentElement, td = o.closest('td'), lab = td.getBoundingClientRect(); const r = o.getBoundingClientRect(), vr = v.getBoundingClientRect(); return v.classList.contains('v') && r.top >= vr.top - 1 && r.bottom <= vr.bottom + 1 && r.right <= vr.right + 1 && (getComputedStyle(td).display === 'table-cell' ? r.right <= lab.right + 1 : true); }));
-    check(ov.length > 0 && ov.every(Boolean), `${tag}: every "over" sits next to its own value (${ov.length} found)`);
-    check(await noSideways(page), `${tag}: Analytics with speed rows has no sideways scroll`);
+    check(await noSideways(page), `${tag}: Analytics has no sideways scroll`);
     const at = await page.locator('#panel').innerText();
     check(!/Speed on your devices/.test(at), `${tag}: Analytics has no speed tables (2.3, Marco 6:43 PM)`);
-    if (await page.locator('#panel h2#vit-h').count()) await page.locator('#panel h2#vit-h').first().scrollIntoViewIfNeeded();
-    await save(page, `${tag}-speed`);
+    await save(page, `${tag}-analytics`);
     check(!errors.length, `${tag}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
     check(!three.length, `${tag}: the dashboard never loads three.js`);
     await ctx.close();
