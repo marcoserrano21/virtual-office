@@ -185,11 +185,13 @@ function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number,
  * (Killua's formal title); two lines share one size.
  */
 export function labelAtlas(zones: Zone[]): { texture: THREE.CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] } {
-  const ppu = RUG_PPU, PAD = 4, MAX = 4096;
+  const ppu = RUG_PPU, PAD = 4, MAX = 2048;
   const sizes = zones.map((zn) => ({ W: Math.round((zn.rect.x1 - zn.rect.x0 - 0.3) * ppu), H: Math.round(zn.band * ppu) }));
+  const area = sizes.reduce((sum, s) => sum + (s.W + PAD) * (s.H + PAD), 0);
+  const rowW = Math.min(MAX, Math.max(...sizes.map((s) => s.W + PAD * 2), Math.ceil(Math.sqrt(area) * 1.4)));
   let x = PAD, y = PAD, rowH = 0, width = 0;
   const placed = sizes.map(({ W, H }) => {
-    if (x + W + PAD > MAX) { x = PAD; y += rowH + PAD; rowH = 0; }
+    if (x + W + PAD > rowW) { x = PAD; y += rowH + PAD; rowH = 0; }
     const p = { x, y, W, H }; x += W + PAD; rowH = Math.max(rowH, H); width = Math.max(width, x); return p;
   });
   const height = y + rowH + PAD;

@@ -706,7 +706,6 @@ export async function buildWorld(): Promise<World> {
       suite.add(at(wall, x, 0, FLOOR.z0 + len / 2));
     }
   }
-  await pause();
 
   // Marco's office
   const wallZ = FLOOR.z0 + 0.02;
@@ -758,7 +757,6 @@ export async function buildWorld(): Promise<World> {
     if (ci % 4 === 2) root.add(at(books(ci, 2), seat.pos.x + 0.4, DESK_H, seat.pos.z + 0.72, 0.3));
     ci++;
   }
-  await pause();
 
   // ---- C-suite offices (1.5.0): one personality per office, see git show f9209e6:docs/DESIGN.md "Offices" ----
   // Every prop is plain Lambert geometry, so it bakes into the existing draw calls. Props stay
@@ -950,7 +948,6 @@ export async function buildWorld(): Promise<World> {
     pools.push({ x: K.cx - 0.6, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
     root.add(at(books(171, 3), K.cx + 0.25, DESK_H, OFFICE_DESK_Z - 0.2, 0.25));
   }
-  await pause();
 
   // ---- open-floor pods: decor in the back area between chair lanes ----
   const LED_COLS = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => new THREE.Color(c));
@@ -972,7 +969,6 @@ export async function buildWorld(): Promise<World> {
   for (const [i, x] of [-5.4, -2.2, 2.6].entries()) put(planter(4.6, 140 + i), x, -2.4, 0, 'planter');
   leftWall.add(at(frameArt(0.62, 0.82, motifFor('Marketing')), FLOOR.x0 + 0.02, 1.55, -3.35, Math.PI / 2));
   leftWall.add(at(acoustic(P.sage), FLOOR.x0 + 0.03, 1.5, -4.4, Math.PI / 2));
-  await pause();
 
   // ---- lounge ----
   const sofaColors = [P.oat, P.sage, P.linen, P.clay];
@@ -1069,7 +1065,6 @@ export async function buildWorld(): Promise<World> {
     });
     pools.push({ x: TVS[0].x, z: TVS[0].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' }, { x: TVS[1].x, z: TVS[1].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' });
   }
-  await pause();
 
   // ---- research wall (Scoop Station) ----
   const research = new ResearchWall();
@@ -1153,7 +1148,6 @@ export async function buildWorld(): Promise<World> {
     put(tallPlant(81, P.stoneware, 1.6), 13.45, 8.2, 0, 'plant');
     put(snakePlant(83, P.stoneware), 17.45, 7.1, 0, 'plant');
   }
-  await pause();
 
   // ---- main door and lobby (1.5.0) ----
   // A small stone lobby on the +z side, in front of the Scoop Station: glass double doors with
