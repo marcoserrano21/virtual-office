@@ -2,16 +2,33 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.3 candidate (PR #19, not merged, not deployed)
+## 2.3.0, Dec 8, 2026 (merged to master, awaiting Cloudflare deploy)
 
-### Beacons
-- **Both speed beacons are gone.** The dashboard beacon went earlier on this branch; the office beacon (`src/beacon.ts`, its call after first draw) and the `web-vitals` dependency are removed. Office first load -3,363 B gzip (offline). The Worker route `POST /api/vitals` and its table are left as they were until Levi decides (remove or 410); nothing in either page calls it, and neither page has speed or Real device copy.
+### Beacons & `/api/vitals`
+- **Both speed beacons are gone.** The dashboard beacon and office beacon (`src/beacon.ts`, its call after first draw) and the `web-vitals` dependency are removed. Office first load -3,363 B gzip.
+- **`POST /api/vitals` now returns `410 Gone`** (`{ error: 'gone', detail: 'speed beacon was removed in 2.3' }`) behind session auth (`401` if unauthenticated). `GET /api/dashboard` no longer reads `vitals`, while the additive `vitals` SQLite table stays untouched so rollback to 2.2.2 remains safe.
+
+### Security
+- **POST-only same-origin `/logout`.** Non-POST requests to `/logout` return `405` (`Allow: POST`) and cross-origin requests return `403`, matching `/logout/everywhere` and `/dashboard/lock`. Both `index.html` and `dashboard.html` submit `<form method="post" action="/logout">` instead of a GET link.
+- **Streamed body size `413` enforcement.** A bounded `readTextCapped` helper rejects declared `Content-Length > max` immediately with `413` and streams chunked requests without buffering past the cap, returning `413` consistently across `/api/status`, `/api/usage`, `/api/dashboard`, `/api/dashboard/check`, `/api/dashboard/goal`, `/api/dashboard/tap`, `/api/dashboard/followup-rule`, and `/api/dashboard/card*`.
+- **Strict `style-src 'self'` CSP.** Removed `'unsafe-inline'` from `style-src` in `APP_CSP`; replaced all inline `style="..."` HTML attributes and `cssText` writes in `src/ui.ts`, `src/dashboard/view.ts`, `src/dashboard/main.ts`, and `src/dashboard/board-ui.ts` with CSS classes or CSSOM property writes.
 
 ### Changed
-- **One header for the office and the dashboard** (`src/site-head.html`, `src/styles/header.css`, injected at build time): mark + "Serrano Signal", an Office | Dashboard switch (44px, `aria-current="page"`), Search (label and Ctrl K from 1100 px, icon only below) and a 44x44 Menu (Theme, Settings, About, Sign out; the dashboard menu adds Refresh now). 56 px high under 720, 64 from 720; gutters 16 and 24; no divider. Phones keep the Dashboard link in the office header and the dashboard bottom bar as it was. Sign out stays hidden on /demo.
+- **One header for the office and the dashboard** (`src/site-head.html`, `src/styles/header.css`, injected at build time): mark + "Serrano Signal" linking to `/`, an Office | Dashboard switch (44px, `aria-current="page"`), Search (label and Ctrl K from 1100 px, icon only below) and a 44x44 Menu (Theme, Settings, About, Sign out; the dashboard menu adds Refresh now). 56 px high under 720, 64 from 720; gutters 16 and 24 (compact below 360 px so 320 px viewports never overflow); no divider. Phones keep the Dashboard link in the office header and the dashboard bottom bar as it was. Sign out stays hidden on `/demo`.
+- **Analytics folded into Scorecards (7 dashboard tabs).** Moved the "Revenue collected" / stretch-goal card (`Edit goal`) into `Scorecards` and removed the `Analytics` tab (and its More-sheet entry and `#i-an` sprite symbol). Overview's revenue KPI falls back to `Scorecards`, and `#analytics` hashes redirect to `#scorecards`.
+- **Shared CSS tokens consolidated** in `src/styles/tokens.css` (`--c-surface`, `--c-tray`, `--c-ink-2`, `--c-muted`, `--c-dk-surface`, `--c-dk-tray`, `--c-dk-ink-2`, `--c-dk-muted`, `--c-dk-accent`) and referenced across `src/style.css`, `src/dashboard/dashboard.css`, and `src/styles/header.css`.
 - **Office at 600 to 1099 px:** panels (menu, search, settings, About, bot list, Latest) stay inside the gutters; the state chips are one non-wrapping 52 px row that scrolls, with a 24 px fade only on the side that has hidden chips, "Clear filter" first, the pressed chip scrolled into view (instant under reduced motion) and a polite "Showing No update, 4 bots" line.
-- **Floor lettering follows the room lighting:** its own unlit layer, dark ink by day and light ink after hours (one extra draw call).
+- **Floor lettering follows the room lighting:** its own unlit layer (`labelAtlas`), dark ink (`#1F1B18`) by day and light ink (`#EFE7DA`) after hours (one extra draw call), rendered at weight `700` (using preloaded `satoshi-700.woff2`) with tighter tracking on narrow rugs (`OPERATIONS`, etc.) for stronger contrast margin.
 - **Needs you rows under 720 px:** the name on its own line (2 lines at most, no ellipsis), then what, status and date; Log is 44x44 on the right. 720 and up keep one 64 px row.
+- **Accessibility:** wrapped the office scene and overlays in a `<main class="stage">` landmark in `index.html` (eliminating the pre-existing axe `region` violation) while keeping `<h1 id="site-name" class="sr-only">Domain Expansion</h1>` unchanged.
+- **Phone 4x-CPU startup budget:** compacted `labelAtlas` packing in `src/scene/textures.ts` and trimmed redundant mid-build `pause()` yields in `src/scene/world.ts`.
+
+### Verification (offline local build)
+- `npm run typecheck`, `npm run test:unit`, `npm run test:contrast`, `npm run build`, `npm run test:bundle`: all pass.
+- Bundles: office first load `79.92 kB` gzip + three.js `140.64 kB` (budget `95 kB`); dashboard load `32.83 kB` gzip (budget `40 kB`, margin `7.17 kB`); `dashboard.html` `4,597 B` gzip (cap `5,500 B`, margin `903 B`).
+- Perf budget (`npm run test:budget`): **63 draws** (`< 100`), worst 4x-CPU phone load **2,110 ms** (`<= 3,000 ms`; office `2,101 / 2,110 / 1,977 ms`, demo `1,889 / 1,812 / 1,956 ms`).
+- API suites (fresh local `wrangler dev`): `test-local-api.mjs` 20/20, `test-dashboard-api.mjs` 38/38, `test-board-api.mjs` 15/15.
+- Playwright suites: `shots-2.0.mjs` 96/96, `shots-2.1.mjs` 297/297, `shots-2.2.mjs` 729/729, `shots-2.3.mjs` + `shots-2.3-header.mjs` all passed, plus 320 px fit and landmark/CSP checks.
 
 ## 2.2.2, Nov 29, 2026 (live)
 
