@@ -186,7 +186,8 @@ t('main.ts runs every snapshot through withoutLeads', () => {
   // 1.8.0: the first poll reuses boot.ts's early request, then falls back to fetchState
   assert.match(src, /return p \?\? fetchState\(\);/);
   const boot = readFileSync(new URL('../src/boot.ts', import.meta.url), 'utf8');
-  assert.match(boot, /ACTIVE_TEAM\.map/, 'the early summary counts only the active team');
+  assert.match(boot, /__voFirstState = fetchState\(\)/, 'boot starts the first request early');
+  assert.doesNotMatch(boot, /getElementById\('summary'\)/, '2.3 (spec 1.12): no summary line');
   assert.match(boot, /void import\('\.\/main'\)/, 'boot lazy-loads the scene');
 });
 console.log(`\n${n - fails}/${n} passed`);

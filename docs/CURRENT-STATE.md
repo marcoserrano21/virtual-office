@@ -2,14 +2,14 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Nov 29, 2026, 12:20 AM ET.
+Updated Dec 8, 2026.
 
 ## Live vs candidate
 
 | | Version | Where | Status |
 |---|---|---|---|
 | **Production (live)** | **2.2.2** | master `f503f37` (merge of PR #17), Cloudflare version `da3b4648-276b-4e87-8332-c80b8d138dcc` | Deployed Nov 29, 2026, 1:22 PM ET. Previous version `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). |
-| Candidate | none | | |
+| **Ready to deploy** | **2.3.0** | master (merge of PR #19 / `feat/office-redesign-2.3`), not yet deployed to Cloudflare | Shared header with brand link to `/`, Analytics folded into Scorecards (7 tabs, `#analytics` redirect), shared CSS tokens, 700-weight floor labels, `<main>` landmark, POST-only `/logout`, streamed `413` caps, strict `style-src 'self'` CSP, `410` `/api/vitals`, 63 draws / 2,110 ms worst 4x-CPU phone load. See the 2.3.0 entry in CHANGELOG. |
 
 Marco approved merging and deploying 2.2.2 on Nov 29, 2026, 1:21 PM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.2. Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.2 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. `/demo` has no dashboard tabs, so the arrow-key focus fix was checked offline only (shots-2.2 on a local build, 784/784).
 
@@ -61,8 +61,8 @@ See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [dec
 
 ### Requests
 - Every request goes through the Worker first (`run_worker_first = true`), so the JS, CSS and textures are not reachable without a session.
-- **Public:** `/login`, `/logout`, `/fonts/*` (the login page needs them), the brand mark and favicons (`/brand/*`, `/favicon.*`, `/apple-touch-icon.png`, 1.8.0), `/demo/`, and the bot endpoints, which check the bearer token instead.
-- **Needs a session:** everything else. Pages redirect to `/login`; API calls get a 401.
+- **Public:** `/login`, `/fonts/*` (the login page needs them), the brand mark and favicons (`/brand/*`, `/favicon.*`, `/apple-touch-icon.png`, 1.8.0), `/demo/`, and the bot endpoints, which check the bearer token instead.
+- **Needs a session:** everything else. Pages redirect to `/login`; API calls get a 401. `/logout` is POST-only with same-origin check (405 on GET, 403 cross-origin).
 
 ### Endpoints
 | Endpoint | Auth | What it does |
@@ -76,7 +76,9 @@ See "Dashboard 2.0" and "Security" below, the 2.0.0 entry in CHANGELOG, and [dec
 | `GET /dashboard` | Session (1.8.0); 2.0: plus the dashboard step-up | The dashboard page. Not in `/demo`. Without the step-up cookie it redirects to `/dashboard/unlock`. |
 | `GET/POST /dashboard/unlock` | Session (2.0) | The step-up: password again (plus a TOTP or recovery code when TOTP is on). Sets the 8-hour `vo_dash` cookie. Same-origin POST, shares the login lockout. |
 | `POST /dashboard/lock` | Session (2.0) | Clears the dashboard cookie only. Same-origin with an Origin header. |
+| `POST /logout` | Same-origin POST (2.3) | Clears the site and dashboard cookies and redirects to `/login`. 405 (`Allow: POST`) on non-POST; 403 without a matching `Origin` header. |
 | `POST /logout/everywhere` | Session (2.0) | Bumps the session version: every cookie on every device stops working. Same-origin with an Origin header. |
+| `POST /api/vitals` | Session (2.3) | Retired speed beacon endpoint: `401` if unauthenticated, `410 Gone` otherwise. Additive `vitals` table kept for rollback safety. |
 | `GET /api/dashboard/item/<kind>:<id>` | Session + step-up (2.0) | One item's sanitized text `{ key, title, source, text, links, receivedAt }`; 404 `no_body` when none was synced; 400 bad key. `private, no-store`. |
 | `POST /api/dashboard/tap` | Session + step-up (2.1) | Logs one tap `{ key, kind, hours?, week?, amount?, date?, clientId? }`; a repeat `clientId` returns the first tap (`duplicate: true`) only when the item, kind and values match (Snooze: item and kind); any other tap with that id is 409: kinds `sent`, `replied`, `followup`, `done`, `snooze` (3 days, the server sets the date), `hours` (0.25 to 80 in quarter hours, a Monday week up to 8 back), `paid` (whole dollars 1 to 1,000,000, a date from the same day a year earlier to today ET, Feb 29 back to Feb 28). Same-origin with an Origin header, JSON under 2 KB; 403 other origin, 415 not JSON, 400 bad values, 404 not in the snapshot, 429 over 30 a minute (checked first). Returns the tap with the item's title. |
 | `POST /api/dashboard/tap/<id>/undo` | Session + step-up (2.1) | Marks a tap undone (`undone_at`); nothing is deleted. Same checks and the same 30 a minute; 404 unknown id. |
@@ -164,13 +166,13 @@ Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With 
 
 ### Dashboard 2.0 (live since Nov 24, 2026, 5:59 PM ET)
 - **Lock:** the office cookie alone sends `/dashboard` to `/dashboard/unlock`. Type the password (and a code, if TOTP is on) and it stays unlocked for 8 hours on that browser. The ... menu has Lock the dashboard, Sign out on this device, and Log out everywhere.
-- **Tabs:** Overview, Pipeline (kanban), Analytics (charts), Scorecards, Prospects, Communications, Projects, Shelf. Ctrl K / Cmd K or `/` opens search and commands.
+- **Tabs:** 7 tabs in 2.3.0 — Overview, Pipeline (board), Scorecards (includes Revenue collected & Edit goal; `#analytics` redirects here), Prospects, Communications, Projects, Shelf. Ctrl K / Cmd K or `/` opens item search.
 - **Overview:** Needs you first, then the KPI strip (revenue collected vs the stretch goal, prospects in play, waiting on you, open work, and hours only when the scorecard records them), the revenue and pipeline charts, and the weekly funnel (bars are running totals; hatched or `?` means the scorecard says unknown).
 - **Drawer:** every row, kanban card, shelf file and linked KPI opens the item: a side panel from 720 px, a full-height sheet on phones. It shows the facts, then the sanitized text of the file the bot wrote, loaded from `/api/dashboard/item/...` when opened. A draft says it has not been sent unless Marco sent it. No text means "No text was synced for this item", never a made-up body. Links: `/dashboard#prospect:<id>`, `#comm:<id>`, `#project:<id>`, `#scorecard:<week>`, `#file:<id>`.
-- **Charts** (`src/dashboard/charts.ts`): revenue vs the goal, funnel by stage, pipeline by stage, message status mix, scorecard trend (needs two weeks). Hand-written inline SVG, no library. Patterns plus color, values as text, a "Show the numbers" table for each, unknown drawn as a hatched gap labelled Unknown.
-- **Revenue goal:** defaults to $5,000 by Jun 30, 2027. Edit goal (overview, revenue chart, palette) after the step-up; stored in the Durable Object with a change log. Every place it appears reads the stored goal and says "stretch target, not a forecast". Revenue itself only ever comes from what a scorecard says was collected.
-- **Shelf:** read-only cards for `/workspace/strategy/*.md` and the briefs, grouped (Pitch and pricing, Proposals and scope, Payments, Scorecards, Prospect briefs, Other), each opening in the drawer. Notes and a checklist saved in this browser only (`localStorage` key `dash-notes-v1`), never synced or sent.
-- **Weight:** the dashboard bundle is about 30.8 kB gzip in 2.1 (23 kB in 2.0) (budget 40 kB) and never loads three.js; the office bundle has no dashboard code (`npm run test:bundle`).
+- **Charts** (`src/dashboard/charts.ts`): removed in 2.3.0 (replaced by compact revenue/funnel meters and plain tables in Overview and Scorecards).
+- **Revenue goal:** defaults to $5,000 by Jun 30, 2027. Edit goal (overview, scorecards) after the step-up; stored in the Durable Object with a change log. Every place it appears reads the stored goal and says "stretch target, not a forecast". Revenue itself only ever comes from what a scorecard says was collected.
+- **Shelf:** read-only cards for `/workspace/strategy/*.md` and the briefs, grouped (Pitch and pricing, Proposals and scope, Payments, Scorecards, Prospect briefs, Other), each opening in the drawer.
+- **Weight:** the dashboard bundle is 32.83 kB gzip in 2.3.0 (`dashboard.html` 4,597 B gzip, cap 5,500 B; budget 40 kB) and never loads three.js; the office first load is 79.92 kB gzip + three.js 140.64 kB (budget 95 kB) and has no dashboard code (`npm run test:bundle`).
 
 ### Dashboard 2.1 (live since Nov 25, 2026, 2:23 PM ET)
 - **Log.** Messages and prospects offer Sent, Replied, Follow-up needed. Proposals offer Sent, Replied, Paid. Other projects offer Hours and Paid. A bottom sheet on phones, a centered dialog from 720 px; 52 px tap buttons. The row then shows one status chip (the winner) with a visible "logged by you", and "File: ..." when the file says something else. The page says "Follow-up needed" everywhere; files keep "Follow-up required".
@@ -229,7 +231,7 @@ node scripts/sync-dashboard.mjs --post --remote # production: needs Marco's OK t
 - Three secrets, set with `wrangler secret put`, never in a file in this repo: `SITE_PASSWORD`, `SESSION_SECRET`, `STATUS_TOKEN`. Local dev uses throwaway values in the gitignored `.dev.vars`. On the box, `OFFICE_URL` and `OFFICE_STATUS_TOKEN` live in `~/.config/virtual-office/env` (chmod 600). A missing secret makes the Worker answer 503 rather than run open.
 - Login: constant-time compare, same-origin POST only, 10 failures per IP in 15 min locks that IP for the window, HMAC-signed HttpOnly SameSite=Lax cookie (Secure on https) for 7 days, nonce for the login page's inline script.
 - Bot endpoints: bearer token, constant-time compare, active ids only, validation before the rate limit is counted. Limits are kept in the Durable Object so they hold across Worker instances; there is no office-wide cap.
-- Headers: strict CSP (self only), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` (not `no-referrer`, which made Chrome send `Origin: null` and broke the login check), locked-down `Permissions-Policy`, HSTS.
+- Headers: strict CSP (`style-src 'self'` with no `'unsafe-inline'` in 2.3.0), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` (not `no-referrer`, which made Chrome send `Origin: null` and broke the login check), locked-down `Permissions-Policy`, HSTS. Streamed body size enforcement (`readTextCapped`) returns `413` on oversize payloads (including chunked requests without `Content-Length`) before buffering.
 - **2.0 session version.** Every cookie carries the session version from the Durable Object. Pages and API calls read the current version on every request; only hashed static files (code, no data) may use a copy up to 30 s old. "Log out everywhere" bumps it. Cookies from 1.x carry none and keep working until the first revoke.
 - **2.0 dashboard step-up.** A second HMAC cookie, `vo_dash`, 8 hours, scoped by a `dash` prefix so a site cookie never passes as a dashboard cookie or the reverse. Needed for `/dashboard` and every `/api/dashboard*` read or write.
 - **2.0 optional TOTP (off).** Enroll with `node scripts/totp-setup.mjs` in a private terminal (prints a secret, its otpauth link and 10 recovery codes once; `--put` pipes `TOTP_SECRET` and `TOTP_RECOVERY` straight into `wrangler secret put`, which needs Marco's OK and `CLOUDFLARE_API_TOKEN`). Then the unlock page asks for a 6-digit code or a recovery code. Codes can't be replayed; each recovery code works once. If the authenticator is lost: a recovery code, or remove the `TOTP_SECRET` secret to fall back to password only.
@@ -284,7 +286,7 @@ Two hard rules for the office on a phone: **loads in 3 s or less** and **under 1
 - `npm run test:budget` (`scripts/budget.mjs`) fails when either breaks: draws sampled in nine phone views, and three office plus three demo loads with the CPU slowed 4x, every run at or under 3,000 ms. It is a proxy (headless Chrome, SwiftShader, 390 x 844 at 3x), not a phone.
 - Quality tiers (`src/perf.ts`): a phone with 4 cores or fewer, or 4 GB or less, starts on **low** (1.0 pixel ratio while moving, no antialiasing, 30 fps cap, no ambient loops, 512 px art). High and medium use 1.5 and 1.25 while moving; all tiers sharpen up to 3x the screen while still. The frame monitor steps down a tier if busy frames average under about 30 fps. `?tier=low` forces it.
 - How to stay inside it: merge new furniture into the shared meshes, put bots in the instanced meshes, put art on the one art atlas, and run the budget before and after anything that needs its own draw call.
-- Latest numbers: 1.7.4 offline local run, 66 draws, office loads 2,373 / 2,395 / 2,372 ms (CHANGELOG). 1.8.0 numbers are in the 1.8.0 changelog entry. 2.0.0 branch, Nov 22, 2026 (local, shared box): 62 to 66 draws; office loads 2,659 to 2,893 ms over five runs; one run failed on a 3,214 ms demo load right after a browser suite, and 1.8.1 failed one run at 3,065 ms the same morning, so the proxy's margin is thin on this box. The office code is unchanged in 2.0.
+- Latest numbers: 2.3.0 offline local run, **63 draws**, office loads `2,101 / 2,110 / 1,977 ms`, demo loads `1,889 / 1,812 / 1,956 ms` (worst `2,110 ms <= 3,000 ms`). Earlier: 1.7.4 offline local run, 66 draws, office loads 2,373 / 2,395 / 2,372 ms (CHANGELOG).
 
 ## Run it locally
 ```sh

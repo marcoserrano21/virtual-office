@@ -3,7 +3,6 @@
 // text, file text or number can become markup (no stored XSS). node tests them.
 import { BOARDS, columnOf, nameOf, statusOf, type Board, type BoardKind, type CardState } from '../board';
 import { CONFIDENCE, PROSPECT_STATUSES, type DashboardResponse, type Prospect, type Project, type SyncItem } from '../dashboard-model';
-import { VITALS_LIMITS, type Vital } from '../vitals';
 import { isStale, GUARD_KINDS } from '../sync-guard';
 import { badge, countBy, esc, filterChips, fmtDay, fmtMoney, fmtTime, itemHref, visible, PROJECT_TONE, PROSPECT_TONE, type Tone } from './view';
 import { logButton, statusBadge } from './taps-view';
@@ -45,12 +44,11 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
   const body = rows.length
     ? `<div class="board" data-kind="${kind}">${cols.map((c, i) => {
       const cards = inCol(c.id);
-      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h3 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h3><p class="kcol-hint">${esc(c.hint)}</p>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
+      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${cards.length}</span></h2>${cards.length ? `<ul class="kcards">${cards.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : '<p class="kempty">None yet</p>'}</section>`;
     }).join('')}</div>`
     : `<div class="card empty"><p class="empty-title">Nothing in the pipeline yet. Briefs show up after the next sync.</p></div>`;
   const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
-  return `<div class="stack board-wrap"><div class="toolbar">${sw}</div>${stages}${body}
-<p class="note">Drag a card or use its menu. Moves and edits can be undone; delete can't. The bots update the brief files.</p>${gone.length ? `<p class="note">Deleted here, still in the files: ${gone.map((d) => esc(d.title)).join(', ')}.</p>` : ''}</div>`;
+  return `<div class="stack board-wrap"><div class="toolbar">${sw}</div>${stages}${body}${gone.length ? `<p class="note">Deleted here, still in the files: ${gone.map((d) => esc(d.title)).join(', ')}.</p>` : ''}</div>`;
 }
 
 /** The drawer's board block: flags, the conflict compare, and Move, Edit, Delete. */
@@ -74,13 +72,13 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
   const head = `<div class="psearch"><label class="field search"><span>Search</span><input id="q" type="search" value="${esc(query)}" placeholder="Name, area or note" autocomplete="off" /></label>${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div>`;
   const pcard = (p: Prospect) => {
     const key = `prospect:${p.id}`;
-    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${statusBadge(p.status, tone(p.status), p.logged, p.fileStatus)}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? 'Not recorded')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? 'Not recorded')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></li>`;
+    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${p.logged ? statusBadge(p.status, tone(p.status), p.logged, p.fileStatus) : ''}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? 'Not recorded')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? 'Not recorded')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></li>`;
   };
   const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length
-    ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span>Status</span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h3 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h3><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
+    ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span></span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h2 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h2><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
     : all.length ? `<div class="card empty"><p class="empty-title">No prospects match</p><button type="button" class="btn" data-pstatus="" data-clear>Clear filters</button></div>` : `<div class="card empty"><p class="empty-title">No prospects synced yet</p></div>`;
-  return `<div class="stack">${head}<p class="count" aria-live="polite">${rows.length} of ${all.length} prospects · sorted by confidence, then newest</p>${list}</div>`;
+  return `<div class="stack">${head}<p class="count" aria-live="polite">${rows.length} of ${all.length} prospects</p>${list}</div>`;
 }
 
 // ---------- sync items in Needs you, and the stale line ----------
@@ -103,18 +101,3 @@ export function staleNote(res: DashboardResponse): string {
   return isStale(last, res.now) ? ` · No sync check since ${fmtTime(last!)}. The daily sync may have missed a run.` : '';
 }
 
-// ---------- speed on your devices ----------
-const ms = (v: number | null) => (v === null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
-const L = VITALS_LIMITS;
-type Met = [string, 'load' | 'lcp' | 'inp' | 'cls' | 'draws', (v: number | null) => string];
-const MET: Met[] = [['Load', 'load', ms], ['LCP', 'lcp', ms], ['INP', 'inp', ms], ['CLS', 'cls', (v) => v?.toFixed(3) ?? '—'], ['Draws', 'draws', (v) => String(v ?? '—')]];
-const isOver = (r: Vital, k: Met[1]) => r[k] !== null && r[k]! > (k === 'draws' ? L.draws - 1 : L[k]);
-/** One small table per page, newest first, with "over" next to anything past its budget:
- * labeled stacked rows on phones (table.rows), a table from 720 px. */
-export function vitalsHtml(v: Record<string, Vital[]> = {}): string {
-  const one = (page: string, label: string) => {
-    const rows = v[page] ?? [], cs = page === 'office' ? MET : MET.slice(0, 4), r0 = rows[0];
-    return `<section class="card card-pad"><h3>${label}</h3>${r0 ? `<table class="rows"><thead><tr><th>When</th>${cs.map((c) => `<th class="num">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td data-label="When">${esc(fmtTime(r.at))}</td>${cs.map(([l, k, f]) => `<td class="num" data-label="${l}"><span class="v">${f(r[k])}${isOver(r, k) ? ' <span class="over">over</span>' : ''}</span></td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="note">No loads recorded yet.</p>'}</section>`;
-  };
-  return `<section class="section" aria-labelledby="vit-h"><div class="section-head"><h2 id="vit-h">Speed on your devices</h2><span class="aside">Real device, a trend, not a score. Last 10 loads.</span></div><div class="stack">${one('office', 'Office')}${one('dashboard', 'Dashboard')}</div></section>`;
-}

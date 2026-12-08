@@ -24,6 +24,18 @@ function botCount(): Plugin {
   return { name: 'bot-count', transformIndexHtml: (html) => html.replaceAll('%BOT_COUNT%', String(n)) };
 }
 
+/** 2.3 Phase 3: the shared header's markup (src/site-head.html) goes into both pages at build time. */
+function siteHead(): Plugin {
+  const tpl = readFileSync(new URL('./src/site-head.html', import.meta.url), 'utf8');
+  const cur = ' aria-current="page"';
+  return {
+    name: 'site-head',
+    transformIndexHtml: (html) => html
+      .replace('<!--SITE_HEAD:office-->', tpl.replace('%OFFICE%', cur).replace('%DASH%', ''))
+      .replace('<!--SITE_HEAD:dashboard-->', tpl.replace('%OFFICE%', '').replace('%DASH%', cur)),
+  };
+}
+
 /**
  * 1.8.0: index.html loads a small boot script that imports the scene (main.ts and three.js)
  * dynamically. Preload those chunks from the HTML so they download in parallel with boot,
@@ -64,7 +76,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     publicDir: demo ? false : 'public',
-    plugins: demo ? [sampleIds(), botCount(), preloadScene()] : [botCount(), preloadScene()],
+    plugins: demo ? [sampleIds(), botCount(), siteHead(), preloadScene()] : [botCount(), siteHead(), preloadScene()],
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
       // Written only by `npm run deploy`. Local builds show "Not deployed yet".

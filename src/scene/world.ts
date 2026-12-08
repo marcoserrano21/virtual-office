@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { P, mat, glow, box, cyl, at } from './materials';
-import { woodFloor, rugAtlas, plasterTexture, fabricTexture, artAtlas, motifKey, MOTIFS, rng, UsageBoard, RUG_PPU, CPU_2D, type RugItem } from './textures';
+import { woodFloor, rugAtlas, labelAtlas, plasterTexture, fabricTexture, artAtlas, motifKey, MOTIFS, rng, UsageBoard, RUG_PPU, CPU_2D, type RugItem } from './textures';
 import { TEAM } from '../team';
 import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
@@ -31,6 +31,8 @@ export interface World {
   cutaway(cam: THREE.Vector3, now: number, instant: boolean): boolean;
   /** Which cut groups are down right now, for tests. */
   cutState(): Record<string, number>;
+  /** After-hours lighting: the floor lettering turns light ink (day: dark ink). */
+  setFloorLabels(night: boolean): void;
 }
 
 // ---------- small helpers ----------
@@ -556,7 +558,11 @@ function planter(len: number, seed: number) {
   return g;
 }
 
+/** 2.3 (spec 1.17): the floor lettering ink follows the room lighting. Rendered unlit, so these are the colors you see. */
+const LABEL_DAY = '#1f1b18', LABEL_NIGHT = '#efe7da';
+
 export async function buildWorld(): Promise<World> {
+  let labelMat: THREE.MeshBasicMaterial;
   const root = new THREE.Group();
   const feet: Footprint[] = [];
   const pools: Pool[] = [];
@@ -601,6 +607,23 @@ export async function buildWorld(): Promise<World> {
       if (it.zone) rug.position.set((it.zone.rect.x0 + it.zone.rect.x1) / 2, 0.006, (it.zone.rect.z0 + it.zone.rect.z1) / 2);
       else rug.position.set(NOOK.x, 0.009, NOOK.z);
       root.add(rug);
+    });
+  }
+  // 2.3 (spec 1.17): the floor lettering is a separate unlit layer, tinted by the room lighting (see labelAtlas)
+  {
+    const labeled = ZONES.filter((zn) => zn.label);
+    const la = labelAtlas(labeled);
+    labelMat = new THREE.MeshBasicMaterial({ map: la.texture, transparent: true, depthWrite: false, toneMapped: false, color: LABEL_DAY });
+    labeled.forEach((zn, i) => {
+      const geo = new THREE.PlaneGeometry(zn.rect.x1 - zn.rect.x0 - 0.3, zn.band);
+      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      const q = la.uv[i];
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, q.u0 + uv.getX(k) * (q.u1 - q.u0), q.v0 + uv.getY(k) * (q.v1 - q.v0));
+      const m = new THREE.Mesh(geo, labelMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set((zn.rect.x0 + zn.rect.x1) / 2, 0.011, zn.rect.z1 - zn.band / 2);
+      m.renderOrder = 1;
+      root.add(m);
     });
   }
   await pause();
@@ -683,7 +706,6 @@ export async function buildWorld(): Promise<World> {
       suite.add(at(wall, x, 0, FLOOR.z0 + len / 2));
     }
   }
-  await pause();
 
   // Marco's office
   const wallZ = FLOOR.z0 + 0.02;
@@ -735,7 +757,6 @@ export async function buildWorld(): Promise<World> {
     if (ci % 4 === 2) root.add(at(books(ci, 2), seat.pos.x + 0.4, DESK_H, seat.pos.z + 0.72, 0.3));
     ci++;
   }
-  await pause();
 
   // ---- C-suite offices (1.5.0): one personality per office, see git show f9209e6:docs/DESIGN.md "Offices" ----
   // Every prop is plain Lambert geometry, so it bakes into the existing draw calls. Props stay
@@ -927,7 +948,6 @@ export async function buildWorld(): Promise<World> {
     pools.push({ x: K.cx - 0.6, z: OFFICE_DESK_Z, r: 1.1, a: 0.14 });
     root.add(at(books(171, 3), K.cx + 0.25, DESK_H, OFFICE_DESK_Z - 0.2, 0.25));
   }
-  await pause();
 
   // ---- open-floor pods: decor in the back area between chair lanes ----
   const LED_COLS = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => new THREE.Color(c));
@@ -949,7 +969,6 @@ export async function buildWorld(): Promise<World> {
   for (const [i, x] of [-5.4, -2.2, 2.6].entries()) put(planter(4.6, 140 + i), x, -2.4, 0, 'planter');
   leftWall.add(at(frameArt(0.62, 0.82, motifFor('Marketing')), FLOOR.x0 + 0.02, 1.55, -3.35, Math.PI / 2));
   leftWall.add(at(acoustic(P.sage), FLOOR.x0 + 0.03, 1.5, -4.4, Math.PI / 2));
-  await pause();
 
   // ---- lounge ----
   const sofaColors = [P.oat, P.sage, P.linen, P.clay];
@@ -1046,7 +1065,6 @@ export async function buildWorld(): Promise<World> {
     });
     pools.push({ x: TVS[0].x, z: TVS[0].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' }, { x: TVS[1].x, z: TVS[1].z + 0.5, r: 1.0, a: 0.06, color: '205,215,225' });
   }
-  await pause();
 
   // ---- research wall (Scoop Station) ----
   const research = new ResearchWall();
@@ -1130,7 +1148,6 @@ export async function buildWorld(): Promise<World> {
     put(tallPlant(81, P.stoneware, 1.6), 13.45, 8.2, 0, 'plant');
     put(snakePlant(83, P.stoneware), 17.45, 7.1, 0, 'plant');
   }
-  await pause();
 
   // ---- main door and lobby (1.5.0) ----
   // A small stone lobby on the +z side, in front of the Scoop Station: glass double doors with
@@ -1363,5 +1380,5 @@ export async function buildWorld(): Promise<World> {
   }
   const cutState = () => Object.fromEntries(cuts.map((c) => [c.name, +c.s.toFixed(2)]));
 
-  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + cutDraws + 2, lightMats: { sky, shade: SHADE_MAT }, cutaway, cutState };
+  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + cutDraws + 2, lightMats: { sky, shade: SHADE_MAT }, cutaway, cutState, setFloorLabels: (night) => labelMat.color.set(night ? LABEL_NIGHT : LABEL_DAY) };
 }

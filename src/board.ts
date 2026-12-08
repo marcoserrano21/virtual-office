@@ -9,19 +9,19 @@
 import { CONFIDENCE, PROJECT_STAGES, PROSPECT_STATUSES, cleanText, type DashboardSnapshot, type Prospect, type Project, type Result } from './dashboard-model';
 import { CLIENT_ID } from './dashboard-taps';
 
-export interface Column { id: string; label: string; hint: string; statuses: readonly string[]; drop: readonly string[] }
+export interface Column { id: string; label: string; statuses: readonly string[]; drop: readonly string[] }
 /** Frieren's 4-column stage map (Nov 28, 10:15 PM) and the Projects tab. The files keep all 7 statuses. */
 export const BOARDS: Record<'prospect' | 'project', readonly Column[]> = {
   prospect: [
-    { id: 'review', label: 'To review', hint: 'New or being checked', statuses: ['New', 'In review'], drop: ['In review'] },
-    { id: 'recommended', label: 'Recommended', hint: 'Worth a look', statuses: ['Recommended'], drop: ['Recommended'] },
-    { id: 'reaching', label: 'Reaching out', hint: 'Drafted or contacted', statuses: ['Outreach drafted', 'Contacted'], drop: ['Contacted'] },
-    { id: 'closed', label: 'Closed', hint: 'Not a fit or dropped', statuses: ['Not a fit', 'Dropped'], drop: ['Not a fit', 'Dropped'] },
+    { id: 'review', label: 'To review', statuses: ['New', 'In review'], drop: ['In review'] },
+    { id: 'recommended', label: 'Recommended', statuses: ['Recommended'], drop: ['Recommended'] },
+    { id: 'reaching', label: 'Reaching out', statuses: ['Outreach drafted', 'Contacted'], drop: ['Contacted'] },
+    { id: 'closed', label: 'Closed', statuses: ['Not a fit', 'Dropped'], drop: ['Not a fit', 'Dropped'] },
   ],
   project: [
-    { id: 'proposal', label: 'Proposal', hint: 'Scoping to sent', statuses: ['Scoping', 'Proposal', 'Proposal sent'], drop: ['Proposal'] },
-    { id: 'active', label: 'Active', hint: 'Paused shows as a chip', statuses: ['Active', 'Paused'], drop: ['Active'] },
-    { id: 'done', label: 'Done', hint: 'Delivered or closed', statuses: ['Delivered', 'Closed'], drop: ['Delivered', 'Closed'] },
+    { id: 'proposal', label: 'Proposal', statuses: ['Scoping', 'Proposal', 'Proposal sent'], drop: ['Proposal'] },
+    { id: 'active', label: 'Active', statuses: ['Active', 'Paused'], drop: ['Active'] },
+    { id: 'done', label: 'Done', statuses: ['Delivered', 'Closed'], drop: ['Delivered', 'Closed'] },
   ],
 };
 export type BoardKind = keyof typeof BOARDS;

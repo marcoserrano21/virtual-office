@@ -45,8 +45,8 @@
       },
       "hours": {
         "used": 8,
-        "planned": 10,
-        "max": 15
+        "planned": 24,
+        "max": 30
       },
       "blocker": "Example: waiting on a reply from a sample client",
       "next": "Example: prepare a discovery agenda",
@@ -94,8 +94,8 @@
       },
       "hours": {
         "used": 9,
-        "planned": 10,
-        "max": 15
+        "planned": 24,
+        "max": 30
       },
       "blocker": null,
       "next": "Example: follow up with two sample prospects",
@@ -143,8 +143,8 @@
       },
       "hours": {
         "used": 6,
-        "planned": 10,
-        "max": 15
+        "planned": 24,
+        "max": 30
       },
       "blocker": "Example: no phone numbers on two sample sites",
       "next": null,

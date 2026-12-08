@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#f7f6f3" />
-  <title>Dashboard · Domain Expansion</title>
+  <title>Dashboard · Serrano Signal</title>
   <link rel="preload" href="/fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/satoshi-700.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -17,21 +17,14 @@
 <body>
   <a class="skip" href="#panel">Skip to the dashboard</a>
   <header class="top">
-    <div class="wrap head-row">
-      <div class="brand">
-        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
-        <div class="brand-text">
-          <p class="wordmark">Serrano Signal</p>
-          <h1>Dashboard</h1>
-        </div>
-      </div>
-      <div class="actions">
-        <button id="open-palette" class="btn" type="button" aria-label="Search and commands" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd lbl" aria-hidden="true">Ctrl K</kbd></button>
-        <button id="refresh" class="btn" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
-        <a class="btn" href="/" aria-label="Office"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span class="lbl">Office</span></a>
+    <div class="site-head">
+      <!--SITE_HEAD:dashboard-->
+      <div class="hd-actions">
+        <button id="open-palette" class="hd-btn hd-search" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
         <details class="menu" id="menu">
-          <summary class="btn" aria-label="Display and account"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
+          <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
           <div class="menu-pop">
+            <button id="refresh" type="button" class="menu-act">Refresh now</button>
             <p class="label" id="theme-l">Theme</p>
             <div class="seg" role="group" aria-labelledby="theme-l">
               <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
@@ -40,7 +33,7 @@
             </div>
             <p class="label">Account</p>
             <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
-            <a class="menu-act" href="/logout">Sign out on this device</a>
+            <form method="post" action="/logout"><button type="submit" class="menu-act">Sign out on this device</button></form>
             <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
             <p class="menu-note">Unlocks last 8 hours. Log out everywhere signs out every phone and computer at once.</p>
           </div>
@@ -48,6 +41,7 @@
       </div>
     </div>
     <div class="wrap">
+      <h1 class="sr-only">Dashboard</h1>
       <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
       <p id="announce" class="sr-only" aria-live="polite"></p>
     </div>
@@ -57,7 +51,6 @@
       <div id="tabs" class="tabs" role="tablist">
         <a role="tab" id="tab-overview" data-tab="overview" href="#overview" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg>Overview<span class="tab-n"></span></a>
         <a role="tab" id="tab-pipeline" data-tab="pipeline" href="#pipeline" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg>Pipeline<span class="tab-n"></span></a>
-        <a role="tab" id="tab-analytics" data-tab="analytics" href="#analytics" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-an"/></svg>Analytics<span class="tab-n"></span></a>
         <a role="tab" id="tab-scorecards" data-tab="scorecards" href="#scorecards" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
         <a role="tab" id="tab-prospects" data-tab="prospects" href="#prospects" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pr"/></svg>Prospects<span class="tab-n"></span></a>
         <a role="tab" id="tab-communications" data-tab="communications" href="#communications" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg>Communications<span class="tab-n"></span></a>
@@ -186,7 +179,6 @@
         <button type="button" class="btn icon" data-close aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </header>
       <div class="tap-grid">
-        <a class="btn" data-close data-tab="analytics" href="#analytics"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-an"/></svg>Analytics<span class="tab-n"></span></a>
         <a class="btn" data-close data-tab="scorecards" href="#scorecards"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
         <a class="btn" data-close data-tab="projects" href="#projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pj"/></svg>Projects<span class="tab-n"></span></a>
         <a class="btn" data-close data-tab="shelf" href="#shelf"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sh"/></svg>Shelf<span class="tab-n"></span></a>
@@ -197,13 +189,12 @@
   <!-- 2.1: what was just logged, with Undo for 10 seconds -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" class="btn btn-sm">Undo</button></div>
 
-  <!-- 2.0: chart patterns, so series differ by shape as well as colour -->
+  <!-- icons -->
   <svg width="0" height="0" class="sr-only" aria-hidden="true" focusable="false">
     <defs>
       <!-- 2.2: tab and button icons, simplified from Lucide (ISC); stroke and colour come from .ic -->
       <symbol id="i-ov" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
       <symbol id="i-pi" viewBox="0 0 24 24"><path d="M5 4v10M12 4v16M19 4v7"/></symbol>
-      <symbol id="i-an" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-4 3 3 5-6"/></symbol>
       <symbol id="i-sc" viewBox="0 0 24 24"><path d="M8 4h8v3H8zM8 5H6v15h12V5h-2M9 13l2 2 4-4"/></symbol>
       <symbol id="i-pr" viewBox="0 0 24 24"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></symbol>
       <symbol id="i-co" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
@@ -212,12 +203,6 @@
       <symbol id="i-del" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
       <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
-      <pattern id="pat-a" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-a" width="6" height="6"/></pattern>
-      <pattern id="pat-b" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="p-b-bg" width="6" height="6"/><rect class="p-b" width="3" height="6"/></pattern>
-      <pattern id="pat-c" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-c-bg" width="6" height="6"/><circle class="p-c" cx="3" cy="3" r="1.6"/></pattern>
-      <pattern id="pat-d" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-d-bg" width="6" height="6"/><rect class="p-d" width="6" height="2"/></pattern>
-      <pattern id="pat-e" width="6" height="6" patternUnits="userSpaceOnUse"><rect class="p-e-bg" width="6" height="6"/><rect class="p-e" width="2" height="6"/></pattern>
-      <pattern id="pat-unknown" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="p-u-bg" width="8" height="8"/><rect class="p-u" width="1.5" height="8"/></pattern>
     </defs>
   </svg>
   <script type="module" src="/src/dashboard/main.ts"></script>

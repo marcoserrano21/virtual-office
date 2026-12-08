@@ -111,7 +111,7 @@ t('a whole fixture folder becomes a valid snapshot with the right statuses', () 
   assert.deepEqual(s.projects.map((x) => [x.title, x.stage, x.value, x.test]), [['Order Form', 'Proposal sent', null, true]]);
   assert.equal(s.scorecards[0].week, '2030-01-07');
   assert.deepEqual(s.scorecards[0].funnel.proposals, { week: 0, total: null });
-  assert.deepEqual(s.scorecards[0].hours, { used: 6, planned: 10, max: 15 });
+  assert.deepEqual(s.scorecards[0].hours, { used: 6, planned: 24, max: 30 });
 });
 t('nothing sensitive survives the parse and clean (no emails, phones or links)', () => {
   const r = parseSnapshot(snapshotFrom(fixtureDir, `${fixtureDir}/scorecards`, 1));
@@ -174,10 +174,12 @@ t('every message status has one badge tone and keeps its words', () => {
 });
 t('overview shows the counts, the needs list and the revenue meter from the scorecard', () => {
   const html = overview(ex, st);
-  // Needs you comes first, with its tally, before the numbers at a glance
+  // Needs you comes first, before this week's numbers. 2.3: no tally row; each row carries its own status.
   assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'Needs you is the first section');
-  assert.match(html, /1 awaiting your approval</);
-  assert.match(html, /1 follow-up needed</);
+  assert.doesNotMatch(html, /class="tally"/);
+  assert.match(html, /Needs your approval/); // 2.3 (spec 2.5): second person on screen
+  assert.doesNotMatch(html.replace(/<[^>]+>/g, ' '), /Marco/);
+  assert.match(html, />Follow-up needed</);
   assert.doesNotMatch(html, /Follow-up required/, "2.1: the page says Follow-up needed, the file term stays in the data only");
   assert.match(html, /Example River Florist/);
   assert.match(html, /role="meter"/);

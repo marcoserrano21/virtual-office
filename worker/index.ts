@@ -1,8 +1,7 @@
 import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, TEAM, type BotState } from '../src/team';
 import { parseWith, formatWith, withStateError } from '../src/with';
-import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, vitalsRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
+import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
-import { parseVitals, VITALS_MAX_BYTES } from '../src/vitals';
 import { countsKey, countsOf, parseCounts, snapshotHash, tripText } from '../src/sync-guard';
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
@@ -16,6 +15,7 @@ import { safeNext } from './safe-next';
 export { OfficeState } from './office-state';
 
 const MAX_BODY = 2048;
+const MAX_FORM_BODY = 4096;
 
 const BASE_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -30,7 +30,7 @@ const PUBLIC_ICONS = new Set(['/favicon.svg', '/favicon.ico', '/favicon-32x32.pn
 const APP_CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
+  "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
   "connect-src 'self'",
@@ -92,16 +92,47 @@ function toMs(v: unknown): number | null {
   return null;
 }
 
-async function readJson(req: Request, max = MAX_BODY): Promise<Record<string, unknown> | null> {
+type ReadTextResult = { ok: true; text: string } | { ok: false; tooLarge: true };
+
+/** Stream-read a request body with a strict byte cap without buffering oversized payloads. */
+async function readTextCapped(req: Request, max: number): Promise<ReadTextResult> {
   const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > max) return null;
-  const text = await req.text();
-  if (new TextEncoder().encode(text).length > max) return null;
+  if (Number.isFinite(len) && len > max) return { ok: false, tooLarge: true };
+  if (!req.body) return { ok: true, text: '' };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let over = false;
   try {
-    const v = JSON.parse(text);
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > max) {
+        if (!over) { over = true; chunks.length = 0; }
+        continue;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (over) return { ok: false, tooLarge: true };
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return { ok: true, text: new TextDecoder().decode(out) };
+}
+
+async function readJson(req: Request, max = MAX_BODY): Promise<Response | Record<string, unknown>> {
+  const raw = await readTextCapped(req, max);
+  if (!raw.ok) return json({ error: `body must be under ${max} bytes` }, 413);
+  try {
+    const v = JSON.parse(raw.text);
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : json({ error: `body must be a JSON object under ${max} bytes` }, 400);
   } catch {
-    return null;
+    return json({ error: `body must be a JSON object under ${max} bytes` }, 400);
   }
 }
 
@@ -163,9 +194,11 @@ async function handleLogin(req: Request, env: Env, url: URL): Promise<Response> 
   const now = Date.now();
   const stub = office(env);
   if (!(await stub.loginAllowed(ip, now))) return renderLogin(429, { error: 'Too many tries. Give it 15 minutes.' });
-  const form = await req.formData().catch(() => null);
-  const pw = form?.get('password');
-  const next = safeNext(form?.get('next'), url.origin);
+  const raw = await readTextCapped(req, MAX_FORM_BODY);
+  if (!raw.ok) return renderLogin(413, { error: 'Request too large.' });
+  const form = new URLSearchParams(raw.text);
+  const pw = form.get('password');
+  const next = safeNext(form.get('next'), url.origin);
   if (typeof pw !== 'string' || !(await safeEqual(pw, env.SITE_PASSWORD!))) {
     await stub.loginFailed(ip, now);
     return renderLogin(401, { error: 'Wrong password.', next });
@@ -192,10 +225,12 @@ async function handleUnlock(req: Request, env: Env, url: URL, version: number): 
   const now = Date.now();
   const stub = office(env);
   if (!(await stub.loginAllowed(ip, now))) return renderLogin(429, { mode: 'dash', totp, error: 'Too many tries. Give it 15 minutes.' });
-  const form = await req.formData().catch(() => null);
-  const pw = form?.get('password');
-  const code = form?.get('code');
-  const h = form?.get('h');
+  const raw = await readTextCapped(req, MAX_FORM_BODY);
+  if (!raw.ok) return renderLogin(413, { mode: 'dash', totp, error: 'Request too large.' });
+  const form = new URLSearchParams(raw.text);
+  const pw = form.get('password');
+  const code = form.get('code');
+  const h = form.get('h');
   const fail = async (msg: string) => { await stub.loginFailed(ip, now); return renderLogin(401, { mode: 'dash', totp, error: msg }); };
   if (typeof pw !== 'string' || !(await safeEqual(pw, env.SITE_PASSWORD!))) return fail(totp ? 'Wrong password or code.' : 'Wrong password.');
   if (totp) {
@@ -246,10 +281,7 @@ const BOARD_READER_IDS = [FOLLOWUP_OWNER_BOT_ID, ownerBotIdOf(TEAM, 'kurapika')]
 async function pageJson(req: Request, url: URL, max = MAX_BODY): Promise<Response | Record<string, unknown>> {
   if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
   if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
-  const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > max) return json({ error: `body must be under ${max} bytes` }, 413);
-  const body = await readJson(req, max);
-  return body ?? json({ error: `body must be a JSON object under ${max} bytes` }, 400);
+  return readJson(req, max);
 }
 
 /** 2.1: GET /api/followups. Merged on the server with the same code the page uses. */
@@ -274,7 +306,7 @@ async function handleStatusPush(req: Request, env: Env): Promise<Response> {
   // 2.0: once every bot has its own token, REQUIRE_BOT_TOKENS=1 retires the shared one here.
   if (who.kind === 'shared' && env.REQUIRE_BOT_TOKENS === '1') return json({ error: 'use your own bot token', code: 'BOT_TOKEN_REQUIRED' }, 401);
   const body = await readJson(req);
-  if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+  if (body instanceof Response) return body;
   const botId = body.botId;
   const state = body.state;
   // Phase 1: Marco is a person, not a bot. His status is never pushed, so nothing can fake it.
@@ -299,7 +331,7 @@ async function handleStatusPush(req: Request, env: Env): Promise<Response> {
 async function handleUsagePush(req: Request, env: Env): Promise<Response> {
   if (!(await bearerOk(req, env))) return json({ error: 'unauthorized' }, 401);
   const body = await readJson(req);
-  if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+  if (body instanceof Response) return body;
   const pct = typeof body.percentLeft === 'number' ? body.percentLeft : Number.NaN;
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return json({ error: 'percentLeft must be a number 0 to 100' }, 400);
   const resetsAt = toMs(body.resetsAt);
@@ -323,12 +355,10 @@ async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
   // 2.0: only the shared token (the sync script) may replace the dashboard, never a bot's own token.
   if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
   if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
-  const len = Number(req.headers.get('content-length') ?? '0');
-  if (len > DASHBOARD_MAX_BYTES) return json({ error: `body must be under ${DASHBOARD_MAX_BYTES / 1024} KB` }, 413);
-  const text = await req.text();
-  if (new TextEncoder().encode(text).length > DASHBOARD_MAX_BYTES) return json({ error: `body must be under ${DASHBOARD_MAX_BYTES / 1024} KB` }, 413);
+  const rawText = await readTextCapped(req, DASHBOARD_MAX_BYTES);
+  if (!rawText.ok) return json({ error: `body must be under ${DASHBOARD_MAX_BYTES / 1024} KB` }, 413);
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return json({ error: 'body must be JSON' }, 400); }
+  try { raw = JSON.parse(rawText.text); } catch { return json({ error: 'body must be JSON' }, 400); }
   const ing = parseIngest(raw);
   if (!ing.ok) return json({ error: ing.error }, 400);
   const v = ing.value.snapshot;
@@ -416,7 +446,7 @@ export default {
       if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
       if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
       const body = await readJson(req);
-      if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+      if (body instanceof Response) return body;
       const counts = parseCounts(body.counts);
       if (typeof body.hash !== 'string' || !/^[0-9a-f]{64}$/.test(body.hash) || !counts) return json({ error: 'hash (sha-256 hex) and counts are required' }, 400);
       const r = await office(env).syncCheck(syncCheckRules, body.hash, counts, Date.now());
@@ -426,10 +456,12 @@ export default {
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
     if (path === '/login') return handleLogin(req, env, url);
     if (path === '/logout') {
+      if (req.method !== 'POST') return withHeaders(new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } }), { 'Cache-Control': 'no-store' });
+      if (!sameOrigin(req, url, true)) return withHeaders(new Response('That request came from somewhere else.', { status: 403 }), { 'Cache-Control': 'no-store' });
       // 2.0: clears the dashboard step-up cookie too.
       const h = clearCookies(url);
       h.set('Location', '/login');
-      return withHeaders(new Response(null, { status: 303, headers: h }));
+      return withHeaders(new Response(null, { status: 303, headers: h }), { 'Cache-Control': 'no-store' });
     }
 
     // Everything else needs a valid session, signed with the current session version (2.0).
@@ -460,18 +492,9 @@ export default {
       if (!sameOrigin(req, url, true)) return withHeaders(new Response('That request came from somewhere else.', { status: 403 }));
       return withHeaders(new Response(null, { status: 303, headers: { Location: '/', 'Set-Cookie': cookieHeader('', 0, url.protocol === 'https:', DASH_COOKIE) } }), { 'Cache-Control': 'no-store' });
     }
-    // 2.2: the speed beacon. A session (the office sends it too), same-origin JSON under 1 KB, numbers
-    // only, 10 a minute. /demo never reaches this: it is served before the session check, GET only,
-    // and the demo build has no beacon code.
+    // 2.3: both speed beacons were removed; keep the route behind session auth and answer 410 Gone.
     if (path === '/api/vitals') {
-      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
-      const body = await pageJson(req, url, VITALS_MAX_BYTES);
-      if (body instanceof Response) return body;
-      const v = parseVitals(body);
-      if (!v.ok) return json({ error: v.error }, 400);
-      const r = await office(env).addVital(vitalsRules, v.value, now);
-      if (!r.ok) return limited(r);
-      return json({ ok: true });
+      return json({ error: 'gone', detail: 'speed beacon was removed in 2.3' }, 410);
     }
     // 2.0: the dashboard page and its data need the step-up cookie as well (8 hours).
     const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/');
@@ -506,10 +529,8 @@ export default {
     if (path === '/api/dashboard/goal') {
       if (req.method === 'GET') return withHeaders(json(await office(env).goal()), { 'Cache-Control': 'private, no-store' });
       if (req.method !== 'PUT') return withHeaders(json({ error: 'method not allowed, use GET or PUT' }, 405), { Allow: 'GET, PUT' });
-      if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
-      if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
-      const body = await readJson(req);
-      if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+      const body = await pageJson(req, url);
+      if (body instanceof Response) return body;
       const g = parseGoalInput(body);
       if (!g.ok) return json({ error: g.error }, 400);
       const r = await office(env).setGoal(goalRules, g.value.amount, g.value.date, now);
@@ -523,10 +544,8 @@ export default {
       if (isRule && req.method === 'GET') return withHeaders(json(await office(env).followupRule()), { 'Cache-Control': 'private, no-store' });
       const allowed = isRule ? 'GET, PUT' : 'POST';
       if (req.method !== (isRule ? 'PUT' : 'POST')) return withHeaders(json({ error: `method not allowed, use ${allowed}` }, 405), { Allow: allowed });
-      if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
-      if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
-      const body = await readJson(req);
-      if (!body) return json({ error: 'body must be a JSON object under 2 KB' }, 400);
+      const body = await pageJson(req, url);
+      if (body instanceof Response) return body;
       if (isRule) {
         const f = parseFollowupInput(body);
         if (!f.ok) return json({ error: f.error }, 400);

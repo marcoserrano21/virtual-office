@@ -3,7 +3,8 @@
 //   - the office's first load (index.html and every chunk it pulls in, static or lazy)
 //     contains dashboard code, or
 //   - the dashboard page (dashboard.html and its chunks) pulls in three.js,
-//   - or either first load grows past its gzip budget.
+//   - or either first load grows past its gzip budget,
+//   - or dashboard.html itself grows past its own 5,500 B gzip cap (2.3, Marco, Dec 7).
 // Walks the real import graph of dist/, so a new import anywhere is caught.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, posix } from 'node:path';
@@ -13,11 +14,14 @@ import { fileURLToPath } from 'node:url';
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 if (!existsSync(join(dist, 'dashboard.html'))) { console.error('dist/ is missing, run npm run build first'); process.exit(1); }
 // Strings only the dashboard has, and strings only three.js has.
-const DASH_MARKERS = ['/api/dashboard', 'dash-notes-v1', 'pat-unknown', 'Show the numbers', 'data-goal-edit'];
+// 2.3: the notes, hatch patterns and chart tables are gone (D2, D3), so those markers went with them.
+const DASH_MARKERS = ['/api/dashboard', 'data-goal-edit', 'data-card-menu'];
 const THREE_MARKERS = ['WebGLRenderer', 'THREE.', 'WEBGL_'];
 // gzip budgets (kB) for the JS + CSS of each first load, three.js aside. 2.0.0 measured 78.8 office, 22.8 dashboard; 2.1.0 29.4 dashboard (one-tap logging).
 // 2.2: lazy chunks are counted (backtick fix), and a chunk no page reaches fails the check.
 const BUDGET = { office: 95, dashboard: 40 };
+// 2.3 (Marco, Dec 7): dashboard.html gets its own gzip cap in bytes, separate from the 40 kB JS + CSS budget.
+const HTML_CAP = { 'dashboard.html': 5500 };
 
 function graph(html) {
   const page = readFileSync(join(dist, html), 'utf8');
@@ -59,5 +63,9 @@ const missed = all.filter((f) => !office.includes(f) && !dash.includes(f));
 check(!missed.length, `self-check: every built JS chunk is counted by a page (${all.length} chunks)${missed.length ? `; not reached: ${missed.join(', ')}` : ''}`);
 check(o <= BUDGET.office, `office first load ${o.toFixed(2)} kB gzip plus three.js ${th.toFixed(2)} kB; office code budget ${BUDGET.office} kB`);
 check(d <= BUDGET.dashboard, `dashboard load ${d.toFixed(2)} kB gzip, budget ${BUDGET.dashboard} kB (margin ${(BUDGET.dashboard - d).toFixed(2)} kB)`);
+for (const [f, cap] of Object.entries(HTML_CAP)) {
+  const b = gzipSync(readFileSync(join(dist, f))).length;
+  check(b <= cap, `${f} ${b} B gzip, cap ${cap} B (margin ${cap - b} B)`);
+}
 console.log(`\n${fails ? 'BUNDLE FAILED' : 'BUNDLE OK'}`);
 process.exit(fails ? 1 : 0);

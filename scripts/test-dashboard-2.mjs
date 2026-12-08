@@ -6,9 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT, GOAL_MAX, DASHBOARD_MAX_BODIES, ITEM_KEY } from '../src/dashboard-model.ts';
-import { bar, funnelChart, revenueChart, pipelineChart, messageMixChart, trendChart } from '../src/dashboard/charts.ts';
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
-import { overview, kpis, pipeline, analytics, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
+import { overview, kpis, pipeline, scorecards, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
 
 let n = 0, fails = 0;
@@ -71,49 +70,23 @@ t('every place that shows the goal reads the setting, and says stretch target, n
   const goal = { amount: 12000, date: '2027-09-30', updatedAt: Date.UTC(2026, 10, 17, 4), isDefault: false };
   const html = overview(exs, { ...st, goal });
   assert.match(html, /\$12,000 stretch goal by Sep 30, 2027/);
-  assert.match(html, /stretch target, not a forecast/i);
+  assert.match(html, /stretch goal by Sep 30, 2027, not a forecast/i);
   assert.doesNotMatch(html, /\$5,000/);
   assert.match(kpis(exs, { ...st, goal }), /aria-valuemax="12000"/);
-  const chart = revenueChart(1200, goal, '2030-01-21', true);
-  assert.match(chart, /Stretch target, not a forecast: \$12,000 by Sep 30, 2027/);
-  assert.match(chart, /10% of the stretch goal/);
-  assert.match(chart, /data-goal-edit/);
-  assert.match(analytics(exs, { ...st, goal }), /\$12,000/);
+  const sc = scorecards(exs, { ...st, tab: 'scorecards', goal }); // 2.3: Analytics folded into Scorecards
+  assert.match(sc, /\$12,000 stretch goal by Sep 30, 2027, not a forecast/);
+  assert.equal((sc.match(/data-goal-edit/g) ?? []).length, 1);
+  assert.doesNotMatch(sc, /<figure/);
+  assert.equal(TABS.length, 7);
+  assert.ok(!TABS.some((x) => x.id === 'analytics'));
   assert.match(overview(exs, st), /\$5,000 stretch goal by Jun 30, 2027/, 'the default when nothing is set');
 });
 
-// ---------- charts ----------
-t('unknown is a hatched gap with a label, never a zero bar', () => {
-  assert.match(bar(null), /pat-unknown/);
-  assert.doesNotMatch(bar(null), /c-sa/);
-  assert.doesNotMatch(bar(0), /c-sa/, 'zero draws only the track');
-  assert.match(bar(50, 'b'), /width="50.00"[^>]*pat-b/);
+// ---------- 2.3: the charts are gone (D2, D22); unknown on the Scorecards funnel is still a hatched gap ----------
+t('the Scorecards funnel shows unknown as a hatched gap, never a zero bar', () => {
   const c = exs.scorecards[0];
-  const withUnknown = { ...c, funnel: { ...c.funnel, discovery: { week: null, total: null } } };
-  const html = funnelChart(withUnknown);
-  assert.match(html, /Unknown/);
-  assert.match(html, /pat-unknown/);
-  assert.match(revenueChart(null, GOAL_DEFAULT, '2030-01-21'), /Unknown.*does not record revenue/s);
-});
-t('charts have a title, a description and a data table toggle', () => {
-  for (const html of [funnelChart(exs.scorecards[0]), revenueChart(100, GOAL_DEFAULT, null), pipelineChart(exs.prospects), messageMixChart(exs.communications), trendChart(exs.scorecards)]) {
-    assert.match(html, /<figure[^>]+aria-labelledby="[^"]+-t"[^>]+aria-describedby="[^"]+-d"/);
-    assert.match(html, /<h3 id="[^"]+-t">/);
-  }
-  assert.match(pipelineChart(exs.prospects), /Show the numbers/);
-  assert.match(messageMixChart(exs.communications), /A draft is never counted as sent/);
-});
-t('the trend needs two weeks; one week is an empty state, not a fake line', () => {
-  const one = trendChart([exs.scorecards[0]]);
-  assert.match(one, /A trend needs two weeks\. One scorecard is synced so far\./);
-  assert.doesNotMatch(one, /ccol/);
-  assert.match(trendChart([]), /No scorecard synced yet/);
-  if (exs.scorecards.length >= 2) assert.match(trendChart(exs.scorecards), /class="ccol"/);
-});
-t('empty charts say so', () => {
-  assert.match(pipelineChart([]), /No prospects synced yet/);
-  assert.match(messageMixChart([]), /No client messages synced yet/);
-  assert.match(funnelChart(null), /No scorecard synced yet/);
+  const withUnknown = { ...exs, scorecards: [{ ...c, funnel: { ...c.funnel, discovery: { week: null, total: null } } }, ...exs.scorecards.slice(1)] };
+  assert.match(tabBody(withUnknown, { ...st, tab: 'scorecards' }), /bar-track unknown/);
 });
 
 // ---------- the drawer ----------
@@ -151,19 +124,27 @@ t('rows with text link to the drawer by hash', () => {
 });
 
 // ---------- new tabs ----------
-t('overview: Needs you first, then the KPI strip and the charts', () => {
+t('overview (2.3 de-dupe): Needs you first, then this week; the count and the goal show once, no charts', () => {
   const html = overview(exs, st);
   const i = (s) => html.indexOf(s);
-  assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"') && i('id="kpi-h"') < i('id="ch-rev-t"'));
-  assert.match(html, /Nothing on this page sends anything/);
-  assert.match(html, /Waiting on you/);
+  assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"'));
+  assert.doesNotMatch(html, /Nothing on this page sends anything/, 'spec 1.6: the helper note is gone');
+  assert.doesNotMatch(html, /Waiting on you/, 'the needs-you count is only in the Needs you heading');
+  assert.equal((html.match(/stretch goal by/g) ?? []).length, 1, 'the goal shows once');
+  assert.equal((html.replace(/<[^>]+>/g, ' ').match(/stretch/gi) ?? []).length, 1, 'spec 1.7: "stretch" once on Overview');
+  assert.equal((html.match(/data-goal-edit/g) ?? []).length, 1, 'spec 1.7: one Edit goal');
+  assert.doesNotMatch(html, /<figure|id="funnel-h"/, 'revenue, pipeline and funnel charts live on Analytics and Scorecards');
   assert.match(html, /Open work/);
 });
 t('hours show only when a scorecard records them', () => {
   const noHours = { ...exs, scorecards: exs.scorecards.map((c) => ({ ...c, hours: { ...c.hours, used: null } })) };
   assert.doesNotMatch(kpis(noHours, st), /Hours this week/);
   const withHours = { ...exs, scorecards: exs.scorecards.map((c, i) => (i ? c : { ...c, hours: { used: 12, planned: null, max: null } })) };
-  assert.match(kpis(withHours, st), /Hours this week.*12 h.*Plan 24, max 30/s);
+  assert.match(kpis(withHours, st), /Hours this week.*12 h.*24 planned \/ 30 max/s);
+  // 2.3: a scorecard's own planned/max (old briefs said 10 and 15) never replaces the 24 / 30 capacity
+  const oldBrief = { ...exs, scorecards: exs.scorecards.map((c, i) => (i ? c : { ...c, hours: { used: 8, planned: 10, max: 15 } })) };
+  assert.match(kpis(oldBrief, st), /24 planned \/ 30 max/);
+  assert.doesNotMatch(kpis(oldBrief, st), /\b10\b.*planned|max 15/);
 });
 t('pipeline board (2.2 replaces the read-only kanban): 4 prospect columns, 3 project columns, cards open the drawer', () => {
   const html = pipeline(exs, { ...st, board: applyCards(exs, []) });
@@ -174,11 +155,10 @@ t('pipeline board (2.2 replaces the read-only kanban): 4 prospect columns, 3 pro
   const projects = pipeline(exs, { ...st, board: applyCards(exs, []), boardKind: 'project' });
   assert.equal((projects.match(/class="kcol[ "]/g) ?? []).length, 3);
 });
-t('shelf: read-only files by group, notes on this device only, no invoices', () => {
+t('shelf: read-only files by group, no invoices, no notes (2.3, D3)', () => {
   const html = shelf(exs, { ...st, tab: 'shelf' });
   assert.match(html, /Pitch and pricing/);
-  assert.match(html, /On this device only/);
-  assert.match(html, /id="notes-text"/);
+  assert.doesNotMatch(html, /id="notes-text"|check-list/);
   assert.match(html, /No invoices or payments live here/);
   assert.match(shelf(parseIngest(base()).value.snapshot, st), /No files on the shelf yet/);
 });
@@ -200,8 +180,9 @@ t('overview funnel: bars are running totals; an unknown total is hatched and nev
   const rows = html.split('<tr>').slice(2);
   const row = (label) => rows.find((r) => r.includes(`>${label}<`)) ?? '';
   assert.match(row('Prospects identified'), /bar-track unknown/);
-  assert.match(row('Qualified'), /width:100%/, 'the largest known total sets the scale, not a week value');
-  assert.match(row('Outreach approved by Marco'), /width:50%/);
+  assert.match(row('Qualified'), /data-w="100"/, 'the largest known total sets the scale, not a week value');
+  assert.match(row('Outreach you approved'), /data-w="50"/);
+  assert.doesNotMatch(html, /style="/, 'strict style-src self: no inline style attributes');
   assert.match(html, /Bars show the running total/);
 });
 

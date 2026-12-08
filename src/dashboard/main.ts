@@ -1,50 +1,23 @@
 // Dashboard page (/dashboard). Lightweight: no three.js, one fetch of /api/dashboard, a
 // refresh every minute while the tab is visible. Rendering is in view.ts.
 // 2.0: the detail drawer (#<kind>:<id> deep links), the Ctrl/Cmd K palette, the editable
-// revenue goal, and the on-this-device notes. Every dialog is a native <dialog> opened with
+// revenue goal. Every dialog is a native <dialog> opened with
 // showModal(), so focus stays inside, the page behind is inert and Esc closes it; focus goes
 // back to whatever opened it.
 import './dashboard.css';
+import { initTheme } from '../theme';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
-import { initNotes } from './notes';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
 import { applyCards, rowOf, type BoardKind } from '../board';
 import { cardDrawer, checkFact, staleNote } from './board-view';
 import { failText, initBoard, newClientId, type Saved } from './board-ui';
-import { beacon } from '../beacon';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const root = document.documentElement;
-const THEME_KEY = 'dash-theme';
-type Theme = 'auto' | 'light' | 'dark';
-
-// ---------- theme: Auto follows the system, Light and Dark stick ----------
-const darkMq = matchMedia('(prefers-color-scheme: dark)');
-function readTheme(): Theme {
-  try { const v = localStorage.getItem(THEME_KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch { return 'auto'; }
-}
-function applyTheme(t: Theme) {
-  root.dataset.theme = t === 'auto' ? (darkMq.matches ? 'dark' : 'light') : t;
-  root.dataset.themeChoice = t;
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = root.dataset.theme === 'dark' ? '#141416' : '#f7f6f3';
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-theme-set]')) b.setAttribute('aria-pressed', String(b.dataset.themeSet === t));
-}
-let theme = readTheme();
-applyTheme(theme);
-darkMq.addEventListener('change', () => theme === 'auto' && applyTheme('auto'));
-function setTheme(t: Theme) {
-  theme = t;
-  try { theme === 'auto' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ }
-  applyTheme(theme);
-}
-document.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-theme-set]');
-  if (b) setTheme(b.dataset.themeSet as Theme);
-});
+// 2.3: the theme rule is shared with the office (src/theme.ts)
+initTheme();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
@@ -57,8 +30,9 @@ let openKey: string | null = null;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean } {
   const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'analytics') return { tab: 'scorecards', item: null, legacy: true };
   if (isTab(h)) return { tab: h, item: null };
   if (ITEM_KEY.test(h)) return { tab: null, item: h };
   return { tab: null, item: null };
@@ -110,15 +84,18 @@ function render(focusPanel = false) {
   }
   if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">Loading the dashboard…</p></div>`;
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">Could not load the dashboard</p><p>The office did not answer. Check the connection, then try again.</p><button type="button" class="btn" id="retry">Try again</button></div>` : noData();
-  else panel.innerHTML = exampleBanner(s) + tabBody(s, st);
-  if (st.tab === 'shelf') initNotes(panel);
+  else {
+    panel.innerHTML = exampleBanner(s) + tabBody(s, st);
+    for (const el of panel.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
+  }
   if (focusPanel) panel.focus({ preventScroll: true });
 }
 
 // ---------- routing: #tab or #<kind>:<id> ----------
 function route(fromHashChange: boolean) {
-  const { tab, item } = parseHash();
+  const { tab, item, legacy } = parseHash();
   if (tab) {
+    if (legacy) history.replaceState(null, '', `#${tab}`);
     if (openKey) closeDrawer(false);
     const changed = st.tab !== tab;
     st.tab = tab;
@@ -609,17 +586,16 @@ async function load(background = false) {
     $('refresh').removeAttribute('aria-busy');
   }
   render();
-  if (data && !beaconOn) { beaconOn = true; const t = Math.round(performance.now()); beacon('dashboard', () => ({ load: t })); }
   // a deep link (#comm:...) waits for the data so it opens over the right tab
   const { item } = parseHash();
   if (item && !openKey) route(false);
   else if (openKey) void openItem(openKey);
 }
 
-let beaconOn = false;
 initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
 const first = parseHash();
+if (first.legacy && first.tab) history.replaceState(null, '', `#${first.tab}`);
 st.tab = first.tab ?? 'overview';
 render();
 void load();

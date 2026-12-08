@@ -97,11 +97,10 @@ const ask = await syncCheck(countsOf(changed));
 check(ask.status === 200 && (await ask.json()).changed === true, 'setup: a sync check with a new hash opens "OK to sync?"');
 const shrink = await post({ ...changed, prospects: [] });
 check(shrink.status === 409, `setup: a sync that drops every prospect is held (409, got ${shrink.status})`);
-await room('vitals', 4);
-for (const b of [{ page: 'office', lcp: 1800, inp: 120, cls: 0.02, load: 2100, draws: 61, vw: 1280 }, { page: 'office', lcp: 3200, inp: 260, cls: 0.14, load: 3400, draws: 64, vw: 390 },
-  { page: 'dashboard', lcp: 900, inp: 80, cls: 0.01, load: 700, vw: 1280 }, { page: 'dashboard', lcp: 1400, inp: 90, cls: 0.03, load: 1100, vw: 390 }]) {
-  const r = await pagePost(p0, '/api/vitals', b);
-  if (r.status !== 200) check(false, `setup: a speed row is accepted (${r.status})`);
+// 2.3: /api/vitals returns 410 Gone
+{
+  const r = await pagePost(p0, '/api/vitals', { page: 'office', load: 1200 });
+  check(r.status === 410, `setup: /api/vitals returns 410 Gone (${r.status})`);
 }
 await ctx0.close();
 
@@ -118,7 +117,7 @@ const THEMES = [
   { name: 'hc', dash: 'light', media: { colorScheme: 'light', contrast: 'more' } },
   { name: 'forced', dash: 'dark', media: { colorScheme: 'dark', forcedColors: 'active' }, desktopOnly: true },
 ];
-const TABS = ['overview', 'pipeline', 'analytics', 'scorecards', 'prospects', 'communications', 'projects', 'shelf'];
+const TABS = ['overview', 'pipeline', 'scorecards', 'prospects', 'communications', 'projects', 'shelf'];
 async function open(wd, th, { stale = false, edit = null, media = {} } = {}) {
   const ctx = await browser.newContext({ storageState: state, viewport: { width: wd.w, height: wd.h }, deviceScaleFactor: wd.dpr, isMobile: !!wd.mobile, hasTouch: !!wd.mobile });
   await ctx.addInitScript((d) => { try { localStorage.setItem('dash-theme', d); } catch {} }, th.dash);
@@ -151,7 +150,7 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
       check(await noSideways(page), `${tag} ${tab}: no sideways scroll`);
       const small = await smallTargets(page);
       check(!small.length, `${tag} ${tab}: every control is at least 44x44${small.length ? ` (${small.slice(0, 6).join(' | ')})` : ''}`);
-      if (['overview', 'pipeline', 'prospects', 'analytics'].includes(tab)) await save(page, `${tag}-${tab}`, { fullPage: true });
+      if (['overview', 'pipeline', 'prospects', 'scorecards'].includes(tab)) await save(page, `${tag}-${tab}`, { fullPage: true });
     }
     // overview: Needs you has the ask, the held drop and the conflict line
     await go(page, 'overview');
@@ -203,17 +202,12 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     check(!small.length, `${tag}: the drawer's controls are at least 44x44${small.length ? ` (${small.slice(0, 6).join(' | ')})` : ''}`);
     await save(page, `${tag}-drawer-conflict`);
     await page.keyboard.press('Escape');
-    // the speed list
-    await go(page, 'analytics');
-    const sp = await page.evaluate(() => { const sec = document.getElementById('vit-h').closest('section'); const tds = [...sec.querySelectorAll('td')]; return { inner: [...sec.querySelectorAll('.card')].every((c) => c.scrollWidth <= c.clientWidth + 1), labeled: tds.length > 0 && tds.every((t) => t.dataset.label && (getComputedStyle(t).display === 'table-cell' || getComputedStyle(t, '::before').content.includes(t.dataset.label))), thead: getComputedStyle(sec.querySelector('thead')).position }; });
-    check(sp.inner && sp.labeled, `${tag}: the speed rows fit their cards with a label on every value (${JSON.stringify(sp)})`);
-    const ov = await page.evaluate(() => [...document.querySelectorAll('#panel .over')].map((o) => { const v = o.parentElement, td = o.closest('td'), lab = td.getBoundingClientRect(); const r = o.getBoundingClientRect(), vr = v.getBoundingClientRect(); return v.classList.contains('v') && r.top >= vr.top - 1 && r.bottom <= vr.bottom + 1 && r.right <= vr.right + 1 && (getComputedStyle(td).display === 'table-cell' ? r.right <= lab.right + 1 : true); }));
-    check(ov.length > 0 && ov.every(Boolean), `${tag}: every "over" sits next to its own value (${ov.length} found)`);
-    check(await noSideways(page), `${tag}: Analytics with speed rows has no sideways scroll`);
+    // 2.3: Analytics folded into Scorecards; no speed tables
+    await go(page, 'scorecards');
+    check(await noSideways(page), `${tag}: Scorecards has no sideways scroll`);
     const at = await page.locator('#panel').innerText();
-    check(/Speed on your devices/.test(at) && /3,?400|3\.4 s/.test(at), `${tag}: Analytics lists the speed rows`);
-    if (await page.locator('#panel h2#vit-h').count()) await page.locator('#panel h2#vit-h').first().scrollIntoViewIfNeeded();
-    await save(page, `${tag}-speed`);
+    check(!/Speed on your devices/.test(at), `${tag}: Scorecards has no speed tables (2.3)`);
+    await save(page, `${tag}-scorecards`);
     check(!errors.length, `${tag}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(' | ')})` : ''}`);
     check(!three.length, `${tag}: the dashboard never loads three.js`);
     await ctx.close();
@@ -471,16 +465,16 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
       icons: [...document.querySelectorAll(vis(bar) ? '#bbar svg.ic' : '#tabs a svg.ic')].length,
       selBg: getComputedStyle(sel).backgroundColor, ink: getComputedStyle(document.body).color,
       dot: getComputedStyle(ov, '::before').content, countBg: getComputedStyle(ov).backgroundColor, countLines: Math.round(ov.getBoundingClientRect().height / parseFloat(getComputedStyle(ov).lineHeight || '18')),
-      btnBorder: getComputedStyle(document.getElementById('refresh')).borderTopStyle, tabMask: getComputedStyle(tabs).maskImage, tabScroll: tabs.scrollWidth > tabs.clientWidth + 1 };
+      btnBorder: getComputedStyle(document.querySelector('#panel .btn:not(.ghost):not(.btn-primary)') || document.querySelector('.btn')).borderTopStyle, tabMask: getComputedStyle(tabs).maskImage, tabScroll: tabs.scrollWidth > tabs.clientWidth + 1 };
   });
   if (wd.w < 720) {
     check(nav.bar && !nav.tabs && nav.barItems === 5 && nav.icons >= 5, `${tag}: under 720 px the sections are a bottom bar of 4 tabs plus More, with icons (${JSON.stringify({ bar: nav.bar, tabs: nav.tabs, n: nav.barItems, icons: nav.icons })})`);
     check(!/rgba\(.*, 0(\.\d+)?\)$/.test(nav.barBg), `${tag}: the bottom bar is opaque (${nav.barBg})`);
     check(nav.countLines <= 1, `${tag}: the Overview dot and count sit on one line`);
   } else {
-    check(!nav.bar && nav.tabs && nav.icons === 8, `${tag}: from 720 px the top tabs show all 8 icons and no bottom bar`);
+    check(!nav.bar && nav.tabs && nav.icons === 7, `${tag}: from 720 px the top tabs show all 7 icons and no bottom bar`);
     if (th.name !== 'forced') check(nav.countBg === 'rgba(0, 0, 0, 0)', `${tag}: tab counts are neutral, no fill (${nav.countBg})`);
-    // 2.2.1: where the 8 tabs scroll (720 to 1099 px) the row's end fades instead of clipping a label; where they fit, no fade
+    // 2.2.1: where the 7 tabs scroll (720 to 1099 px) the row's end fades instead of clipping a label; where they fit, no fade
     check(wd.w < 1100 ? nav.tabScroll && /gradient/.test(nav.tabMask) : !nav.tabScroll && nav.tabMask === 'none', `${tag}: the tab row ${wd.w < 1100 ? 'scrolls and its end fades' : 'fits with no fade'} (${nav.tabMask})`);
   }
   if (th.name !== 'forced') check(nav.selBg === nav.ink, `${tag}: the selected tab is the ink pill (Charcoal in light, Off-White in dark): ${nav.selBg}`);
@@ -513,12 +507,12 @@ for (const wd of WIDTHS.slice(0, 3)) for (const th of THEMES) {
     await page.waitForSelector('#more[open]');
     await settle(page, 300);
     const m = await page.evaluate(() => [...document.querySelectorAll('#more a[data-tab]')].map((a) => a.textContent.trim()));
-    check(m.length === 4 && /Analytics/.test(m[0]) && /Shelf/.test(m[3]), `${tag}: More holds Analytics, Scorecards, Projects and Shelf (${m.join(', ')})`);
+    check(m.length === 3 && /Scorecards/.test(m[0]) && /Shelf/.test(m[2]), `${tag}: More holds Scorecards, Projects and Shelf (${m.join(', ')})`);
     check(!(await smallTargets(page)).length, `${tag}: the More sheet's targets are at least 44x44`);
     await save(page, `${tag}-more-sheet`);
-    await page.locator('#more a[data-tab="analytics"]').click();
-    await page.waitForFunction(() => !document.getElementById('more').open && location.hash === '#analytics');
-    check(await page.waitForFunction(() => document.getElementById('more-btn').getAttribute('aria-current') === 'page', null, { timeout: 3000 }).then(() => true, () => false), `${tag}: More is marked current while Analytics is open`);
+    await page.locator('#more a[data-tab="scorecards"]').click();
+    await page.waitForFunction(() => !document.getElementById('more').open && location.hash === '#scorecards');
+    check(await page.waitForFunction(() => document.getElementById('more-btn').getAttribute('aria-current') === 'page', null, { timeout: 3000 }).then(() => true, () => false), `${tag}: More is marked current while Scorecards is open`);
   }
   // Log on a prospect: 2x2 with Delete… last, and the shared confirm
   await go(page, 'prospects');

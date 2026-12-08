@@ -11,7 +11,7 @@ import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, type Snapshot } from './api';
-import { Tags, Card, summaryText, uiFlags, filterOfAgent } from './ui';
+import { Tags, Card, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
 import { planGatherings, parseWith, formatWith, type Gathering, type With } from './with';
 import { Lighting, type LightMode } from './scene/lighting';
@@ -20,7 +20,7 @@ import { Hud, type Filter } from './ui/hud';
 import { officeNow, setServerClock, withoutLeads, onFetch, FETCH_START, type FetchStatus } from './status-view';
 import { prefs } from './prefs';
 import { etHour } from './time';
-import { SITE_NAME, HOOK, DEMO_BANNER, WORDMARK } from './copy';
+import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
 import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
@@ -46,7 +46,6 @@ async function boot() {
   mark('boot');
   uiFlags.demo = DEMO;
   document.title = DEMO ? `${SITE_NAME} · demo` : SITE_NAME;
-  document.getElementById('wordmark')!.textContent = WORDMARK;
   document.getElementById('site-name')!.textContent = SITE_NAME;
   document.getElementById('hook')!.textContent = HOOK;
   if (DEMO) {
@@ -141,13 +140,10 @@ async function boot() {
 
   // Time-of-day lighting (America/New_York). Tests pin it so screenshots stay identical.
   const lighting = new Lighting({ hemi, sun, fill, scene, renderer, sky: world.lightMats.sky, shade: world.lightMats.shade }, PERF_FIXED);
-  const themeMeta = document.querySelector('meta[name=theme-color]');
-  lighting.onTheme = (night) => {
-    document.documentElement.dataset.theme = night ? 'night' : 'day';
-    themeMeta?.setAttribute('content', night ? '#27241f' : '#f1ebe1');
-  };
+  // 2.3 Phase 3 (Marco, Dec 7): the page chrome follows the shared theme (src/theme.ts), not the room lights.
   const forcedLight = params.get('light');
   const startMode: LightMode = forcedLight === 'night' || forcedLight === 'day' || forcedLight === 'auto' ? forcedLight : PERF_FIXED ? 'day' : prefs.light;
+  lighting.onTheme = (night) => world.setFloorLabels(night);
   lighting.setMode(startMode, true);
   let lastLight = performance.now();
 
@@ -250,7 +246,6 @@ async function boot() {
   // UI
   const tags = new Tags(document.getElementById('tags')!, agents);
   const card = new Card(document.getElementById('card')!, () => undefined);
-  const summary = document.getElementById('summary')!;
   const simBtn = document.getElementById('sim-btn') as HTMLButtonElement;
   const simLabel = document.getElementById('sim-label')!;
 
@@ -450,8 +445,7 @@ async function boot() {
 
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
-    // boot.ts may already show the real counts; keep them until the first poll lands here
-    if (!(uiFlags.feed === 'unknown' && summary.dataset.owner === 'boot')) { summary.textContent = summaryText(agents); summary.dataset.owner = 'main'; }
+    // 2.3 (spec 1.12): no summary line; the Needs you banner and the filter counts carry the counts
     hud.needs();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
@@ -852,9 +846,6 @@ async function boot() {
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) {
       shown = true; mark('firstDraw'); loading.classList.add('done'); runIntro();
-      // 2.2: the speed beacon, loaded after the first draw so it never slows the load it measures.
-      // Load = navigation to this first draw (the moment scripts/budget.mjs times). Never in the demo.
-      if (!DEMO) { const load = Math.round(performance.now()); setTimeout(() => void import('./beacon').then((b) => b.beacon('office', () => ({ load, draws: renderer.info.render.calls }))).catch(() => {}), 0); }
     }
   };
 

@@ -207,7 +207,9 @@ export function initBoard(ctx: BoardCtx) {
     const g = drag.el.cloneNode(true) as HTMLElement;
     g.classList.add('ghost');
     g.setAttribute('aria-hidden', 'true');
-    g.style.cssText = `width:${r.width}px;left:${r.left}px;top:${r.top}px`;
+    g.style.width = `${r.width}px`;
+    g.style.left = `${r.left}px`;
+    g.style.top = `${r.top}px`;
     document.body.append(g);
     drag.ghost = g;
     drag.el.classList.add('lifting');

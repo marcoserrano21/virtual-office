@@ -19,8 +19,12 @@ function block(selector) {
   for (const m of body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
   return vars;
 }
-const day = block(':root');
-const night = { ...day, ...block('html[data-theme="night"]') };
+// 2.3: both pages build on the shared tokens (src/styles/tokens.css)
+const tokCss = readFileSync(join(root, 'src/styles/tokens.css'), 'utf8');
+const tok = {};
+for (const m of tokCss.slice(tokCss.indexOf(':root {')).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) tok[m[1]] = m[2].trim();
+const day = { ...tok, ...block(':root') };
+const night = { ...day, ...block('html[data-theme="dark"]') }; // 2.3: the office dark theme (was "night")
 
 function parse(c, vars) {
   c = c.trim();
@@ -102,7 +106,7 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     for (const m of src.slice(i, src.indexOf('}', i)).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
     return vars;
   };
-  const light = blockIn(dcss, ':root');
+  const light = { ...tok, ...blockIn(dcss, ':root') };
   const dark = { ...light, ...blockIn(dcss, 'html[data-theme="dark"]') };
   const hc = dcss.indexOf('@media (prefers-contrast: more)');
   const hcBoth = blockIn(dcss, ':root, html[data-theme="dark"]', hc);
@@ -145,16 +149,16 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
       if (!ok) fail++;
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1 (non-text, 3:1)`);
     }
-    // 2.0: chart series (non-text, 3:1) against the card and the bar track. High contrast draws every series in ink.
+    // 2.3: the charts are gone (D2); the unknown hatch on the Scorecards funnel still reads at 3:1.
     if (!theme.includes('hc')) {
-      for (const k of ['c-a', 'c-b', 'c-c', 'c-d', 'c-e', 'c-unk']) {
+      for (const k of ['c-unk']) {
         if (!vars[k]) throw new Error(`missing --${k} in ${theme}`);
         for (const bgK of ['surface', 'surface-2']) {
           const r = ratio(parse(vars[k], vars), parse(vars[bgK], vars));
           const min = 3;
           const ok = r >= min;
           if (!ok) fail++;
-          console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${`chart ${k} on ${bgK}`.padEnd(19)} ${r.toFixed(2)}:1 (non-text, ${min}:1)`);
+          console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${`hatch ${k} on ${bgK}`.padEnd(19)} ${r.toFixed(2)}:1 (non-text, ${min}:1)`);
         }
       }
     }
@@ -169,12 +173,12 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     }
   }
 }
-// 2.0: in high contrast every chart series is ink (patterns tell them apart)
+// 2.0: in high contrast the unknown hatch is ink
 {
   const dcss = readFileSync(join(root, 'src/dashboard/dashboard.css'), 'utf8');
-  const ok = /@media \(prefers-contrast: more\)\s*\{\s*html\[data-theme\], :root \{ --c-a: var\(--ink\); --c-b: var\(--ink\); --c-c: var\(--ink\); --c-d: var\(--ink\); --c-e: var\(--ink\); --c-unk: var\(--ink\)/.test(dcss);
+  const ok = /@media \(prefers-contrast: more\)\s*\{\s*html\[data-theme\], :root \{ --c-unk: var\(--ink\)/.test(dcss);
   if (!ok) fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} dash hc     chart series are ink`);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} dash hc     unknown hatch is ink`);
 }
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }

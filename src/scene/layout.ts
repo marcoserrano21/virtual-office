@@ -26,6 +26,8 @@ export interface Zone {
   rect: Rect;
   rug: string;
   ink: string;
+  /** 2.3 (spec 1.17): the lettering ink, dark enough for 7:1 on the pile in the texture */
+  text: string;
   kind: ZoneKind;
   row: 'back' | 'middle' | 'front';
   /** depth of the lettering band at the front (+z) edge of the rug */
@@ -33,19 +35,20 @@ export interface Zone {
 }
 
 // Rug palette: four colors, no more. Zones read by layout, signage and the carpet
-// lettering, not by color. Neighbors never share a color. [pile, lettering ink]
+// lettering, not by color. Neighbors never share a color. [pile, border ink, lettering ink]
+// 2.3 (spec 1.17): the lettering ink is the border ink darkened to 7:1 on the pile (was 2.5 to 3.4:1).
 export const RUG = {
-  oat: ['#dccfb6', '#7f6a4a'],
-  clay: ['#c4927a', '#7e4f3b'],
-  sage: ['#a6ae93', '#5c6650'],
-  stone: ['#bdb3a4', '#6b6154'],
+  oat: ['#dccfb6', '#7f6a4a', '#473b29'],
+  clay: ['#c4927a', '#7e4f3b', '#160e0a'],
+  sage: ['#a6ae93', '#5c6650', '#1d2019'],
+  stone: ['#bdb3a4', '#6b6154', '#2c2823'],
   /** Killua's office only: a muted lake blue, the one cool accent on the floor */
-  lake: ['#a9b7ba', '#4f6268'],
+  lake: ['#a9b7ba', '#4f6268', '#222b2d'],
 };
 const R = RUG;
 
 function z(id: string, label: string | null, rect: Rect, c: string[], kind: ZoneKind, row: Zone['row']): Zone {
-  return { id, label, rect, rug: c[0], ink: c[1], kind, row, band: row === 'middle' ? 1.05 : kind === 'office' ? 0.95 : 1.1 };
+  return { id, label, rect, rug: c[0], ink: c[1], text: c[2] ?? c[1], kind, row, band: row === 'middle' ? 1.05 : kind === 'office' ? 0.95 : 1.1 };
 }
 
 // Marco's corner office: glass on the right (x=-12.5) and the front (z=-6.9).

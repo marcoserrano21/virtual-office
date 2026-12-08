@@ -271,8 +271,8 @@ for (const vw of VIEWS) {
       await page.click('#log [data-form="paid"] button[type=submit]');
       await closed(page, 'log');
       await hideToast(page);
-      // the funnel marks what your taps count (Paid, the first Paid per client)
-      await go(page, 'overview');
+      // the funnel marks what your taps count (Paid, the first Paid per client). 2.3: the funnel lives on Scorecards (Overview de-dupe)
+      await go(page, 'scorecards');
       const fn = await page.locator('#panel table.funnel').innerText();
       check(/Logged by you/.test(fn) && !/logged, earlier unknown/.test(fn), `${tag}: the funnel marks logged rows in plain words`);
       check(/Rows marked Logged by you use your taps/.test(await page.locator('#panel').innerText()), `${tag}: the funnel note explains the mark`);
@@ -283,7 +283,7 @@ for (const vw of VIEWS) {
       check((await postFixture({ ...fixture, scorecards: [...fixture.scorecards, early] })).status === 200, `${tag}: a sync with an unknown earlier week is accepted`);
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('#panel .stack');
-      await go(page, 'overview');
+      await go(page, 'scorecards');
       check(/Logged by you\. Earlier weeks unknown\./.test(await page.locator('#panel table.funnel').innerText()), `${tag}: with an unknown earlier week the mark says Earlier weeks unknown`);
       await page.locator('#panel table.funnel').scrollIntoViewIfNeeded();
       await save(page, `${tag}-14-funnel-partial`);
@@ -296,17 +296,13 @@ for (const vw of VIEWS) {
       await page.selectOption('#week-select', thisWeek);
       await settle(page);
       const wk = await page.locator('#panel').innerText();
-      check(/2\.5 used of 24 planned, 30 max \(logged by you\)/.test(wk), `${tag}: the week's hours read the logged hours against 24 planned, 30 max`);
+      check(/2\.5 used, 24 planned \/ 30 max \(logged by you\)/.test(wk), `${tag}: the week's hours read the logged hours against 24 planned, 30 max`);
       check(/No scorecard file for this week yet/.test(wk), `${tag}: a week with taps but no scorecard file says so`);
       const hist = await page.locator('#panel section[aria-labelledby="hist-h"]').innerText();
       check(/Logged by you/.test(hist), `${tag}: the scorecard history marks the weeks your taps count in`);
       await save(page, `${tag}-9-scorecards-logged`, { fullPage: true });
-      await go(page, 'analytics');
-      const rev = await page.locator('#panel figure:has(#ch-rev-t)').innerText();
-      check(/Charts use synced facts plus what you log here/.test(await page.locator('#panel').innerText()), `${tag}: Analytics says charts include your taps`);
-      check(/\$250/.test(rev) && /including what you logged as Paid/.test(rev) && /not a forecast/i.test(rev), `${tag}: the revenue chart counts the Paid tap, still not a forecast`);
-      check(await page.locator('#panel figure.chart').count() === 5, `${tag}: still five charts`);
-      await save(page, `${tag}-6-charts`, { fullPage: true });
+      const rev = await page.locator('#panel').innerText();
+      check(/\$250/.test(rev) && /Includes what you logged as Paid/.test(rev) && /not a forecast/i.test(rev) && !(await page.locator('#panel figure').count()), `${tag}: Scorecards' goal line counts the Paid tap, still not a forecast, no charts (2.3)`);
       // the drawer: Your log, Undo there
       await go(page, 'projects');
       await page.locator(`#panel [data-item="${DELIVERED}"]`).first().click();

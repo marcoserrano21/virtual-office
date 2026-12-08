@@ -18,52 +18,54 @@
 <body>
   <a class="skip" href="#roster-toggle">Skip to the bot list</a>
   <div id="app">
-    <canvas id="scene" role="img" aria-label="3D view of the office. Use the bot list button for a text version."></canvas>
-    <div id="tags" aria-hidden="true"></div>
-    <div id="demo-banner" class="demo-banner" role="note" hidden></div>
     <header class="hud-top">
-      <div class="brand">
-        <!-- Serrano Signal mark (src/brand-mark.ts). Decorative: the wordmark text beside it names the brand. -->
-        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg>
-        <div>
-          <p id="wordmark" class="wordmark">Serrano Signal</p>
-          <h1 id="site-name">Domain Expansion</h1>
-          <p id="hook" class="hook"></p>
-          <p id="summary" class="summary" aria-live="polite">Loading the floor…</p>
-          <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
+      <div class="site-head">
+        <!--SITE_HEAD:office-->
+        <div class="hd-actions">
+          <button class="hd-btn hd-search" type="button" data-panel="search" aria-expanded="false" aria-controls="panel-search" aria-keyshortcuts="/ Control+K Meta+K" title="Search ( / )">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
+          <button id="menu-btn" class="hd-btn hd-dots" type="button" data-panel="menu" aria-label="Menu" aria-expanded="false" aria-controls="panel-menu" title="Menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
         </div>
       </div>
-      <div class="hud-right">
+      <h1 id="site-name" class="sr-only">Domain Expansion</h1>
+      <div class="hud-sub">
+        <p id="hook" class="hook"></p>
+        <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
         <div class="toolbar-row">
           <button id="feed-pill" class="pill" type="button" aria-describedby="feed-pill-help"><span class="pdot" aria-hidden="true"></span><span id="feed-pill-text">Checking the feed…</span></button>
           <span id="feed-pill-help" class="sr-only">Shows when the status feed last heard from a bot. Opens the activity feed.</span>
           <nav class="toolbar" aria-label="Office tools">
-            <button class="icon" type="button" data-panel="search" aria-label="Search bots (/)" aria-expanded="false" aria-controls="panel-search" title="Search ( / )">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
-            <button class="icon" type="button" data-panel="filters" aria-label="Filter by status (F)" aria-expanded="false" aria-controls="panel-filters" title="Filter ( F )">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
             <button id="roster-toggle" class="icon" type="button" data-panel="roster" aria-label="Bot list" aria-expanded="false" aria-controls="roster" title="Bot list">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
-            <a class="icon dash-link" href="/dashboard" aria-label="Dashboard: scorecards, prospects, messages and projects" title="Dashboard">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="4.5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="13.5" width="7" height="6.5" rx="1.5"/></svg></a>
-            <button class="icon" type="button" data-panel="settings" aria-label="Settings" aria-expanded="false" aria-controls="panel-settings" title="Settings">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h8M17 7h2M5 17h2M11 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
-            <button class="icon" type="button" data-panel="help" aria-label="Keyboard shortcuts (?)" aria-expanded="false" aria-controls="panel-help" title="Shortcuts ( ? )">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.5v.5"/><circle cx="12" cy="17" r=".6"/></svg></button>
-            <button class="icon" type="button" data-panel="about" aria-label="About this site" aria-expanded="false" aria-controls="panel-about" title="About">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6"/></svg></button>
           </nav>
-          <a class="signout desk-only" href="/logout">Sign out</a>
         </div>
-
-        <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status" hidden>
+      </div>
+      <div class="hud-chips">
+        <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status">
+          <button type="button" class="fchip clear" data-filter="" hidden>Clear filter</button>
           <button type="button" class="fchip" data-filter="working" aria-pressed="false"><span class="dot s-working"></span>Working <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="waiting" aria-pressed="false"><span class="dot s-waiting"></span>Waiting <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="blocked" aria-pressed="false"><span class="dot s-blocked"></span>Blocked <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="error" aria-pressed="false"><span class="dot s-error"></span>Error <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="idle" aria-pressed="false"><span class="dot s-idle"></span>Idle <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, or nothing in 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
-          <button type="button" class="fchip clear" data-filter="" hidden>Clear</button>
+        </div>
+        <p id="filter-live" class="sr-only" aria-live="polite"></p>
+      </div>
+
+      <div class="hud-panels">
+        <div id="panel-menu" class="panel menu" role="group" aria-label="Menu" hidden>
+          <div class="menu-field"><span class="field-label" id="theme-label">Theme</span>
+            <div class="seg" role="group" aria-labelledby="theme-label">
+              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div></div>
+          <button type="button" data-panel="settings">Settings</button>
+          <button type="button" data-panel="help" class="desk-only">Keyboard shortcuts</button>
+          <button type="button" data-panel="about">About</button>
+          <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
         </div>
 
         <div id="panel-search" class="panel search" role="dialog" aria-label="Search bots" hidden>
@@ -76,7 +78,7 @@
         <div id="panel-settings" class="panel settings" role="dialog" aria-label="Settings" hidden>
           <h2>Settings</h2>
           <div class="field">
-            <span class="field-label" id="light-label">Lighting</span>
+            <span class="field-label" id="light-label">Room lighting</span>
             <div class="seg" role="radiogroup" aria-labelledby="light-label">
               <label><input type="radio" name="light" value="auto" /><span>Auto</span></label>
               <label><input type="radio" name="light" value="day" /><span>Day</span></label>
@@ -86,8 +88,6 @@
           </div>
           <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /><span>Sound</span><em>Soft room tone and a chime when a bot finishes. Off by default.</em></label>
           <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /><span>Reduce motion</span><em>Follows your system setting until you change it. Also turns off the glide after you let go of a turn.</em></label>
-          <a class="signout phone-only dash-phone" href="/dashboard">Dashboard: scorecards, prospects, messages</a>
-          <a class="signout phone-only" href="/logout">Sign out</a>
         </div>
 
         <div id="panel-help" class="panel help" role="dialog" aria-label="Keyboard shortcuts" hidden>
@@ -96,7 +96,7 @@
             <dt><kbd>/</kbd></dt><dd>Search bots</dd>
             <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move through results</dd>
             <dt><kbd>Enter</kbd></dt><dd>Fly to that bot</dd>
-            <dt><kbd>F</kbd></dt><dd>Filters</dd>
+            <dt><kbd>F</kbd></dt><dd>Jump to the status filters</dd>
             <dt><kbd>R</kbd></dt><dd>Back to the starting view</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
@@ -108,22 +108,28 @@
       </div>
     </header>
 
-    <section id="roster" class="roster sr-only" aria-labelledby="roster-h">
-      <h2 id="roster-h">All bots</h2>
-      <ul id="roster-list"></ul>
-    </section>
+    <main class="stage">
+      <canvas id="scene" role="img" aria-label="3D view of the office. Use the bot list button for a text version."></canvas>
+      <div id="tags" aria-hidden="true"></div>
+      <div id="demo-banner" class="demo-banner" role="note" hidden></div>
+      <section id="roster" class="roster sr-only" aria-labelledby="roster-h" inert>
+        <h2 id="roster-h">All bots</h2>
+        <ul id="roster-list"></ul>
+      </section>
+      <section id="card" class="card" hidden aria-live="polite"></section>
+      <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
+      </button>
+      <div id="loading" class="loading">Setting up the office…</div>
+    </main>
 
-    <aside id="feed" class="feed" aria-label="Activity feed">
+    <aside id="feed" class="feed" aria-label="Latest activity">
       <button id="feed-toggle" class="feed-head" type="button" aria-expanded="true" aria-controls="feed-list">
-        <span>Activity</span><span id="feed-count" class="n"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg>
+        <span>Latest</span><span id="feed-count" class="n"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg>
       </button>
       <ol id="feed-list" class="feed-list" aria-live="polite"></ol>
     </aside>
 
-    <section id="card" class="card" hidden aria-live="polite"></section>
-    <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
-    </button>
     <footer class="hud-bottom">
       <div class="sim-wrap">
         <div id="sim-label" class="sim-label" hidden>Simulation</div>
@@ -131,7 +137,6 @@
       </div>
       <p id="built" class="built"></p>
     </footer>
-    <div id="loading" class="loading">Setting up the office…</div>
   </div>
   <script type="module" src="/src/boot.ts"></script>
 </body>

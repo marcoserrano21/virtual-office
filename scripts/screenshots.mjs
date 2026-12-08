@@ -147,9 +147,9 @@ for (const v of VIEWS) {
   // Strict still check with Reduce motion on (the pre-1.4.0 rule): idle bots and every tag
   // must be pixel-still. Only the TV pictures and working bots may change.
   {
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.check('#opt-motion');
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.waitForTimeout(1500);
     const ra = await page.screenshot();
     await page.waitForTimeout(1000);
@@ -162,10 +162,10 @@ for (const v of VIEWS) {
     report.results[v.name].reduceMotionIdleDiff = rd;
     console.log(`[${v.name}] reduce motion idle diff: idle bot + tag regions without TVs and working bots ${rd.maskedNoTv}/${rd.maskedNoTvTotal} px`);
     if (rd.maskedNoTv) process.exitCode = 1;
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.uncheck('#opt-motion');
     await page.evaluate(() => localStorage.removeItem('de.reduceMotion'));
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.waitForTimeout(800);
   }
 
@@ -231,7 +231,9 @@ for (const v of VIEWS) {
         const ids = window.__office.botRects();
         for (const e of document.querySelectorAll('#tags .tag:not(.hidden):not(.lead)')) {
           const r = e.getBoundingClientRect();
-          if (r.left < 8 || r.right > innerWidth - 8 || r.top < 170 || r.bottom > vh - 120) continue;
+          // 2.3: clear of the real header (the state chips wrap on phones, so it is taller than the old 170px)
+          const hudBottom = Math.max(170, document.querySelector('.hud-top').getBoundingClientRect().bottom + 8);
+          if (r.left < 8 || r.right > innerWidth - 8 || r.top < hudBottom || r.bottom > vh - 120) continue;
           const bot = ids.find((b) => e.textContent.startsWith(b.name));
           if (bot) return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: bot.botId, name: bot.name };
         }
@@ -322,9 +324,9 @@ for (const v of VIEWS) {
     console.log(`[${v.name}] gestures:`, JSON.stringify({ ...gestures, views: undefined }));
     if (!gestures.pass) process.exitCode = 1;
     // Reduce motion: no glide after letting go of a turn
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.check('#opt-motion');
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await touch('touchStart', [[120, 600]]);
     for (let i = 1; i <= 10; i++) { await touch('touchMove', [[120 + i * 18, 600]]); await page.waitForTimeout(16); }
     await touch('touchEnd', []);
@@ -334,10 +336,10 @@ for (const v of VIEWS) {
     gestures.reduceMotionNoGlide = { atRelease: r0, after700ms: r1, pass: r0 === r1 };
     if (!gestures.reduceMotionNoGlide.pass) process.exitCode = 1;
     console.log(`[${v.name}] reduce motion, no glide after release:`, JSON.stringify(gestures.reduceMotionNoGlide));
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.uncheck('#opt-motion');
     await page.evaluate(() => localStorage.removeItem('de.reduceMotion'));
-    await page.click('button[data-panel="settings"]');
+    await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.evaluate(() => window.__office.orbit(0));
     await page.waitForTimeout(600);
     // one tap on a bot's body (not its tag) must open that bot's card too. The pinch above
@@ -466,7 +468,7 @@ for (const v of VIEWS) {
   if (v.hasTouch) await page.click('#feed-toggle');
   // filters: same draw calls with and without a filter
   const callsBefore = await page.evaluate(() => window.__office.drawCalls());
-  await page.click('button[data-panel="filters"]');
+  // 2.3 (spec 2.6): the filters are always-on chips above the scene, no panel to open
   await page.click('#panel-filters .fchip[data-filter="working"]');
   await page.waitForTimeout(900);
   const callsAfter = await page.evaluate(() => window.__office.drawCalls());
@@ -476,7 +478,6 @@ for (const v of VIEWS) {
   await shot(page, `${v.name}-9-filters`);
   await page.click('#panel-filters .fchip.clear');
   await page.keyboard.press('Escape').catch(() => {});
-  if (await page.isVisible('#panel-filters')) await page.click('button[data-panel="filters"]');
   // search: "/" on desktop, the search button on phone; arrows, then Enter flies to the bot
   if (v.hasTouch) await page.click('button[data-panel="search"]'); else await page.keyboard.press('/');
   await page.waitForSelector('#search-input', { state: 'visible' });
@@ -512,10 +513,10 @@ for (const v of VIEWS) {
   await shot(page, `${v.name}-12-aboutme`);
   if (r2.aboutMe.open) await page.click('#card [data-close]');
   // after hours (manual toggle), then back to the fixed day look
-  await page.click('button[data-panel="settings"]');
+  await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
   await page.click('#panel-settings input[value="night"]', { force: true });
   await page.waitForTimeout(400);
-  await page.click('button[data-panel="settings"]');
+  await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
   await page.waitForTimeout(2200);
   r2.afterHours = { theme: await page.evaluate(() => document.documentElement.dataset.theme), checks: await checks() };
   await shot(page, `${v.name}-13-afterhours`);
@@ -561,7 +562,7 @@ for (const v of VIEWS) {
   console.log(`[${v.name}] intro:`, JSON.stringify(report.results[v.name].intro));
 
   // simulation
-  await page.click('#sim-btn');
+  await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
   await page.waitForTimeout(14000);
   await shot(page, `${v.name}-4-simulation`);
   report.results[v.name].simulationChecks = await checks();
@@ -606,7 +607,7 @@ for (const v of VIEWS) {
   if (!r6.pass) process.exitCode = 1;
   report.results[v.name].withField = r6;
   console.log(`[${v.name}] with field:`, JSON.stringify({ seated: r6.meeting.filter((g) => !g.walking).length, meetingDraws: r6.meetingDraws, walker: !!walker, arrived: !!r6.handoffArrived, handoffS: r6.handoffS ?? null, pass: r6.pass }));
-  await page.click('#sim-btn');
+  await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
   await ctx.close();
 }
 // 1.3.1: panel fit. At 320, 360, 390 and 430 wide, open every popover and sheet and fail if
@@ -638,6 +639,10 @@ for (const v of VIEWS) {
       // a sideways scroller (the card's tab strip) may run past its own box on purpose, but not past the panel
       const scroller = e.parentElement && e.parentElement !== root && /auto|scroll/.test(getComputedStyle(e.parentElement).overflowX) ? e.parentElement.getBoundingClientRect() : null;
       const box = scroller ?? pr;
+      // 2.3: an item scrolled out of a sideways scroller is clipped by it on purpose (the phone state chips); only check what shows
+      let clip = e.parentElement; while (clip && clip !== root && !/auto|scroll/.test(getComputedStyle(clip).overflowX)) clip = clip.parentElement;
+      const cr = clip && clip !== root ? clip.getBoundingClientRect() : null;
+      if (cr && (r.left < cr.left - 1 || r.right > cr.right + 1)) continue;
       if (r.left < box.left - 1 || r.right > box.right + 1) issues.push(`sticks out sideways: ${name(e)} ${Math.round(r.left)}..${Math.round(r.right)} vs ${Math.round(box.left)}..${Math.round(box.right)}`);
       if (r.left < -1 || r.right > vw + 1) issues.push(`off screen: ${name(e)}`);
       const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
@@ -655,9 +660,12 @@ for (const v of VIEWS) {
     const res = [];
     await closeAll();
     res.push(await fit('.hud-top')); // the header, status pill and toolbar
-    for (const p of ['search', 'filters', 'settings', 'help', 'about', 'roster']) {
+    // 2.3: the shortcuts list is keyboard only, so its button leaves the phone toolbar (all these widths are phones)
+    // 2.3 (spec 2.6): Settings and About open from the menu
+    for (const p of ['search', 'menu', 'settings', 'about', 'roster']) {
       await closeAll();
-      await page.click(`button[data-panel="${p}"]`);
+      if (p === 'settings' || p === 'about') { await page.click('#menu-btn'); await page.click(`#panel-menu [data-panel="${p}"]`); }
+      else await page.click(`button[data-panel="${p}"]`);
       await page.waitForTimeout(350);
       if (p === 'search') { await page.fill('#search-input', 'a'); await page.waitForTimeout(200); }
       const sel = p === 'roster' ? '#roster' : `#panel-${p}`;

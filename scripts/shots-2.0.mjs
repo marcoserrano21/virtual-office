@@ -134,31 +134,21 @@ for (const v of VIEWS) {
       check(one, `${tag}: the phone board shows one column with a stage pill switcher`);
     }
 
-    // analytics
+    // analytics -> redirects to scorecards (folded in 2.3)
     await page.evaluate(() => { location.hash = 'analytics'; });
-    await page.waitForSelector('#panel figure.chart');
+    await page.waitForSelector('#panel #goal-h');
     await settle(page);
-    await save(page, `${tag}-4-charts`, { fullPage: true });
+    await save(page, `${tag}-4-scorecards`, { fullPage: true });
     if (full) {
-      check(await page.locator('#panel figure.chart').count() === 5, `${tag}: five charts`);
-      check(/not a forecast/i.test(await page.locator('#ch-rev-d').innerText()), `${tag}: the revenue chart says it is not a forecast`);
-      await page.locator('#panel details.chart-data summary').first().click();
-      check(await page.locator('#panel details.chart-data[open] table').count() === 1, `${tag}: Show the numbers opens a data table`);
+      check(await page.evaluate(() => location.hash === '#scorecards'), `${tag}: #analytics redirects to #scorecards`);
+      check(await page.locator('#panel figure').count() === 0, `${tag}: Scorecards has no charts`);
+      check(/not a forecast/i.test(await page.locator('#panel .goal-note').innerText()), `${tag}: the goal line says it is not a forecast`);
     }
 
-    // shelf and notes
+    // shelf (2.3, D3: the local notes and checklist are gone)
     await page.evaluate(() => { location.hash = 'shelf'; });
-    await page.waitForSelector('#panel .notes-panel');
-    if (full) {
-      await page.fill('#notes-text', 'Local test note');
-      await page.fill('#check-new', 'Check the scorecard');
-      await page.press('#check-new', 'Enter');
-      await page.waitForTimeout(600);
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector('#panel .notes-panel');
-      check(await page.inputValue('#notes-text') === 'Local test note', `${tag}: notes survive a reload (this device only)`);
-      check(/Check the scorecard/.test(await page.locator('#check-list').innerText()), `${tag}: the checklist item survives a reload`);
-    }
+    await page.waitForSelector('#panel .shelf-list, #panel .empty');
+    if (full) check(!(await page.locator('#notes-text, #check-list').count()), `${tag}: the shelf has no notes or checklist`);
     await settle(page);
     await save(page, `${tag}-5-shelf`, { fullPage: v.name === 'desktop' });
 
@@ -199,8 +189,13 @@ for (const v of VIEWS) {
       await page.evaluate(() => { location.hash = 'overview'; });
       await page.waitForSelector('#panel .kpis');
       const ov = await page.locator('#panel').innerText();
-      check(/\$6,500 stretch goal by Aug 31, 2027/.test(ov) && /stretch target, not a forecast/i.test(ov), `${tag}: the saved goal shows on the overview, still a stretch target`);
-      check(/\$6,500 by Aug 31, 2027/.test(await page.locator('#ch-rev-d').innerText()), `${tag}: the revenue chart reads the new goal`);
+      check(/\$6,500 stretch goal by Aug 31, 2027/.test(ov) && /not a forecast/i.test(ov), `${tag}: the saved goal shows on the overview, still a stretch target`);
+      // 2.3: Scorecards' goal line reads the new goal too (Analytics folded into Scorecards)
+      await page.evaluate(() => { location.hash = 'scorecards'; });
+      await page.waitForSelector('#panel .goal-note');
+      check(/\$6,500 stretch goal by Aug 31, 2027/.test(await page.locator('#panel .goal-note').innerText()), `${tag}: Scorecards reads the new goal`);
+      await page.evaluate(() => { location.hash = 'overview'; });
+      await page.waitForSelector('#panel .goal-note');
       // keyboard: open it from the overview's Edit goal and restore the default
       await page.locator('#panel .goal-note [data-goal-edit]').focus();
       await page.keyboard.press('Enter');
