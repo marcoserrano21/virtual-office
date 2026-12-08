@@ -9,7 +9,7 @@ Updated Nov 29, 2026, 12:20 AM ET.
 | | Version | Where | Status |
 |---|---|---|---|
 | **Production (live)** | **2.2.2** | master `f503f37` (merge of PR #17), Cloudflare version `da3b4648-276b-4e87-8332-c80b8d138dcc` | Deployed Nov 29, 2026, 1:22 PM ET. Previous version `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). |
-| Candidate | none | | |
+| Candidate | 2.3 | PR #19 (`feat/office-redesign-2.3`), not merged, not deployed | Redesign, one shared header, both speed beacons removed; see the 2.3 entry in CHANGELOG |
 
 Marco approved merging and deploying 2.2.2 on Nov 29, 2026, 1:21 PM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.2. Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.2 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. `/demo` has no dashboard tabs, so the arrow-key focus fix was checked offline only (shots-2.2 on a local build, 784/784).
 
