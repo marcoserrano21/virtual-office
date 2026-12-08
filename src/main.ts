@@ -143,6 +143,7 @@ async function boot() {
   // 2.3 Phase 3 (Marco, Dec 7): the page chrome follows the shared theme (src/theme.ts), not the room lights.
   const forcedLight = params.get('light');
   const startMode: LightMode = forcedLight === 'night' || forcedLight === 'day' || forcedLight === 'auto' ? forcedLight : PERF_FIXED ? 'day' : prefs.light;
+  lighting.onTheme = (night) => world.setFloorLabels(night);
   lighting.setMode(startMode, true);
   let lastLight = performance.now();
 

@@ -174,35 +174,51 @@ function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number,
     g.lineTo(W - inset * 2.4, bandTop + 0.08 * ppu);
     g.stroke();
     g.globalAlpha = 1;
-    // A label may hold one line break (Killua's formal title); two lines share one size.
-    const lines = zone.label.toUpperCase().split('\n');
-    let size = (lines.length > 1 ? 0.26 : 0.34) * ppu;
-    const maxW = W - inset * 5;
-    const tracking = 0.18;
-    const measure = (text: string) => {
-      g.font = `600 ${size}px ${SANS}`;
-      return g.measureText(text).width + tracking * size * (text.length - 1);
-    };
-    const widest = () => Math.max(...lines.map(measure));
-    while (widest() > maxW && size > 8) size *= 0.95;
-    g.fillStyle = zone.text;
-    g.globalAlpha = 1;
-    g.textBaseline = 'middle';
-    lines.forEach((text, li) => {
-      const total = measure(text);
-      const y = bandMid + (li - (lines.length - 1) / 2) * size * 1.3;
-      let x = (W - total) / 2;
-      for (const ch of text) {
-        g.fillText(ch, x, y);
-        x += g.measureText(ch).width + tracking * size;
-      }
-    });
-    // fibers over the letters so they read as woven, not printed
-    g.globalAlpha = 1;
-    g.fillStyle = pile;
-    g.fillRect(0, bandTop, W, H - bandTop);
   }
   g.restore();
+}
+
+/**
+ * 2.3 (spec 1.17, Frieren M3): the floor lettering is its own layer, white letters on transparent in one small
+ * atlas, drawn unlit with a tint that follows the room lighting (dark ink by day, light ink after hours), so the
+ * rendered letters hold 4.5:1 on the rugs in either light. One extra draw call. A label may hold one line break
+ * (Killua's formal title); two lines share one size.
+ */
+export function labelAtlas(zones: Zone[]): { texture: THREE.CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] } {
+  const ppu = RUG_PPU, PAD = 4, MAX = 4096;
+  const sizes = zones.map((zn) => ({ W: Math.round((zn.rect.x1 - zn.rect.x0 - 0.3) * ppu), H: Math.round(zn.band * ppu) }));
+  let x = PAD, y = PAD, rowH = 0, width = 0;
+  const placed = sizes.map(({ W, H }) => {
+    if (x + W + PAD > MAX) { x = PAD; y += rowH + PAD; rowH = 0; }
+    const p = { x, y, W, H }; x += W + PAD; rowH = Math.max(rowH, H); width = Math.max(width, x); return p;
+  });
+  const height = y + rowH + PAD;
+  const { c, g } = canvas(width, height);
+  zones.forEach((zone, i) => {
+    const p = placed[i];
+    if (!zone.label) return;
+    g.save();
+    g.translate(p.x, p.y);
+    const lines = zone.label.toUpperCase().split('\n');
+    let size = (lines.length > 1 ? 0.26 : 0.34) * ppu;
+    const maxW = (zone.rect.x1 - zone.rect.x0) * ppu - 0.16 * ppu * 5;
+    const tracking = 0.18;
+    const measure = (text: string) => { g.font = `600 ${size}px ${SANS}`; return g.measureText(text).width + tracking * size * (text.length - 1); };
+    while (Math.max(...lines.map(measure)) > maxW && size > 8) size *= 0.95;
+    g.fillStyle = '#ffffff';
+    g.textBaseline = 'middle';
+    // same spot as before: the middle of the band, a hair toward the back
+    const bandMid = p.H * 0.5 - 0.04 * ppu;
+    lines.forEach((text, li) => {
+      const total = measure(text);
+      const yy = bandMid + (li - (lines.length - 1) / 2) * size * 1.3;
+      let xx = (p.W - total) / 2;
+      for (const ch of text) { g.fillText(ch, xx, yy); xx += g.measureText(ch).width + tracking * size; }
+    });
+    g.restore();
+  });
+  const uv = placed.map((p) => ({ u0: p.x / width, u1: (p.x + p.W) / width, v0: 1 - (p.y + p.H) / height, v1: 1 - p.y / height }));
+  return { texture: toTexture(c), uv };
 }
 
 /** Round reading-nook rug: soft sage, so the nook reads as its own calm island. */
