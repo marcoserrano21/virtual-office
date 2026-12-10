@@ -112,8 +112,8 @@
       <canvas id="scene" role="img" aria-label="3D view of the office. Use the bot list button for a text version."></canvas>
       <div id="tags" aria-hidden="true"></div>
       <div id="demo-banner" class="demo-banner" role="note" hidden></div>
-      <section id="roster" class="roster sr-only" aria-labelledby="roster-h" inert>
-        <h2 id="roster-h">All bots</h2>
+      <section id="roster" class="roster sr-only" role="dialog" aria-labelledby="roster-h" inert>
+        <div class="roster-head"><h2 id="roster-h">All bots</h2><button id="roster-close" class="roster-x" type="button" aria-label="Close the bot list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <ul id="roster-list"></ul>
       </section>
       <section id="card" class="card" hidden aria-live="polite"></section>
@@ -127,7 +127,7 @@
       <button id="feed-toggle" class="feed-head" type="button" aria-expanded="true" aria-controls="feed-list">
         <span>Latest</span><span id="feed-count" class="n"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg>
       </button>
-      <ol id="feed-list" class="feed-list" aria-live="polite"></ol>
+      <ol id="feed-list" class="feed-list"></ol>
     </aside>
 
     <footer class="hud-bottom">

@@ -264,7 +264,9 @@ export function initBoard(ctx: BoardCtx) {
   // ---------- keyboard: Space lifts the focused card, arrows move between columns, Space drops ----------
   let kb: null | { key: string; col: number } = null;
   document.addEventListener('keydown', (e) => {
-    const link = (e.target as HTMLElement).closest<HTMLElement>('.board .kcard');
+    const hit = e.target as HTMLElement;
+    if (hit.closest('.kmenu, button')) return;
+    const link = hit.closest<HTMLElement>('.board .kcard');
     if (!link || document.querySelector('dialog[open]')) return;
     const key = link.dataset.card!, f = find(key);
     if (!f) return;

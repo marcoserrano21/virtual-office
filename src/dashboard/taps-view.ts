@@ -8,6 +8,7 @@ import {
 } from '../dashboard-taps';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, esc, fmtDay, fmtTime, CAPACITY, type Tone } from './view';
+import { COPY } from './copy';
 
 export const TAP_LABEL: Record<TapKind, string> = {
   sent: 'Sent', replied: 'Replied', followup: 'Follow-up needed', done: 'Done', snooze: 'Snoozed 3 days', hours: 'Hours', paid: 'Paid',
@@ -61,7 +62,7 @@ export function tapList(taps: Tap[], key: string, limit = 12): string {
 }
 
 /** The drawer section: what the files say, what you logged, and the log itself. */
-export function drawerLog(key: string, fileStatus: string | null, log: ItemLog | undefined, taps: Tap[], name: string): string {
+export function drawerLog(key: string, fileStatus: string | null, log: ItemLog | undefined, taps: Tap[], name: string, withButton = true): string {
   if (!/^(comm|prospect|project):/.test(key)) return '';
   let both = '';
   if (log?.tapped && fileStatus) {
@@ -72,7 +73,7 @@ export function drawerLog(key: string, fileStatus: string | null, log: ItemLog |
   const hrs = log?.hours.reduce((a, h) => a + h.hours, 0) ?? 0;
   const paid = log?.paid.reduce((a, p) => a + p.amount, 0) ?? 0;
   const sums = hrs || paid ? `<p class="note">${hrs ? `${Math.round(hrs * 100) / 100} h logged` : ''}${hrs && paid ? ' · ' : ''}${paid ? `$${paid.toLocaleString('en-US')} paid` : ''}</p>` : '';
-  return `<section class="drawer-log" aria-labelledby="drawer-log-h"><div class="section-head"><h3 id="drawer-log-h">Your log</h3>${logButton(key, name)}</div>${both}${sums}${tapList(taps, key)}</section>`;
+  return `<section class="drawer-log" aria-labelledby="drawer-log-h"><div class="section-head"><h3 id="drawer-log-h">Your log</h3>${withButton ? logButton(key, name) : ''}</div>${both}${sums}${tapList(taps, key)}</section>`;
 }
 
 /** The Log sheet's body for one item. */
@@ -110,17 +111,16 @@ export function hoursHint(logged: number, adding: number): string {
 /** The Follow-up due section on the overview, right after Needs you. */
 export function followupSection(due: FollowupDue[], rule: FollowupRule, showTest: boolean, now: number): string {
   const list = due.filter((d) => showTest || !d.test);
-  const ruleLine = `<p class="note pad">Shows anything you marked Sent with no Replied after <strong>${rule.days} business ${rule.days === 1 ? 'day' : 'days'}</strong>, and anything you marked Follow-up needed. <button type="button" class="linkish" data-frule-edit>Edit the rule</button></p>`;
+  const ruleLine = `<p class="note pad">${COPY.followupRule(rule.days)} <button type="button" class="linkish" data-frule-edit>${esc(COPY.editRule)}</button></p>`;
   const items = list.length
-    ? `<ul class="list">${list.map((d) => `<li class="item fu-item"><p class="item-title"><a class="row-link" href="#${esc(d.key)}" data-item="${esc(d.key)}">${esc(d.who ?? d.title)}</a>${d.test ? ' <span class="badge test">Test</span>' : ''}</p><p class="item-sub">${esc(d.who && d.who !== d.title ? `${d.title} · ` : '')}${esc(d.reason === 'marked' ? 'You marked it Follow-up needed' : `Sent ${fmtDay(d.sentDay)}, no reply yet`)}${d.daysOverdue > 0 ? ` · ${d.daysOverdue} business ${d.daysOverdue === 1 ? 'day' : 'days'} over` : ''}</p>
+    ? `<ul class="list">${list.map((d) => `<li class="item fu-item"><p class="item-title"><a class="row-link" href="#${esc(d.key)}" data-item="${esc(d.key)}">${esc(d.who ?? d.title)}</a>${d.test ? ' <span class="badge test">Test</span>' : ''}</p><p class="item-sub">${esc(d.who && d.who !== d.title ? `${d.title} · ` : '')}${d.reason === 'marked' ? esc(COPY.followupMarked) : esc(COPY.followupSent(fmtDay(d.sentDay)))}${d.daysOverdue > 0 ? esc(COPY.followupOver(d.daysOverdue)) : ''}</p>
 <div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm" data-tap="replied" data-key="${esc(d.key)}">Replied</button><button type="button" class="btn btn-sm" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" class="btn btn-sm" data-tap="done" data-key="${esc(d.key)}">Done</button></div></li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">No follow-ups due</p><p>When something you marked Sent goes ${rule.days} business ${rule.days === 1 ? 'day' : 'days'} without a reply, it shows up here.</p></div>`;
+    : `<div class="empty"><p class="empty-title">${esc(COPY.followupNoneTitle)}</p><p>${esc(COPY.followupNoneBody(rule.days))}</p></div>`;
   void now;
   return `<section class="card section fu" aria-labelledby="fu-h">
-<div class="section-head"><h2 id="fu-h" tabindex="-1">Follow-up due${list.length ? ` <span class="sr-only">:</span><span class="tab-n">${list.length}</span>` : ''}</h2></div>
+<div class="section-head"><h2 id="fu-h" tabindex="-1">${esc(COPY.followupDue)}${list.length ? ` <span class="sr-only">:</span><span class="tab-n">${list.length}</span>` : ''}</h2></div>
 ${items}
 ${ruleLine}
-<p class="note pad">Yor drafts the follow-up for you to approve. Nothing is sent from here.</p>
 </section>`;
 }
 
@@ -137,8 +137,8 @@ export function orphanTitle(key: string, taps: Tap[]): string {
 export function orphansSection(orphans: ItemLog[], taps: Tap[]): string {
   if (!orphans.length) return '';
   return `<section class="card card-pad section" aria-labelledby="orph-h">
-<div class="section-head"><h2 id="orph-h">Logged, not in files</h2><span class="aside">${orphans.length}</span></div>
-<p class="note">You logged these, but they are not in the latest sync (renamed or removed on the box). Your taps are kept.</p>
+<div class="section-head"><h2 id="orph-h">${esc(COPY.orphansTitle)}</h2><span class="aside">${orphans.length}</span></div>
+<p class="note">${esc(COPY.orphansBody)}</p>
 ${orphans.map((o) => `<div class="orphan"><h3>${esc(orphanTitle(o.key, taps))}</h3>${tapList(taps, o.key, 5)}</div>`).join('')}
 </section>`;
 }

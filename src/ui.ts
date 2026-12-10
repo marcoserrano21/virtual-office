@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { TEAM, ACTIVE_TEAM, isActiveBot, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
+import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { ABOUT_ME, WORDMARK } from './copy';
 import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
 import { etMidnight } from './time';
-import { feedKnown, feedWords, filterOfKind, officeNow, summaryLine, cardText, relTime, type Filter, type FeedState } from './status-view';
+import { feedKnown, feedWords, filterOfKind, officeNow, cardText, relTime, type Filter, type FeedState } from './status-view';
 export { relTime };
 
 /**
@@ -519,13 +519,6 @@ export class Card {
     this.el.setAttribute('aria-label', `About ${ABOUT_ME.name}`);
     this.select(this.tab, false);
   }
-}
-
-export function summaryText(agents: BotAgent[], now = officeNow()) {
-  // Phase 1: counted by what the status means now (pure part in src/status-view.ts).
-  // Scenery poses from Simulate work stay out of this line. isActiveBot is the gate.
-  const kinds = agents.filter((a) => isActiveBot(a.member)).map((a) => freshOf(a, now).kind);
-  return summaryLine(ACTIVE_TEAM.length, kinds, uiFlags.feed, uiFlags.demo, uiFlags.lastOkAt);
 }
 
 /** 1.5.0: a chip for a meeting or handoff the bot really pushed (via the `with` field). */

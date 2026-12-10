@@ -81,7 +81,7 @@ for (const wd of WIDTHS) for (const th of THEMES) {
   check(JSON.stringify(o.tools) === JSON.stringify(['office', 'dashboard', 'search', 'menu', 'roster']) && o.dashH >= 44, `office ${tag}: header is the Office | Dashboard switch, Search, Menu, then the Bot list; Dashboard 44px (${JSON.stringify(o.tools)}, ${o.dashH})`);
   check(o.chips, `office ${tag}: the status filters are always-on chips above the scene`);
   check(!o.summary, `office ${tag}: no summary line (#summary gone)`);
-  check(!o.hook && !o.built && !o.sim, `office ${tag}: private view hides the tagline, How it's built and Simulate (${JSON.stringify({ h: o.hook, b: o.built, s: o.sim })})`);
+  check(!o.hook && !o.built && o.sim, `office ${tag}: private view hides the tagline and How it's built, keeps Simulate work (${JSON.stringify({ h: o.hook, b: o.built, s: o.sim })})`);
   check(o.feedHead === 'Latest' && o.feedRows <= 4 && !o.detail, `office ${tag}: "Latest" with at most 4 rows and no detail line (${o.feedHead}, ${o.feedRows})`);
   check(o.rosterInert, `office ${tag}: the closed bot list is inert`);
   const so = await small(page, 'header a, header button');

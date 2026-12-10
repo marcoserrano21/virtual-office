@@ -2,18 +2,18 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 8, 2026.
+Updated Dec 9, 2026, 9:45 PM ET.
 
 ## Live vs candidate
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **2.2.2** | master `f503f37` (merge of PR #17), Cloudflare version `da3b4648-276b-4e87-8332-c80b8d138dcc` | Deployed Nov 29, 2026, 1:22 PM ET. Previous version `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). |
-| **Ready to deploy** | **2.3.0** | master (merge of PR #19 / `feat/office-redesign-2.3`), not yet deployed to Cloudflare | Shared header with brand link to `/`, Analytics folded into Scorecards (7 tabs, `#analytics` redirect), shared CSS tokens, 700-weight floor labels, `<main>` landmark, POST-only `/logout`, streamed `413` caps, strict `style-src 'self'` CSP, `410` `/api/vitals`, 63 draws / 2,110 ms worst 4x-CPU phone load. See the 2.3.0 entry in CHANGELOG. |
+| **Production (live)** | **2.3.0** | master `efdaa5b` (merge of PR #19), Cloudflare version `4b2c80a5-2084-4987-b7d6-65fba4b7427b` | Deployed Dec 9, 2026, 8:35 PM ET. Previous version `da3b4648-276b-4e87-8332-c80b8d138dcc` (2.2.2). 3.0.0 is approved and shipping. |
+| Candidate | **3.0.0** | branch `cursor/office-3-0-overhaul-b8bc` | Marco approved the merge and the deploy on Dec 9, 2026, 9:45 PM ET. |
 
-Marco approved merging and deploying 2.2.2 on Nov 29, 2026, 1:21 PM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.2.2. Checked LIVE after the deploy, signed out only: `/` 302 to `/login`, `/login` 200, `/dashboard` 302 to the unlock page (`/login?next=%2Fdashboard`, 200), `/demo/` 200 with its About panel reading 2.2.2 (demo), `/api/state`, `/api/waiting` and `/api/dashboard` 401; no console errors, no failed requests and no sideways scroll on those pages at 375 and 1280 px. Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password. `/demo` has no dashboard tabs, so the arrow-key focus fix was checked offline only (shots-2.2 on a local build, 784/784).
+Marco approved deploying 2.3.0 on Dec 9, 2026, 8:34 PM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 2.3.0. Checked LIVE after the deploy, signed out only: `GET /` 302 to `/login`, `GET /login` 200, `GET /dashboard` 302 to `/login?next=%2Fdashboard`, `GET /demo/` 200 with strict `Content-Security-Policy` (`style-src 'self'`, no `'unsafe-inline'`) and About panel reading `2.3.0 (demo)` (`Last deploy Wed, Dec 9, 8:35 PM ET`), `GET /api/state`, `GET /api/waiting` and `GET /api/dashboard` 401, `GET /logout` 405 (`Allow: POST`), `POST /logout` without `Origin` 403, `POST /api/vitals` (signed out) 401; Playwright at `375x844` and `1280x800` on `/login` and `/demo/` reported zero console errors, zero page errors, zero failed requests and zero sideways scroll (`scrollWidth <= clientWidth`). Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
 
-### What is live (2.2.2)
+### What is live (2.3.0)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
 - 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
 - Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
@@ -22,7 +22,13 @@ Marco approved merging and deploying 2.2.2 on Nov 29, 2026, 1:21 PM ET. The live
 - Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
 - Production dashboard data: synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files; test rows hidden by default). Nothing syncs it on a schedule yet.
 
-### What 2.2.2 changed (live since Nov 29, 2026, 1:22 PM ET)
+### What 3.0.0 changes
+Four dashboard tabs: Today, Work, Messages, Scorecards. Prospects and projects share Work, as a board or a list. A board column shows five cards, then pages. Reference files replace the Shelf tab and open from the header menu and from search. The phone bar has the same four tabs. Copy speaks to you directly. On the office, Simulate work is back and the bot list anchors under the toolbar. Old hashes still open the right place. See the 3.0.0 entry in CHANGELOG.
+
+### What 2.3.0 changed (live since Dec 9, 2026, 8:35 PM ET)
+Shared header with brand link to `/`, Analytics folded into Scorecards (7 tabs, `#analytics` redirect), shared CSS tokens, 700-weight floor labels, `<main>` landmark, POST-only `/logout`, streamed `413` caps, strict `style-src 'self'` CSP, both speed beacons removed (`POST /api/vitals` returns `410` authenticated / `401` signed out), 63 draws / 2,110 ms worst 4x-CPU phone load. No secret, env var, config or storage change (additive `vitals` table stays untouched for rollback safety). See the 2.3.0 entry in CHANGELOG.
+
+### What 2.2.2 changed (live Nov 29, 2026, 1:22 PM ET to Dec 9, 2026, 8:35 PM ET)
 ArrowLeft, ArrowRight, Home and End on the dashboard tabs keep focus on the newly selected tab (the redraw used to move it to the panel). No data, config or secret change. See the 2.2.2 entry in CHANGELOG.
 
 ### What 2.2.1 changed (live Nov 29, 2026, 12:04 PM ET to 1:22 PM ET)
@@ -166,7 +172,7 @@ Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With 
 
 ### Dashboard 2.0 (live since Nov 24, 2026, 5:59 PM ET)
 - **Lock:** the office cookie alone sends `/dashboard` to `/dashboard/unlock`. Type the password (and a code, if TOTP is on) and it stays unlocked for 8 hours on that browser. The ... menu has Lock the dashboard, Sign out on this device, and Log out everywhere.
-- **Tabs:** 7 tabs in 2.3.0 — Overview, Pipeline (board), Scorecards (includes Revenue collected & Edit goal; `#analytics` redirects here), Prospects, Communications, Projects, Shelf. Ctrl K / Cmd K or `/` opens item search.
+- **Tabs:** 4 tabs in 3.0.0 — Today, Work (prospects and projects, board or list), Messages, Scorecards. Reference files open from the header menu and from search. `#analytics` still opens Scorecards. `#overview`, `#pipeline`, `#prospects`, `#projects` and `#communications` still open the tab that holds that content. `#shelf` opens Reference files. Ctrl K / Cmd K or `/` searches prospects, projects, messages and files.
 - **Overview:** Needs you first, then the KPI strip (revenue collected vs the stretch goal, prospects in play, waiting on you, open work, and hours only when the scorecard records them), the revenue and pipeline charts, and the weekly funnel (bars are running totals; hatched or `?` means the scorecard says unknown).
 - **Drawer:** every row, kanban card, shelf file and linked KPI opens the item: a side panel from 720 px, a full-height sheet on phones. It shows the facts, then the sanitized text of the file the bot wrote, loaded from `/api/dashboard/item/...` when opened. A draft says it has not been sent unless Marco sent it. No text means "No text was synced for this item", never a made-up body. Links: `/dashboard#prospect:<id>`, `#comm:<id>`, `#project:<id>`, `#scorecard:<week>`, `#file:<id>`.
 - **Charts** (`src/dashboard/charts.ts`): removed in 2.3.0 (replaced by compact revenue/funnel meters and plain tables in Overview and Scorecards).
@@ -330,7 +336,8 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 2.2.2 that is `4505544c-92de-41a0-a039-21f84ad7ea36` (2.2.1). 2.2.2 changed no storage, config or secrets, so no data step is needed. PITR reference before the 2.2.2 deploy: 2026-11-29T18:22:05Z (1:22:05 PM ET).
+- Code: `npx wrangler rollback <previous version id>`. For the live 2.3.0 that is `da3b4648-276b-4e87-8332-c80b8d138dcc` (2.2.2). 2.3.0 changed no storage, config or secrets (the additive `vitals` table stays untouched), so no data step is needed. PITR reference before the 2.3.0 deploy: `2026-12-10T01:35:42Z` (Dec 9, 2026, 8:35:42 PM ET).
+- Further back, 2.2.2 to 2.2.1: `4505544c-92de-41a0-a039-21f84ad7ea36`, no data step (PITR before 2.2.2: 2026-11-29T18:22:05Z).
 - Further back, 2.2.1 to 2.2.0: `7194f048-fffb-4dbe-9d28-00bdd5f79236`, no data step (PITR before 2.2.1: 2026-11-29T17:03:55Z).
 - Further back, 2.2.0 to 2.1.0: `a9224265-9d82-46d5-860c-7a14cde45b0f` (data note below).
 - Data: rollbacks don't touch the Durable Object. 2.2's `card_log`, `card_deleted`, `sync_ask` and `vitals` tables and the `meta` fields `syncHash` and `syncCheckAt` are additive; 2.1.0 never reads them, so no data step is needed. Board moves, edits and held syncs stay stored and reappear if 2.2 is redeployed; items deleted on 2.2 stay deleted (their taps are gone), since delete is permanent by design. PITR reference before the 2.2.0 deploy: 2026-11-29T16:13:44Z (11:13:44 AM ET).

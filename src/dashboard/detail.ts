@@ -6,13 +6,18 @@
 import { allowedLink, REPO_LINK } from '../dashboard-sanitize';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, COMM_TONE, esc, fmtDay, type TabId } from './view';
+import type { BoardKind } from '../board';
+import { COPY } from './copy';
 
 export interface ItemInfo {
   key: string;
   kind: string;
   title: string;
-  /** the tab the item lives on, so a deep link opens over the right list */
-  tab: TabId;
+  /** the tab the item lives on, so a deep link opens over the right list. Reference files have
+   *  no tab (3.0): they open over whatever tab is showing. */
+  tab: TabId | null;
+  /** which Work board a prospect or project belongs to */
+  board?: BoardKind;
   facts: [string, string][];
   /** badges html (status, Test) */
   badges: string;
@@ -33,40 +38,40 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
   if (kind === 'comm') {
     const c = s.communications.find((x) => x.id === id);
     if (!c) return null;
-    return { key, kind: 'Client message', title: `${c.who ?? 'Unknown'}: ${c.title}`, tab: 'communications', hasBody: c.hasBody, source: c.source,
+    return { key, kind: 'Client message', title: `${c.who ?? 'Unknown'}: ${c.title}`, tab: 'messages', hasBody: c.hasBody, source: c.source,
       badges: badge(statusText(c.status), (COMM_TONE[c.status] ?? 'plain') as never) + testB(c.test),
       facts: [['Status', statusText(c.status)], ['To', f(c.who)], ['Channel', f(c.channel)], ['Updated', c.updated ? fmtDay(c.updated) : 'Not recorded'], ['By', f(c.by)], ['File', f(c.source)]],
-      note: c.status === 'Sent' ? 'Marked Sent in the file. Chat history isn\u2019t synced, only the file.' : 'This is the file the bot wrote. It has not been sent unless you sent it. Chat history isn\u2019t synced.' };
+      note: COPY.noteComm(c.status === 'Sent') };
   }
   if (kind === 'prospect') {
     const p = s.prospects.find((x) => x.id === id);
     if (!p) return null;
-    return { key, kind: 'Prospect', title: p.name, tab: 'prospects', hasBody: p.hasBody, source: p.source,
+    return { key, kind: 'Prospect', title: p.name, tab: 'work', board: 'prospect', hasBody: p.hasBody, source: p.source,
       badges: badge(p.status, (PROSPECT_TONE[p.status] ?? 'plain') as never) + testB(p.test),
       facts: [['Stage', p.status], ['Area', f(p.area)], ['Found', p.found ? fmtDay(p.found) : 'Not recorded'], ['By', f(p.by)], ['Confidence', f(p.confidence)], ['Note', f(p.note)], ['File', f(p.source)]],
-      note: 'From the prospect brief. Chat history isn\u2019t synced.' };
+      note: COPY.noteProspect };
   }
   if (kind === 'project') {
     const p = s.projects.find((x) => x.id === id);
     if (!p) return null;
-    return { key, kind: 'Project or proposal', title: p.title, tab: 'projects', hasBody: p.hasBody, source: p.source,
+    return { key, kind: 'Project or proposal', title: p.title, tab: 'work', board: 'project', hasBody: p.hasBody, source: p.source,
       badges: badge(p.stage, (PROJECT_TONE[p.stage] ?? 'plain') as never) + testB(p.test),
       facts: [['Stage', p.stage], ['Client', f(p.client)], ['Value', p.value === null ? 'Unknown' : `$${p.value.toLocaleString('en-US')}`], ['Updated', p.updated ? fmtDay(p.updated) : 'Not recorded'], ['File', f(p.source)]],
-      note: 'Scope, proposal and pricing files for this project, as the bots wrote them. No invoice is implied.' };
+      note: COPY.noteProject };
   }
   if (kind === 'scorecard') {
     const c = s.scorecards.find((x) => x.week === id);
     if (!c) return null;
     const h = c.hours;
     return { key, kind: 'Weekly scorecard', title: `Week of ${fmtDay(c.week)}`, tab: 'scorecards', hasBody: c.hasBody, source: c.source, badges: '',
-      facts: [['Revenue collected', c.funnel.revenue.total === null ? 'Unknown' : `$${c.funnel.revenue.total.toLocaleString('en-US')}`], ['Hours', h.used === null ? 'Not recorded' : `${h.used} used`], ['Blocker', f(c.blocker)], ['Next action', f(c.next)], ['File', f(c.source)]],
-      note: 'The Monday scorecard as written. Unknown stays unknown.' };
+      facts: [['Revenue collected', c.funnel.revenue.total === null ? 'Unknown' : `$${c.funnel.revenue.total.toLocaleString('en-US')}`], ['Hours', h.used === null ? 'Not recorded' : `${h.used} used`], ['Blocker', f(c.blocker)], ['Your next step', f(c.next)], ['File', f(c.source)]],
+      note: COPY.noteScorecard };
   }
   if (kind === 'file') {
     const x = (s.shelf ?? []).find((y) => y.id === id);
     if (!x) return null;
-    return { key, kind: x.group, title: x.title, tab: 'shelf', hasBody: x.hasBody, source: x.source, badges: testB(x.test),
-      facts: [['File', f(x.source)], ['Updated', x.updated ? fmtDay(x.updated) : 'Not recorded']], note: 'Read only. Synced from the box.' };
+    return { key, kind: x.group, title: x.title, tab: null, hasBody: x.hasBody, source: x.source, badges: testB(x.test),
+      facts: [['File', f(x.source)], ['Updated', x.updated ? fmtDay(x.updated) : 'Not recorded']], note: COPY.noteFile };
   }
   return null;
 }
@@ -140,5 +145,5 @@ export function infoHtml(info: ItemInfo): string {
 }
 
 export function noBodyHtml(info: ItemInfo | null): string {
-  return `<div class="empty"><p class="empty-title">No text was synced for this item</p><p>${info?.source ? `The row came from ${esc(info.source)}, but its text did not make it into the last sync.` : 'There is no file behind this row yet.'} Nothing is made up to fill the gap.</p></div>`;
+  return `<div class="empty"><p class="empty-title">${esc(COPY.noTextTitle)}</p><p>${esc(info?.source ? COPY.noTextFrom(info.source) : COPY.noTextFile)}</p></div>`;
 }

@@ -44,11 +44,13 @@
   --lh-tight: 1.15; --lh-body: 1.45;
   /* 2.3: the tray behind segmented controls and the text on a filled (ink) pill, as on the dashboard */
   --tray: var(--c-tray); --on-ink: var(--c-off);
+  --hover: rgba(20, 20, 22, 0.06);
 }
 /* 2.3 Phase 3: dark follows the system or your choice (src/theme.ts), the same charcoal surfaces and
    #ec8466 accent text as the dashboard's dark theme. The room lights no longer switch it. */
 html[data-theme="dark"] {
   --tray: var(--c-dk-tray); --on-ink: var(--c-char);
+  --hover: rgba(247, 246, 243, 0.08);
   --paper: var(--c-char);
   --paper-2: var(--c-dk-surface);
   --paper-3: var(--c-dk-surface);
@@ -180,7 +182,7 @@ body { overflow: hidden; overscroll-behavior: none; }
 .filters[data-fade="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 .fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 600 var(--t-sm)/1 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; padding: 0 12px; min-height: 44px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .fchip .n { font-weight: 400; color: var(--muted); }
-@media (hover: hover) { .fchip:hover { background: rgba(46, 39, 35, 0.06); } }
+@media (hover: hover) { .fchip:hover { background: var(--hover); } }
 .fchip.on { background: var(--ink); color: var(--on-ink); }
 .fchip.on .n { color: inherit; opacity: 0.8; }
 .fchip.clear { color: var(--muted); font-weight: 400; }
@@ -203,10 +205,8 @@ body { overflow: hidden; overscroll-behavior: none; }
 .results li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border-radius: 8px; cursor: pointer; font-size: var(--t-md); }
 .results li .nm { font-weight: 600; }
 .results li .tt { color: var(--muted); font-size: var(--t-sm); margin-left: auto; text-align: right; }
-.results li.sel { background: rgba(46, 39, 35, 0.07); }
-@media (hover: hover) { .results li:hover { background: rgba(46, 39, 35, 0.07); } }
-html[data-theme="dark"] .results li.sel { background: rgba(241, 234, 223, 0.08); }
-@media (hover: hover) { html[data-theme="dark"] .results li:hover { background: rgba(241, 234, 223, 0.08); } }
+.results li.sel { background: var(--hover); }
+@media (hover: hover) { .results li:hover { background: var(--hover); } }
 .results li.empty { color: var(--muted); cursor: default; }
 .search .hint { margin: var(--s-2) var(--s-1) 0; font-size: var(--t-sm); color: var(--muted); }
 /* Settings (rebuilt in 1.3.1): a plain label over an equal-width segmented control.
@@ -239,12 +239,16 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .panel .links { display: flex; gap: var(--s-4); margin: var(--s-3) 0 0; font-size: var(--t-md); }
 .panel a, .built a { color: inherit; text-underline-offset: 3px; }
 
-/* bot list (screen reader view, visible when opened) */
-.roster.panel { position: absolute; top: 120px; right: var(--gutter); width: min(340px, calc(100vw - 2 * var(--gutter))); max-height: calc(100vh - 200px); }
-.roster h2 { margin: 0 0 var(--s-2); }
+/* bot list: a popover anchored under the toolbar (top and max-height set by hud.ts), above the HUD rows */
+.roster.panel { position: absolute; top: calc(var(--hd-h) + 8px); right: var(--gutter); z-index: 25; width: min(340px, calc(100vw - 2 * var(--gutter))); max-height: calc(100vh - 200px); padding: 0 var(--s-2) var(--s-2); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.roster-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0 var(--s-2) var(--s-2); background: var(--paper-2); }
+.roster h2 { margin: 0; font: 600 var(--t-md)/1.2 var(--font-ui); }
+.roster-x { width: 36px; height: 36px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-sm); color: var(--muted); cursor: pointer; }
+.roster-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (hover: hover) { .roster-x:hover { background: var(--hover); color: var(--ink); } }
 .roster ul { list-style: none; margin: 0; padding: 0; }
 .roster li button { width: 100%; display: grid; grid-template-columns: 8px 1fr; column-gap: var(--s-2); align-items: center; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: var(--s-2); border-radius: 8px; cursor: pointer; }
-@media (hover: hover) { .roster li button:hover { background: rgba(46, 39, 35, 0.06); } }
+@media (hover: hover) { .roster li button:hover { background: var(--hover); } }
 .roster .nm { font-weight: 600; font-size: var(--t-md); }
 .roster .st { grid-column: 2; font-size: var(--t-sm); color: var(--muted); line-height: 1.35; }
 
@@ -261,7 +265,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .feed-list { list-style: none; margin: 0; padding: 0 var(--s-2) var(--s-2); max-height: 248px; overflow: auto; display: none; }
 .feed.open .feed-list { display: block; }
 .feed-list li button { width: 100%; display: grid; grid-template-columns: 56px 8px 1fr; column-gap: var(--s-2); align-items: baseline; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 6px var(--s-2); border-radius: 8px; cursor: pointer; }
-@media (hover: hover) { .feed-list li button:hover { background: rgba(46, 39, 35, 0.06); } }
+@media (hover: hover) { .feed-list li button:hover { background: var(--hover); } }
 .feed-list time { font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .feed-list .dot { width: 7px; height: 7px; transform: translateY(-1px); }
 .feed-list .what { font-size: var(--t-sm); line-height: 1.35; color: var(--ink-2); }
@@ -440,7 +444,7 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
   .pill::after { content: attr(data-short); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desk-only { display: none; }
   .panel { left: var(--gutter); right: var(--gutter); width: auto; max-width: none; max-height: 60vh; max-height: calc(100dvh - 260px - env(safe-area-inset-bottom)); min-height: 0; }
-  .roster.panel { left: var(--gutter); right: var(--gutter); width: auto; top: 150px; max-height: 60vh; }
+  .roster.panel { left: var(--gutter); right: var(--gutter); width: auto; }
   .demo-banner { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); }
   .feed { left: var(--gutter); bottom: max(18px, env(safe-area-inset-bottom)); width: auto; right: auto; max-width: 160px; }
   .feed.open { right: var(--gutter); max-width: none; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 12; }
@@ -500,9 +504,9 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 
 /* 1.8.0: the dashboard link is part of the private office only. 2.3: so is Sign out (the demo has no account). */
 html[data-demo="1"] .signout, html[data-demo="1"] .views { display: none !important; }
-/* 2.3 (spec 1.11): the tagline, How it's built, the case study link and Simulate work are for visitors:
-   /demo keeps them, the private office shows the brand and controls only (About still has the links). */
-html:not([data-demo="1"]) :is(.hook, .built, .sim-wrap) { display: none; }
+/* The tagline, How it's built and the case study link are for visitors: /demo keeps them, the private
+   office shows the brand and controls (About still has the links). Simulate work shows on both. */
+html:not([data-demo="1"]) :is(.hook, .built) { display: none; }
 /* 2.3 (spec 1.13, 2.6): the toolbar is Search, Bot list, Dashboard and the menu at every width, so on a phone
    the Dashboard link is one tap away (Keyboard shortcuts lives in the menu, keyboards only). */
 

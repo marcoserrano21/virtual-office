@@ -25,6 +25,7 @@
           <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
           <div class="menu-pop">
             <button id="refresh" type="button" class="menu-act">Refresh now</button>
+            <button id="open-files" type="button" class="menu-act">Reference files</button>
             <p class="label" id="theme-l">Theme</p>
             <div class="seg" role="group" aria-labelledby="theme-l">
               <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
@@ -49,13 +50,10 @@
   <nav class="nav" aria-label="Dashboard sections">
     <div class="wrap">
       <div id="tabs" class="tabs" role="tablist">
-        <a role="tab" id="tab-overview" data-tab="overview" href="#overview" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg>Overview<span class="tab-n"></span></a>
-        <a role="tab" id="tab-pipeline" data-tab="pipeline" href="#pipeline" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg>Pipeline<span class="tab-n"></span></a>
+        <a role="tab" id="tab-today" data-tab="today" href="#today" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg>Today<span class="tab-n"></span></a>
+        <a role="tab" id="tab-work" data-tab="work" href="#work" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg>Work<span class="tab-n"></span></a>
+        <a role="tab" id="tab-messages" data-tab="messages" href="#messages" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg>Messages<span class="tab-n"></span></a>
         <a role="tab" id="tab-scorecards" data-tab="scorecards" href="#scorecards" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
-        <a role="tab" id="tab-prospects" data-tab="prospects" href="#prospects" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pr"/></svg>Prospects<span class="tab-n"></span></a>
-        <a role="tab" id="tab-communications" data-tab="communications" href="#communications" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg>Communications<span class="tab-n"></span></a>
-        <a role="tab" id="tab-projects" data-tab="projects" href="#projects" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pj"/></svg>Projects<span class="tab-n"></span></a>
-        <a role="tab" id="tab-shelf" data-tab="shelf" href="#shelf" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sh"/></svg>Shelf<span class="tab-n"></span></a>
       </div>
       <label id="test-toggle" class="switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
     </div>
@@ -64,7 +62,7 @@
     <label id="test-toggle-phone" class="switch switch-phone" hidden><input id="show-test-phone" type="checkbox" /> <span>Show test rows (<span id="test-n-phone">0</span>)</span></label>
     <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
   </main>
-  <footer class="wrap"><p class="foot">Shows what the bots wrote down and synced, plus what you log here. Nothing here sends a message. Times are Eastern (ET).</p></footer>
+  <footer class="wrap"><p class="foot">This page shows what our team wrote down and synced, plus what you log here. It never sends a message. Times are Eastern (ET).</p></footer>
 
   <!-- 2.0: item detail. A right-side drawer on desktop, a full-height sheet on phones. -->
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
@@ -84,7 +82,7 @@
   <dialog id="palette" class="palette" aria-label="Search and commands">
     <div class="palette-box">
       <label for="palette-q" class="sr-only">Search items and commands</label>
-      <input id="palette-q" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search prospects, messages, files, or type a command" />
+      <input id="palette-q" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search prospects, projects, messages, files" />
       <ul id="palette-list" role="listbox" aria-label="Results"></ul>
       <p class="palette-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close</p>
     </div>
@@ -164,25 +162,20 @@
     </div>
   </dialog>
 
-  <!-- 2.2: under 720 px the sections are a bottom bar: four tabs plus More (a sheet with the other four) -->
+  <!-- 3.0: four sections, the same on the phone bar. Reference files open from the menu. -->
   <nav id="bbar" class="bbar" aria-label="Dashboard sections, phone">
-    <a data-tab="overview" href="#overview"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg><span class="tab-n"></span></span>Overview</a>
-    <a data-tab="pipeline" href="#pipeline"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg><span class="tab-n"></span></span>Pipeline</a>
-    <a data-tab="prospects" href="#prospects"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pr"/></svg><span class="tab-n"></span></span>Prospects</a>
-    <a data-tab="communications" href="#communications"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg><span class="tab-n"></span></span>Communications</a>
-    <button type="button" id="more-btn" aria-haspopup="dialog"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></span>More</button>
+    <a data-tab="today" href="#today"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg><span class="tab-n"></span></span>Today</a>
+    <a data-tab="work" href="#work"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg><span class="tab-n"></span></span>Work</a>
+    <a data-tab="messages" href="#messages"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg><span class="tab-n"></span></span>Messages</a>
+    <a data-tab="scorecards" href="#scorecards"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg><span class="tab-n"></span></span>Scorecards</a>
   </nav>
-  <dialog id="more" class="log-sheet" aria-labelledby="more-title">
+  <dialog id="files" class="log-sheet" aria-labelledby="files-title">
     <div class="log-box">
       <header class="log-head">
-        <h2 id="more-title">More sections</h2>
-        <button type="button" class="btn icon" data-close aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <div class="drawer-titles"><p class="drawer-kind">From the box</p><h2 id="files-title" tabindex="-1">Reference files</h2></div>
+        <button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </header>
-      <div class="tap-grid">
-        <a class="btn" data-close data-tab="scorecards" href="#scorecards"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
-        <a class="btn" data-close data-tab="projects" href="#projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pj"/></svg>Projects<span class="tab-n"></span></a>
-        <a class="btn" data-close data-tab="shelf" href="#shelf"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sh"/></svg>Shelf<span class="tab-n"></span></a>
-      </div>
+      <div id="files-body" class="log-body"></div>
     </div>
   </dialog>
 

@@ -24,6 +24,8 @@ export interface HudHooks {
   light(mode: LightMode): void;
   sound(on: boolean): void;
   motion(reduce: boolean): void;
+  /** Redraw the 3D view: the scene renders on demand, so the area a panel uncovers must be repainted. */
+  redraw?(): void;
 }
 
 type PanelName = 'search' | 'menu' | 'roster' | 'settings' | 'help' | 'about';
@@ -64,7 +66,8 @@ export class Hud {
       }));
 
     $('panel-filters').addEventListener('scroll', () => this.fade(), { passive: true });
-    addEventListener('resize', () => this.fade());
+    addEventListener('resize', () => { this.fade(); if (this.open === 'roster') this.placeRoster(); });
+    $('roster-close').addEventListener('click', () => this.close(true));
     requestAnimationFrame(() => this.fade());
 
     // search
@@ -147,14 +150,11 @@ export class Hud {
     this.opener?.classList.add('on');
     if (p === 'roster') {
       $('roster').inert = false;
-      // 2.3: open just under the header, whatever its height, so it never covers the toolbar
-      const top = Math.round(document.querySelector('.hud-top')!.getBoundingClientRect().bottom) + 8;
-      $('roster').style.top = `${top}px`;
-      // 2.3: the list ends above the screen edge even when the state chips wrap to two rows on small phones
-      $('roster').style.maxHeight = `${Math.max(160, innerHeight - top - 14)}px`;
       $('roster').classList.remove('sr-only');
       $('roster').classList.add('panel', 'open');
-      $('roster-list').querySelector<HTMLElement>('button')?.focus();
+      this.placeRoster();
+      $('roster-list').querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      this.hooks.redraw?.();
       return;
     }
     const el = $(`panel-${p}`);
@@ -187,6 +187,20 @@ export class Hud {
     }
     if (restoreFocus) this.opener?.focus();
     this.opener = null;
+    this.hooks.redraw?.();
+  }
+
+  /** Right under the feed pill and Bot list button. When the state chips would sit under the list
+   *  (narrow windows, phones), it drops below them instead. The list always ends above the screen edge. */
+  private placeRoster() {
+    const el = $('roster');
+    const row = document.querySelector('.toolbar-row')!.getBoundingClientRect();
+    const chips = $('panel-filters').getBoundingClientRect();
+    const overlapsChips = this.phone.matches || chips.right + 8 > el.getBoundingClientRect().left;
+    const anchor = overlapsChips ? document.querySelector('.hud-top')!.getBoundingClientRect().bottom : row.bottom;
+    const top = Math.round(anchor) + 8;
+    el.style.top = `${top}px`;
+    el.style.maxHeight = `${Math.max(160, innerHeight - top - 14)}px`;
   }
 
   private onKey(e: KeyboardEvent) {

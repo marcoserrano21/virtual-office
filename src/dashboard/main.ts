@@ -7,7 +7,8 @@
 import './dashboard.css';
 import { initTheme } from '../theme';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
-import { TABS, esc, exampleBanner, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState } from './view';
+import { LEGACY_TABS, TABS, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
+import { COPY } from './copy';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
@@ -21,7 +22,7 @@ initTheme();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
-const st: ViewState = { tab: 'overview', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, boardKind: 'prospect', stage: '' };
+const st: ViewState = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {} };
 let data: DashboardResponse | null = null;
 let loadError = '';
 /** the item open in the drawer, if any */
@@ -30,9 +31,11 @@ let openKey: string | null = null;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean } {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h === 'analytics') return { tab: 'scorecards', item: null, legacy: true };
+  if (h === 'shelf') return { tab: null, item: null, files: true };
+  const old = LEGACY_TABS[h];
+  if (old) return { tab: old.tab, item: null, legacy: true, kind: old.kind, view: old.view };
   if (isTab(h)) return { tab: h, item: null };
   if (ITEM_KEY.test(h)) return { tab: null, item: h };
   return { tab: null, item: null };
@@ -50,12 +53,10 @@ function renderTabs() {
   for (const a of document.querySelectorAll<HTMLElement>('[data-tab]')) {
     const id = a.dataset.tab as TabId, on = st.tab === id, n = counts[id]?.n;
     if (a.role) { a.ariaSelected = String(on); a.tabIndex = on ? 0 : -1; } else a.ariaCurrent = on ? 'page' : null;
-    a.querySelector('.tab-n')!.innerHTML = n ? `<span class="sr-only">(</span>${n}<span class="sr-only">${id === 'overview' ? ' need you' : ''})</span>` : '';
+    a.querySelector('.tab-n')!.innerHTML = n ? `<span class="sr-only">(</span>${n}<span class="sr-only">${id === 'today' ? ' need you' : ''})</span>` : '';
   }
-  $('more-btn').ariaCurrent = $('more').querySelector('[aria-current]') ? 'page' : null;
   $('tabs').querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
 }
-$('more-btn').onclick = () => $<HTMLDialogElement>('more').showModal();
 
 function render(focusPanel = false) {
   const now = Date.now();
@@ -72,7 +73,7 @@ function render(focusPanel = false) {
   st.orphans = applied?.orphans ?? [];
   st.taps = data?.taps ?? [];
   st.now = now;
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + staleNote(data) : 'Loading…';
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + staleNote(data) : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -82,8 +83,10 @@ function render(focusPanel = false) {
     $<HTMLInputElement>(`show-test${sfx}`).checked = st.showTest;
     $(`test-n${sfx}`).textContent = String(tc);
   }
-  if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">Loading the dashboard…</p></div>`;
-  else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">Could not load the dashboard</p><p>The office did not answer. Check the connection, then try again.</p><button type="button" class="btn" id="retry">Try again</button></div>` : noData();
+  const filesBody = document.getElementById('files-body');
+  if (filesBody) filesBody.innerHTML = filesHtml(s, st.showTest);
+  if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">${esc(COPY.loadingPanel)}</p></div>`;
+  else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">${esc(COPY.loadFailedTitle)}</p><p>${esc(COPY.loadFailedBody)}</p><button type="button" class="btn" id="retry">${esc(COPY.tryAgain)}</button></div>` : noData();
   else {
     panel.innerHTML = exampleBanner(s) + tabBody(s, st);
     for (const el of panel.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
@@ -92,10 +95,22 @@ function render(focusPanel = false) {
 }
 
 // ---------- routing: #tab or #<kind>:<id> ----------
+function applyLegacy(parsed: ReturnType<typeof parseHash>) {
+  if (parsed.kind) st.boardKind = parsed.kind;
+  if (parsed.view) st.workView = parsed.view;
+}
 function route(fromHashChange: boolean) {
-  const { tab, item, legacy } = parseHash();
+  const parsed = parseHash();
+  const { tab, item, legacy } = parsed;
+  if (parsed.files) {
+    applyLegacy(parsed);
+    history.replaceState(null, '', `#${st.tab}`);
+    render(fromHashChange);
+    openFiles();
+    return;
+  }
   if (tab) {
-    if (legacy) history.replaceState(null, '', `#${tab}`);
+    if (legacy) { applyLegacy(parsed); history.replaceState(null, '', `#${tab}`); }
     if (openKey) closeDrawer(false);
     const changed = st.tab !== tab;
     st.tab = tab;
@@ -104,7 +119,7 @@ function route(fromHashChange: boolean) {
   }
   if (item) {
     const info = itemInfo(eff(), item);
-    if (info && !openKey) { st.tab = info.tab; render(); }
+    if (info?.tab && !openKey) { st.tab = info.tab; if (info.board) st.boardKind = info.board; render(); }
     void openItem(item);
   }
 }
@@ -132,8 +147,8 @@ async function openItem(key: string) {
   openKey = key;
   const info = itemInfo(eff(), key);
   $('drawer-kind').textContent = info?.kind ?? 'Item';
-  $('drawer-title').textContent = info?.title ?? (data ? 'Not in the latest sync' : 'Loading…');
-  $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(key) : data ? '<p class="note">This link points to something that is not in the latest sync. It may have been removed on the box or deleted here.</p>' : '') + (info ? drawerLogHtml(key, info.title) : '');
+  $('drawer-title').textContent = info?.title ?? (data ? COPY.notInSync.split('.')[0] : COPY.loading);
+  $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(key) : data ? `<p class="note">${esc(COPY.notInSync)}</p>` : '') + (info ? drawerLogHtml(key, info.title) : '');
   if (!drawer.open) {
     if (!opener.el) opener = { key, el: document.activeElement as HTMLElement | null };
     drawer.showModal();
@@ -145,7 +160,7 @@ async function openItem(key: string) {
   if (!info.hasBody) { body.innerHTML = noBodyHtml(info); return; }
   const cached = bodyCache.get(key);
   if (cached) { showBody(key, cached, info); return; }
-  body.innerHTML = '<p class="note">Loading the text…</p>';
+  body.innerHTML = `<p class="note">${esc(COPY.loadingText)}</p>`;
   try {
     const r = await fetch(`/api/dashboard/item/${encodeURIComponent(key)}`, { credentials: 'same-origin', cache: 'no-store' });
     if (r.status === 401) return reauth(r);
@@ -155,12 +170,12 @@ async function openItem(key: string) {
     bodyCache.set(key, item);
     if (openKey === key) showBody(key, item, info);
   } catch {
-    if (openKey === key) body.innerHTML = '<div class="empty"><p class="empty-title">Could not load the text</p><p>The office did not answer. Close this and try again.</p></div>';
+    if (openKey === key) body.innerHTML = `<div class="empty"><p class="empty-title">${esc(COPY.textFailedTitle)}</p><p>${esc(COPY.textFailedBody)}</p></div>`;
   }
 }
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
   if (openKey !== key) return;
-  $('drawer-body').innerHTML = item === 'none' ? noBodyHtml(info) : `<p class="drawer-src">From <code>${esc(item.source ?? 'a synced file')}</code>, synced ${esc(fmtTime(item.receivedAt))}.</p><div class="md">${renderBody(item.text, item.links)}</div>`;
+  $('drawer-body').innerHTML = item === 'none' ? noBodyHtml(info) : `<p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p><div class="md">${renderBody(item.text, item.links)}</div>`;
 }
 function closeDrawer(updateHash = true) {
   if (!openKey) return;
@@ -326,7 +341,8 @@ function drawerCard(key: string): string {
   return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}`;
 }
 function drawerLogHtml(key: string, name: string): string {
-  return drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name);
+  const onBoard = key.startsWith('prospect:') || key.startsWith('project:');
+  return drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name, !onBoard);
 }
 function refreshOpenViews() {
   render();
@@ -524,7 +540,20 @@ panel.addEventListener('click', (e) => {
   else if (k && k.dataset.tabLink === 'communications') { st.commStatus = ''; }
   else if (t.id === 'retry') void load();
   const bk = t.closest<HTMLElement>('[data-board]'), sg = t.closest<HTMLElement>('[data-stage]'), sy = t.closest<HTMLButtonElement>('[data-sync]');
+  const vw = t.closest<HTMLElement>('[data-view]'), pg = t.closest<HTMLButtonElement>('[data-col-page]');
+  if (t.closest('[data-work-board]')) { st.boardKind = 'prospect'; st.workView = 'board'; }
   if (bk) { st.boardKind = bk.dataset.board as BoardKind; st.stage = ''; render(); panel.querySelector<HTMLElement>(`[data-board="${st.boardKind}"]`)?.focus(); }
+  else if (vw) { st.workView = vw.dataset.view as WorkView; render(); panel.querySelector<HTMLElement>(`[data-view="${st.workView}"]`)?.focus(); }
+  else if (pg && !pg.disabled) {
+    const key = `${st.boardKind ?? 'prospect'}:${pg.dataset.colPage}`;
+    const page = Number(pg.dataset.page);
+    st.colPage = { ...(st.colPage ?? {}), [key]: page };
+    render();
+    const col = (pg.getAttribute('aria-label') ?? '').replace(/^Previous page in |^Next page in /, '');
+    const n = Number(pg.closest('.kcol')?.querySelector('.tab-n')?.textContent ?? '0');
+    announce(COPY.pageSaid(col, page + 1, Math.max(1, Math.ceil(n / 5))));
+    panel.querySelector<HTMLButtonElement>(`[data-col-page="${CSS.escape(pg.dataset.colPage!)}"][data-page="${page}"]`)?.focus();
+  }
   else if (sg) { st.stage = sg.dataset.stage!; render(); panel.querySelector<HTMLElement>(`[data-stage="${CSS.escape(st.stage)}"]`)?.focus(); }
   else if (sy) void decideSync(sy);
 });
@@ -559,6 +588,12 @@ const menu = $<HTMLDetailsElement>('menu');
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open && !document.querySelector('dialog[open]')) { menu.open = false; menu.querySelector('summary')?.focus(); } });
 document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target as Node)) menu.open = false; });
 $('refresh').addEventListener('click', () => void load());
+function openFiles() {
+  $('files-body').innerHTML = filesHtml(eff(), st.showTest);
+  const dlg = $<HTMLDialogElement>('files');
+  if (!dlg.open) { dlg.showModal(); $('files-title').focus(); }
+}
+$('open-files').addEventListener('click', () => { menu.open = false; openFiles(); });
 
 // ---------- data ----------
 function reauth(r: Response) {
@@ -581,7 +616,7 @@ async function load(background = false) {
     data = next;
     loadError = '';
   } catch {
-    loadError = data ? 'Could not refresh. Showing the last copy.' : 'Could not reach the office.';
+    loadError = data ? COPY.refreshFailed : COPY.unreachable;
   } finally {
     $('refresh').removeAttribute('aria-busy');
   }
@@ -595,9 +630,11 @@ async function load(background = false) {
 initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
 const first = parseHash();
-if (first.legacy && first.tab) history.replaceState(null, '', `#${first.tab}`);
-st.tab = first.tab ?? 'overview';
+applyLegacy(first);
+let openFilesOnLoad = !!first.files;
+if ((first.legacy || first.files) && (first.tab || first.files)) history.replaceState(null, '', `#${first.tab ?? 'today'}`);
+st.tab = first.tab ?? 'today';
 render();
-void load();
+void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });
