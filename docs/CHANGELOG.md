@@ -2,7 +2,14 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.3.0, Dec 8, 2026 (merged to master, awaiting Cloudflare deploy)
+## 2.3.0, Dec 9, 2026 (live)
+
+Marco approved deploying 2.3.0 on Dec 9, 2026, 8:34 PM ET.
+
+### Deployed
+- Dec 9, 2026, 8:35 PM ET, master `efdaa5b` (merge of PR #19), Cloudflare version `4b2c80a5-2084-4987-b7d6-65fba4b7427b`. Previous `da3b4648-276b-4e87-8332-c80b8d138dcc` (2.2.2). Built from a clean `git archive` of `efdaa5b` after `npm ci`, `typecheck`, `test:unit`, `test:contrast`, `build` and `test:bundle` (office first load `79.92 kB` gzip + three.js `140.64 kB`; dashboard load `32.83 kB` gzip of `40 kB`; `dashboard.html` `4,597 B` gzip of `5,500 B`). No secret, env var, config or storage change.
+- Checked LIVE after the deploy, signed out only: `GET /` 302 to `/login`, `GET /login` 200, `GET /dashboard` 302 to `/login?next=%2Fdashboard`, `GET /demo/` 200 with strict `Content-Security-Policy` (`style-src 'self'`, no `'unsafe-inline'`) and About panel reading `2.3.0 (demo)` (`Last deploy Wed, Dec 9, 8:35 PM ET`), `GET /api/state`, `GET /api/waiting` and `GET /api/dashboard` 401, `GET /logout` 405 (`Allow: POST`), `POST /logout` without `Origin` 403, `POST /api/vitals` (signed out) 401; Playwright at `375x844` and `1280x800` on `/login` and `/demo/` reported zero console errors, zero page errors, zero failed requests and zero sideways scroll (`scrollWidth <= clientWidth`). Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
+- Rollback (needs Marco's OK): `npx wrangler rollback da3b4648-276b-4e87-8332-c80b8d138dcc` returns the code to 2.2.2; no data step (the additive `vitals` table stays untouched). PITR reference `2026-12-10T01:35:42Z` (Dec 9, 2026, 8:35:42 PM ET).
 
 ### Beacons & `/api/vitals`
 - **Both speed beacons are gone.** The dashboard beacon and office beacon (`src/beacon.ts`, its call after first draw) and the `web-vitals` dependency are removed. Office first load -3,363 B gzip.
@@ -30,7 +37,7 @@ Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md).
 - API suites (fresh local `wrangler dev`): `test-local-api.mjs` 20/20, `test-dashboard-api.mjs` 38/38, `test-board-api.mjs` 15/15.
 - Playwright suites: `shots-2.0.mjs` 96/96, `shots-2.1.mjs` 297/297, `shots-2.2.mjs` 729/729, `shots-2.3.mjs` + `shots-2.3-header.mjs` all passed, plus 320 px fit and landmark/CSP checks.
 
-## 2.2.2, Nov 29, 2026 (live)
+## 2.2.2, Nov 29, 2026 (deployed, superseded by 2.3.0)
 
 Marco approved the merge and the deploy on Nov 29, 2026, 1:21 PM ET.
 
