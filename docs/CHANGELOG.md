@@ -2,9 +2,14 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.0.0, Dec 9, 2026
+## 3.0.0, Dec 9, 2026 (deployed)
 
 Marco approved the merge and the deploy on Dec 9, 2026, 9:45 PM ET.
+
+### Deployed
+- Dec 9, 2026, 10:04 PM ET, master `5adf60e` (merge of PR #20), Cloudflare version `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e`. Previous `4b2c80a5-2084-4987-b7d6-65fba4b7427b` (2.3.0). About on `/demo/` reads `3.0.0 (demo)`, last deploy Wed, Dec 9, 10:00 PM ET. Bundles from this build: office first load `80.21 kB` gzip plus three.js `140.64 kB`; dashboard load `34.60 kB` gzip of `40 kB`; `dashboard.html` `4,459 B` gzip of `5,500 B`. No secret, env var, config or storage change. The existing `SITE_PASSWORD`, `SESSION_SECRET` and `STATUS_TOKEN` bindings stayed, as did the `OfficeState` Durable Object and the `*/5 * * * *` cron.
+- Checked LIVE after the deploy, signed out only: `GET /` 302 to `/login`, `GET /login` 200, `GET /dashboard` 302 to `/login?next=%2Fdashboard`, `GET /assets/dashboard-Cv20evLg.js` 302 to login (assets still run the worker first), `GET /demo/` 200 with strict `Content-Security-Policy` (`style-src 'self'`, no `'unsafe-inline'`) and About panel reading `3.0.0 (demo)` (`Last deploy Wed, Dec 9, 10:00 PM ET`), `GET /api/state`, `GET /api/waiting` and `GET /api/dashboard` 401, `GET /logout` 405 (`Allow: POST`), `POST /logout` without `Origin` 403, `POST /api/vitals` (signed out) 401; Playwright at `375x844` and `1280x800` on `/login` and `/demo/` reported zero console errors, zero page errors, zero failed requests and zero sideways scroll (`scrollWidth <= clientWidth`). Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
+- Rollback (needs Marco's OK): `npx wrangler rollback 4b2c80a5-2084-4987-b7d6-65fba4b7427b` returns the code to 2.3.0. No data step. Traffic moved at `2026-12-10T03:04:26Z` (Dec 9, 2026, 10:04:26 PM ET).
 
 - **Office.** Simulate work is back on the private office. The bot list sits under the toolbar, with a sticky header and a close button, and the scene repaints when it opens or closes.
 - **Dashboard, four tabs.** Today (your next steps, follow-ups, this week), Work (prospects and projects, as a board or a list), Messages, Scorecards. The phone bar is those four. The More sheet is gone.
