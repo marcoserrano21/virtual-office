@@ -562,7 +562,7 @@ for (const v of VIEWS) {
   console.log(`[${v.name}] intro:`, JSON.stringify(report.results[v.name].intro));
 
   // simulation
-  await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
+  await page.$eval('#sim-btn', (b) => b.click());
   await page.waitForTimeout(14000);
   await shot(page, `${v.name}-4-simulation`);
   report.results[v.name].simulationChecks = await checks();
@@ -607,7 +607,7 @@ for (const v of VIEWS) {
   if (!r6.pass) process.exitCode = 1;
   report.results[v.name].withField = r6;
   console.log(`[${v.name}] with field:`, JSON.stringify({ seated: r6.meeting.filter((g) => !g.walking).length, meetingDraws: r6.meetingDraws, walker: !!walker, arrived: !!r6.handoffArrived, handoffS: r6.handoffS ?? null, pass: r6.pass }));
-  await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
+  await page.$eval('#sim-btn', (b) => b.click());
   await ctx.close();
 }
 // 1.3.1: panel fit. At 320, 360, 390 and 430 wide, open every popover and sheet and fail if

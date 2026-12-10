@@ -84,9 +84,13 @@ async function boot() {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Default power preference: let laptops stay on the integrated GPU (quieter, cooler).
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: set.antialias, powerPreference: 'default', stencil: false });
+  // Browsers silently shrink a drawing buffer past the GPU's limits, which leaves part of a very wide
+  // window unpainted, so the ratio never asks for more pixels than the GPU can hold.
+  const gl = renderer.getContext();
+  const maxDim = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, (gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array)[0], 8192);
   const applyPixels = (still: boolean) => {
     stillSharp = still;
-    const next = pixelRatio(still);
+    const next = Math.max(0.5, Math.min(pixelRatio(still), Math.floor(maxDim / Math.max(innerWidth, innerHeight, 1) * 100) / 100));
     const changed = Math.abs(renderer.getPixelRatio() - next) >= 0.02;
     if (changed) {
       renderer.setPixelRatio(next);
@@ -436,6 +440,7 @@ async function boot() {
     light: (mode) => { prefs.light = mode; lighting.setMode(mode, reduce); kick(reduce ? 250 : 1500); hud.lightNote(lightNote()); },
     sound: (on) => { prefs.sound = on; syncSound(); },
     motion: (on) => { prefs.reduceMotion = on; setReduce(on); },
+    redraw: () => kick(400),
   }, { light: startMode, sound: prefs.sound, reduceMotion: reduce, demo: DEMO });
   hud.lightNote(lightNote());
   hud.initFeed(prefs.feedOpen);

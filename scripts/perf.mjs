@@ -185,10 +185,10 @@ for (const v of VIEWS) {
     await p;
   }
   await page.waitForTimeout(3000);
-  await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
+  await page.$eval('#sim-btn', (b) => b.click());
   await page.waitForTimeout(1500);
   out.scenarios.push(await measure(page, cdp, pid, 'simulation running (bots walking)'));
-  await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
+  await page.$eval('#sim-btn', (b) => b.click());
   await page.waitForTimeout(8000);
   }
   // Hidden tab. Headless Chrome keeps every tab "visible", so we fake what the browser does when

@@ -79,7 +79,7 @@ for (let run = 0; run < RUNS; run++) {
       await page.evaluate(() => window.__office.orbit(180)); out.draws.orbit180 = await sample();
       await page.evaluate(() => window.__office.orbit(0));
       await page.evaluate(() => window.__office.focus(0, 0, 1));
-      await page.$eval('#sim-btn', (b) => b.click()); // 2.3: hidden on the private office (spec 1.11), still wired
+      await page.$eval('#sim-btn', (b) => b.click());
       let simMax = 0;
       for (let i = 0; i < 8; i++) simMax = Math.max(simMax, await sample());
       out.draws.simulationMax = simMax;
