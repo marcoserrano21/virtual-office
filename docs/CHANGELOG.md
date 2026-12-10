@@ -2,7 +2,17 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 2.3.0, Dec 9, 2026 (live)
+## 3.0.0, Dec 9, 2026
+
+Marco approved the merge and the deploy on Dec 9, 2026, 9:45 PM ET.
+
+- **Office.** Simulate work is back on the private office. The bot list sits under the toolbar, with a sticky header and a close button, and the scene repaints when it opens or closes.
+- **Dashboard, four tabs.** Today (your next steps, follow-ups, this week), Work (prospects and projects, as a board or a list), Messages, Scorecards. The phone bar is those four. The More sheet is gone.
+- **Reference files** replace the Shelf tab. They open from the header menu and from search. Old links still land: `#overview`, `#pipeline`, `#prospects`, `#projects`, `#communications`, `#analytics`, and `#shelf` opens the files list.
+- **Work board.** Five cards per column, then previous and next. The card title and its menu share one row.
+- **Voice.** The page talks to you directly. One footer note says it never sends a message.
+
+## 2.3.0, Dec 9, 2026 (deployed, superseded by 3.0.0)
 
 Marco approved deploying 2.3.0 on Dec 9, 2026, 8:34 PM ET.
 

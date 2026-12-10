@@ -261,7 +261,7 @@ await t('views escape every edited or synced value and use the agreed words', ()
     assert.ok(!html.includes('<img'), 'no raw markup');
   }
   assert.match(checkChip(b.snapshot.prospects[0]), /Unverified claim/);
-  assert.match(boardHtml(b, 'prospect', '', true), /None yet/);
+  assert.match(boardHtml(b, 'prospect', '', true), /Nothing here/);
   assert.match(boardHtml(b, 'project', '', true), /Paused/, 'Paused shows as a chip in Active');
   assert.match(syncItems({ postAt: null, checkAt: null, open: [{ id: 3, kind: 'trip', counts: C(1), prev: C(7), at: 1, decision: null }] }), /Confirm the drop[\s\S]*Keep the old data/);
   assert.match(syncItems({ postAt: null, checkAt: null, open: [{ id: 4, kind: 'ask', counts: C(8), prev: C(7), at: 1, decision: null }] }), /OK to sync\?[\s\S]*OK to sync<\/button>/);
@@ -275,8 +275,8 @@ await t('a conflict shows "Needs your call" with Dashboard says / The brief says
   const s = snap([P('a', 'Not a fit')]);
   const b = applyCards(s, [op(1, 'prospect:a', { status: 'Recommended' }, { status: 'New' })]);
   const html = cardDrawer('prospect', b.snapshot.prospects[0], b.cards.get('prospect:a'));
-  assert.match(html, /Needs your call/); assert.match(html, /Dashboard says/); assert.match(html, /The brief says/);
-  assert.match(html, /Keep the dashboard/); assert.match(html, /Keep the brief/);
+  assert.match(html, /Needs your call/); assert.match(html, /Your version/); assert.match(html, /The brief/);
+  assert.match(html, /Keep mine/); assert.match(html, /Keep the brief/);
 });
 
 console.log(`\n${n - fails}/${n} board, card store, guard, vitals and access checks passed`);

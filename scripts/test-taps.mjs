@@ -12,7 +12,7 @@ import { orphanTitle, tidyId } from '../src/dashboard/taps-view.ts';
 import { canReadFollowups, ownerBotIdOf } from '../worker/bot-tokens.ts';
 import { TEAM } from '../src/team.ts';
 import { followupSection, logButton, statusBadge, drawerLog, logSheet, tapsOffered, hoursHint, orphansSection, tapList } from '../src/dashboard/taps-view.ts';
-import { overview, prospects, communications, projects, funnel, kpis, scorecards } from '../src/dashboard/view.ts';
+import { today, prospects, messages, projects, funnel, kpis, scorecards } from '../src/dashboard/view.ts';
 
 let n = 0, fails = 0;
 function t(name, fn) {
@@ -127,7 +127,7 @@ t('rule 5: taps on items missing from the sync are kept as orphans and listed', 
   const a = applyTaps(snap({ communications: comms }), [tap('comm:gone', 'sent', at('2026-11-23'))], NOW);
   assert.equal(a.orphans.length, 1);
   assert.equal(a.orphans[0].key, 'comm:gone');
-  assert.match(orphansSection(a.orphans, [tap('comm:gone', 'sent', at('2026-11-23'))]), /Logged, not in files/);
+  assert.match(orphansSection(a.orphans, [tap('comm:gone', 'sent', at('2026-11-23'))]), /Logged, not in the files/);
 });
 t('undo: an undone tap is ignored by the merge, the funnel and the reminders', () => {
   const a = applyTaps(snap({ communications: comms }), [tap('comm:draft', 'sent', at('2026-11-23'), null, at('2026-11-23', 16))], NOW);
@@ -170,7 +170,7 @@ t('revenue: never both for one week; files up to the first logged week, then onl
   assert.equal(a.snapshot.scorecards[1].funnel.revenue.total, 2000);
   const sc = scorecards(a.snapshot, { ...st, tab: 'scorecards' }); // 2.3: Analytics folded into Scorecards
   assert.match(sc, /Includes what you logged as Paid/);
-  assert.match(sc, /not a forecast/);
+  assert.match(sc, /Our target:/);
 });
 t('revenue: a later week with no taps counts its file week value; a tapped week counts only the taps', () => {
   const rev = (w, tot) => ({ ...card('x').funnel, revenue: { week: w, total: tot } });
@@ -330,13 +330,13 @@ t('Frieren fixes: Scorecards says taps count, history marks logged weeks, one fo
   const sc = html(scorecards(a.snapshot, { ...st, tab: 'scorecards' }));
   assert.doesNotMatch(sc, /Charts use/, '2.3 (D2): no charts, no chart intro');
   assert.match(sc.slice(sc.indexOf('hist-h')), /tap-mark">Logged by you</, 'the history marks the tapped week');
-  const ov = html(overview(applyTaps(s, [tap('comm:draft', 'followup', at('2026-11-24'))], NOW).snapshot, { ...st, tab: 'overview' }));
+  const ov = html(today(applyTaps(s, [tap('comm:draft', 'followup', at('2026-11-24'))], NOW).snapshot, { ...st, tab: 'today' }));
   assert.doesNotMatch(ov, /Follow-up required/, 'the page never says Follow-up required');
 });
 t('rows carry a 44 px Log button named for the item, and a logged badge when a tap wins', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'replied', at('2026-11-24'))], NOW);
-  const c = html(communications(a.snapshot, { ...st, tab: 'communications' }));
+  const c = html(messages(a.snapshot, { ...st, tab: 'messages' }));
   assert.match(c, /data-log="comm:draft"/);
   assert.match(c, /class="btn btn-sm log-btn"/);
   assert.match(c, /Log<span class="sr-only"> for Example Co<\/span>/);
@@ -368,13 +368,13 @@ t('the Log sheet offers the scope\'s taps: messages and prospects Sent, Replied,
 t('overview: Follow-up due sits right after Needs you, with Replied, Snooze 3 days and Done', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-10'))], NOW);
-  const o = html(overview(a.snapshot, { ...st, due: a.due, followup: FOLLOWUP_DEFAULT, orphans: a.orphans, taps: [], now: NOW }));
+  const o = html(today(a.snapshot, { ...st, due: a.due, followup: FOLLOWUP_DEFAULT, orphans: a.orphans, taps: [], now: NOW }));
   const ids = [...o.matchAll(/<h2 id="([a-z0-9-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(ids.slice(0, 2), ['needs-h', 'fu-h']);
   for (const k of ['replied', 'snooze', 'done']) assert.match(o, new RegExp(`data-tap="${k}" data-key="comm:draft"`));
   assert.match(o, /5 business days/);
   assert.match(o, /data-frule-edit/);
-  assert.match(o, /Yor drafts the follow-up for you to approve/);
+  assert.doesNotMatch(o, /Nothing is sent from here/);
   assert.match(html(followupSection([], FOLLOWUP_DEFAULT, false, NOW)), /No follow-ups due/);
 });
 t('the drawer log lists taps newest first with Undo, and shows undone ones struck through', () => {

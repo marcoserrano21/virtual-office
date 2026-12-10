@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT, GOAL_MAX, DASHBOARD_MAX_BODIES, ITEM_KEY } from '../src/dashboard-model.ts';
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
-import { overview, kpis, pipeline, scorecards, shelf, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
+import { today, kpis, work, filesHtml, scorecards, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
 
 let n = 0, fails = 0;
@@ -66,20 +66,19 @@ t('goal input: whole dollars 1..1,000,000 and a real day', () => {
   assert.equal(parseGoalInput([5000]).ok, false);
   assert.deepEqual([GOAL_DEFAULT.amount, GOAL_DEFAULT.date, GOAL_DEFAULT.isDefault], [5000, '2027-06-30', true]);
 });
-t('every place that shows the goal reads the setting, and says stretch target, not a forecast', () => {
+t('every place that shows the goal reads the setting', () => {
   const goal = { amount: 12000, date: '2027-09-30', updatedAt: Date.UTC(2026, 10, 17, 4), isDefault: false };
-  const html = overview(exs, { ...st, goal });
-  assert.match(html, /\$12,000 stretch goal by Sep 30, 2027/);
-  assert.match(html, /stretch goal by Sep 30, 2027, not a forecast/i);
+  const html = today(exs, { ...st, goal });
+  assert.match(html, /Our target: \$12,000 by Sep 30, 2027/);
   assert.doesNotMatch(html, /\$5,000/);
   assert.match(kpis(exs, { ...st, goal }), /aria-valuemax="12000"/);
-  const sc = scorecards(exs, { ...st, tab: 'scorecards', goal }); // 2.3: Analytics folded into Scorecards
-  assert.match(sc, /\$12,000 stretch goal by Sep 30, 2027, not a forecast/);
+  const sc = scorecards(exs, { ...st, tab: 'scorecards', goal });
+  assert.match(sc, /Our target: \$12,000 by Sep 30, 2027/);
   assert.equal((sc.match(/data-goal-edit/g) ?? []).length, 1);
   assert.doesNotMatch(sc, /<figure/);
-  assert.equal(TABS.length, 7);
-  assert.ok(!TABS.some((x) => x.id === 'analytics'));
-  assert.match(overview(exs, st), /\$5,000 stretch goal by Jun 30, 2027/, 'the default when nothing is set');
+  assert.equal(TABS.length, 4);
+  assert.deepEqual(TABS.map((x) => x.id), ['today', 'work', 'messages', 'scorecards']);
+  assert.match(today(exs, st), /Our target: \$5,000 by Jun 30, 2027/, 'the default when nothing is set');
 });
 
 // ---------- 2.3: the charts are gone (D2, D22); unknown on the Scorecards funnel is still a hatched gap ----------
@@ -106,34 +105,32 @@ t('renderBody escapes everything and keeps only allowed https links', () => {
 });
 t('item info: the right tab, honest notes, and a plain no-text state', () => {
   const c = itemInfo(exs, 'comm:example-river-florist-outreach');
-  assert.equal(c.tab, 'communications');
-  assert.match(c.note, /Chat history isn.t synced/);
-  assert.match(c.note, /not been sent unless you sent it|Marked Sent/);
-  assert.equal(itemInfo(exs, 'prospect:example-river-florist').tab, 'prospects');
+  assert.equal(c.tab, 'messages');
+  assert.match(c.note, /goes out only when you send it|Marked Sent/);
+  assert.equal(itemInfo(exs, 'prospect:example-river-florist').tab, 'work');
+  assert.equal(itemInfo(exs, 'prospect:example-river-florist').board, 'prospect');
   assert.equal(itemInfo(exs, 'scorecard:2030-01-21').tab, 'scorecards');
-  assert.equal(itemInfo(exs, 'file:example-pitch-package').tab, 'shelf');
+  assert.equal(itemInfo(exs, 'file:example-pitch-package').tab, null);
   assert.equal(itemInfo(exs, 'comm:nope'), null);
   assert.equal(itemInfo(null, 'comm:x'), null);
-  assert.match(noBodyHtml(c), /No text was synced for this item/);
-  assert.match(noBodyHtml(c), /Nothing is made up/);
+  assert.match(noBodyHtml(c), /No text synced for this one/);
 });
 t('rows with text link to the drawer by hash', () => {
-  const html = tabBody(exs, { ...st, tab: 'communications' });
+  const html = tabBody(exs, { ...st, tab: 'messages' });
   assert.match(html, /href="#comm:example-river-florist-outreach" data-item="comm:example-river-florist-outreach"/);
-  assert.match(tabBody(exs, { ...st, tab: 'communications' }), /Chat history isn.t synced/);
+  assert.doesNotMatch(html, /Chat history/);
 });
 
 // ---------- new tabs ----------
-t('overview (2.3 de-dupe): Needs you first, then this week; the count and the goal show once, no charts', () => {
-  const html = overview(exs, st);
+t('today: next steps first, then this week; the count and the goal show once', () => {
+  const html = today(exs, st);
   const i = (s) => html.indexOf(s);
   assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"'));
-  assert.doesNotMatch(html, /Nothing on this page sends anything/, 'spec 1.6: the helper note is gone');
-  assert.doesNotMatch(html, /Waiting on you/, 'the needs-you count is only in the Needs you heading');
-  assert.equal((html.match(/stretch goal by/g) ?? []).length, 1, 'the goal shows once');
-  assert.equal((html.replace(/<[^>]+>/g, ' ').match(/stretch/gi) ?? []).length, 1, 'spec 1.7: "stretch" once on Overview');
-  assert.equal((html.match(/data-goal-edit/g) ?? []).length, 1, 'spec 1.7: one Edit goal');
-  assert.doesNotMatch(html, /<figure|id="funnel-h"/, 'revenue, pipeline and funnel charts live on Analytics and Scorecards');
+  assert.doesNotMatch(html, /Nothing on this page sends anything/);
+  assert.doesNotMatch(html, /Waiting on you/);
+  assert.equal((html.match(/Our target:/g) ?? []).length, 1, 'the goal shows once');
+  assert.equal((html.match(/data-goal-edit/g) ?? []).length, 1, 'one Edit goal');
+  assert.doesNotMatch(html, /<figure|id="funnel-h"/);
   assert.match(html, /Open work/);
 });
 t('hours show only when a scorecard records them', () => {
@@ -146,30 +143,31 @@ t('hours show only when a scorecard records them', () => {
   assert.match(kpis(oldBrief, st), /24 planned \/ 30 max/);
   assert.doesNotMatch(kpis(oldBrief, st), /\b10\b.*planned|max 15/);
 });
-t('pipeline board (2.2 replaces the read-only kanban): 4 prospect columns, 3 project columns, cards open the drawer', () => {
-  const html = pipeline(exs, { ...st, board: applyCards(exs, []) });
+t('work board: 4 prospect columns, 3 project columns, cards open the drawer', () => {
+  const html = work(exs, { ...st, tab: 'work', board: applyCards(exs, []), workView: 'board' });
   assert.equal((html.match(/class="kcol[ "]/g) ?? []).length, 4);
   assert.match(html, /To review[\s\S]*Recommended[\s\S]*Reaching out[\s\S]*Closed/);
   assert.match(html, /data-item="prospect:example-river-florist"/);
   assert.match(html, /data-card-menu="prospect:example-river-florist"/);
-  const projects = pipeline(exs, { ...st, board: applyCards(exs, []), boardKind: 'project' });
+  const projects = work(exs, { ...st, tab: 'work', board: applyCards(exs, []), boardKind: 'project', workView: 'board' });
   assert.equal((projects.match(/class="kcol[ "]/g) ?? []).length, 3);
 });
-t('shelf: read-only files by group, no invoices, no notes (2.3, D3)', () => {
-  const html = shelf(exs, { ...st, tab: 'shelf' });
+t('reference files: grouped, and the dialog says no invoice runs here', () => {
+  const html = filesHtml(exs, false);
   assert.match(html, /Pitch and pricing/);
   assert.doesNotMatch(html, /id="notes-text"|check-list/);
-  assert.match(html, /No invoices or payments live here/);
-  assert.match(shelf(parseIngest(base()).value.snapshot, st), /No files on the shelf yet/);
+  assert.match(html, /No invoice or payment runs through this page/);
+  assert.match(filesHtml(parseIngest(base()).value.snapshot, false), /No reference files yet/);
 });
-t('every tab renders, including the new ones, for example and empty data', () => {
+t('every tab renders for example and empty data', () => {
   const empty = parseIngest(base()).value.snapshot;
   for (const { id } of TABS) {
-    assert.ok(tabBody(exs, { ...st, tab: id }).length > 100, id);
+    assert.ok(tabBody(exs, { ...st, tab: id, board: applyCards(exs, []) }).length > 100, id);
     assert.ok(tabBody(empty, { ...st, tab: id }).length > 20, id);
   }
   const c = tabCounts(exs, false);
-  assert.ok('pipeline' in c && 'shelf' in c);
+  assert.ok('today' in c && 'work' in c && 'messages' in c);
+  assert.ok(!('shelf' in c) && !('pipeline' in c));
 });
 
 t('overview funnel: bars are running totals; an unknown total is hatched and never sets the scale', () => {

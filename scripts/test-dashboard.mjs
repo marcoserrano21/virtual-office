@@ -10,7 +10,7 @@ import { parseSnapshot, cleanText, summarize, DASHBOARD_MAX_ROWS } from '../src/
 import { classifyStatus, latestStatus, parseProspectLog, parseScorecard, buildSnapshot, slug, tidyArea } from './lib/dashboard-parse.mjs';
 import { snapshotFrom } from './sync-dashboard.mjs';
 import { COMM_STATUSES } from '../src/dashboard-model.ts';
-import { esc, badge, COMM_TONE, overview, prospects, communications, projects, scorecards, tabBody, exampleBanner, noData, freshness, fmtTime } from '../src/dashboard/view.ts';
+import { esc, badge, COMM_TONE, today, prospects, messages, projects, scorecards, tabBody, exampleBanner, noData, freshness, fmtTime } from '../src/dashboard/view.ts';
 
 let n = 0, fails = 0;
 function t(name, fn) {
@@ -172,43 +172,42 @@ t('every message status has one badge tone and keeps its words', () => {
   assert.equal(new Set(tones).size, tones.length, 'five statuses, five tones');
   assert.match(badge("Awaiting Marco's approval", COMM_TONE["Awaiting Marco's approval"]), /class="badge tone-warn".*Awaiting Marco&#39;s approval/);
 });
-t('overview shows the counts, the needs list and the revenue meter from the scorecard', () => {
-  const html = overview(ex, st);
-  // Needs you comes first, before this week's numbers. 2.3: no tally row; each row carries its own status.
-  assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'Needs you is the first section');
+t('today shows the counts, the next steps and the revenue meter from the scorecard', () => {
+  const html = today(ex, st);
+  assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'next steps come before this week');
   assert.doesNotMatch(html, /class="tally"/);
-  assert.match(html, /Needs your approval/); // 2.3 (spec 2.5): second person on screen
+  assert.match(html, /Needs your approval/);
   assert.doesNotMatch(html.replace(/<[^>]+>/g, ' '), /Marco/);
   assert.match(html, />Follow-up needed</);
-  assert.doesNotMatch(html, /Follow-up required/, "2.1: the page says Follow-up needed, the file term stays in the data only");
+  assert.doesNotMatch(html, /Follow-up required/, 'the page says Follow-up needed, the file term stays in the data only');
   assert.match(html, /Example River Florist/);
   assert.match(html, /role="meter"/);
-  const none = overview(parseSnapshot(base()).value, st);
+  const none = today(parseSnapshot(base()).value, st);
   assert.match(none, /Unknown/);
-  assert.match(none, /Nothing is waiting on you/);
-  assert.match(none, /No scorecard synced yet/);
+  assert.match(none, /Nothing needs your call right now/);
+  assert.match(none, /No scorecard yet/);
 });
 t('filters and search narrow the rows; test rows hide until asked', () => {
   const p = prospects(ex, { ...st, prospectStatus: 'Recommended' });
   assert.match(p, /1 of 7 prospects/);
   assert.match(prospects(ex, { ...st, query: 'tea' }), /1 of 7 prospects/);
-  assert.match(communications(ex, { ...st, commStatus: 'Sent' }), /Outreach email/);
+  assert.match(messages(ex, { ...st, commStatus: 'Sent' }), /Outreach email/);
   const withTest = parseSnapshot({ ...base(), projects: [{ id: 'a', title: 'Sim project', stage: 'Scoping', test: true }] }).value;
-  assert.match(projects(withTest, st), /No projects or proposals synced yet/);
+  assert.match(projects(withTest, st), /No projects or proposals yet/);
   assert.match(projects(withTest, { ...st, showTest: true }), /Sim project.*Test/s);
 });
 t('every tab renders for the example and for an empty snapshot', () => {
   const empty = parseSnapshot(base()).value;
-  for (const tab of ['overview', 'scorecards', 'prospects', 'communications', 'projects']) {
+  for (const tab of ['today', 'work', 'messages', 'scorecards']) {
     assert.ok(tabBody(ex, { ...st, tab }).length > 100, tab);
     assert.ok(tabBody(empty, { ...st, tab }).length > 20, tab);
   }
   assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /<option value="2030-01-14" selected>/);
-  assert.match(noData(), /No dashboard data yet/);
+  assert.match(noData(), /Nothing synced yet/);
 });
 t('times read in Eastern time with an ET label', () => {
   assert.equal(fmtTime(Date.UTC(2030, 0, 21, 15, 0)), 'Mon, Jan 21, 10:00 AM ET');
-  assert.equal(freshness({ now: 10, snapshot: null, receivedAt: null }), 'No data synced yet');
+  assert.equal(freshness({ now: 10, snapshot: null, receivedAt: null }), 'Nothing synced yet');
   assert.match(freshness({ now: Date.UTC(2030, 0, 21, 16), snapshot: ex, receivedAt: Date.UTC(2030, 0, 21, 15) }), /^Synced 1 h ago · Mon, Jan 21, 10:00 AM ET$/);
 });
 
