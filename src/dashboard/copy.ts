@@ -48,7 +48,6 @@ export const COPY = {
   followupRule: (days: number) => `Anything you mark Sent shows here after <strong>${days} business ${days === 1 ? 'day' : 'days'}</strong> without a reply.`,
   editRule: 'Change',
   followupNoneTitle: 'No follow-ups due',
-  followupNoneBody: (days: number) => `When a message you sent goes ${days} business ${days === 1 ? 'day' : 'days'} without a reply, it lands here.`,
   followupMarked: 'You flagged it for follow-up',
   followupSent: (d: string) => `Sent ${d}, no reply yet`,
   followupOver: (n: number) => ` · ${n} business ${n === 1 ? 'day' : 'days'} overdue`,

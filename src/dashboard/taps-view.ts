@@ -115,7 +115,7 @@ export function followupSection(due: FollowupDue[], rule: FollowupRule, showTest
   const items = list.length
     ? `<ul class="list">${list.map((d) => `<li class="item fu-item"><p class="item-title"><a class="row-link" href="#${esc(d.key)}" data-item="${esc(d.key)}">${esc(d.who ?? d.title)}</a>${d.test ? ' <span class="badge test">Test</span>' : ''}</p><p class="item-sub">${esc(d.who && d.who !== d.title ? `${d.title} · ` : '')}${d.reason === 'marked' ? esc(COPY.followupMarked) : esc(COPY.followupSent(fmtDay(d.sentDay)))}${d.daysOverdue > 0 ? esc(COPY.followupOver(d.daysOverdue)) : ''}</p>
 <div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm" data-tap="replied" data-key="${esc(d.key)}">Replied</button><button type="button" class="btn btn-sm" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" class="btn btn-sm" data-tap="done" data-key="${esc(d.key)}">Done</button></div></li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">${esc(COPY.followupNoneTitle)}</p><p>${esc(COPY.followupNoneBody(rule.days))}</p></div>`;
+    : `<div class="empty"><p class="empty-title">${esc(COPY.followupNoneTitle)}</p></div>`;
   void now;
   return `<section class="card section fu" aria-labelledby="fu-h">
 <div class="section-head"><h2 id="fu-h" tabindex="-1">${esc(COPY.followupDue)}${list.length ? ` <span class="sr-only">:</span><span class="tab-n">${list.length}</span>` : ''}</h2></div>
