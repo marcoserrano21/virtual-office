@@ -12,7 +12,7 @@ Domain Expansion is your private ops console for Serrano Signal. It has two part
 - Lets you log Sent, Replied, Follow-up, Hours and Paid with one tap, and undo a tap.
 - Never sends a message to anyone. You always send things yourself.
 
-**Live: 3.0.0.** What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md).
+**Live:** master `a3970d0`, deployed Dec 14, 2026, 12:28 AM ET (Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e`). The app itself still says 3.0.0, because the package version was not bumped. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md).
 
 Everything runs behind one password, except `/demo`, which is public and uses sample data.
 

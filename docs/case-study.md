@@ -2,6 +2,8 @@
 
 Step inside. 27 bots, one domain, zero misses.
 
+Note: this story is about the office. Domain Expansion also has a dashboard at `/dashboard`, behind the same password. It has four tabs: Today, Work, Messages and Scorecards. See [CURRENT-STATE.md](CURRENT-STATE.md) for details.
+
 ## The problem
 I run Serrano Signal, a product design and dev studio, with a team of 27 bots plus me: 11 active bots that report their status, and 16 older bots kept as scenery. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
 
@@ -56,7 +58,7 @@ Round 2 added a lot of features and the numbers mostly held. Load got a bit fast
 Round 3 added 2 bots, 10 offices and a bigger floor and still came out lighter on draw calls, load and Lighthouse. Drag and the simulation are about the same as 1.2.0, not the clear win I wanted. Both builds bounce around a lot run to run here, and 1.3.0's phone runs sit at the low end of 1.2.0's range.
 
 ## What's next
-- Capture a screen recording of the live office (a real day, not the simulation) for this page. 3.0.0 is live now, see `docs/CURRENT-STATE.md`.
+- Capture a screen recording of the live office (a real day, not the simulation) for this page. See `docs/CURRENT-STATE.md` for what is live now.
 - Keep digging on drag speed.
 - Figma file catch-up: the rename, the new panels and the type scale.
 - The Art Director bot (Will) is scenery now, so it no longer reports a status.

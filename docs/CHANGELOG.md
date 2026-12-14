@@ -2,7 +2,26 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.0.0, Dec 9, 2026 (deployed)
+## Domain Expansion Phase 1 (PR #22), Dec 14, 2026 (deployed)
+
+The package version is still 3.0.0. It was not bumped, so the app still says 3.0.0.
+
+### Deployed
+- PR #22, Domain Expansion Phase 1, merged as `a3970d0` at 12:20 AM ET, Dec 14, 2026.
+- Deployed from a clean archive of `a3970d0` at 12:28 AM ET, Dec 14, 2026, Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e` (created `2026-12-14T05:28:43Z`). Previous live version `d426ecea-d8ec-4789-a649-6f5b4feb1334`.
+- Before the deploy: `npm ci`, typecheck, unit tests and build passed.
+- Checked LIVE after the deploy, signed out only: `GET /` 302, `GET /login` 200, `GET /dashboard` 302, `GET /demo/` 200 with `Content-Security-Policy` `style-src 'self'`, `GET /api/state` 401, `GET /api/waiting` 401. The live `/demo/` HTML and CSS matched the deploy build. The feed pill help text (`feed-pill-help`) is gone, and Sound and Reduce motion have no descriptions.
+- LIVE demo in a browser: at 1280 and 768 px the status chips and the feed pill share one row, with no console errors, no failed requests and no sideways scroll. At 375 px the feed pill stays above the chips.
+- Not checked live: the signed-in office. No production backup was taken.
+- Rollback (needs Marco's OK): `npx wrangler rollback d426ecea-d8ec-4789-a649-6f5b4feb1334`.
+
+## PR #23, Dec 14, 2026 (deployed, superseded by Phase 1)
+
+### Deployed
+- PR #23 merged as `9c3433e` at 12:09 AM ET, Dec 14, 2026. Deployed at 12:10 AM ET, Dec 14, 2026, Cloudflare version `d426ecea-d8ec-4789-a649-6f5b4feb1334`. Previous live version `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e` (3.0.0, Dec 9, 2026).
+- Phase 1 was deployed after this, at 12:28 AM ET, so PR #23's changes are part of what is live now.
+
+## 3.0.0, Dec 9, 2026 (deployed, superseded on Dec 14, 2026)
 
 Marco approved the merge and the deploy on Dec 9, 2026, 9:45 PM ET.
 
