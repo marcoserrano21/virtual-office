@@ -1,9 +1,9 @@
 # Domain Expansion: case study
 
-Step inside. 25 bots, one domain, zero misses.
+Step inside. 27 bots, one domain, zero misses.
 
 ## The problem
-I run Serrano Studio, a product design and dev studio, with a team of 25 bots. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
+I run Serrano Signal, a product design and dev studio, with a team of 27 bots plus me: 11 active bots that report their status, and 16 older bots kept as scenery. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
 
 So I built an office. Every bot has a desk. When one's working it sits at its desk, when it needs me it gets a "waiting on Marco" tag, when it's done it walks a folder to my corner office and goes to chill in the lounge. One look and I know what's up.
 
@@ -14,7 +14,7 @@ So I built an office. Every bot has a desk. When one's working it sits at its de
 - **Private.** The real office is behind a password. There's a public demo now, but it runs on sample data and has none of the real ids in it.
 
 ## Process and decisions
-**Make it light first.** Version 1 drew everything every frame: 2,820 draw calls, real-time shadows, the works. I rebuilt it to only draw when something changes, merged the furniture into a few big meshes, put every bot into instanced meshes, and painted the shadows into the floor once. When nothing's moving it redraws about once a second, and when the tab is hidden it stops completely.
+**Make it light first.** Version 1 drew everything every frame: 2,820 draw calls (a draw call is one trip to the graphics chip to draw something), real-time shadows, the works. I rebuilt it to only draw when something changes, merged the furniture into a few big meshes, put every bot into instanced meshes, and painted the shadows into the floor once. When nothing's moving it redraws about once a second, and when the tab is hidden it stops completely.
 
 **Find the real reason it's slow.** Login used to take 10 to 14 seconds to show the office. I profiled it instead of guessing, and almost all of it was the browser uploading 2D canvas textures to the GPU one at a time. Keeping those canvases on the CPU fixed most of it.
 
@@ -26,7 +26,7 @@ So I built an office. Every bot has a desk. When one's working it sits at its de
 
 **Fewer colors.** The rugs went from 14 colors down to 4. Zones read by layout and the lettering on the carpet now. It looks way more intentional.
 
-**Round 3 was about who's who.** Every bot got a character name, and two new ones joined (Gojo, Motion Designer, and Yor, Advisor). The C-suite moved into ten small glass-front offices, everyone else sits in pods by department, and the floor got bigger. Click a bot and a profile card opens with its role, what it does, its team and its skills, all from the bot's real instructions. No skill ratings, because any number there would be made up.
+**Round 3 was about who's who.** Every bot got a character name, and two new ones joined (Gojo, Motion Designer, and Yor, who is now Client Partner & Outreach Lead). The C-suite moved into ten small glass-front offices, everyone else sits in pods by department, and the floor got bigger. Click a bot and a profile card opens with its role, what it does, its team and its skills, all from the bot's real instructions. No skill ratings, because any number there would be made up.
 
 **Pay for it.** All of that had to fit in a hard budget: under 3 seconds to load on a mid-range phone and under 100 draw calls a phone frame. Every new feature has to fit, or something else comes out. A check fails the build if either breaks. To pay for 2 more bots and 10 offices I merged more furniture, made boxes share their corners, cut the undersides nobody can see, and built the office in small steps so the page never freezes while it loads.
 
@@ -56,7 +56,7 @@ Round 2 added a lot of features and the numbers mostly held. Load got a bit fast
 Round 3 added 2 bots, 10 offices and a bigger floor and still came out lighter on draw calls, load and Lighthouse. Drag and the simulation are about the same as 1.2.0, not the clear win I wanted. Both builds bounce around a lot run to run here, and 1.3.0's phone runs sit at the low end of 1.2.0's range.
 
 ## What's next
-- Capture a screen recording of the live office (a real day, not the simulation) for this page. 1.5.1 is live now, see `docs/CURRENT-STATE.md`.
+- Capture a screen recording of the live office (a real day, not the simulation) for this page. 3.0.0 is live now, see `docs/CURRENT-STATE.md`.
 - Keep digging on drag speed.
 - Figma file catch-up: the rename, the new panels and the type scale.
-- Decide what the Art Director bot actually does.
+- The Art Director bot (Will) is scenery now, so it no longer reports a status.

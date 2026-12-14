@@ -1,7 +1,7 @@
 // Phase 1.1 behavior tests: what the office shows when usage and cron run, when the first
 // poll fails and then recovers, when an error is replaced, when a time is malformed, and
 // what a bot that never pushed says. Calls the real functions; no source-text matching.
-// Run: node scripts/test-phase11.mjs
+// Run: node scripts/test-status-edge-cases.mjs
 import assert from 'node:assert/strict';
 import { classify, waitingQueue, ageLabel, agoLabel, validTs } from '../src/freshness.ts';
 import { etMidnight, etHour, etOffsetAt, formatET } from '../src/time.ts';
