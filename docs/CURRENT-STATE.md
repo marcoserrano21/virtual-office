@@ -4,6 +4,15 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 9, 2026, 10:04 PM ET.
 
+## What this is and what it does for you
+
+Domain Expansion is your private ops console for Serrano Signal. It has two pages behind one password:
+
+- **The office** (`/`) is a small 3D office where your bots hang out. Each bot's spot and tag show its latest status, so you can see who is working, who is stuck, and who is waiting on you without scrolling through chats.
+- **The dashboard** (`/dashboard`) has four tabs: Today, Work, Messages and Scorecards. It shows what our team wrote down and synced, plus what you log here, like Sent, Replied, Hours and Paid.
+
+The site never sends a message to anyone. You always send things yourself. `/demo` is a public copy of the office that runs on sample data.
+
 ## Live vs candidate
 
 | | Version | Where | Status |
@@ -314,13 +323,13 @@ Open http://127.0.0.1:8797. The scripts default to 8797. Don't use 8787 when ano
 | `npm run test:contrast` | Every UI text pair in the office and dashboard, light, dark and high contrast. |
 | `BASE=... node scripts/test-local-api.mjs` | Auth, validation, rate limits, freshness, waiting. Needs a **fresh** state folder and `wrangler dev --test-scheduled`; on a used state 3 tests fail. |
 | `BASE=... npm run test:dashboard-api` | Dashboard auth, limits and read-back; 2.0: step-up, lock, log out everywhere, item text, the goal API. With throwaway `TOTP_SECRET`, `TOTP_RECOVERY`, `TEST_RECOVERY_CODE` and `BOT_TOKENS` in `.dev.vars` it also checks TOTP (one code per 30 s step, so that run takes several minutes, and a recovery code works once, so restart with a fresh state before running it again) and per-bot tokens. Localhost only, refuses 8787. |
-| `node scripts/shots-2.1.mjs [base] [dir]` | 2.1 one-tap logging e2e and review shots (Log sheet, toast and Undo, Follow-up due with Snooze and Done, the rule editor, hours and paid, the blended charts, the drawer log), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Posts the example fixture, undoes its taps after each view, and waits out the 30-a-minute tap limit. Default `/tmp/office-shots/2.1`. |
+| `node scripts/shots.mjs --suite 2.1 [base] [dir]` | 2.1 one-tap logging e2e and review shots (Log sheet, toast and Undo, Follow-up due with Snooze and Done, the rule editor, hours and paid, the blended charts, the drawer log), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Posts the example fixture, undoes its taps after each view, and waits out the 30-a-minute tap limit. Default `/tmp/office-shots/2.1`. |
 | `scripts/test-tap-store.mjs` (in `test:unit`) | 2.1: the tap log's SQL on node:sqlite: the additive schema and missing-column migration, client ids and value matching, and 2,600 taps against the 2,000 list cap. |
 | `npm run test:bundle` | 2.0: the office load has no dashboard code, the dashboard load has no three.js, and both stay inside their size budgets. Run after `npm run build`. |
-| `node scripts/shots-2.0.mjs [base] [dir]` | 2.0 dashboard e2e and review shots (unlock, overview, drawer focus and deep links, kanban, charts, shelf and notes, palette, goal editor), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Default `/tmp/office-shots/2.0`. Exits non-zero on any failure, page error, CSP violation or a three.js request. |
+| `node scripts/shots.mjs --suite 2.0 [base] [dir]` | 2.0 dashboard e2e and review shots (unlock, overview, drawer focus and deep links, kanban, charts, shelf and notes, palette, goal editor), desktop and phone in light, dark, high contrast, plus forced colors on desktop. Default `/tmp/office-shots/2.0`. Exits non-zero on any failure, page error, CSP violation or a three.js request. |
 | `npm run test:budget [url]` | The perf budget. Local by default; with the live URL it reads `OFFICE_SITE_PASSWORD` from the environment and only runs the simulation on `/demo/`. |
 | `node scripts/screenshots.mjs [base] [prefix]` | The full browser suite, desktop 1440 x 900 and phone 390 x 844: login, overview, cards, simulation, idle diff, tag overlap, lettering, taps, gestures, full turn, panel fit, feed, filters, search, waiting, demo, offices, arrival, meetings and the handoff walk. Writes shots and `<prefix>-report.json` to `/tmp/office-shots/<prefix>/` (override with `SHOTS_DIR`) and exits non-zero on any failure. Known harness issue: the phone orbit-270 tap can hang under SwiftShader; it hangs on master too. |
-| `node scripts/shots-1.8.mjs [base] [dir]` | 1.8.0 review shots (dashboard and office, light, dark, high contrast), default `/tmp/office-shots/1.8.0-review`. |
+| `node scripts/shots.mjs --suite 1.8 [base] [dir]` | 1.8.0 review shots (dashboard and office, light, dark, high contrast), default `/tmp/office-shots/1.8.0-review`. |
 | `node scripts/perf.mjs`, `node scripts/profile-load.mjs [base] --view=desktop\|phone --runs=3 [--net=slow4g]` | Frame rate and CPU; time from Sign in to the office showing, with startup marks. |
 | `npm run lighthouse` | Lighthouse on the local office and demo. Reports go to `docs/lighthouse/` with the cookie scrubbed. |
 
