@@ -33,8 +33,7 @@
         <p id="hook" class="hook"></p>
         <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
         <div class="toolbar-row">
-          <button id="feed-pill" class="pill" type="button" aria-describedby="feed-pill-help"><span class="pdot" aria-hidden="true"></span><span id="feed-pill-text">Checking the feed…</span></button>
-          <span id="feed-pill-help" class="sr-only">Shows when the status feed last heard from a bot. Opens the activity feed.</span>
+          <button id="feed-pill" class="pill" type="button"><span class="pdot" aria-hidden="true"></span><span id="feed-pill-text">Checking the feed…</span></button>
           <nav class="toolbar" aria-label="Office tools">
             <button id="roster-toggle" class="icon" type="button" data-panel="roster" aria-label="Bot list" aria-expanded="false" aria-controls="roster" title="Bot list">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
@@ -86,8 +85,8 @@
             </div>
             <p class="note" id="light-note"></p>
           </div>
-          <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /><span>Sound</span><em>Soft room tone and a chime when a bot finishes. Off by default.</em></label>
-          <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /><span>Reduce motion</span><em>Follows your system setting until you change it. Also turns off the glide after you let go of a turn.</em></label>
+          <label class="switch"><input id="opt-sound" type="checkbox" role="switch" /><span>Sound</span></label>
+          <label class="switch"><input id="opt-motion" type="checkbox" role="switch" /><span>Reduce motion</span></label>
         </div>
 
         <div id="panel-help" class="panel help" role="dialog" aria-label="Keyboard shortcuts" hidden>

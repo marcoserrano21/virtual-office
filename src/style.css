@@ -224,7 +224,6 @@ body { overflow: hidden; overscroll-behavior: none; }
 .switch { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--s-3); row-gap: 2px; align-items: start; margin-top: var(--s-4); cursor: pointer; }
 .switch input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; grid-row: 1; }
 .switch span { font-weight: 600; font-size: var(--t-md); line-height: 20px; min-width: 0; }
-.switch em { grid-column: 2; font-style: normal; font-size: var(--t-sm); color: var(--muted); line-height: 1.4; min-width: 0; }
 /* 2.3 (spec 2.6): the toolbar menu: Settings, Keyboard shortcuts, About, Sign out; 44px rows */
 .menu { display: grid; gap: 2px; padding: var(--s-2); min-width: 220px; }
 .menu > .menu-field { display: block; min-height: 0; padding: var(--s-2) var(--s-3) var(--s-3); }
