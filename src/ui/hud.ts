@@ -66,6 +66,8 @@ export class Hud {
       }));
 
     $('panel-filters').addEventListener('scroll', () => this.fade(), { passive: true });
+    // desktop only: hide or show the status chips (the button is hidden on phones by CSS)
+    $('filters-toggle').addEventListener('click', () => this.setFiltersOpen($('filters-toggle').getAttribute('aria-expanded') !== 'true', true));
     addEventListener('resize', () => { this.fade(); if (this.open === 'roster') this.placeRoster(); });
     $('roster-close').addEventListener('click', () => this.close(true));
     requestAnimationFrame(() => this.fade());
@@ -124,6 +126,23 @@ export class Hud {
 
     this.renderAbout(opts.demo);
     this.renderBuilt();
+  }
+
+  /** Desktop status chips: shown unless the saved choice hid them. Phones always show the chips. */
+  initFilters(open: boolean) { this.setFiltersOpen(open, false); }
+  onFiltersToggle: (open: boolean) => void = () => undefined;
+
+  private setFiltersOpen(open: boolean, user: boolean) {
+    const btn = $('filters-toggle');
+    btn.setAttribute('aria-expanded', String(open));
+    const label = open ? 'Hide status filters' : 'Show status filters';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    document.documentElement.dataset.filtersOpen = open ? '1' : '0';
+    // hiding the chips while a status filter is on would leave bots filtered with no visible way to undo it
+    if (!open && this.active.size) { this.active.clear(); this.syncFilters(); this.hooks.filter(this.active); }
+    if (user) this.onFiltersToggle(open);
+    this.hooks.redraw?.();
   }
 
   /** Desktop opens the feed by default, phones keep it collapsed. */
@@ -214,7 +233,12 @@ export class Hud {
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); this.show('search'); }
     else if (e.key === '?') { e.preventDefault(); this.open === 'help' ? this.close(true) : this.show('help'); }
-    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); document.querySelector<HTMLElement>('#panel-filters .fchip[data-filter]:not([data-filter=""])')?.focus(); }
+    else if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      // F brings hidden desktop chips back before jumping to them
+      if (!this.phone.matches && $('filters-toggle').getAttribute('aria-expanded') !== 'true') this.setFiltersOpen(true, true);
+      document.querySelector<HTMLElement>('#panel-filters .fchip[data-filter]:not([data-filter=""])')?.focus();
+    }
   }
 
   /** True while any panel (not the card) wants Esc. */

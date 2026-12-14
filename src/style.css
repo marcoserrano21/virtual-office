@@ -273,7 +273,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .feed-list li.empty { font-size: var(--t-sm); color: var(--muted); padding: 0 var(--s-2) var(--s-2); line-height: 1.4; }
 
 .compass {
-  position: absolute; z-index: 4; right: max(22px, env(safe-area-inset-right)); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 64px);
+  position: absolute; z-index: 4; right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom));
   width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer;
   background: var(--paper-2); color: var(--ink-2); box-shadow: 0 6px 18px rgba(60, 40, 25, 0.08);
 }
@@ -284,6 +284,28 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .compass.turned { color: var(--ink); }
 @media (hover: hover) { .compass:hover { color: var(--ink); } }
 .compass:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The toggle is a desktop control only; phones never see it. */
+.filters-toggle { display: none; }
+/* Desktop compass and status chips toggle (approved Dec 13). Desktop means wider than 640px; phones keep the rules below. */
+@media (min-width: 641px) {
+  /* /demo only, above 1100px: the "How it's built" bubble sits in the bottom right corner (measured 360px wide
+     at 1120 to 1920), so the compass sits just left of it with a 12px gap instead of on top of it. */
+  @media (min-width: 1101px) {
+    html[data-demo="1"] .compass { right: calc(max(22px, env(safe-area-inset-right)) + 360px + 12px); }
+  }
+  .hud-chips { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); }
+  .hud-chips > .filters { min-width: 0; }
+  .filters-toggle {
+    pointer-events: auto; flex: none; margin-left: auto; width: 52px; height: 52px; border-radius: 50%; border: 0; padding: 0;
+    display: grid; place-items: center; cursor: pointer; background: var(--paper-2); color: var(--ink-2);
+  }
+  .filters-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 160ms ease; }
+  html[data-filters-open="0"] .filters-toggle svg { transform: rotate(180deg); }
+  html[data-filters-open="0"] #panel-filters { display: none; }
+}
+@media (hover: hover) { .filters-toggle:hover { color: var(--ink); } }
+.filters-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .hud-bottom {
   position: absolute; left: 0; right: 0; bottom: 0;
   display: flex; justify-content: center; align-items: center; gap: 10px;

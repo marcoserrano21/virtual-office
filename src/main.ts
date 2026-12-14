@@ -445,6 +445,8 @@ async function boot() {
   hud.lightNote(lightNote());
   hud.initFeed(prefs.feedOpen);
   hud.onFeedToggle = (open) => { prefs.feedOpen = open; };
+  hud.initFilters(prefs.filtersOpen);
+  hud.onFiltersToggle = (open) => { prefs.filtersOpen = open; };
   card.escGuard = () => hud.anyOpen;
   card.onJump = (id) => flyTo(id);
 
