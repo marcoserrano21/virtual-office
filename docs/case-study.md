@@ -58,7 +58,7 @@ Round 2 added a lot of features and the numbers mostly held. Load got a bit fast
 Round 3 added 2 bots, 10 offices and a bigger floor and still came out lighter on draw calls, load and Lighthouse. Drag and the simulation are about the same as 1.2.0, not the clear win I wanted. Both builds bounce around a lot run to run here, and 1.3.0's phone runs sit at the low end of 1.2.0's range.
 
 ## What's next
-- Capture a screen recording of the live office (a real day, not the simulation) for this page. 3.0.0 is live now, see `docs/CURRENT-STATE.md`.
+- Capture a screen recording of the live office (a real day, not the simulation) for this page. See `docs/CURRENT-STATE.md` for what is live now.
 - Keep digging on drag speed.
 - Figma file catch-up: the rename, the new panels and the type scale.
 - The Art Director bot (Will) is scenery now, so it no longer reports a status.
