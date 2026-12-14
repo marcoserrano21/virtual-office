@@ -32,6 +32,8 @@
       <div class="hud-sub">
         <p id="hook" class="hook"></p>
         <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
+      </div>
+      <div class="hud-chips">
         <div class="toolbar-row">
           <button id="feed-pill" class="pill" type="button" aria-describedby="feed-pill-help"><span class="pdot" aria-hidden="true"></span><span id="feed-pill-text">Checking the feed…</span></button>
           <span id="feed-pill-help" class="sr-only">Shows when the status feed last heard from a bot. Opens the activity feed.</span>
@@ -40,8 +42,6 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
           </nav>
         </div>
-      </div>
-      <div class="hud-chips">
         <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status">
           <button type="button" class="fchip clear" data-filter="" hidden>Clear filter</button>
           <button type="button" class="fchip" data-filter="working" aria-pressed="false"><span class="dot s-working"></span>Working <span class="n"></span></button>
@@ -51,6 +51,9 @@
           <button type="button" class="fchip" data-filter="idle" aria-pressed="false"><span class="dot s-idle"></span>Idle <span class="n"></span></button>
           <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, or nothing in 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
         </div>
+        <button id="filters-toggle" class="filters-toggle" type="button" aria-expanded="true" aria-controls="panel-filters" aria-label="Hide status filters" title="Hide status filters">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+        </button>
         <p id="filter-live" class="sr-only" aria-live="polite"></p>
       </div>
 

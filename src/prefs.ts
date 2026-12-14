@@ -1,7 +1,7 @@
 // Small settings saved in this browser only (localStorage). Nothing goes to the server.
 import type { LightMode } from './scene/lighting';
 
-const K = { light: 'de.light', sound: 'de.sound', motion: 'de.reduceMotion', feed: 'de.feedOpen' };
+const K = { light: 'de.light', sound: 'de.sound', motion: 'de.reduceMotion', feed: 'de.feedOpen', filters: 'de.filtersOpen' };
 
 function get(k: string): string | null {
   try { return localStorage.getItem(k); } catch { return null; }
@@ -23,4 +23,7 @@ export const prefs = {
   set reduceMotion(v: boolean) { put(K.motion, v === systemReduce() ? null : v ? '1' : '0'); },
   get feedOpen(): boolean | null { const v = get(K.feed); return v === null ? null : v === '1'; },
   set feedOpen(v: boolean | null) { put(K.feed, v === null ? null : v ? '1' : '0'); },
+  /** Desktop status chips. Shown unless hidden. */
+  get filtersOpen(): boolean { return get(K.filters) !== '0'; },
+  set filtersOpen(v: boolean) { put(K.filters, v ? null : '0'); },
 };
