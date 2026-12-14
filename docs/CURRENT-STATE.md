@@ -2,7 +2,7 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 9, 2026, 10:04 PM ET.
+Updated Dec 14, 2026, 12:35 AM ET.
 
 ## What this is and what it does for you
 
@@ -17,19 +17,24 @@ The site never sends a message to anyone. You always send things yourself. `/dem
 
 | | Version | Where | Status |
 |---|---|---|---|
-| **Production (live)** | **3.0.0** | master `5adf60e` (merge of PR #20), Cloudflare version `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e` | Deployed Dec 9, 2026, 10:04 PM ET. Previous version `4b2c80a5-2084-4987-b7d6-65fba4b7427b` (2.3.0). |
+| **Production (live)** | Live code: master `a3970d0` (merge of PR #22, Domain Expansion Phase 1). The app still says **3.0.0**, because the package version was not bumped. | master `a3970d0`, Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e` | Deployed Dec 14, 2026, 12:28 AM ET, from a clean archive of `a3970d0`. Previous version `d426ecea-d8ec-4789-a649-6f5b4feb1334` (PR #23, deployed Dec 14, 2026, 12:10 AM ET). Before that: `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e` (3.0.0, Dec 9, 2026). |
 | Candidate | none | | |
 
-Marco approved the merge and the deploy on Dec 9, 2026, 9:45 PM ET. The live site at `https://virtual-office.marcoserrano.workers.dev` runs 3.0.0. Checked LIVE after the deploy, signed out only: `GET /` 302 to `/login`, `GET /login` 200, `GET /dashboard` 302 to `/login?next=%2Fdashboard`, `GET /assets/dashboard-Cv20evLg.js` 302 to login, `GET /demo/` 200 with strict `Content-Security-Policy` (`style-src 'self'`, no `'unsafe-inline'`) and About panel reading `3.0.0 (demo)` (`Last deploy Wed, Dec 9, 10:00 PM ET`), `GET /api/state`, `GET /api/waiting` and `GET /api/dashboard` 401, `GET /logout` 405 (`Allow: POST`), `POST /logout` without `Origin` 403, `POST /api/vitals` (signed out) 401; Playwright at `375x844` and `1280x800` on `/login` and `/demo/` reported zero console errors, zero page errors, zero failed requests and zero sideways scroll (`scrollWidth <= clientWidth`). Not checked live: anything signed in (the office roster counts, history, the About panel behind the password, the dashboard itself), and no production backup of `/api/state` and `/api/waiting` was taken, because that needs Marco's password.
+Live now, newest first:
+- **Domain Expansion Phase 1 (PR #22).** Merged as `a3970d0` at 12:20 AM ET, Dec 14, 2026. Deployed from a clean archive of `a3970d0` at 12:28 AM ET, Dec 14, 2026, as Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e` (created `2026-12-14T05:28:43Z`). Previous live version `d426ecea-d8ec-4789-a649-6f5b4feb1334`. Before the deploy, `npm ci`, typecheck, unit tests and build passed.
+- **PR #23.** Merged as `9c3433e` at 12:09 AM ET, Dec 14, 2026. Deployed at 12:10 AM ET, Dec 14, 2026, as Cloudflare version `d426ecea-d8ec-4789-a649-6f5b4feb1334`. Previous live version `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e` (3.0.0, Dec 9, 2026).
+- **PRs and branches.** No open PRs. PR #22 and PR #23 are both merged. Three old remote branches, `origin/cursor/serrano-signal-rebrand-728e`, `origin/cursor/sharper-still-frame-023b` and `origin/docs/readme-live-2.2`, only hold changes that are already in master (`git cherry` shows every patch as already applied). They were not deleted.
 
-### What is live (3.0.0)
+The live site at `https://virtual-office.marcoserrano.workers.dev` runs the code from master `a3970d0`. Checked LIVE after the Phase 1 deploy, signed out only: `GET /` 302, `GET /login` 200, `GET /dashboard` 302, `GET /demo/` 200 with `Content-Security-Policy` `style-src 'self'`, `GET /api/state` 401, `GET /api/waiting` 401. The live `/demo/` HTML and CSS matched the deploy build. The feed pill help text (`feed-pill-help`) is gone, and the Sound and Reduce motion switches have no descriptions. In a browser on the LIVE demo, at 1280 and 768 px the status chips and the feed pill share one row, with no console errors, no failed requests and no sideways scroll. At 375 px the feed pill stays above the chips. Not checked live: the signed-in office and dashboard. No production backup was taken.
+
+### What is live (3.0.0 features, in the live code from `a3970d0`)
 - The 3D office "Domain Expansion" for the studio Serrano Signal, behind one password, plus the public `/demo` on sample data.
 - 27 bots plus Marco (28 people): **11 active, 16 scenery**. Active bots push status; scenery bots are rendered with an archival label and their pushes get `403 SCENERY_BOT`.
 - Status protocol with meetings, handoffs and blocked-on (below), freshness rules, the "Needs you" banner, `/api/waiting` (read by the live waiting-on-Marco routine, so don't change it), activity feed, filters, search, profile cards, simulation, opt-in sound, after-hours lighting, About panel.
 - 1.8.0 (live since Nov 16, 5:53 PM ET): personal space for walkers, handoffs that arrive, ambient strolls, Yor at the front desk, the logo mark and favicons, the boot split, and `/dashboard` (Needs you, scorecards, prospects, communications, projects) with real synced data.
 - 1.8.1 (live since Nov 16, 7:27 PM ET): no accent or card borders on the dashboard; form fields keep a 3:1 border; the selected tab is a filled pill on desktop and phone.
 - Brand: Serrano Signal wordmark and logo mark, Satoshi, terracotta #D85A38, charcoal #141416, off-white #F7F6F3; daytime brand text #B14A2E.
-- Production dashboard data: synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files; test rows hidden by default). Nothing syncs it on a schedule yet.
+- Production dashboard data: synced Nov 25, 2026, 2:27 PM ET (2 scorecards, 16 prospects, 7 communications, 1 project, 29 shelf files; test rows hidden by default). This was not rechecked on Dec 14, 2026. Nothing syncs it on a schedule yet.
 
 ### What 3.0.0 changed (live since Dec 9, 2026, 10:04 PM ET)
 Four dashboard tabs: Today, Work, Messages, Scorecards. Prospects and projects share Work, as a board or a list. A board column shows five cards, then pages. Reference files replace the Shelf tab and open from the header menu and from search. The phone bar has the same four tabs. Copy speaks to you directly. On the office, Simulate work is back and the bot list anchors under the toolbar. Old hashes still open the right place. No secret, env var, config or storage change. See the 3.0.0 entry in CHANGELOG.
@@ -169,7 +174,7 @@ Meetings: bots sit at the Meeting Room table only when at least two are `working
 
 Rules for bots: use your own id, never post for another bot, don't name bots you aren't working with, don't loop (a 429 means you are looping, so stop), and if the script fails keep working and mention it. Never print the token. List order in the office: error (newest first), waiting (oldest first), blocked, stale, working, done today, the rest. Thresholds live in `src/freshness.ts`; reasons in [decisions/0003-status-freshness.md](decisions/0003-status-freshness.md).
 
-Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With no reading it says "No reading yet". The header's "Live" badge counts bot status pushes only (not the heartbeat): "Live, last update Xm ago", "Feed quiet since ..." after 2 h, "Can't reach the feed" when the API fails.
+Usage board: `scripts/usage.sh <percentLeft> <resetsAt ISO> [readAt ISO]`. With no reading it says "No reading yet". The header's "Live" badge is the feed pill (`#feed-pill`). It counts bot status pushes only (not the heartbeat): "Live, last update Xm ago", "Feed quiet since ..." after 2 h, "Can't reach the feed" when the API fails.
 
 ## Dashboard (live since 1.8.0)
 
@@ -345,7 +350,7 @@ Idle checks in the suite: tags must not move between two shots 1 s apart, idle b
 5. Check: unauthenticated `/` is 302, `/api/state` and `/api/waiting` 401, `/demo/` 200; logged in, the roster counts (11 active, 16 scenery, 28 people), a scenery push gets `403 SCENERY_BOT`, history matches the backup, the About panel shows the new version, no console errors. Then update the "Live vs candidate" table here and add the deploy record to CHANGELOG.
 
 ## Roll back (needs Marco's OK)
-- Code: `npx wrangler rollback <previous version id>`. For the live 3.0.0 that is `4b2c80a5-2084-4987-b7d6-65fba4b7427b` (2.3.0). 3.0.0 changed no storage, config or secrets, so no data step is needed. Traffic moved at `2026-12-10T03:04:26Z` (Dec 9, 2026, 10:04:26 PM ET).
+- Code: `npx wrangler rollback <previous version id>`. For the live deploy (master `a3970d0`, Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e`) the previous version is `d426ecea-d8ec-4789-a649-6f5b4feb1334` (PR #23). Before that: `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e` (3.0.0), then `4b2c80a5-2084-4987-b7d6-65fba4b7427b` (2.3.0). Neither the PR #23 merge nor the Phase 1 merge changed anything under `worker/` or `wrangler.toml`. Rolling back a code deploy does not touch stored data. Traffic for the 3.0.0 deploy moved at `2026-12-10T03:04:26Z` (Dec 9, 2026, 10:04:26 PM ET).
 - Further back, 2.3.0 to 2.2.2: `da3b4648-276b-4e87-8332-c80b8d138dcc`. 2.3.0 changed no storage, config or secrets (the additive `vitals` table stays untouched). PITR reference before the 2.3.0 deploy: `2026-12-10T01:35:42Z` (Dec 9, 2026, 8:35:42 PM ET).
 - Further back, 2.2.2 to 2.2.1: `4505544c-92de-41a0-a039-21f84ad7ea36`, no data step (PITR before 2.2.2: 2026-11-29T18:22:05Z).
 - Further back, 2.2.1 to 2.2.0: `7194f048-fffb-4dbe-9d28-00bdd5f79236`, no data step (PITR before 2.2.1: 2026-11-29T17:03:55Z).

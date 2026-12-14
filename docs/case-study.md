@@ -2,6 +2,8 @@
 
 Step inside. 27 bots, one domain, zero misses.
 
+Note: this story is about the office. Domain Expansion also has a dashboard at `/dashboard`, behind the same password. It has four tabs: Today, Work, Messages and Scorecards. See [CURRENT-STATE.md](CURRENT-STATE.md) for details.
+
 ## The problem
 I run Serrano Signal, a product design and dev studio, with a team of 27 bots plus me: 11 active bots that report their status, and 16 older bots kept as scenery. They're all doing stuff at the same time and I had no good way to see it. Who's working, who's stuck, who's waiting on me. Scrolling through chats to find out is slow, and the one that's blocked on me is always the one I miss.
 
