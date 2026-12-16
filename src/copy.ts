@@ -12,7 +12,7 @@ export const SITE_NAME = 'Domain Expansion';
 export const WORDMARK = 'Serrano Signal';
 
 /** One line under the title. Marco picked this one. */
-export const HOOK = `Step inside. ${BOT_COUNT} bots, one domain, zero misses.`;
+export const HOOK = `Step inside. ${BOT_COUNT} active bots, one domain.`;
 
 /** What the sign-in page says under the title. */
 export const LOGIN_SUB = 'Private, so you need the password.';
@@ -26,7 +26,7 @@ export const ABOUT_ME = {
   headline: 'Clean UI, no cap.',
   lines: [
     'Filipino product designer and developer. Orlando, from 805 to the world.',
-    `Runs ${WORDMARK}, a product design and dev studio with a ${BOT_COUNT}-bot team. Welcome to his Domain Expansion.`,
+    `Runs ${WORDMARK}, a product design and dev studio with ${BOT_COUNT} active bots and 16 scenery bots. Welcome to his Domain Expansion.`,
     'Full Sail University, Digital Marketing, class of 2027.',
     'Minimalist, award-level UI or nothing. AI slop gets left on read.',
   ],

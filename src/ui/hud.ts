@@ -418,7 +418,7 @@ export class Hud {
       <p class="note">${esc(BUILT_WITH.perf)}.</p>
       <p class="links"><a href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer">Changelog</a>
       <a href="${BUILT_WITH.caseStudyUrl}" target="_blank" rel="noopener noreferrer">Case study</a></p>
-      <p class="note small">The GitHub repo is private, so those links need access.</p>`;
+      <p class="note small">The app is private for Marco. The code repo is public.</p>`;
   }
 
   private renderBuilt() {

@@ -2,7 +2,7 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 14, 2026, 12:35 AM ET.
+Updated Dec 15, 2026, 8:31 PM ET. Candidate 3.0.1 is on a preview branch, not merged and not deployed. Production is unchanged.
 
 ## What this is and what it does for you
 
@@ -18,7 +18,7 @@ The site never sends a message to anyone. You always send things yourself. `/dem
 | | Version | Where | Status |
 |---|---|---|---|
 | **Production (live)** | Live code: master `a3970d0` (merge of PR #22, Domain Expansion Phase 1). The app still says **3.0.0**, because the package version was not bumped. | master `a3970d0`, Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e` | Deployed Dec 14, 2026, 12:28 AM ET, from a clean archive of `a3970d0`. Previous version `d426ecea-d8ec-4789-a649-6f5b4feb1334` (PR #23, deployed Dec 14, 2026, 12:10 AM ET). Before that: `70e8fb32-ad1d-4290-baa2-52f2a61d0c0e` (3.0.0, Dec 9, 2026). |
-| Candidate | none | | |
+| Candidate | 3.0.1 preview fixes: one bot count, no zero misses claim, hook pill fits its text, demo banner clears Simulate work, loading leaves the accessibility tree, feed pill says Open sample feed, About says the code repo is public, login links to the demo, version bumped so About, package and docs agree on the next deploy. | preview branch | Not merged, not deployed. Needs Marco review, signed-in live check and a production backup before any deploy. |
 
 Live now, newest first:
 - **Domain Expansion Phase 1 (PR #22).** Merged as `a3970d0` at 12:20 AM ET, Dec 14, 2026. Deployed from a clean archive of `a3970d0` at 12:28 AM ET, Dec 14, 2026, as Cloudflare version `6e510ffe-1575-46ea-8dd9-37c5f36ed05e` (created `2026-12-14T05:28:43Z`). Previous live version `d426ecea-d8ec-4789-a649-6f5b4feb1334`. Before the deploy, `npm ci`, typecheck, unit tests and build passed.

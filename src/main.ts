@@ -597,7 +597,9 @@ async function boot() {
       const el = document.getElementById('feed-pill')!;
       el.dataset.state = 'demo';
       el.dataset.short = 'Sample';
-      document.getElementById('feed-pill-text')!.textContent = 'Sample feed, not live';
+      document.getElementById('feed-pill-text')!.textContent = 'Open sample feed';
+      el.setAttribute('aria-label', 'Open activity feed. Sample data, not live.');
+      el.title = 'Open activity feed';
       return;
     }
     hud.pill(lastSnap, fetchSt);
@@ -852,7 +854,7 @@ async function boot() {
     syncCompass();
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) {
-      shown = true; mark('firstDraw'); loading.classList.add('done'); runIntro();
+      shown = true; mark('firstDraw'); loading.classList.add('done'); loading.setAttribute('aria-hidden', 'true'); runIntro();
     }
   };
 

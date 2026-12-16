@@ -2,6 +2,18 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.0.1, Dec 15, 2026 (candidate, not merged, not deployed)
+
+Preview fixes from the Dec 15 audit. Marco confirmed Domain Expansion is private-use only for him, as his personal Serrano Signal dashboard for clients, projects and getting work done. The code repo is public. The app stays behind one password, with `/demo` on sample data.
+
+- One bot count everywhere in current copy: 11 active bots, 16 scenery, 28 people with Marco. The unproven zero misses claim is removed from current copy. Historical changelog entries keep their original wording.
+- Hook pill fits its text instead of stretching full width. Demo banner sits above Simulate work instead of covering it. Loading text leaves the accessibility tree after first draw.
+- Demo feed pill says Open sample feed, with an aria-label that says sample data, not live, so the button says what clicking does.
+- About panel no longer says the GitHub repo is private. It says the app is private for Marco and the code repo is public.
+- Login page links to `/demo/` for anyone just looking.
+- Package version bumped to 3.0.1 so the next deploy does not repeat the 3.0.0 version drift. Live production still says 3.0.0 until Marco merges and deploys.
+- Not in this candidate: signed-in live check, production backup, TOTP or per-bot token rollout, scheduled dashboard sync, CURRENT-STATE trim. Those need Marco present or a separate preview.
+
 ## Domain Expansion Phase 1 (PR #22), Dec 14, 2026 (deployed)
 
 The package version is still 3.0.0. It was not bumped, so the app still says 3.0.0.
