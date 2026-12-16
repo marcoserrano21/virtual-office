@@ -421,6 +421,7 @@ async function boot() {
   const setReduce = (on: boolean) => {
     reduce = on;
     Avatar.calm = on;
+    tags.calm = on;
     document.documentElement.dataset.reduceMotion = on ? '1' : '0';
     controls.enableDamping = !on;
     kick();
@@ -428,6 +429,7 @@ async function boot() {
   };
   controls.enableDamping = !reduce;
   Avatar.calm = reduce;
+  tags.calm = reduce;
 
   const lightNote = () => {
     const m = lighting.mode;

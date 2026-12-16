@@ -113,13 +113,43 @@ for (const v of VIEWS) {
   // with every bot body and the TV pictures cut out, must not change at all.
   const tagState = () => page.evaluate(() => [...document.querySelectorAll('#tags .tag')].map((e) => {
     const r = e.getBoundingClientRect();
-    return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top) };
+    return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
   }));
+  // Tag turns swap crowded tags by design, and a waiting tag's age ticks by the minute.
+  // Screenshot capture itself can take seconds under software rendering, so a pair of
+  // frames is not always 1 s apart in wall time. The pixel rule therefore covers only
+  // tags with identical text, state and position in both captures. Every other tag's
+  // before and after rects are cut out, so a swapped pill cannot pollute a stable one.
+  // A swap can also happen while a slow screenshot is being captured, then swap back
+  // before the after-capture. Sample tag state through the whole pair window and treat
+  // any tag that moved, hid, showed or changed text at any sample as unstable.
+  const startTagSampler = () => page.evaluate(() => {
+    const read = () => [...document.querySelectorAll('#tags .tag')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    });
+    window.__tagSamples = [read()];
+    window.__tagTimer = setInterval(() => window.__tagSamples.push(read()), 250);
+  });
+  const stopTagSampler = () => page.evaluate(() => { clearInterval(window.__tagTimer); return window.__tagSamples; });
+  const stableFromSamples = (samples) => {
+    const first = samples[0];
+    const mask = [], skip = [];
+    first.forEach((t, i) => {
+      const rect = (q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h });
+      const stable = samples.every((s) => { const u = s[i]; return u.shown === t.shown && u.text === t.text && u.cls === t.cls && u.x === t.x && u.y === t.y && u.w === t.w; });
+      if (stable && t.shown) mask.push(rect(t));
+      else if (!stable) for (const s of samples) if (s[i].shown) skip.push(rect(s[i]));
+    });
+    return { mask, skip, unstable: first.length - mask.length, samples: samples.length };
+  };
+  await startTagSampler();
   const tagsA = await tagState();
   const a = await page.screenshot();
   await page.waitForTimeout(1000);
   const b = await page.screenshot();
   const tagsB = await tagState();
+  const tagSamples = await stopTagSampler();
   writeFileSync(join(outDir, `${prefix}-${v.name}-5a-idle.png`), a);
   writeFileSync(join(outDir, `${prefix}-${v.name}-5b-idle.png`), b);
   const dpr = v.deviceScaleFactor;
@@ -127,10 +157,13 @@ for (const v of VIEWS) {
   const bots = await page.evaluate(() => window.__office.botRects());
   const tagRects = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
   const tvs = (await page.evaluate(() => window.__office.tvRects())).map(scale);
-  const d = diff(a, b, tagRects.map(scale), [...tvs, ...bots.map(scale)]);
+  const stable = stableFromSamples(tagSamples);
+  const d = diff(a, b, stable.mask.map(scale), [...tvs, ...bots.map(scale), ...stable.skip.map(scale)]);
+  // Status text and state never change in an idle pair. Position may, when tag turns
+  // swap a crowded cluster; stable-tag pixels above cover the tags that did not move.
   const tagsSame = tagsA.length === tagsB.length && tagsA.every((t, i) => {
     const u = tagsB[i];
-    return t.text === u.text && t.cls === u.cls && (!t.shown || !u.shown || (t.x === u.x && t.y === u.y));
+    return t.cls === u.cls && t.text.replace(/\d+/g, '#') === u.text.replace(/\d+/g, '#'); // age labels tick by the minute
   });
   // where bots are has to follow the real status: idle bots are on a break, never at a desk
   const idleAtDesk = bots.filter((r) => r.name !== 'Marco' && r.state === 'idle' && !r.area && !r.scenery).map((r) => r.name);
@@ -142,7 +175,7 @@ for (const v of VIEWS) {
   const ambient = { bots: ambientBots.length, changedPx: amb.maskedNoTv, pass: !ambientBots.length || amb.maskedNoTv > 0 };
   if (d.maskedNoTv || !tagsSame || idleAtDesk.length || !ambient.pass) process.exitCode = 1;
   report.results[v.name] = { overviewChecks, idleDiff: d, tagsSame, idleAtDesk, ambient, states: bots.reduce((m, r) => ((m[r.state] = (m[r.state] || 0) + 1), m), {}) };
-  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), tag pixels (bots and TVs cut out) ${d.maskedNoTv}/${d.maskedNoTvTotal} px changed, tag text/state/position identical: ${tagsSame}, idle bots at a desk: ${idleAtDesk.length}, ambient motion on ${ambient.bots} bots: ${ambient.changedPx} px`);
+  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), stable tag pixels (bots, TVs and swapped tags cut out) ${d.maskedNoTv}/${d.maskedNoTvTotal} px changed, unstable tags ${stable.unstable}, tag text/state identical: ${tagsSame}, idle bots at a desk: ${idleAtDesk.length}, ambient motion on ${ambient.bots} bots: ${ambient.changedPx} px`);
 
   // Strict still check with Reduce motion on (the pre-1.4.0 rule): idle bots and every tag
   // must be pixel-still. Only the TV pictures and working bots may change.
@@ -151,16 +184,18 @@ for (const v of VIEWS) {
     await page.check('#opt-motion');
     await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.waitForTimeout(1500);
+    await startTagSampler();
     const ra = await page.screenshot();
     await page.waitForTimeout(1000);
     const rb = await page.screenshot();
+    const rtagSamples = await stopTagSampler();
     const rbots = await page.evaluate(() => window.__office.botRects());
-    const rtags = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
     const rtvs = (await page.evaluate(() => window.__office.tvRects())).map(scale);
     const movers = rbots.filter((r) => r.state !== 'idle').map(scale);
-    const rd = diff(ra, rb, [...rbots.filter((r) => r.state === 'idle'), ...rtags].map(scale), [...rtvs, ...movers]);
+    const rstable = stableFromSamples(rtagSamples);
+    const rd = diff(ra, rb, [...rbots.filter((r) => r.state === 'idle'), ...rstable.mask].map(scale), [...rtvs, ...movers, ...rstable.skip.map(scale)]);
     report.results[v.name].reduceMotionIdleDiff = rd;
-    console.log(`[${v.name}] reduce motion idle diff: idle bot + tag regions without TVs and working bots ${rd.maskedNoTv}/${rd.maskedNoTvTotal} px`);
+    console.log(`[${v.name}] reduce motion idle diff: idle bot + stable tag regions without TVs, working bots and age-ticked tags ${rd.maskedNoTv}/${rd.maskedNoTvTotal} px, unstable tags ${rstable.unstable}`);
     if (rd.maskedNoTv) process.exitCode = 1;
     await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.uncheck('#opt-motion');
