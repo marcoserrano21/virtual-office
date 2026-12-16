@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Headless screenshots + idle pixel diff.
 //   node scripts/screenshots.mjs [baseUrl] [prefix]
+//   ONLY=phone node scripts/screenshots.mjs [baseUrl] [prefix]  (one view plus its demo;
+//   panel fit runs when phone is included. ONLY=demo runs just the public demo checks
+//   for every view. Default runs every view.)
 // Password: SITE_PASSWORD from .dev.vars for localhost, OFFICE_SITE_PASSWORD from env for the live site.
 // It is typed into the field but never logged, and no screenshot is taken while it is filled in.
 import { chromium } from 'playwright';
@@ -65,10 +68,14 @@ function diff(a, b, rects, skip = []) {
   return { width: A.width, height: A.height, total: A.width * A.height, full, masked, maskedTotal, maskedNoTv, maskedNoTvTotal };
 }
 
-const VIEWS = [
+const ALL_VIEWS = [
   { name: 'desktop', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   { name: 'phone', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 ];
+const ONLY = (process.env.ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
+const DEMO_ONLY = ONLY.includes('demo');
+const VIEWS = DEMO_ONLY ? ALL_VIEWS : ONLY.length ? ALL_VIEWS.filter((v) => ONLY.includes(v.name)) : ALL_VIEWS;
+if (!VIEWS.length) throw new Error(`ONLY=${process.env.ONLY} matches no view (${ALL_VIEWS.map((v) => v.name).join(', ')}, demo)`);
 
 const browser = await chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
@@ -82,7 +89,7 @@ const shot = async (page, name) => {
   return p;
 };
 
-for (const v of VIEWS) {
+for (const v of DEMO_ONLY ? [] : VIEWS) {
   const ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
@@ -648,7 +655,7 @@ for (const v of VIEWS) {
 // 1.3.1: panel fit. At 320, 360, 390 and 430 wide, open every popover and sheet and fail if
 // any visible element inside it pokes past the panel or the screen, or if text is cut off
 // inside its own box (scrollWidth wider than clientWidth).
-{
+if (!DEMO_ONLY && VIEWS.some((v) => v.name === 'phone')) {
   const audit = { widths: {} };
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
@@ -756,7 +763,7 @@ for (const v of VIEWS) {
   demo.pass = demo.banner === 'Sample data. Not live.' && demo.bannerVisible && demo.uuids === 0 && demo.realOfficeStatus !== 200 && demo.apiStatus !== 200 &&
     !demo.checks.tagOverlaps.length && !demo.checks.bandViolations.length && !demo.checks.botsOnBands.length;
   if (!demo.pass) process.exitCode = 1;
-  report.results[v.name].demo = demo;
+  (report.results[v.name] ??= {}).demo = demo;
   console.log(`[${v.name}] demo:`, JSON.stringify({ ...demo, checks: undefined }));
   await ctx.close();
 }
