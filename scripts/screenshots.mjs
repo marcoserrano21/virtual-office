@@ -88,12 +88,12 @@ for (const v of VIEWS) {
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
   page.on('pageerror', (e) => console.log(`[${v.name} pageerror]`, e.message));
 
-  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle', timeout: 120000 });
   await page.waitForSelector('#pw');
   await shot(page, `${v.name}-1-login`); // empty field
   await page.fill('#pw', password());
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
-  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load' });
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(2500);
   await shot(page, `${v.name}-2-overview`);
@@ -551,7 +551,7 @@ for (const v of VIEWS) {
   console.log(`[${v.name}] 1.5.0 lobby/offices draws:`, JSON.stringify(r5));
 
   // ---- 1.5.0: the arrival, held on its first frame (the real one plays once per session) ----
-  await page.goto(`${base}/?perf=fixed&intro=hold`, { waitUntil: 'load' });
+  await page.goto(`${base}/?perf=fixed&intro=hold`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
   await shot(page, `${v.name}-19-intro-start`);
@@ -618,10 +618,10 @@ for (const v of VIEWS) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('[fit pageerror]', e.message));
-  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle', timeout: 120000 });
   await page.fill('#pw', password());
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
-  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load' });
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   const fit = (sel) => page.evaluate((sel) => {
     const root = document.querySelector(sel);
@@ -704,7 +704,7 @@ for (const v of VIEWS) {
 for (const v of VIEWS) {
   const ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
   const page = await ctx.newPage();
-  await page.goto(`${base}/demo/?perf=fixed`, { waitUntil: 'load' });
+  await page.goto(`${base}/demo/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(2500);
   const demo = await page.evaluate(() => ({
