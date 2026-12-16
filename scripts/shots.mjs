@@ -971,7 +971,7 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
 // ---------- the stale line, phone and desktop, three themes ----------
 for (const wd of [WIDTHS[0], WIDTHS[2]]) for (const th of THEMES.slice(0, 3)) {
   const { ctx, page } = await open(wd, th, { stale: true });
-  check(/No sync check since .*The daily sync may have missed a run\./.test(await page.locator('#fresh').innerText()), `${wd.w}-${th.name}: an 80 h old sync shows the stale line`);
+  check(/Data is stale\. Last sync was .*Run the dashboard sync/.test(await page.locator('#fresh').innerText()), `${wd.w}-${th.name}: an 80 h old sync shows the stale line`);
   await save(page, `${wd.w}-${th.name}-stale`);
   await ctx.close();
 }

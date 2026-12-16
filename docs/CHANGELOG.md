@@ -12,7 +12,8 @@ Preview fixes from the Dec 15 audit. Marco confirmed Domain Expansion is private
 - About panel no longer says the GitHub repo is private. It says the app is private for Marco and the code repo is public.
 - Login page links to `/demo/` for anyone just looking.
 - Package version bumped to 3.0.1 so the next deploy does not repeat the 3.0.0 version drift. Live production still says 3.0.0 until Marco merges and deploys.
-- Not in this candidate: signed-in live check, production backup, TOTP or per-bot token rollout, scheduled dashboard sync, CURRENT-STATE trim. Those need Marco present or a separate preview.
+- Batch 2, same preview: dashboard stale warning now fires from the last received sync even when no sync check was ever recorded, turns alert-colored, and says plainly that data is stale with the last sync time. The screenshot check regex was updated to match the copy it tests. CURRENT-STATE was trimmed: version history sections and the rollback museum moved out, history lives only in this changelog, current rules and contracts stayed. The approved weekly sync routine, its failure mode, and the stale warning as its alert are documented in CURRENT-STATE.
+- Not in this candidate: signed-in live check, production backup, TOTP or per-bot token rollout, enabling the scheduled sync routine itself. Those need Marco present. The stale warning covers the gap until the routine is on.
 
 ## Domain Expansion Phase 1 (PR #22), Dec 14, 2026 (deployed)
 
