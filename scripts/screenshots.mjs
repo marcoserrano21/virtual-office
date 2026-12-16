@@ -84,7 +84,15 @@ const browser = await chromium.launch({
 const report = { base, results: {} };
 const shot = async (page, name) => {
   const p = join(outDir, `${prefix}-${name}.png`);
-  await page.screenshot({ path: p, timeout: 60000, animations: 'disabled' });
+  try {
+    await page.screenshot({ path: p, timeout: 90000, animations: 'disabled' });
+  } catch (e) {
+    // One retry: after ~20 minutes of software rendering a single screenshot can time
+    // out from resource exhaustion alone (batch 7 desktop re-run, office-08). The retry
+    // takes the same shot; a second failure still crashes the suite.
+    console.log('screenshot timed out, retrying once:', name);
+    await page.screenshot({ path: p, timeout: 90000, animations: 'disabled' });
+  }
   console.log('saved', p);
   return p;
 };
