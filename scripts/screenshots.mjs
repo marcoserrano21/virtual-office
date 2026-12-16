@@ -77,10 +77,11 @@ const DEMO_ONLY = ONLY.includes('demo');
 const VIEWS = DEMO_ONLY ? ALL_VIEWS : ONLY.length ? ALL_VIEWS.filter((v) => ONLY.includes(v.name)) : ALL_VIEWS;
 if (!VIEWS.length) throw new Error(`ONLY=${process.env.ONLY} matches no view (${ALL_VIEWS.map((v) => v.name).join(', ')}, demo)`);
 
-const browser = await chromium.launch({
+const launchBrowser = () => chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
+let browser = await launchBrowser();
 const report = { base, results: {} };
 const shot = async (page, name) => {
   const p = join(outDir, `${prefix}-${name}.png`);
@@ -573,11 +574,14 @@ for (const v of DEMO_ONLY ? [] : VIEWS) {
   await page.evaluate(() => localStorage.removeItem('de.light'));
   report.results[v.name].round2 = r2;
   console.log(`[${v.name}] round 2:`, JSON.stringify({ feedItems: r2.feedItems, filter: r2.filter, searchResults: r2.searchResults, waiting: r2.waiting, aboutMe: r2.aboutMe, theme: r2.afterHours.theme }));
-  // Recycle the browser context before the close-up sections. After ~20 minutes of
+  // Recycle the whole browser before the close-up sections. After ~20 minutes of
   // software rendering the renderer wedges and screenshots hang past any timeout
-  // (desktop office-06 and office-08, batches 7 and 8). A fresh context and login
-  // keeps every remaining check identical, on a renderer that can still draw.
+  // (desktop office-04, office-06 and office-08, batches 7 to 9). A fresh context
+  // alone did not help, the wedge is in the browser GPU process. A fresh browser
+  // and login keeps every remaining check identical, on a renderer that can draw.
   await ctx.close();
+  await browser.close();
+  browser = await launchBrowser();
   ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
   page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
@@ -589,7 +593,7 @@ for (const v of DEMO_ONLY ? [] : VIEWS) {
   if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
-  console.log(`[${v.name}] browser context recycled before lobby/offices`);
+  console.log(`[${v.name}] browser recycled before lobby/offices`);
 
   // ---- 1.5.0: the lobby and main door, then the ten C-suite offices up close ----
   const r5 = { offices: {} };
