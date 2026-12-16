@@ -98,8 +98,8 @@ const shot = async (page, name) => {
 };
 
 for (const v of DEMO_ONLY ? [] : VIEWS) {
-  const ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
-  const page = await ctx.newPage();
+  let ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
+  let page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
   page.on('pageerror', (e) => console.log(`[${v.name} pageerror]`, e.message));
 
@@ -573,9 +573,23 @@ for (const v of DEMO_ONLY ? [] : VIEWS) {
   await page.evaluate(() => localStorage.removeItem('de.light'));
   report.results[v.name].round2 = r2;
   console.log(`[${v.name}] round 2:`, JSON.stringify({ feedItems: r2.feedItems, filter: r2.filter, searchResults: r2.searchResults, waiting: r2.waiting, aboutMe: r2.aboutMe, theme: r2.afterHours.theme }));
-  await page.reload({ waitUntil: 'load' });
+  // Recycle the browser context before the close-up sections. After ~20 minutes of
+  // software rendering the renderer wedges and screenshots hang past any timeout
+  // (desktop office-06 and office-08, batches 7 and 8). A fresh context and login
+  // keeps every remaining check identical, on a renderer that can still draw.
+  await ctx.close();
+  ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
+  page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
+  page.on('pageerror', (e) => console.log(`[${v.name} pageerror]`, e.message));
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle', timeout: 120000 });
+  await page.waitForSelector('#pw');
+  await page.fill('#pw', password());
+  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
+  console.log(`[${v.name}] browser context recycled before lobby/offices`);
 
   // ---- 1.5.0: the lobby and main door, then the ten C-suite offices up close ----
   const r5 = { offices: {} };
