@@ -77,7 +77,7 @@ const browser = await chromium.launch({
 const report = { base, results: {} };
 const shot = async (page, name) => {
   const p = join(outDir, `${prefix}-${name}.png`);
-  await page.screenshot({ path: p });
+  await page.screenshot({ path: p, timeout: 60000, animations: 'disabled' });
   console.log('saved', p);
   return p;
 };
@@ -259,7 +259,7 @@ for (const v of VIEWS) {
     await page.waitForTimeout(600);
     const turnedClass = await page.evaluate(() => document.getElementById('compass').classList.contains('turned'));
     if (v.hasTouch) { const bb = await page.locator('#compass').boundingBox(); await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2); } else await page.click('#compass');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => { const d = window.__office.heading().deg; return d <= 1 || d >= 359; }, null, { timeout: 10000 }).catch(() => {});
     const back = await page.evaluate(() => window.__office.heading());
     orbit.compass = { turnedClass, headingAfter: back.deg, cut: back.cut, pass: turnedClass && (back.deg <= 1 || back.deg >= 359) };
     if (!orbit.compass.pass) process.exitCode = 1;
@@ -267,7 +267,7 @@ for (const v of VIEWS) {
       await page.evaluate(() => window.__office.orbit(200));
       await page.waitForTimeout(500);
       await page.keyboard.press('r');
-      await page.waitForTimeout(1500);
+      await page.waitForFunction(() => { const d = window.__office.heading().deg; return d <= 1 || d >= 359; }, null, { timeout: 10000 }).catch(() => {});
       const k = await page.evaluate(() => window.__office.heading().deg);
       orbit.rKey = { headingAfter: k, pass: k <= 1 || k >= 359 };
       if (!orbit.rKey.pass) process.exitCode = 1;
