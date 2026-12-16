@@ -633,7 +633,10 @@ for (const v of DEMO_ONLY ? [] : VIEWS) {
     await page.waitForTimeout(700);
     await shot(page, `${v.name}-24-handoff-walk`);
     const t0 = Date.now();
-    for (let i = 0; i < 20; i++) {
+    // 90 s cap: under slow software rendering the walk runs in dilated sim time and a
+    // cross-floor handoff took just over the old 30 s cap on desktop (batch 6 probe:
+    // arrived at 30.4 s). The walk itself is the check, not the wall clock.
+    for (let i = 0; i < 60; i++) {
       await page.waitForTimeout(1500);
       const g = (await page.evaluate(() => window.__office.gathering())).find((g) => g.kind === 'visit');
       if (!g || !g.walking) { r6.handoffArrived = g || null; r6.handoffS = +((Date.now() - t0) / 1000 + 1.9).toFixed(1); break; }
