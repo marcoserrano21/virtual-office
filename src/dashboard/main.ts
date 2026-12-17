@@ -339,7 +339,7 @@ function fileStatus(key: string): string | null {
 /** 2.2: the drawer's brief check, conflict compare and Move to / Edit / Delete. */
 function drawerCard(key: string): string {
   // 3.0.2: a message drawer gets a visible Delete, same confirm as cards.
-  if (key.startsWith('comm:')) return `<div class="card-acts"><div class="row-btns act-row"><button type="button" class="btn" data-log="${esc(key)}" aria-haspopup="dialog">Log</button><button type="button" class="btn btn-quiet" data-card-del="${esc(key)}">Delete…</button></div></div>`;
+  if (key.startsWith('comm:')) return `<div class="card-acts"><div class="row-btns act-row"><button type="button" class="btn btn-sm" data-log="${esc(key)}" aria-haspopup="dialog">Log</button><button type="button" class="btn btn-sm btn-quiet del-btn" data-card-del="${esc(key)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete</button></div></div>`;
   const f = eff() ? rowOf(eff()!, key) : null;
   if (!f) return '';
   const chk = f.kind === 'prospect' ? checkFact(f.row as never) : null;

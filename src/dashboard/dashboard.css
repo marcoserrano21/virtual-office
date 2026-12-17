@@ -330,7 +330,8 @@ table.rows .num { text-align: left; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
 @media (hover: hover) { .btn-primary:hover, .btn-dark:hover { filter: brightness(1.15); } }
 .btn.icon { padding: 0; width: 44px; }
-.btn-sm { min-height: 44px; font-size: var(--t-sm); padding: 0 var(--s-3); }
+.btn-sm { min-height: 32px; height: 32px; min-width: 0; font-size: 13px; padding: 0 10px; gap: 4px; }
+.btn-sm svg, .btn-sm .ic { width: 14px; height: 14px; }
 .linkish { border: 0; background: none; padding: 2px 0; min-height: 24px; color: var(--accent-ink); font-family: var(--font); font-weight: 600; font-size: inherit; line-height: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .stat-value.unk { color: var(--muted); }
 .goal-note { margin-top: calc(-1 * var(--s-2)); }
@@ -643,3 +644,30 @@ body.dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; 
 .bare { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* 720 to 1099 px: the 8 tabs scroll, so the row's end fades instead of clipping a label mid-word; the end padding lets the last tab scroll clear of the fade. */
 @media (min-width: 720px) and (max-width: 1099px) { .tabs { mask-image: linear-gradient(90deg, #000 calc(100% - 32px), #0000); padding-right: 32px; scroll-padding-right: 32px; } }
+
+/* 3.0.2 button polish (Marco): row actions smaller than tabs, one aligned group everywhere.
+   Work delete lives in the 3-dot menu (trash icon + Delete), not as a standalone row button. */
+.row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; vertical-align: middle; }
+.row-acts .log-btn { width: 62px; flex: none; }
+.row-acts .del-btn { width: 82px; flex: none; }
+.row-acts .kmenu { flex: none; }
+.kmenu { width: 32px; height: 32px; min-height: 32px; min-width: 32px; padding: 0; }
+.kmenu svg { width: 16px; height: 16px; }
+.del-btn { color: var(--alert-ink); }
+td.act-col { text-align: right; }
+td.act-col .row-acts { width: 100%; }
+.act-row { align-items: center; gap: 6px; }
+.act-row .btn-sm { flex: none; }
+#cmenu-more .btn-sm { min-width: 76px; }
+.tap-row .row-acts, .tap-row > .btn-sm { flex: none; }
+.tap-row { gap: var(--s-2); }
+.pacts { align-items: center; gap: 6px; }
+.pacts .row-acts { margin-left: auto; }
+.item-meta .row-acts { margin-left: auto; }
+.hero li .item-meta .row-acts { justify-content: flex-end; }
+@media (max-width: 719px) {
+  table.rows td.act-col { display: flex; justify-content: flex-end; align-items: center; }
+  .hero li.item { grid-template-columns: minmax(0, 1fr) auto; }
+  .hero li .log-btn { width: 62px; min-width: 62px; padding: 0 10px; }
+  .hero li .log-btn svg { display: block; width: 14px; height: 14px; }
+}

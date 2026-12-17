@@ -9,6 +9,7 @@ import {
 } from '../dashboard-model';
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
 import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
+import { menuBtn } from './board-view';
 import type { Board, BoardKind } from '../board';
 import { boardHtml, needsCount, prospectsHtml, syncItems } from './board-view';
 import { COPY } from './copy';
@@ -216,7 +217,7 @@ export function today(s: DashboardSnapshot, st: ViewState): string {
   const nc = st.board?.conflicts.length ?? 0;
   const callList = nc ? `<p class="item">${badge(COPY.needsCall, 'warn')} ${esc(COPY.conflicts(nc))} <a href="#work" data-tab-link="work" data-work-board>${esc(COPY.openConflicts(nc))}</a></p>` : '';
   const needList = needs.length
-    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><div class="item-line"><p class="item-sub">${esc(c.title)}</p>${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}</div><div class="item-meta">${logButton(`comm:${c.id}`, c.who ?? c.title)}</div></li>`).join('')}</ul>`
+    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><div class="item-line"><p class="item-sub">${esc(c.title)}</p>${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}</div><div class="item-meta"><span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}<button type="button" class="btn btn-sm btn-quiet del-btn" data-card-del="comm:${esc(c.id)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete<span class="sr-only"> ${esc(c.who ?? 'Unknown')}: ${esc(c.title)}</span></button></span></div></li>`).join('')}</ul>`
     : sync || callList ? '' : `<div class="empty"><p class="empty-title">${esc(COPY.caughtUpTitle)}</p><p>${esc(COPY.caughtUpBody)}</p></div>`;
   const hero = `<section class="card hero section" aria-labelledby="needs-h">
 ${sectionHead('needs-h', `${esc(COPY.needsYou)}${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? `<a href="#messages" data-tab-link="messages">${esc(COPY.allMessages)}</a>` : '')}
@@ -304,7 +305,7 @@ ${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title)
 }
 function commRow(c: Communication): string {
   const b = statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus);
-  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `${logButton(`comm:${c.id}`, c.who ?? c.title)} <button type="button" class="btn btn-sm btn-quiet" data-card-del="comm:${esc(c.id)}">Delete<span class="sr-only"> ${esc(c.who ?? 'Unknown')}: ${esc(c.title)}</span></button>`)}</tr>`;
+  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}<button type="button" class="btn btn-sm btn-quiet del-btn" data-card-del="comm:${esc(c.id)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete<span class="sr-only"> ${esc(c.who ?? 'Unknown')}: ${esc(c.title)}</span></button></span>`)}</tr>`;
 }
 
 // ---------- projects ----------
@@ -316,7 +317,7 @@ export function projects(s: DashboardSnapshot, st: ViewState): string {
   const rows = [...base].sort((a, b) => order(a) - order(b) || (b.updated ?? '').localeCompare(a.updated ?? ''));
   return `<div class="stack">${table('Projects and proposals', J_COLS, rows.map((p) => {
     const b = statusBadge(p.stage, PROJECT_TONE[p.stage], p.logged, p.fileStatus);
-    return `<tr>${titleCell(esc(p.title), testBadge(p), b, `project:${p.id}`)}${cell(J_COLS[1], p.client ? esc(p.client) : dash)}${cell(J_COLS[2], b)}${cell(J_COLS[3], esc(fmtMoney(p.value)))}${cell(J_COLS[4], esc(fmtDay(p.updated)))}${cell(LOG_COL, `${logButton(`project:${p.id}`, p.title)} <button type="button" class="btn btn-sm btn-quiet" data-card-del="project:${esc(p.id)}">Delete<span class="sr-only"> ${esc(p.title)}</span></button>`)}</tr>`;
+    return `<tr>${titleCell(esc(p.title), testBadge(p), b, `project:${p.id}`)}${cell(J_COLS[1], p.client ? esc(p.client) : dash)}${cell(J_COLS[2], b)}${cell(J_COLS[3], esc(fmtMoney(p.value)))}${cell(J_COLS[4], esc(fmtDay(p.updated)))}${cell(LOG_COL, `<span class="row-acts">${logButton(`project:${p.id}`, p.title)}${menuBtn(`project:${p.id}`, p.title)}</span>`)}</tr>`;
   }), { title: COPY.noProjectsTitle, body: COPY.noProjectsBody })}</div>`;
 }
 
