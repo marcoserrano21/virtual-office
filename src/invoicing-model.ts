@@ -47,6 +47,9 @@ export interface Invoice {
   paidDate: string | null;
   payMethod: PayMethod | null;
   payRef: string | null;
+  /** 3.2: optional https payment link Marco pastes (e.g. Stripe). Null = none;
+   *  the letter only shows Pay online when this is set. Never invented. */
+  paymentLink: string | null;
   notes: string | null;
   createdAt: number;
   updatedAt: number;
@@ -54,12 +57,17 @@ export interface Invoice {
 
 /** A delivered project with no live invoice yet: the page's "Ready to invoice" list. */
 export interface ReadyProject {
+  /** project:<id> for dashboard projects; job:<id>:<kind> for job invoices */
   projectKey: string;
   projectTitle: string;
   client: string | null;
   /** From the project's recorded value (dollars in the snapshot), null when none was recorded. */
   amountCents: number | null;
   updated: string | null;
+  /** 3.2: unified Ready list: dashboard projects and job deposit/final halves */
+  source?: 'project' | 'job';
+  jobId?: number;
+  invoiceKind?: 'deposit' | 'final';
 }
 
 export interface InvoiceSummary {
@@ -171,6 +179,7 @@ export interface InvoiceInput {
   dueDate: string;
   /** A new invoice starts as a draft, or already sent. Paid only happens by transition. */
   status: 'draft' | 'sent';
+  paymentLink: string | null;
   notes: string | null;
   /** The page's own id for this create, so a retry returns the first invoice (like taps). */
   clientId: string | null;
@@ -271,7 +280,19 @@ function datePair(r: Record<string, unknown>, now: number, defaults: boolean): R
   return { ok: true, value: { issuedDate, dueDate } };
 }
 
-const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes'] as const;
+const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink'] as const;
+
+/** 3.2: a payment link must be a real https URL, no credentials, no spaces. */
+export function parsePaymentLink(raw: unknown): Result<string | null> {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null };
+  if (typeof raw !== 'string' || raw.length > 500 || /\s/.test(raw)) return err('paymentLink must be an https link of at most 500 characters');
+  let u: URL;
+  try { u = new URL(raw); } catch { return err('paymentLink must be a valid https link'); }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.')) {
+    return err('paymentLink must be an https link (no http, no embedded credentials)');
+  }
+  return { ok: true, value: u.toString() };
+}
 
 function parseEditable(r: Record<string, unknown>, now: number, defaults: boolean): Result<InvoiceEditInput> {
   const client = textField(r, 'client', true);
@@ -280,6 +301,8 @@ function parseEditable(r: Record<string, unknown>, now: number, defaults: boolea
   if (!description.ok) return description;
   const notes = textField(r, 'notes', false);
   if (!notes.ok) return notes;
+  const paymentLink = parsePaymentLink(r.paymentLink);
+  if (!paymentLink.ok) return paymentLink;
   const project = projectFields(r);
   if (!project.ok) return project;
   const amount = amountField(r);
@@ -289,7 +312,7 @@ function parseEditable(r: Record<string, unknown>, now: number, defaults: boolea
   return {
     ok: true,
     value: {
-      client: client.value!, description: description.value!, notes: notes.value,
+      client: client.value!, description: description.value!, notes: notes.value, paymentLink: paymentLink.value,
       ...project.value, amountCents: amount.value, ...dates.value,
     },
   };
@@ -386,7 +409,7 @@ export function changedFields(before: Invoice, edit: InvoiceEditInput): string[]
 
 /** Same-input check for clientId retries on create. */
 export const invoiceSig = (i: InvoiceInput): string =>
-  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes]);
+  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink]);
 
 // ---------- summary, ready list, list filtering ----------
 
@@ -445,7 +468,53 @@ export function readyFromProjects(projects: readonly ProjectLike[]): ReadyProjec
 /** Drop ready projects that already have a live (non-void) invoice. Voiding frees the project. */
 export function filterReady(ready: readonly ReadyProject[], invoices: readonly Invoice[]): ReadyProject[] {
   const invoiced = new Set(invoices.filter((i) => i.status !== 'void' && i.projectKey).map((i) => i.projectKey));
-  return ready.filter((r) => !invoiced.has(r.projectKey));
+  return ready.filter((r) => r.source === 'job' || !invoiced.has(r.projectKey));
+}
+
+/** The slice of a job the ready list needs (structural, no job import). */
+export interface JobLike {
+  job: { id: number; client: string; sprint: string; priceCents: number; status: string; updatedAt: number };
+  invoices: { kind: 'deposit' | 'final' | null; status: string }[];
+}
+
+/**
+ * 3.2: job halves ready to invoice. Deposit is ready as soon as the job exists
+ * with no live deposit invoice; final is ready once the job is Delivered (or
+ * Closed) with no live final invoice. Amounts are the 50/50 split.
+ */
+const SPRINT_TITLES: Record<string, string> = {
+  discovery: 'Discovery Sprint', design: 'Design Sprint', launch: 'Launch Sprint', marketing: 'Marketing Strategy',
+};
+export function readyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
+  const out: ReadyProject[] = [];
+  for (const full of jobs) {
+    const { job } = full;
+    if (job.status === 'Closed' && !full.invoices.some((i) => i.kind === 'deposit' && i.status !== 'void')) continue;
+    const deposit = Math.floor(job.priceCents / 2);
+    const halves: { kind: 'deposit' | 'final'; amountCents: number; ready: boolean }[] = [
+      { kind: 'deposit', amountCents: deposit, ready: true },
+      { kind: 'final', amountCents: job.priceCents - deposit, ready: job.status === 'Delivered' || job.status === 'Closed' },
+    ];
+    for (const h of halves) {
+      if (!h.ready) continue;
+      if (full.invoices.some((i) => i.kind === h.kind && i.status !== 'void')) continue;
+      out.push({
+        projectKey: `job:${job.id}:${h.kind}`,
+        projectTitle: `${SPRINT_TITLES[job.sprint] ?? job.sprint} ${h.kind} invoice`,
+        client: job.client,
+        amountCents: h.amountCents,
+        updated: null,
+        source: 'job', jobId: job.id, invoiceKind: h.kind,
+      });
+    }
+  }
+  return out;
+}
+
+/** One Ready list, jobs and projects together, biggest amount first. */
+export function unifyReady(ready: readonly ReadyProject[]): ReadyProject[] {
+  return [...ready].sort((a, b) => (b.amountCents ?? -1) - (a.amountCents ?? -1)
+    || String(a.client ?? '').localeCompare(String(b.client ?? '')));
 }
 
 /** Search (number, client, project, description, payRef) plus a display-status filter. */
@@ -467,7 +536,7 @@ export function filterInvoices(
 
 const CSV_HEADER = [
   'number', 'client', 'project_key', 'project_title', 'description', 'amount_cents', 'amount_usd',
-  'issued_date', 'due_date', 'status', 'paid_date', 'pay_method', 'pay_ref', 'notes',
+  'issued_date', 'due_date', 'status', 'paid_date', 'pay_method', 'pay_ref', 'payment_link', 'notes',
   'created_at', 'updated_at',
 ] as const;
 
@@ -485,7 +554,7 @@ export function invoicesToCsv(invoices: readonly Invoice[], today: string): stri
     .map((inv) => [
       inv.number, inv.client, inv.projectKey, inv.projectTitle, inv.description,
       inv.amountCents, centsToInput(inv.amountCents), inv.issuedDate, inv.dueDate,
-      displayStatus(inv, today), inv.paidDate, inv.payMethod, inv.payRef, inv.notes,
+      displayStatus(inv, today), inv.paidDate, inv.payMethod, inv.payRef, inv.paymentLink, inv.notes,
       new Date(inv.createdAt).toISOString(), new Date(inv.updatedAt).toISOString(),
     ].map(csvCell).join(','));
   return [CSV_HEADER.join(','), ...rows].join('\r\n') + '\r\n';

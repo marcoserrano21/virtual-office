@@ -16,6 +16,8 @@ Domain Expansion is your private ops console for Serrano Signal. It has two part
 
 Everything runs behind one password, except `/demo`, which is public and uses sample data.
 
+**Candidate (not live):** 3.2.0 preview on branch `preview/ten-ten-3-2` (draft PR). One approval inbox sorted by money and age with snooze and review-before-approve, pinned next action in the job drawer, auto-counted scorecards, message templates with reply-due tracking, in-app notifications (no push or email), invoicing Ready unified across jobs and projects with optional HTTPS payment links, agent runner heartbeat and token readiness on Today, and a public fictional ops tour at `/demo-ops`. Stripe activation and runner scheduling still need Marco; nothing in 3.2 claims otherwise. Screenshots: `~/workspace/your_files/virtual-office-preview-3-2/`.
+
 ## Quick start
 
 Local only, with throwaway values in the gitignored `.dev.vars`:

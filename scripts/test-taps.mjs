@@ -365,12 +365,12 @@ t('the Log sheet offers the scope\'s taps: messages and prospects Sent, Replied,
   assert.match(sheet, /max="2026-11-24"/, 'no future Paid dates');
   assert.match(sheet, /Nothing is sent to anyone/);
 });
-t('overview: approval inbox, then Needs you, then Follow-up due, with Replied, Snooze 3 days and Done', () => {
+t('overview: approval inbox, then runner/sync, then Follow-up due, with Replied, Snooze 3 days and Done', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-10'))], NOW);
   const o = html(today(a.snapshot, { ...st, due: a.due, followup: FOLLOWUP_DEFAULT, orphans: a.orphans, taps: [], now: NOW }));
   const ids = [...o.matchAll(/<h2 id="([a-z0-9-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids.slice(0, 3), ['inbox-h', 'needs-h', 'fu-h']);
+  assert.deepEqual(ids.slice(0, 3), ['inbox-h', 'runner-h', 'fu-h']);
   for (const k of ['replied', 'snooze', 'done']) assert.match(o, new RegExp(`data-tap="${k}" data-key="comm:draft"`));
   assert.match(o, /5 business days/);
   assert.match(o, /data-frule-edit/);

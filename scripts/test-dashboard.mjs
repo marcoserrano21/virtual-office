@@ -174,17 +174,17 @@ t('every message status has one badge tone and keeps its words', () => {
 });
 t('today shows the counts, the next steps and the revenue meter from the scorecard', () => {
   const html = today(ex, st);
-  assert.ok(html.indexOf('id="needs-h"') < html.indexOf('id="kpi-h"'), 'next steps come before this week');
+  assert.ok(html.indexOf('id="inbox-h"') < html.indexOf('id="kpi-h"'), 'the approval inbox comes before this week');
   assert.doesNotMatch(html, /class="tally"/);
   assert.match(html, /Needs your approval/);
   assert.doesNotMatch(html.replace(/<[^>]+>/g, ' '), /Marco/);
-  assert.match(html, />Follow-up needed</);
+  assert.match(html, /Follow-up needed ·/);
   assert.doesNotMatch(html, /Follow-up required/, 'the page says Follow-up needed, the file term stays in the data only');
   assert.match(html, /Example River Florist/);
   assert.match(html, /role="meter"/);
   const none = today(parseSnapshot(base()).value, st);
   assert.match(none, /Unknown/);
-  assert.match(none, /Nothing needs your call right now/);
+  assert.match(none, /All clear/);
   assert.match(none, /No scorecard yet/);
 });
 t('filters and search narrow the rows; test rows hide until asked', () => {
@@ -202,7 +202,8 @@ t('every tab renders for the example and for an empty snapshot', () => {
     assert.ok(tabBody(ex, { ...st, tab }).length > 100, tab);
     assert.ok(tabBody(empty, { ...st, tab }).length > 20, tab);
   }
-  assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /<option value="2030-01-14" selected>/);
+  assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /counted for you/);
+  assert.match(scorecards(ex, st), /Legacy manual scorecards.*read-only/s, 'manual scorecards are legacy read-only in 3.2');
   assert.match(noData(), /Nothing synced yet/);
 });
 t('times read in Eastern time with an ET label', () => {

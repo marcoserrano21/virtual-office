@@ -16,6 +16,8 @@
 // Env is required and read from the environment only (no env-file fallback, so a
 // cron line that forgot the token fails loudly instead of polling the wrong
 // office): OFFICE_URL and OFFICE_STATUS_TOKEN. Missing either exits 2.
+// 3.2: after polling it posts a heartbeat (queue depth) to /api/agent/heartbeat,
+// except in --dry-run. Scheduling still needs Marco: a production token + cron.
 // Exit codes: 0 = queues checked (empty or logged), 1 = office unreachable or
 // answered an error, 2 = bad usage or missing env. Nothing is scheduled yet;
 // docs/CURRENT-STATE.md has the hourly cron example Marco can install.
@@ -49,19 +51,20 @@ try {
   process.exit(2);
 }
 
-async function call(path, method = 'GET') {
+async function call(path, method = 'GET', body = null) {
   const res = await fetch(new URL(path, base), {
     method,
-    headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(15000),
   });
-  let body = null;
-  try { body = await res.json(); } catch { /* non-JSON error page */ }
+  let parsed = null;
+  try { parsed = await res.json(); } catch { /* non-JSON error page */ }
   if (!res.ok) {
-    const detail = body && typeof body.error === 'string' ? `: ${body.error}` : '';
+    const detail = parsed && typeof parsed.error === 'string' ? `: ${parsed.error}` : '';
     throw new Error(`${method} ${path} answered ${res.status}${detail}`);
   }
-  return body;
+  return parsed;
 }
 
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -81,6 +84,22 @@ try {
       if (task && task.status === 'todo' && task.owner === 'Agent') {
         todoAgentTasks.push({ job: full.job, task });
       }
+    }
+  }
+
+  // 3.2: heartbeat so the dashboard runner card shows last run + queue depth.
+  // A write, so --dry-run skips it. Failure to heartbeat never hides queue work.
+  if (!dryRun) {
+    try {
+      await call('/api/agent/heartbeat', 'POST', {
+        queueDepth: pending.length + researching.length + todoAgentTasks.length,
+        researchPending: pending.length,
+        agentTasks: todoAgentTasks.length,
+        note: claim ? 'runner check with --claim' : 'runner check, log only',
+      });
+      console.log('agent-runner: heartbeat recorded for the dashboard runner card.');
+    } catch (e) {
+      console.log(`agent-runner: heartbeat not recorded (${e instanceof Error ? e.message : String(e)}). Queue results below still count.`);
     }
   }
 

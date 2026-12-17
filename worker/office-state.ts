@@ -21,8 +21,10 @@ import { ensureProposalSchema, createProposalDraft as storeProposal, listAllProp
 import { renderProposalHtml, type ProposalInput, type ProposalStatus } from '../src/proposal';
 import { ensureAgreementSchema, listAgreements, createAgreementForProposal, setAgreementStatus } from './agreement-store';
 import type { AgreementStatusInput } from '../src/agreement';
-import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, changeInvoiceStatus, invoiceCsv } from './invoice-store';
-import { readyFromProjects, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
+import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, changeInvoiceStatus, invoiceCsv, readInvoices } from './invoice-store';
+import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from './ops-store';
+import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
+import { readyFromJobs, readyFromProjects, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 import {
   ensureJobSchema, listJobs, listApprovalInvoices, createJob, setJobStatus, setJobPhase, setJobGa4, addTask,
@@ -169,7 +171,7 @@ export class OfficeState extends DurableObject<Env> {
     ensureManualSchema(this.q);
     ensureNoteSchema(this.q); ensureResearchSchema(this.q); ensureInvoiceSchema(this.q); ensureProposalSchema(this.q);
     // 3.1 preview: jobs (sold sprints), tasks, deliverable vault, handoffs, client events.
-    ensureJobSchema(this.q); ensureAgreementSchema(this.q);
+    ensureJobSchema(this.q); ensureAgreementSchema(this.q); ensureOpsSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -334,7 +336,7 @@ export class OfficeState extends DurableObject<Env> {
     const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
     // 2.2: board ops, deletes still listed in the files and the sync state (vitals stopped in 2.3)
     const approvalInvoices = listApprovalInvoices(this.q);
-    const extra = { cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
+    const extra = { ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
@@ -574,7 +576,7 @@ export class OfficeState extends DurableObject<Env> {
     const snap=this.mergedSnapshot(this.storedSnapshot());
     const live=snap?this.liveSnapshot(snap).snapshot:null;
     const projects=(live?.projects??[]).map((p)=>({id:p.id,title:p.title,client:p.client,value:p.value,stage:p.stage}));
-    return invoicingPayload(this.q, readyFromProjects(projects as never), now);
+    return invoicingPayload(this.q, [...readyFromJobs(listJobs(this.q) as never), ...readyFromProjects(projects as never)], now);
   }
   async invoiceCreate(rules: Rule[], input: InvoiceInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createInvoice(this.q,input,now)}; }
   async invoiceUpdate(rules: Rule[], id: number, edit: InvoiceEditInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...updateInvoice(this.q,id,edit,now)}; }
@@ -628,6 +630,11 @@ export class OfficeState extends DurableObject<Env> {
   async agentJobs(rules: Rule[], now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,jobs:listJobs(this.q)}; }
   async agentJobTask(rules: Rule[], jobId: number, taskId: number, action: AgentTaskAction, note: string | null, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...agentTaskAction(this.q,jobId,taskId,action,note,now)}; }
   async agentJobDeliverable(rules: Rule[], jobId: number, input: DeliverableInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...addDeliverable(this.q,jobId,input,'Agent',now)}; }
+  // 3.2: Marco's ops writes (snooze/reviewed/notification reads, message sends)
+  // and the agent runner heartbeat. Additive tables only (worker/ops-store.ts).
+  async opsAction(rules: Rule[], input: OpsAction, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, ops: applyOpsAction(this.q, input, now)}; }
+  async messageSend(rules: Rule[], input: SendInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, send: recordSend(this.q, input, now)}; }
+  async runnerHeartbeat(rules: Rule[], beat: Omit<RunnerStatus, 'lastRunAt'>, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, runner: recordHeartbeat(this.q, beat, now)}; }
 
   /** GET /api/board-changes for the owning bots: ops and deletes, keys and titles only, no bodies. */
   async boardChanges(rules: Rule[], now: number): Promise<RateResult & { changes?: BoardChanges }> {

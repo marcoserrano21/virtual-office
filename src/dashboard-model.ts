@@ -243,6 +243,10 @@ export interface DashboardResponse {
   /** 3.1 preview: draft invoices waiting on Marco; approvals is the same list */
   approvalInvoices?: import('./job.ts').ApprovalInvoice[];
   approvals?: import('./job.ts').ApprovalInvoice[];
+  /** 3.2: inbox snoozes/reviewed marks, notification reads, message sends, runner status */
+  ops?: import('./ops.ts').OpsState;
+  /** 3.2: minimal invoice facts for auto-scorecards and overdue notifications */
+  invoices?: import('./ops.ts').InvoiceFact[];
 }
 /** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
 export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }

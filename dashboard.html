@@ -20,6 +20,7 @@
     <div class="site-head">
       <!--SITE_HEAD:dashboard-->
       <div class="hd-actions">
+        <button id="open-notifs" class="hd-btn hd-bell" type="button" aria-haspopup="dialog" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="lbl">Alerts</span><span id="notif-n" class="tab-n warn" aria-live="polite"></span></button>
         <button id="open-palette" class="hd-btn hd-search" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
         <details class="menu" id="menu">
           <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
@@ -74,6 +75,21 @@
       <div class="drawer-scroll">
         <div id="drawer-info"></div>
         <section class="drawer-text" aria-labelledby="drawer-text-h"><h3 id="drawer-text-h" class="sr-only">Synced text</h3><div id="drawer-body" aria-live="polite"></div></section>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 3.2: in-app notifications. No push or email; read state is saved in the office. -->
+  <dialog id="notifs" class="log-sheet" aria-labelledby="notifs-title">
+    <div class="log-box">
+      <header class="log-head">
+        <div class="drawer-titles"><p class="drawer-kind">In-app only</p><h2 id="notifs-title" tabindex="-1">Notifications</h2></div>
+        <button type="button" class="btn icon" data-close aria-label="Close notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="log-body">
+        <p class="note">Approvals, blocked work over 24 hours, follow-ups due and overdue invoices. Nothing is pushed or emailed.</p>
+        <div class="row-btns act-row"><button type="button" class="btn btn-sm" id="notif-read-all">Mark all read</button><button type="button" class="btn btn-sm" id="notif-digest">Copy digest</button></div>
+        <div id="notif-body"></div>
       </div>
     </div>
   </dialog>

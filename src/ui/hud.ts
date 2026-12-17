@@ -416,7 +416,7 @@ export class Hud {
       </dl>
       <p class="note">${esc(BUILT_WITH.stack)}. ${esc(BUILT_WITH.budget)}.</p>
       <p class="note">${esc(BUILT_WITH.perf)}.</p>
-      <p class="links"><a href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer">Changelog</a>
+      <p class="links">${demo ? '<a href="/demo-ops">Sample ops tour (fictional data)</a>' : ''}<a href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer">Changelog</a>
       <a href="${BUILT_WITH.caseStudyUrl}" target="_blank" rel="noopener noreferrer">Case study</a></p>
       <p class="note small">The app is private for Marco. The code repo is public.</p>`;
   }
