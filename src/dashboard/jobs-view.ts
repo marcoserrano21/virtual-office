@@ -13,6 +13,7 @@ import { addDays, etToday } from '../proposal';
 import type { DashboardResponse, DashboardSnapshot } from '../dashboard-model';
 import { JOB_SPRINT_NAMES } from '../job';
 import { badge, esc, fmtDay, fmtTime, visible, type Tone } from './view';
+import { ageLabel, ageTone, inboxScore } from '../ops';
 import { agreementCardHtml, agreementInboxSub, pendingAgreements } from './agreement-view';
 
 export const jobsOf = (res: DashboardResponse | null | undefined): JobFull[] => res?.jobs ?? [];
@@ -29,9 +30,9 @@ const TASK_LABEL: Record<JobTask['status'], string> = { todo: 'To do', doing: 'D
 const dots = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 /** The one 3-dot menu (same <details> pattern as proposal drafts). down: opens below the button. */
 const actMenu = (label: string, items: string, down = false) =>
-  `<details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(label)}" title="${esc(label)}">${dots}</summary><div class="act-menu-pop${down ? ' down' : ''}">${items}</div></details>`;
+  `<details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(label)}" aria-haspopup="menu" title="${esc(label)}">${dots}</summary><div class="act-menu-pop${down ? ' down' : ''}" role="menu" aria-label="${esc(label)}">${items}</div></details>`;
 const menuItem = (attrs: string, label: string, danger = false) =>
-  `<button type="button" class="menu-act${danger ? ' del-btn' : ''}" ${attrs}>${esc(label)}</button>`;
+  `<button type="button" role="menuitem" class="menu-act${danger ? ' del-btn' : ''}" ${attrs}>${esc(label)}</button>`;
 
 interface Progress { done: number; total: number; percent: number; next: JobTask | null; blocked: number; blockedTitle: string | null }
 function progressOf(tasks: JobTask[]): Progress {
@@ -81,87 +82,207 @@ ${body}
 </section>`;
 }
 
-// ---------- Today: the approval inbox ----------
+// ---------- Today: the approval inbox (3.2: one queue, money + age) ----------
 
-interface InboxRow { kind: string; title: string; sub: string; primary: string; open: string }
-const primaryBtn = (attrs: string, label: string) => `<button type="button" class="btn btn-sm btn-primary" ${attrs}>${esc(label)}</button>`;
-const openBtn = (attrs: string, label = 'Open') => `<button type="button" class="btn btn-sm" ${attrs}>${esc(label)}</button>`;
+export interface InboxItem {
+  key: string;
+  kind: string;
+  title: string;
+  sub: string;
+  valueCents: number;
+  createdAt: number;
+  primary: string;
+  /** Secondary actions, rendered only inside the 3-dot menu popup. */
+  menu: string;
+  /** Card-tap target: same destination as the menu Open item, or null. */
+  open: OpenAct | null;
+  snoozedUntil: number | null;
+}
+const primaryBtn = (attrs: string, label: string, disabled = false) =>
+  `<button type="button" class="btn btn-sm btn-primary" ${attrs}${disabled ? ' disabled aria-disabled="true" title="Open it and review first, then Approve unlocks"' : ''}>${esc(label)}</button>`;
+interface OpenAct { label: string; attrs?: string; href?: string }
+const openPrimary = (o: OpenAct) => o.href
+  ? `<a class="btn btn-sm btn-primary" href="${esc(o.href)}" ${o.attrs ?? ''}>${esc(o.label)}</a>`
+  : `<button type="button" class="btn btn-sm btn-primary" ${o.attrs ?? ''}>${esc(o.label)}</button>`;
+const openMenuItem = (o: OpenAct) => o.href
+  ? `<a role="menuitem" class="menu-act" href="${esc(o.href)}" ${o.attrs ?? ''}>${esc(o.label)}</a>`
+  : menuItem(o.attrs ?? '', o.label);
+const dayMs = (d: string | null | undefined, now: number) => {
+  if (!d) return now;
+  const t = Date.parse(`${d}T12:00:00Z`);
+  return Number.isFinite(t) ? t : now;
+};
 
-function inboxGroups(s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean): { label: string; rows: InboxRow[] }[] {
+/**
+ * Every row waiting on Marco, in one list: proposals, agreements, messages,
+ * deliverables (deduped to the latest version), draft invoices, handoffs,
+ * sync asks and board conflicts. Sorted by money and age (inboxScore), never
+ * by type. Snoozed rows carry snoozedUntil and leave the count.
+ */
+export function inboxItems(
+  s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean,
+  now: number, conflicts: { key: string }[] = [],
+): InboxItem[] {
   const jobs = jobsOf(res);
-  const proposals: InboxRow[] = (res?.proposals ?? []).filter((d) => d.status === 'draft' && d.id !== null).map((d) => ({
-    kind: 'Proposal',
-    title: d.projectName,
-    sub: `${d.clientName} · ${sprintLabel(d.sprint)} · ${moneyCents(d.priceCents)}`,
-    primary: primaryBtn(`data-approve="proposal:${d.id}"`, 'Approve'),
-    open: `<a class="btn btn-sm" href="#${esc(d.prospectKey)}" data-item="${esc(d.prospectKey)}">Open</a>`,
-  }));
-  const agreements: InboxRow[] = pendingAgreements(res).map((a) => ({
-    kind: 'Agreement',
-    title: a.client,
-    sub: agreementInboxSub(a),
-    // Draft waits on Marco to send it; sent waits on him recording the acceptance.
-    primary: a.status === 'draft'
-      ? primaryBtn(`data-agreement-status="${a.id}:sent"`, 'Mark sent')
-      : primaryBtn(`data-agreement-accept="${a.id}" aria-haspopup="dialog"`, 'Record accepted'),
-    open: a.prospectKey ? `<a class="btn btn-sm" href="#${esc(a.prospectKey)}" data-item="${esc(a.prospectKey)}">Open prospect</a>` : '',
-  }));
-  const messages: InboxRow[] = visible(s.communications, showTest).filter((c) => c.status === "Awaiting Marco's approval").map((c) => ({
-    kind: 'Message',
-    title: c.who ?? c.title,
-    sub: c.title,
-    // Approving a message is not sending it, and there is no approve endpoint: review in the drawer.
-    primary: '',
-    open: `<a class="btn btn-sm btn-primary" href="#comm:${esc(c.id)}" data-item="comm:${esc(c.id)}">Review</a>`,
-  }));
-  const deliverables: InboxRow[] = jobs.flatMap((full) => full.deliverables.filter((d) => d.status === 'Draft').map((d) => ({
-    kind: 'Deliverable',
-    title: d.title,
-    sub: `${full.job.client} · ${d.type} · v${d.version} · by ${d.addedBy}`,
-    primary: `${primaryBtn(`data-approve="deliverable:${full.job.id}:${d.id}"`, 'Approve')}<button type="button" class="btn btn-sm" data-request-changes="${full.job.id}:${d.id}">Request changes</button>`,
-    open: openBtn(`data-job-open="${full.job.id}" aria-haspopup="dialog"`),
-  })));
-  const invoices: InboxRow[] = approvalInvoicesOf(res).map((inv) => ({
-    kind: 'Invoice',
-    title: `${inv.number} · ${inv.client}`,
-    sub: `${moneyCents(inv.amountCents)} · ${inv.status}`,
-    // The invoicing primary for a draft is Mark sent (bookkeeping, nothing is emailed).
-    primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Mark sent') : '',
-    open: '<a class="btn btn-sm" href="/invoicing">Open</a>',
-  }));
-  const handoffs: InboxRow[] = jobs.flatMap((full) => full.handoffs.filter((h) => h.status === 'Draft').map((h) => ({
-    kind: 'Handoff',
-    title: `${full.job.client} handoff`,
-    sub: h.summary || sprintLabel(full.job.sprint),
-    primary: primaryBtn(`data-approve="handoff:${h.id}"`, 'Approve'),
-    open: openBtn(`data-job-open="${full.job.id}" data-job-focus="handoff" aria-haspopup="dialog"`),
-  })));
-  return [
-    { label: 'Proposal drafts', rows: proposals },
-    { label: 'Agreements pending', rows: agreements },
-    { label: 'Messages waiting on you', rows: messages },
-    { label: 'Deliverables to approve', rows: deliverables },
-    { label: 'Draft invoices', rows: invoices },
-    { label: 'Handoffs ready', rows: handoffs },
-  ].filter((g) => g.rows.length);
+  const ops = res?.ops;
+  const reviewed = (key: string) => !!ops?.reviewed?.[key];
+  const items: InboxItem[] = [];
+  const push = (it: Omit<InboxItem, 'snoozedUntil'>) =>
+    items.push({ ...it, snoozedUntil: ops?.snoozes?.[it.key] && ops.snoozes[it.key] > now ? ops.snoozes[it.key] : null });
+
+  for (const d of (res?.proposals ?? []).filter((x) => x.status === 'draft' && x.id !== null)) {
+    const key = `proposal:${d.id}`;
+    push({
+      key, kind: 'Proposal', title: d.projectName,
+      sub: `${d.clientName} · ${sprintLabel(d.sprint)}${reviewed(key) ? '' : ' · open to review before approving'}`,
+      valueCents: d.priceCents, createdAt: d.createdAt ?? dayMs(d.date, now),
+      primary: reviewed(key)
+        ? primaryBtn(`data-approve="proposal:${d.id}"`, 'Approve')
+        : openPrimary({ label: 'Open and review', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` }),
+      menu: '', open: { label: 'Open', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` },
+    });
+  }
+  for (const a of pendingAgreements(res)) {
+    push({
+      key: `agreement:${a.id}`, kind: 'Agreement', title: a.client, sub: agreementInboxSub(a),
+      valueCents: a.priceCents, createdAt: a.createdAt,
+      primary: a.status === 'draft'
+        ? primaryBtn(`data-agreement-status="${a.id}:sent"`, 'Mark sent')
+        : primaryBtn(`data-agreement-accept="${a.id}" aria-haspopup="dialog"`, 'Record accepted'),
+      menu: '', open: a.prospectKey ? { label: 'Open prospect', href: `#${a.prospectKey}`, attrs: `data-item="${esc(a.prospectKey)}"` } : null,
+    });
+  }
+  for (const c of visible(s.communications, showTest)) {
+    if (c.status === "Awaiting Marco's approval") {
+      push({
+        key: `message:comm:${c.id}`, kind: 'Message', title: c.who ?? c.title, sub: `${c.title} · Needs your approval`,
+        valueCents: 0, createdAt: dayMs(c.updated, now),
+        primary: openPrimary({ label: 'Review', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` }),
+        menu: '', open: { label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` },
+      });
+    } else if (c.status === 'Follow-up required' || c.status === 'Approved') {
+      push({
+        key: `followup:comm:${c.id}`, kind: c.status === 'Approved' ? 'Approved message' : 'Follow-up needed',
+        title: c.who ?? c.title,
+        sub: c.status === 'Approved' ? `${c.title} · approved, not sent yet` : c.title,
+        valueCents: 0, createdAt: dayMs(c.updated, now),
+        primary: openPrimary({ label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` }),
+        menu: '', open: { label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` },
+      });
+    }
+  }
+  // Deliverables: one row per job + type + title, latest version wins, older
+  // versions named in the row instead of spamming the queue.
+  for (const full of jobs) {
+    const groups = new Map<string, Deliverable[]>();
+    for (const d of full.deliverables.filter((x) => x.status === 'Draft')) {
+      const g = `${d.type}|${d.title.trim().toLowerCase()}`;
+      groups.set(g, [...(groups.get(g) ?? []), d]);
+    }
+    for (const group of groups.values()) {
+      const sorted = [...group].sort((a, b) => b.version - a.version || b.createdAt - a.createdAt);
+      const d = sorted[0];
+      const older = sorted.length - 1;
+      push({
+        key: `deliverable:${full.job.id}:${d.id}`, kind: 'Deliverable', title: d.title,
+        sub: `${full.job.client} · ${d.type} · v${d.version} latest${older ? ` · ${older} older version${older === 1 ? '' : 's'} grouped` : ''} · by ${d.addedBy}`,
+        valueCents: full.job.priceCents, createdAt: d.createdAt,
+        primary: primaryBtn(`data-approve="deliverable:${full.job.id}:${d.id}"`, 'Approve'),
+        menu: menuItem(`data-request-changes="${full.job.id}:${d.id}"`, 'Request changes'),
+        open: { label: 'Open', attrs: `data-job-open="${full.job.id}" aria-haspopup="dialog"` },
+      });
+    }
+    for (const h of full.handoffs.filter((x) => x.status === 'Draft')) {
+      const key = `handoff:${h.id}`;
+      push({
+        key, kind: 'Handoff', title: `${full.job.client} handoff`,
+        sub: `${h.summary || sprintLabel(full.job.sprint)}${reviewed(key) ? '' : ' · open to review before approving'}`,
+        valueCents: full.job.priceCents, createdAt: h.createdAt,
+        primary: reviewed(key)
+          ? primaryBtn(`data-approve="handoff:${h.id}"`, 'Approve')
+          : openPrimary({ label: 'Open and review', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` }),
+        menu: '', open: { label: 'Open', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` },
+      });
+    }
+  }
+  for (const inv of approvalInvoicesOf(res)) {
+    push({
+      key: `invoice:${inv.id}`, kind: 'Invoice', title: `${inv.number} · ${inv.client}`,
+      sub: `${inv.status} · due ${fmtDay(inv.dueDate)}`,
+      valueCents: inv.amountCents, createdAt: inv.createdAt ?? now,
+      primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Mark sent') : openPrimary({ label: 'Open', href: '/invoicing' }),
+      menu: '', open: { label: 'Open', href: '/invoicing' },
+    });
+  }
+  for (const it of (res?.sync?.open ?? []).filter((x) => x.decision === null)) {
+    push({
+      key: `sync:${it.id}`, kind: it.kind === 'trip' ? 'Sync held' : 'Sync',
+      title: it.kind === 'trip' ? 'A sync would drop data' : 'Data changed, OK to sync?',
+      sub: 'Answer here and the next sync posts it',
+      valueCents: 0, createdAt: it.at,
+      primary: `<button type="button" class="btn btn-sm btn-primary" data-sync="${it.id}" data-decision="ok">${it.kind === 'trip' ? 'Confirm the drop' : 'OK to sync'}</button>`,
+      menu: menuItem(`data-sync="${it.id}" data-decision="no"`, it.kind === 'trip' ? 'Keep the old data' : 'Not now'),
+      open: null,
+    });
+  }
+  for (const c of conflicts) {
+    push({
+      key: `conflict:${c.key}`, kind: 'Needs your call', title: 'Board edit conflicts with the brief',
+      sub: c.key, valueCents: 0, createdAt: now,
+      primary: openPrimary({ label: 'Open conflicts', href: '#work', attrs: 'data-tab-link="work" data-work-board' }),
+      menu: '', open: { label: 'Open', href: '#work', attrs: 'data-tab-link="work" data-work-board' },
+    });
+  }
+  // Dedupe by key (a repeated source row never shows twice), then money + age.
+  const seen = new Set<string>();
+  return items
+    .filter((it) => (seen.has(it.key) ? false : (seen.add(it.key), true)))
+    .sort((a, b) => inboxScore(b.valueCents, b.createdAt, now) - inboxScore(a.valueCents, a.createdAt, now)
+      || a.createdAt - b.createdAt || a.key.localeCompare(b.key));
 }
 
-/** Extra Today count beyond the awaiting messages Needs you already counts. */
-export function approvalExtraCount(s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean): number {
-  return inboxGroups(s, res, showTest)
-    .filter((g) => g.label !== 'Messages waiting on you')
-    .reduce((n, g) => n + g.rows.length, 0);
+/** The one Today count. The tab badge and the inbox heading both read this. */
+export function inboxCount(
+  s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean,
+  now: number, conflicts: { key: string }[] = [],
+): number {
+  return inboxItems(s, res, showTest, now, conflicts).filter((it) => !it.snoozedUntil).length;
 }
 
-export function approvalInboxHtml(s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean): string {
-  const groups = inboxGroups(s, res, showTest);
-  const total = groups.reduce((n, g) => n + g.rows.length, 0);
-  const body = total
-    ? groups.map((g) => `<h3 class="inbox-group">${esc(g.label)} <span class="tab-n">${g.rows.length}</span></h3><ul class="list inbox-list">${g.rows.map((r) => `<li class="item inbox-item"><p class="item-title">${esc(r.title)}</p><p class="item-sub">${esc(r.kind)} · ${esc(r.sub)}</p><div class="item-meta inbox-acts">${r.primary}${r.open}</div></li>`).join('')}</ul>`).join('')
-    : '<div class="empty"><p class="empty-title">All clear</p><p>Nothing is waiting on your approval: no proposal drafts, agreements, messages, deliverables, draft invoices or handoffs.</p></div>';
+// Marco, Dec 17: snooze lives in the 3-dot popup, never as card buttons.
+const snoozeMenu = (it: InboxItem) => it.snoozedUntil
+  ? menuItem(`data-unsnooze="${esc(it.key)}"`, 'Unsnooze')
+  : menuItem(`data-snooze="${esc(it.key)}:1"`, 'Snooze 1 day') + menuItem(`data-snooze="${esc(it.key)}:7"`, 'Snooze 1 week');
+const inboxMenu = (it: InboxItem) => actMenu(
+  `More actions for ${it.title}`,
+  `${it.open ? openMenuItem(it.open) : ''}${it.menu}${snoozeMenu(it)}`, true);
+const inboxTitle = (r: InboxItem) => !r.open
+  ? esc(r.title)
+  : r.open.href
+    ? `<a class="inbox-open" href="${esc(r.open.href)}" ${r.open.attrs ?? ''} aria-label="Open ${esc(r.title)}">${esc(r.title)}</a>`
+    : `<button type="button" class="inbox-open" ${r.open.attrs ?? ''} aria-label="Open ${esc(r.title)}">${esc(r.title)}</button>`;
+
+export function approvalInboxHtml(
+  s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean,
+  now: number = Date.now(), conflicts: { key: string }[] = [],
+): string {
+  const all = inboxItems(s, res, showTest, now, conflicts);
+  const live = all.filter((it) => !it.snoozedUntil);
+  const snoozed = all.filter((it) => it.snoozedUntil);
+  // Max 2 visible actions per card: the primary + the 3-dot menu.
+  const row = (r: InboxItem) => `<li class="item inbox-item"><p class="item-title">${inboxTitle(r)}</p>
+<p class="item-sub">${esc(r.kind)} · ${esc(r.sub)}</p>
+<p class="inbox-badges">${r.valueCents ? badge(moneyCents(r.valueCents), 'info') : ''}${badge(ageLabel(r.createdAt, now), ageTone(r.createdAt, now))}${r.snoozedUntil ? badge(`Snoozed until ${fmtTime(r.snoozedUntil)}`, 'plain') : ''}</p>
+<div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div></li>`;
+  const body = live.length
+    ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
+    : '<div class="empty"><p class="empty-title">All clear</p><p>Nothing is waiting on you: no proposals, agreements, messages, deliverables, draft invoices, handoffs or sync asks.</p></div>';
+  const snoozedHtml = snoozed.length
+    ? `<details class="inbox-snoozed"><summary>Snoozed (${snoozed.length})</summary><ul class="list inbox-list">${snoozed.map(row).join('')}</ul></details>`
+    : '';
   return `<section class="card hero section inbox" aria-labelledby="inbox-h">
-<div class="section-head"><h2 id="inbox-h">Approval inbox${total ? ` <span class="sr-only">:</span><span class="tab-n warn">${total}</span>` : ''}</h2></div>
-${body}
+<div class="section-head"><h2 id="inbox-h">Approval inbox${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">Sorted by money and age. No bulk approve, on purpose.</span></div>
+${body}${snoozedHtml}
 </section>`;
 }
 
@@ -171,16 +292,34 @@ function phaseStatus(full: JobFull): string {
   const { job } = full;
   const phases = phasesFor(job.sprint);
   const phaseIdx = Math.max(0, phases.indexOf(job.phase));
+  // 3.2: the pills ARE the control. The duplicate phase dropdown is gone.
   return `<section class="job-sect phase-sect" aria-labelledby="job-phase-h"><h3 id="job-phase-h">Phase and status</h3>
-<p class="note">Phase is where the work is. Status is whether it can move. Changes log to the timeline; the agent read updates right away.</p>
-<ol class="phase-track" aria-label="Job phases">${phases.map((ph, i) => `<li class="phase-step${i === phaseIdx ? ' is-current' : i < phaseIdx ? ' is-done' : ''}"${i === phaseIdx ? ' aria-current="step"' : ''}>${esc(ph)}</li>`).join('')}</ol>
-<div class="phase-controls">
-<label class="field grow"><span>Current phase</span><select data-job-phase-select data-job-id="${job.id}">${phases.map((ph) => `<option${ph === job.phase ? ' selected' : ''}>${esc(ph)}</option>`).join('')}</select></label>
-<div class="field"><span>Status</span><div class="status-btns" role="group" aria-label="Job status">${JOB_STATUSES.map((v) => `<button type="button" class="btn btn-sm${v === job.status ? ' btn-primary' : ''}" data-job-act="status:${v}" data-job-id="${job.id}" aria-pressed="${v === job.status}"${v !== job.status && !canTransitionJob(job.status, v) ? ' disabled' : ''}>${v}</button>`).join('')}</div></div>
-</div>
-<p class="note">Prospect stage sync: the board stage does not auto-move with phase, so outreach history stays honest. Job phase is the source of truth for work in progress.</p>
+<ol class="phase-track" aria-label="Job phases. Activate a phase to move the job there.">${phases.map((ph, i) => `<li><button type="button" class="phase-step${i === phaseIdx ? ' is-current' : i < phaseIdx ? ' is-done' : ''}" data-job-phase="${esc(ph)}" data-job-id="${job.id}" aria-pressed="${i === phaseIdx}"${i === phaseIdx ? ' aria-current="step"' : ''}>${esc(ph)}</button></li>`).join('')}</ol>
+<div class="field"><span class="field-label">Status</span><div class="status-btns" role="group" aria-label="Job status">${JOB_STATUSES.map((v) => `<button type="button" class="btn btn-sm${v === job.status ? ' btn-primary' : ''}" data-job-act="status:${v}" data-job-id="${job.id}" aria-pressed="${v === job.status}"${v !== job.status && !canTransitionJob(job.status, v) ? ' disabled' : ''}>${v}</button>`).join('')}</div></div>
+<p class="note">Phase is where the work is. Status is whether it can move. Changes log to the timeline. The board stage does not auto-move with phase, so outreach history stays honest.</p>
 </section>`;
 }
+
+/** 3.2: the one next action, pinned at the top of the workspace scroll. */
+export function nextAction(full: JobFull): { label: string; detail: string; act: string } {
+  const blocked = full.tasks.find((t) => t.status === 'blocked');
+  if (blocked) return { label: 'Unblock', detail: blocked.title, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
+  const draft = [...full.deliverables].filter((d) => d.status === 'Draft').sort((a, b) => b.version - a.version)[0];
+  if (draft) return { label: 'Approve deliverable', detail: `${draft.type}: ${draft.title} v${draft.version}`, act: `<button type="button" class="btn btn-sm btn-primary" data-deliv-act="Approved" data-job-id="${full.job.id}" data-deliv-id="${draft.id}">Approve</button>` };
+  const handoff = full.handoffs.find((h) => h.status === 'Draft');
+  if (handoff) return { label: 'Review handoff', detail: handoff.summary || 'Draft handoff is ready', act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
+  const p = progressOf(full.tasks);
+  if (p.next) return { label: p.next.owner === 'Marco' ? 'Your next task' : 'Agent next task', detail: p.next.title, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
+  const inv = full.invoices.find((i) => /draft/i.test(i.status));
+  if (inv) return { label: 'Send invoice', detail: `${inv.number} · ${moneyCents(inv.amountCents)} draft`, act: '<a class="btn btn-sm btn-primary" href="/invoicing">Open invoicing</a>' };
+  if (full.job.status !== 'Closed' && full.job.status !== 'Delivered') {
+    return { label: 'Generate handoff', detail: 'Checklist is done. Wrap it up for the client.', act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
+  }
+  return { label: 'Nothing waiting', detail: 'This job needs nothing from you right now.', act: '' };
+}
+
+const fold = (label: string, body: string, open = false) =>
+  `<details class="job-fold"${open ? ' open' : ''}><summary>${esc(label)}</summary>${body}</details>`;
 
 function expectations(full: JobFull): string {
   const { job } = full;
@@ -329,25 +468,26 @@ ${events.length ? `<ul class="timeline">${events.map((e) => `<li class="timeline
 export function jobWorkspaceHtml(full: JobFull): string {
   const { job } = full;
   const p = progressOf(full.tasks);
+  const next = nextAction(full);
   return `<header class="drawer-head job-ws-head">
 <div class="drawer-titles"><p class="drawer-kind">Job workspace</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
 <p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents)} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
 <span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
 </header>
 <div class="drawer-scroll job-ws-scroll">
+<div class="job-next-pin" aria-label="Next action"><div class="job-next-pin-main"><p class="job-next-pin-label">Next: ${esc(next.label)}</p><p class="job-next-pin-detail">${esc(next.detail)}</p></div>${next.act}</div>
 <div class="job-ws-top">
 <div class="job-progress grow">${progressBar(p, `Progress for ${job.client}`)}<span class="job-pct">${p.percent}% · ${p.done}/${p.total} tasks</span></div>
 ${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}
 </div>
 ${phaseStatus(full)}
-${agreementCardHtml(full)}
-${expectations(full)}
-${p.blocked ? `<p class="job-blocked">${badge(`${p.blocked} blocked`, 'alert')}${p.blockedTitle ? ` ${esc(p.blockedTitle)}` : ''}</p>` : ''}
-${ga4Card(full)}
-${moneyChain(full)}
 ${checklist(full)}
 ${vault(full)}
+${moneyChain(full)}
 ${handoffs(full)}
-${timeline(full)}
+${fold('Agreement', agreementCardHtml(full))}
+${fold('Timeline and expectations', expectations(full))}
+${fold('GA4 setup', ga4Card(full))}
+${fold('Client timeline', timeline(full))}
 </div>`;
 }

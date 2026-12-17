@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="Sample ops tour: fictional data showing how Serrano Signal runs approvals, jobs, messages, scorecards and invoicing." />
+  <title>Sample ops tour · Serrano Signal</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the tour</a>
+  <header class="top">
+    <p class="brand">Serrano Signal</p>
+    <p class="sample-banner" role="note">Sample data. Every client, number and message on this page is fictional.</p>
+    <h1>How the ops hub runs a sprint</h1>
+    <p class="lede">This is the private dashboard Marco uses, rebuilt with made-up data so you can see the workflow: one approval inbox sorted by money and age, a job workspace with the next action pinned, templates with reply-due tracking, scorecards counted from the records, and invoicing with payment links. Nothing here is live, and this page never calls the real office.</p>
+    <nav aria-label="Tour sections" class="tour-nav">
+      <a href="#inbox">Approval inbox</a><a href="#job">Job workspace</a><a href="#messages">Messages</a><a href="#scorecards">Scorecards</a><a href="#invoicing">Invoicing</a>
+    </nav>
+  </header>
+  <main id="main" class="stack">
+    <section id="inbox" class="card" aria-labelledby="inbox-h">
+      <div class="section-head"><h2 id="inbox-h">Approval inbox <span class="count">4</span></h2><span class="aside">Sorted by money and age. No bulk approve.</span></div>
+      <ul class="list">
+        <li class="item"><p class="title">Harbor Dental booking flow</p><p class="sub">Proposal · Harbor Dental (fictional) · Design Sprint · open to review before approving</p><p class="badges"><span class="badge info">$2,500</span><span class="badge warn">3 days old</span></p><div class="acts"><button type="button" class="btn primary" disabled title="Sample: approve unlocks after opening">Approve</button><button type="button" class="btn" data-demo-note="In the real hub this opens the proposal. Approving unlocks only after Marco has opened it.">Open and review</button><button type="button" class="btn quiet" data-demo-note="Snooze hides it for 1 day or 1 week and removes it from the count.">Snooze 1d</button></div></li>
+        <li class="item"><p class="title">Findings report</p><p class="sub">Deliverable · River Florist (fictional) · Documentation · v3 latest · 2 older versions grouped</p><p class="badges"><span class="badge info">$750</span><span class="badge">1 day old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="Sample only. In the real hub, only Marco approves, and agents can never approve their own work.">Approve</button><button type="button" class="btn" data-demo-note="Request changes puts a revision task on the agent checklist.">Request changes</button></div></li>
+        <li class="item"><p class="title">INV-2026-0004 · Lake Nona Bakery (fictional)</p><p class="sub">Invoice · draft · due Jan 20, 2027</p><p class="badges"><span class="badge info">$375</span><span class="badge">5 hours old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="Mark sent is bookkeeping. Nothing is emailed by the app.">Mark sent</button></div></li>
+        <li class="item"><p class="title">Sunset Realty (fictional)</p><p class="sub">Message · Follow-up on the listing page · needs your approval</p><p class="badges"><span class="badge alert">8 days old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="Messages are reviewed in the drawer. Marco always sends them himself.">Review</button></div></li>
+      </ul>
+      <p class="note">The Today tab count and this heading read the same function, so they always match. Duplicate deliverable versions group into one row.</p>
+    </section>
+
+    <section id="job" class="card" aria-labelledby="job-h">
+      <div class="section-head"><h2 id="job-h">Job workspace</h2><span class="aside">River Florist (fictional) · Discovery Sprint · $750</span></div>
+      <div class="next-pin"><div><p class="next-label">Next: Approve deliverable</p><p class="next-detail">Documentation: Findings report v3</p></div><button type="button" class="btn pin-btn" data-demo-note="The next action stays pinned while Marco scrolls the workspace.">Approve</button></div>
+      <p class="phase-label">Phase (the pills are the control, no duplicate dropdown)</p>
+      <ol class="phases" aria-label="Sample job phases">
+        <li><button type="button" class="phase done" data-demo-note="Sample phase pill. In the real hub, activating a pill moves the job and logs it.">Kickoff</button></li>
+        <li><button type="button" class="phase done" data-demo-note="Sample phase pill.">Research</button></li>
+        <li><button type="button" class="phase current" aria-current="step" data-demo-note="Current phase: Findings.">Findings</button></li>
+        <li><button type="button" class="phase" data-demo-note="Sample phase pill.">Recommendations</button></li>
+        <li><button type="button" class="phase" data-demo-note="Sample phase pill.">Readout</button></li>
+      </ol>
+      <details open><summary>Checklist</summary><ul class="plain"><li>Done: Kickoff call and access check</li><li>Doing: Findings report v3</li><li>To do: Readout deck</li></ul></details>
+      <details><summary>Deliverables</summary><p class="note">Vault with versions. A draft never counts toward the handoff until Marco approves it.</p></details>
+      <details><summary>Money</summary><p class="note">Deposit $375 paid. Final $375 draft, ready when the job is delivered.</p></details>
+      <details><summary>Handoff</summary><p class="note">Generated from approved deliverables, approved by Marco, then marked sent by Marco.</p></details>
+    </section>
+
+    <section id="messages" class="card" aria-labelledby="msg-h">
+      <div class="section-head"><h2 id="msg-h">Messages</h2><span class="aside">Templates in, send recorded, reply due tracked</span></div>
+      <label class="field"><span>Template</span>
+        <select id="demo-template">
+          <option value="follow-up">Follow-up</option>
+          <option value="proposal-sent">Proposal sent</option>
+          <option value="check-in">Check-in</option>
+        </select>
+      </label>
+      <label class="field"><span>Message (sample)</span><textarea id="demo-body" rows="4"></textarea></label>
+      <p class="note">Sent via Email Jan 6, 2027 · reply due Jan 11, 2027 (+3 business days). The app records the send; Marco sends it himself.</p>
+    </section>
+
+    <section id="scorecards" class="card" aria-labelledby="sc-h">
+      <div class="section-head"><h2 id="sc-h">Scorecards, counted for you</h2><span class="aside">No manual entry</span></div>
+      <ul class="stats">
+        <li><span class="stat-label">Prospects found</span><span class="stat-value">6</span></li>
+        <li><span class="stat-label">Messages sent</span><span class="stat-value">4</span></li>
+        <li><span class="stat-label">Proposals approved</span><span class="stat-value">1</span></li>
+        <li><span class="stat-label">Paid this week</span><span class="stat-value">$375</span></li>
+      </ul>
+      <p class="note">Counted from jobs, invoices, proposals and logs. Old hand-written scorecards stay read-only for history. Sample numbers, not client results.</p>
+    </section>
+
+    <section id="invoicing" class="card" aria-labelledby="inv-h">
+      <div class="section-head"><h2 id="inv-h">Invoicing</h2><span class="aside">Outstanding first, drafts never headline</span></div>
+      <ul class="stats">
+        <li><span class="stat-label">Outstanding</span><span class="stat-value">$1,250.00</span></li>
+        <li><span class="stat-label">Overdue</span><span class="stat-value">$0.00</span></li>
+        <li><span class="stat-label">Paid this month</span><span class="stat-value">$375.00</span></li>
+      </ul>
+      <p class="note">Ready to invoice lists job deposit/final halves and delivered projects in one list, biggest first.</p>
+      <div class="letter" aria-label="Sample invoice letter">
+        <p class="letter-word">INVOICE · INV-2026-0004 · SAMPLE</p>
+        <p>Lake Nona Bakery (fictional) · Discovery Sprint final payment · $375.00</p>
+        <p><strong>Pay online</strong> appears on the letter only when Marco pastes a real https payment link. No link, no button, nothing invented.</p>
+      </div>
+    </section>
+
+    <p class="foot">Sample ops tour. Fictional data only, no live office data, no client results claimed. <a href="/demo/">See the sample office</a>.</p>
+    <p id="demo-note" class="toast" role="status" aria-live="polite" hidden></p>
+  </main>
+  <script type="module" src="/src/demo-ops/main.ts"></script>
+</body>
+</html>

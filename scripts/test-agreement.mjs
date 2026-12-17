@@ -266,6 +266,7 @@ async function stubOffice(payloads) {
     res.setHeader('content-type', 'application/json');
     if (req.url === '/api/research/queue') res.end(JSON.stringify({ jobs: payloads.research }));
     else if (req.url === '/api/agent/jobs') res.end(JSON.stringify({ jobs: payloads.jobs }));
+    else if (req.url === '/api/agent/heartbeat') res.end(JSON.stringify({ ok: true }));
     else if (/^\/api\/research\/\d+\/claim$/.test(req.url)) {
       res.end(JSON.stringify({ ok: true, job: { id: 1, name: 'Sample Studio', status: 'researching' } }));
     } else { res.statusCode = 404; res.end(JSON.stringify({ error: 'not found' })); }
@@ -308,11 +309,13 @@ try {
   const logOnly = await runRunner(env);
   assert.equal(logOnly.code, 0, logOnly.errOut);
   assert.match(logOnly.out, /log only, nothing claimed/);
-  assert.ok(!stub.requests.some((r) => r.startsWith('POST')), 'no --claim, no writes');
+  assert.match(logOnly.out, /heartbeat recorded/);
+  assert.ok(!stub.requests.some((r) => r.includes('/claim')), 'no --claim, no claim write (heartbeat only)');
   const claimed = await runRunner(env, ['--claim']);
   assert.equal(claimed.code, 0, claimed.errOut);
   assert.match(claimed.out, /claimed research #1/);
-  assert.deepEqual(stub.requests.filter((r) => r.startsWith('POST')), ['POST /api/research/1/claim']);
+  assert.deepEqual(stub.requests.filter((r) => r.startsWith('POST')),
+    ['POST /api/agent/heartbeat', 'POST /api/agent/heartbeat', 'POST /api/research/1/claim']);
   assert.ok(!claimed.out.includes('test-token'), 'token never printed');
   stub.server.close();
   console.log('ok   runner: dry-run/log-only write nothing; --claim claims one pending research item');
@@ -325,9 +328,10 @@ try {
   const empty = await runRunner(env, ['--claim']);
   assert.equal(empty.code, 0, empty.errOut);
   assert.match(empty.out, /queues empty/);
-  assert.ok(!stub.requests.some((r) => r.startsWith('POST')));
+  assert.deepEqual(stub.requests.filter((r) => r.startsWith('POST')), ['POST /api/agent/heartbeat'],
+    'empty queues still heartbeat, claim nothing');
   stub.server.close();
-  console.log('ok   runner: empty queues exit 0 immediately, nothing claimed');
+  console.log('ok   runner: empty queues heartbeat and exit 0, nothing claimed');
 } catch (e) { fails++; console.log('FAIL runner: empty queues\n     ', e.message.split('\n')[0]); }
 
 console.log(`\n${n - fails}/${n} passed`);

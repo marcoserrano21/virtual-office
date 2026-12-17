@@ -7,7 +7,8 @@
 import './dashboard.css';
 import { initTheme } from '../theme';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
-import { LEGACY_TABS, TABS, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
+import { LEGACY_TABS, TABS, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
+import { renderTemplate, replyDueFor } from '../ops';
 import { COPY } from './copy';
 import { infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
@@ -100,7 +101,22 @@ function render(focusPanel = false) {
     panel.innerHTML = exampleBanner(s) + tabBody(s, st);
     for (const el of panel.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
   }
+  // 3.2: bell badge counts unread in-app notifications
+  const unread = s ? notifications(s, st).filter((n) => !n.read).length : 0;
+  const bellN = document.getElementById('notif-n');
+  if (bellN) bellN.textContent = unread ? String(unread) : '';
+  const bell = document.getElementById('open-notifs');
+  if (bell) bell.setAttribute('aria-label', unread ? `Notifications, ${unread} unread` : 'Notifications, none unread');
+  const composeDate = document.getElementById('compose-date') as HTMLInputElement | null;
+  if (composeDate && !composeDate.value) composeDate.value = etToday(Date.now());
+  updateComposeDue();
   if (focusPanel) panel.focus({ preventScroll: true });
+}
+
+function updateComposeDue() {
+  const el = document.getElementById('compose-due');
+  const date = (document.getElementById('compose-date') as HTMLInputElement | null)?.value;
+  if (el && date) el.textContent = `Reply due ${fmtDay(replyDueFor(date))}, 3 business days after you send.`;
 }
 
 // ---------- routing: #tab or #<kind>:<id> ----------
@@ -599,12 +615,6 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('change', async (e) => {
   const t = e.target as HTMLElement;
-  const phaseSel = t.closest<HTMLSelectElement>('[data-job-phase-select]');
-  if (phaseSel) {
-    await jobMutate(`/api/dashboard/job/${phaseSel.dataset.jobId}/phase`, { phase: phaseSel.value }, `Phase set to ${phaseSel.value}.`);
-    jobWs.querySelector<HTMLElement>('[data-job-phase-select]')?.focus();
-    return;
-  }
   const done = t.closest<HTMLInputElement>('[data-job-task-done]');
   if (done) {
     const [jobId, taskId] = done.dataset.jobTaskDone!.split(':');
@@ -1224,6 +1234,140 @@ function openFiles() {
   if (!dlg.open) { dlg.showModal(); $('files-title').focus(); }
 }
 $('open-files').addEventListener('click', () => { menu.open = false; openFiles(); });
+
+// ---------- 3.2: ops (snooze, reviewed, notifications, message sends) ----------
+async function opsPost(body: unknown, msg: string) {
+  const r = await postJson('/api/dashboard/ops', body);
+  if (!r) return false;
+  if (!r.ok) { showToast(failText(r, 'Not saved')); return false; }
+  if (data) data.ops = (r.body as { ops: typeof data.ops }).ops;
+  render();
+  if (openJobId !== null && jobWs.open) renderWorkspaceBody();
+  showToast(msg);
+  announce(msg);
+  return true;
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target as HTMLElement;
+  const snooze = t.closest<HTMLElement>('[data-snooze]');
+  if (snooze) {
+    const [kind, a, b] = snooze.dataset.snooze!.split(':');
+    // key itself contains colons; days is the last segment
+    const raw = snooze.dataset.snooze!;
+    const days = Number(raw.slice(raw.lastIndexOf(':') + 1));
+    const key = raw.slice(0, raw.lastIndexOf(':'));
+    void kind; void a; void b;
+    await opsPost({ action: 'snooze', key, days }, `Snoozed for ${days === 1 ? '1 day' : '1 week'}. It leaves the count until then.`);
+    return;
+  }
+  const unsnooze = t.closest<HTMLElement>('[data-unsnooze]');
+  if (unsnooze) { await opsPost({ action: 'unsnooze', key: unsnooze.dataset.unsnooze }, 'Back in the inbox.'); return; }
+  const review = t.closest<HTMLElement>('[data-review]');
+  if (review && !data?.ops?.reviewed?.[review.dataset.review!]) {
+    // Opening is the review. Record it, then the Approve button unlocks.
+    const r = await postJson('/api/dashboard/ops', { action: 'reviewed', key: review.dataset.review });
+    if (r?.ok && data) { data.ops = (r.body as { ops: typeof data.ops }).ops; render(); }
+  }
+  const scrollTo = t.closest<HTMLElement>('[data-scroll-to]');
+  if (scrollTo) {
+    e.preventDefault();
+    const target = document.getElementById(scrollTo.dataset.scrollTo!);
+    target?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    target?.setAttribute('tabindex', '-1');
+    target?.focus({ preventScroll: true });
+  }
+  const phase = t.closest<HTMLElement>('[data-job-phase]');
+  if (phase && phase.getAttribute('aria-pressed') !== 'true') {
+    await jobMutate(`/api/dashboard/job/${phase.dataset.jobId}/phase`, { phase: phase.dataset.jobPhase }, `Phase set to ${phase.dataset.jobPhase}.`);
+    jobWs.querySelector<HTMLElement>(`[data-job-phase="${CSS.escape(phase.dataset.jobPhase!)}"]`)?.focus();
+  }
+});
+
+// notifications dialog
+const notifDlg = $<HTMLDialogElement>('notifs');
+function renderNotifs() {
+  const s = eff();
+  const list = s ? notifications(s, st) : [];
+  $('notif-body').innerHTML = list.length
+    ? `<ul class="list notif-list">${list.map((n) => `<li class="item notif-item${n.read ? ' is-read' : ''}"><p class="item-title">${esc(n.title)} ${n.read ? '<span class="badge">Read</span>' : '<span class="badge tone-warn"><span class="dot" aria-hidden="true"></span>Unread</span>'}</p><p class="item-sub">${esc(n.kind)} · ${esc(n.sub)} · ${esc(fmtTime(n.at))}</p>${n.read ? '' : `<div class="item-meta"><button type="button" class="btn btn-sm" data-notif-read="${esc(n.key)}">Mark read</button></div>`}</li>`).join('')}</ul>`
+    : '<div class="empty"><p class="empty-title">All clear</p><p>No approvals, blocked work, follow-ups or overdue invoices right now.</p></div>';
+  return list;
+}
+$('open-notifs').addEventListener('click', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
+notifDlg.addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-notif-read]');
+  if (!b) return;
+  if (await opsPost({ action: 'notif-read', key: b.dataset.notifRead }, 'Marked read.')) renderNotifs();
+});
+$('notif-read-all').addEventListener('click', async () => {
+  const s = eff();
+  const keys = s ? notifications(s, st).filter((n) => !n.read).map((n) => n.key) : [];
+  if (!keys.length) { showToast('Nothing unread.'); return; }
+  if (await opsPost({ action: 'notif-read-all', keys }, 'All notifications marked read.')) renderNotifs();
+});
+$('notif-digest').addEventListener('click', async () => {
+  const s = eff();
+  const text = digestText(s ? notifications(s, st) : [], Date.now());
+  try { await navigator.clipboard.writeText(text); showToast('Digest copied. Paste it anywhere.'); }
+  catch { showToast('Copy was blocked by the browser. Select the list and copy it instead.'); }
+  announce('Digest ready.');
+});
+
+// compose: template insert, copy, mark sent (records channel/date, reply due +3 business days)
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.id === 'compose-template' || t.id === 'compose-to') {
+    const to = document.getElementById('compose-to') as HTMLSelectElement | null;
+    const opt = to?.selectedOptions[0];
+    const tpl = (document.getElementById('compose-template') as HTMLSelectElement | null)?.value ?? 'follow-up';
+    const body = document.getElementById('compose-body') as HTMLTextAreaElement | null;
+    if (body) body.value = renderTemplate(tpl, { name: opt?.dataset.name || undefined, project: opt?.dataset.project || undefined });
+  }
+  if (t.id === 'compose-date') updateComposeDue();
+});
+document.addEventListener('click', async (e) => {
+  if ((e.target as HTMLElement).id !== 'compose-copy') return;
+  const body = document.getElementById('compose-body') as HTMLTextAreaElement | null;
+  if (!body) return;
+  try { await navigator.clipboard.writeText(body.value); showToast('Message copied. Send it your way, then mark it sent.'); }
+  catch { body.select(); showToast('Copy was blocked. The message is selected, copy it manually.'); }
+});
+document.addEventListener('submit', async (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('#compose-form');
+  if (!form) return;
+  e.preventDefault();
+  const fd = new FormData(form);
+  const err = document.getElementById('compose-err')!;
+  const key = String(fd.get('key') ?? '');
+  if (!key) { err.textContent = 'Pick who this is for first.'; return; }
+  const r = await postJson('/api/dashboard/message-send', {
+    key, channel: String(fd.get('channel') ?? 'Email'),
+    sentDate: String(fd.get('sentDate') ?? ''), template: String(fd.get('template') ?? ''),
+  });
+  if (!r) return;
+  if (!r.ok) { err.textContent = failText(r, 'Not recorded'); return; }
+  const send = (r.body as { send: { channel: string; sentDate: string; replyDue: string } }).send;
+  err.textContent = '';
+  await load();
+  const msg = `Marked sent via ${send.channel} on ${fmtDay(send.sentDate)}. Reply due ${fmtDay(send.replyDue)} (+3 business days).`;
+  showToast(msg);
+  announce(msg);
+});
+
+// 3-dot menus: arrow keys move, Esc closes and returns focus to the summary
+document.addEventListener('keydown', (e) => {
+  const menu = (e.target as HTMLElement).closest?.('details.act-menu, details.menu') as HTMLDetailsElement | null;
+  if (!menu?.open) return;
+  const items = [...menu.querySelectorAll<HTMLElement>('.menu-act:not([disabled])')];
+  if (e.key === 'Escape') { menu.open = false; menu.querySelector('summary')?.focus(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+  if (!items.length) return;
+  e.preventDefault();
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+    : e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+  items[next].focus();
+});
 
 // ---------- data ----------
 function reauth(r: Response) {

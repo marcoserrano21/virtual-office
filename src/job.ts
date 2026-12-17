@@ -148,6 +148,9 @@ export interface ApprovalInvoice {
   client: string;
   amountCents: number;
   status: string;
+  /** 3.2: for inbox age badges and money+age sorting */
+  createdAt: number;
+  dueDate: string;
 }
 
 /** Typical sprint length in calendar days (the long end of the v5.1 timeline). */

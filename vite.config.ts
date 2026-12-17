@@ -93,7 +93,9 @@ export default defineConfig(({ mode }) => {
       // 1.8.0: the private build has a second page, /dashboard. The public demo does not.
       // 1.8.0: three.js is its own long-cached chunk, loaded after the small boot script.
       rolldownOptions: {
-        ...(demo ? {} : { input: { main: 'index.html', dashboard: 'dashboard.html', invoicing: 'invoicing.html' } }),
+        // 3.2: the public sample ops tour ships only in the demo build (dist/demo/demo-ops.html,
+        // served at /demo-ops). The private build never includes it.
+        input: demo ? { main: 'index.html', demoOps: 'demo-ops.html' } : { main: 'index.html', dashboard: 'dashboard.html', invoicing: 'invoicing.html' },
         output: { advancedChunks: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } },
       },
     },

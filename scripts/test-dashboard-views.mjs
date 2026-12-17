@@ -130,10 +130,10 @@ t('rows with text link to the drawer by hash', () => {
 });
 
 // ---------- new tabs ----------
-t('today: next steps first, then this week; the count and the goal show once', () => {
+t('today: approval inbox first, then this week; the count and the goal show once', () => {
   const html = today(exs, st);
   const i = (s) => html.indexOf(s);
-  assert.ok(i('id="needs-h"') > -1 && i('id="needs-h"') < i('id="kpi-h"'));
+  assert.ok(i('id="inbox-h"') > -1 && i('id="inbox-h"') < i('id="kpi-h"'));
   assert.doesNotMatch(html, /Nothing on this page sends anything/);
   assert.doesNotMatch(html, /Waiting on you/);
   assert.equal((html.match(/Our target:/g) ?? []).length, 1, 'the goal shows once');
@@ -251,10 +251,11 @@ t('agreement section: only approved/sent proposals, one primary per state, terms
   assert.doesNotMatch(accepted, /data-agreement-(accept|status|create)/, 'accepted is final, no actions');
   assert.match(agreementSectionHtml(prop('sent'), agr('void')), /Create new agreement/);
 });
-t('approval inbox: Agreements pending group with state primary and Open prospect', () => {
+t('approval inbox: agreements in the one money+age queue with state primary and Open prospect', () => {
   const res = { proposals: [], jobs: [], approvalInvoices: [], agreements: [agr('draft'), agr('sent', { id: 8, client: 'Beta' }), agr('accepted', { id: 9, client: 'Gamma' })] };
   const html = approvalInboxHtml(exs, res, false);
-  assert.match(html, /Agreements pending/);
+  assert.match(html, /Approval inbox/);
+  assert.match(html, /Sorted by money and age/);
   assert.match(html, /data-agreement-status="7:sent">Mark sent</);
   assert.match(html, /data-agreement-accept="8" aria-haspopup="dialog">Record accepted</);
   assert.match(html, /href="#prospect:acme" data-item="prospect:acme">Open prospect</);

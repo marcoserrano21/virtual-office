@@ -119,22 +119,25 @@ function summaryHtml(): string {
     ${stat('Overdue', s.overdueCents, s.overdueCount ? `${plural(s.overdueCount, 'invoice', 'invoices')} past due` : 'Nothing past due', s.overdueCount ? 'is-overdue' : '')}
     ${stat('Paid this month', s.paidMonthCents, plural(s.paidMonthCount, 'invoice', 'invoices'))}
     ${stat('Paid this year', s.paidYearCents, plural(s.paidYearCount, 'invoice', 'invoices'))}
-    ${stat('Drafts', s.draftCents, plural(s.draftCount, 'draft', 'drafts'))}
-  </ul></section>`;
+  </ul>
+  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
+  </section>`;
 }
 
 function readyHtml(): string {
   const ready = data!.ready;
   const body = ready.length
     ? `<ul class="list">${ready.map((r) => `<li class="item ready-item">
-        <p class="item-title">${esc(r.projectTitle)}</p>
-        <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span> recorded` : ' · no value recorded'}</p>
-        <p class="item-meta">Delivered${r.updated ? ` · updated ${fmtDay(r.updated)}` : ''}</p>
-        <button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>
+        <p class="item-title">${esc(r.projectTitle)} <span class="badge">${r.source === 'job' ? 'Job' : 'Project'}</span></p>
+        <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span>${r.source === 'job' ? ' (50% half)' : ' recorded'}` : ' · no value recorded'}</p>
+        <p class="item-meta">${r.source === 'job' ? `${r.invoiceKind === 'deposit' ? 'Deposit half, ready now' : 'Final half, job delivered'}` : `Delivered${r.updated ? ` · updated ${fmtDay(r.updated)}` : ''}`}</p>
+        ${r.source === 'job'
+          ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
+          : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Delivered projects with no invoice yet show up here.</p></div>`;
+    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p></div>`;
   return `<section class="section" aria-labelledby="ready-h">
-    <div class="section-head"><h2 id="ready-h">Ready to invoice</h2><span class="aside">Delivered projects, not yet invoiced</span></div>
+    <div class="section-head"><h2 id="ready-h">Ready to invoice</h2><span class="aside">Jobs and projects together, biggest first</span></div>
     <div class="card">${body}</div>
   </section>`;
 }
@@ -166,6 +169,7 @@ function invoiceHtml(inv: Invoice): string {
       <p class="inv-top"><span class="inv-number">${esc(inv.number)}</span><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
+      ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
       ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
     </div>
     <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents)}</p></div>
@@ -275,6 +279,7 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   field(form, 'issuedDate').value = inv?.issuedDate ?? t;
   field(form, 'dueDate').value = inv?.dueDate ?? addDays(t, 14);
   field(form, 'notes').value = inv?.notes ?? '';
+  field(form, 'paymentLink').value = inv?.paymentLink ?? '';
   if (!inv) createClientId = crypto.randomUUID().replace(/-/g, '');
   // A ready project keeps its key even though the title field stays editable.
   form.dataset.projectKey = inv?.projectKey ?? ready?.projectKey ?? '';
@@ -297,6 +302,7 @@ async function submitEdit(e: Event) {
     issuedDate: field(form, 'issuedDate').value,
     dueDate: field(form, 'dueDate').value,
     notes: field(form, 'notes').value || null,
+    paymentLink: field(form, 'paymentLink').value.trim() || null,
   };
   // Validate with the shared model first, so the message matches the API's exactly.
   const parsed = editing
@@ -375,6 +381,7 @@ export function letterHtml(inv: Invoice, todayStr: string): string {
     <tbody><tr><td>${esc(inv.description)}${inv.projectTitle ? `<span class="letter-sub">${esc(inv.projectTitle)}</span>` : ''}</td><td class="num">1</td><td class="num">${formatMoney(inv.amountCents)}</td><td class="num">${formatMoney(inv.amountCents)}</td></tr></tbody></table>
     <div class="letter-totals"><p><span>Subtotal</span><span>${formatMoney(inv.amountCents)}</span></p>
     <p class="letter-due"><span>Amount due</span><span>${due ? '$' + due : formatMoney(inv.amountCents)}</span></p></div>
+    ${inv.paymentLink && inv.status !== 'paid' ? `<div class="letter-pay"><h3>Pay online</h3><p><a href="${esc(inv.paymentLink)}">${esc(inv.paymentLink)}</a></p></div>` : ''}
     <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery via Stripe Invoicing, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p></div>
     <p class="letter-thanks">Thank you for working with Serrano Signal.</p>
     <p class="letter-foot">Serrano Signal · Marco Serrano · Orlando, FL · hello@serranosignal.com</p>
@@ -400,6 +407,12 @@ $('panel').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const chip = t.closest<HTMLElement>('[data-filter]');
   if (chip) { statusFilter = chip.dataset.filter as DisplayStatus | ''; render(); return; }
+  const readyJob = t.closest<HTMLElement>('[data-ready-job]');
+  if (readyJob) {
+    const [jobId, kind] = readyJob.dataset.readyJob!.split(':');
+    void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind }, `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Add a payment link, then mark it sent.`);
+    return;
+  }
   const readyBtn = t.closest<HTMLElement>('[data-ready]');
   if (readyBtn) {
     const ready = data?.ready.find((r) => r.projectKey === readyBtn.dataset.ready);

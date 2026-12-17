@@ -11,8 +11,9 @@ import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, ty
 import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
 import { menuBtn } from './board-view';
 import type { Board, BoardKind } from '../board';
-import { boardHtml, needsCount, prospectsHtml, syncItems } from './board-view';
-import { approvalExtraCount, approvalInboxHtml, jobsSectionHtml } from './jobs-view';
+import { boardHtml, prospectsHtml } from './board-view';
+import { approvalInboxHtml, inboxCount, inboxItems, jobsSectionHtml, moneyCents } from './jobs-view';
+import { MESSAGE_TEMPLATES, SEND_CHANNELS, ageLabel, autoScorecards, outstandingCents, paidTotalCents, renderTemplate } from '../ops';
 import { COPY } from './copy';
 
 export const TABS = [
@@ -150,11 +151,11 @@ export function noData(): string {
 </section>`;
 }
 
-/** Counts in the tab bar: next steps on Today, work in play, messages. */
+/** Counts in the tab bar. 3.2: Today IS the inbox count, one function, so the
+ *  tab badge and the inbox heading can never disagree again. */
 export function tabCounts(s: DashboardSnapshot | null, showTest: boolean, st?: ViewState): Partial<Record<TabId, { n: number }>> {
   if (!s) return {};
-  const needs = needsYou(visible(s.communications, showTest)).length + needsCount(st?.res?.sync, st?.board ?? null)
-    + approvalExtraCount(s, st?.res, showTest);
+  const needs = inboxCount(s, st?.res, showTest, st?.now ?? Date.now(), st?.board?.conflicts ?? []);
   const live = visible(s.prospects, showTest).filter((p) => p.status !== 'Dropped' && p.status !== 'Not a fit').length
     + visible(s.projects, showTest).filter((p) => p.stage !== 'Delivered' && p.stage !== 'Closed').length;
   return {
@@ -189,7 +190,8 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
   const sum = summarize(s);
   const latest: Scorecard | null = s.scorecards[0] ?? null;
-  const rev = sum.revenue;
+  const invFacts = st.res?.invoices ?? [];
+  const rev = invFacts.length ? paidTotalCents(invFacts) / 100 : sum.revenue;
   const pct = rev === null ? null : Math.min(100, Math.round((rev / goal.amount) * 100));
   const drafts = visible(s.communications, st.showTest).filter((c) => c.status === 'Draft prepared').length;
   const openProjects = visible(s.projects, st.showTest).filter((p) => p.stage !== 'Delivered' && p.stage !== 'Closed').length;
@@ -203,7 +205,7 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   return `<section class="section" aria-labelledby="kpi-h">
 ${sectionHead('kpi-h', COPY.thisWeek, `<span class="aside">${esc(latest ? COPY.weekOf(fmtDay(latest.week)) : COPY.noScorecard)}</span>`)}
 <ul class="stats kpis">
-${stat(COPY.revenue, rev === null ? 'Unknown' : fmtMoney(rev), rev === null ? COPY.revenueUnknown(!!latest) : `of ${money0(goal.amount)}`, 'scorecards', meter, revKey, rev === null)}
+${stat(COPY.revenue, rev === null ? 'Unknown' : fmtMoney(rev), rev === null ? COPY.revenueUnknown(!!latest) : invFacts.length ? `of ${money0(goal.amount)} · counted from paid invoices` : `of ${money0(goal.amount)}`, 'scorecards', meter, revKey, rev === null)}
 ${stat(COPY.inPlay, String(sum.prospectsTracked), COPY.inPlayNote, 'work')}
 ${stat(COPY.openWork, String(openProjects + drafts), COPY.openWorkNote(openProjects, drafts), 'work')}
 ${hours}
@@ -212,23 +214,44 @@ ${hours}
 </section>`;
 }
 
-export function today(s: DashboardSnapshot, st: ViewState): string {
-  const needs = needsYou(visible(s.communications, st.showTest));
-  const sync = syncItems(st.res?.sync);
-  const extra = needsCount(st.res?.sync, st.board ?? null);
-  const nc = st.board?.conflicts.length ?? 0;
-  const callList = nc ? `<p class="item">${badge(COPY.needsCall, 'warn')} ${esc(COPY.conflicts(nc))} <a href="#work" data-tab-link="work" data-work-board>${esc(COPY.openConflicts(nc))}</a></p>` : '';
-  const needList = needs.length
-    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><div class="item-line"><p class="item-sub">${esc(c.title)}</p>${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}</div><div class="item-meta"><span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span></div></li>`).join('')}</ul>`
-    : sync || callList ? '' : `<div class="empty"><p class="empty-title">${esc(COPY.caughtUpTitle)}</p><p>${esc(COPY.caughtUpBody)}</p></div>`;
-  const hero = `<section class="card hero section" aria-labelledby="needs-h">
-${sectionHead('needs-h', `${esc(COPY.needsYou)}${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? `<a href="#messages" data-tab-link="messages">${esc(COPY.allMessages)}</a>` : '')}
-${sync}${callList}${needList}
+/** 3.2: runner status, token readiness and sync freshness, plainly labeled.
+ *  Activations you still own are named, never dressed up as done. */
+export function runnerCard(st: ViewState): string {
+  const res = st.res;
+  const now = st.now ?? Date.now();
+  const runner = res?.ops?.runner ?? null;
+  const tok = res?.ops?.botTokens ?? null;
+  const syncAt = Math.max(res?.sync?.postAt ?? 0, res?.sync?.checkAt ?? 0, res?.receivedAt ?? 0) || null;
+  const syncAge = syncAt ? ageLabel(syncAt, now) : null;
+  const stale = syncAt !== null && now - syncAt > 48 * 3_600_000;
+  const row = (label: string, value: string, tone: Tone = 'plain') =>
+    `<li class="runner-row"><span>${esc(label)}</span>${badge(value, tone)}</li>`;
+  return `<section class="card card-pad section runner" aria-labelledby="runner-h">
+${sectionHead('runner-h', 'Agent runner and sync', '<span class="aside">In-app status only. No push or email is sent.</span>')}
+<ul class="runner-list">
+${row('Dashboard sync', syncAt ? `Synced ${syncAge} · ${fmtTime(syncAt)}` : 'Never synced', stale ? 'alert' : syncAt ? 'ok' : 'warn')}
+${stale ? `<li class="runner-note">${badge('Stale sync', 'alert')} Numbers above may be old. Run the dashboard sync before acting on them.</li>` : ''}
+${row('Runner last run', runner?.lastRunAt ? `${ageLabel(runner.lastRunAt, now)} · ${fmtTime(runner.lastRunAt)}` : 'Never checked in', runner?.lastRunAt ? 'ok' : 'warn')}
+${row('Queue depth', runner ? `${runner.queueDepth} (${runner.researchPending} research, ${runner.agentTasks} agent tasks)` : 'Unknown until first heartbeat', runner && runner.queueDepth ? 'warn' : 'plain')}
+${row('Runner schedule', 'Not scheduled yet. Needs a production token and a cron you install.', 'warn')}
+${tok ? row('Shared agent token', tok.sharedTokenSet ? 'Set' : 'Not set', tok.sharedTokenSet ? 'ok' : 'alert') : ''}
+${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} configured${tok.requireBotTokens ? ' · required for status pushes' : ' · shared token still accepted'}`, tok.perBotConfigured >= tok.perBotTotal ? 'ok' : 'warn') : ''}
+</ul>
+<details class="runner-check"><summary>Token readiness checklist</summary>
+<ul class="check-list">
+<li>${tok?.sharedTokenSet ? 'Done' : 'To do'}: shared STATUS_TOKEN set on the Worker (value never shown here)</li>
+<li>${tok && tok.perBotConfigured >= tok.perBotTotal ? 'Done' : 'To do'}: per-bot tokens for every active bot (${tok ? `${tok.perBotConfigured}/${tok.perBotTotal}` : 'unknown'})</li>
+<li>${tok?.requireBotTokens ? 'Done' : 'To do'}: REQUIRE_BOT_TOKENS=1 once every bot has its own token</li>
+<li>To do: schedule the overnight runner with a production token. It never approves or sends.</li>
+<li>To do: activate Stripe for live payment links (on hold). Invoicing works without it; letters only show Pay online when you paste a link.</li>
+</ul></details>
 </section>`;
-  const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, st.now ?? Date.now());
-  // 3.1: the approval inbox sits on top; the next-steps count lives in the Needs you heading
-  // only, the goal in the KPI strip only, the funnel on Scorecards
-  return `<div class="stack">${approvalInboxHtml(s, st.res, st.showTest)}${hero}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+}
+
+export function today(s: DashboardSnapshot, st: ViewState): string {
+  const now = st.now ?? Date.now();
+  const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, now);
+  return `<div class="stack">${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${runnerCard(st)}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -256,29 +279,46 @@ const weekLogged = (c: Scorecard) => (c.hoursTapped || FUNNEL.some((f) => c.funn
 
 export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
-  const rev = summarize(s).revenue;
-  const logged = !!s.scorecards[0]?.funnel.revenue.tapped;
+  const now = st.now ?? Date.now();
+  const invFacts = st.res?.invoices ?? [];
+  const rev = invFacts.length ? paidTotalCents(invFacts) / 100 : summarize(s).revenue;
   const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">${esc(COPY.revenue)}</h2>
 <p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
-<p class="note goal-note">${esc(goalLine(goal))}${logged ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
+<p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
+<p class="note">Counted automatically from jobs, invoices, proposals and your logs. No manual scorecard entry: if a number is wrong, fix the record it came from.</p>
 </section>`;
-  if (!s.scorecards.length) return `<div class="stack">${goalCard}${emptyBox(COPY.scorecardsNoneTitle, COPY.scorecardsNoneBody)}</div>`;
-  const cur = s.scorecards.find((c) => c.week === st.week) ?? s.scorecards[0];
-  const weeks = `<label class="field"><span>Week</span><select id="week-select">${s.scorecards.map((c) => `<option value="${esc(c.week)}"${c.week === cur.week ? ' selected' : ''}>Week of ${esc(fmtDay(c.week))}</option>`).join('')}</select></label>`;
-  const h = cur.hours;
-  const hrs = h.used === null ? 'Unknown' : `${fmtNum(h.used)} used, ${CAP}${cur.hoursTapped ? ' (logged by you)' : ''}`;
-  const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Outreach sent', num: true }, { label: 'Proposals', num: true }, { label: 'Clients', num: true }, { label: 'Revenue', num: true }];
-  const history = table('Weekly history', cols, s.scorecards.map((c) => `<tr>${titleCell(esc(`Week of ${fmtDay(c.week)}`), weekLogged(c), '', `scorecard:${c.week}`)}${cell(cols[1], esc(fmtNum(c.funnel.prospects.week)))}${cell(cols[2], esc(fmtNum(c.funnel.sent.week)))}${cell(cols[3], esc(fmtNum(c.funnel.proposals.week)))}${cell(cols[4], esc(fmtNum(c.funnel.clients.week)))}${cell(cols[5], esc(fmtMoney(c.funnel.revenue.total)))}</tr>`), { title: '', body: '' });
-  return `<div class="stack">
-${goalCard}
-<div class="toolbar">${weeks}</div>
-<div class="grid2">
-<section class="card card-pad section" aria-labelledby="sc-h">${sectionHead('sc-h', 'Funnel')}${funnel(cur)}</section>
-<section class="card card-pad section" aria-labelledby="sc2-h">${sectionHead('sc2-h', COPY.theWeek, cur.hasBody ? `<span class="aside">${itemLink(`scorecard:${cur.week}`, COPY.openScorecard, '')}</span>` : '')}
-<dl class="facts"><dt>Hours</dt><dd>${esc(hrs)}</dd><dt>Blocker</dt><dd>${cur.blocker ? esc(cur.blocker) : COPY.noneListed}</dd><dt>Your next step</dt><dd>${cur.next ? esc(cur.next) : COPY.noneListed}</dd></dl></section>
-</div>
-<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}</section>
-</div>`;
+  const weeks = autoScorecards({
+    prospects: s.prospects,
+    proposals: st.res?.proposals ?? [],
+    agreements: st.res?.agreements ?? [],
+    jobs: st.res?.jobs ?? [],
+    invoices: invFacts,
+    taps: st.taps ?? [],
+    sends: st.res?.ops?.sends ?? [],
+  }, now);
+  const cur = weeks[0];
+  const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `<span class="stat-note">${esc(note)}</span>` : ''}</div></li>`;
+  const auto = `<section class="section" aria-labelledby="auto-sc-h">
+${sectionHead('auto-sc-h', 'This week, counted for you', `<span class="aside">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span>`)}
+<ul class="stats kpis">
+${stat('Prospects found', String(cur.prospects))}
+${stat('Messages sent', String(cur.sent))}
+${stat('Proposals', String(cur.proposals), `${cur.proposalsApproved} approved`)}
+${stat('Agreements accepted', String(cur.agreementsAccepted))}
+${stat('Jobs started', String(cur.jobsStarted))}
+${stat('Deliverables approved', String(cur.deliverablesApproved))}
+${stat('Paid this week', moneyCents(cur.paidCents))}
+${stat('Hours logged', `${cur.hours} h`)}
+</ul></section>`;
+  const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
+  const history = table('Auto scorecard history', cols, weeks.map((w) => `<tr>${titleCell(esc(`Week of ${fmtDay(w.week)}`), '', '', '')}${cell(cols[1], esc(String(w.prospects)))}${cell(cols[2], esc(String(w.sent)))}${cell(cols[3], esc(String(w.proposals)))}${cell(cols[4], esc(String(w.jobsStarted)))}${cell(cols[5], esc(moneyCents(w.paidCents)))}${cell(cols[6], esc(String(w.hours)))}</tr>`), { title: '', body: '' });
+  const legacy = s.scorecards.length
+    ? `<details class="legacy-sc"><summary>Legacy manual scorecards (${s.scorecards.length}), read-only</summary>
+<p class="note">Old hand-written weeks, kept for history. They no longer drive the numbers above and cannot be edited here.</p>
+${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
+</details>`
+    : '';
+  return `<div class="stack">${goalCard}${auto}<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}</section>${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -300,15 +340,34 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const order = (c: Communication) => COMM_STATUSES.indexOf(c.status);
   const rows = base.filter((c) => !st.commStatus || c.status === st.commStatus).sort((a, b) => order(a) - order(b) || (b.updated ?? '').localeCompare(a.updated ?? ''));
   const gone = (st.res?.deleted ?? []).filter((d) => d.key.startsWith('comm:'));
+  const sends = st.res?.ops?.sends ?? [];
+  const sendFor = (c: Communication) => sends.find((x) => x.key === `comm:${c.id}`);
+  const first = rows[0] ?? base[0];
+  const compose = `<section class="card card-pad section compose" aria-labelledby="compose-h">
+${sectionHead('compose-h', 'Write and mark sent', '<span class="aside">You send it yourself. This records that you did.</span>')}
+<form id="compose-form" novalidate>
+<div class="compose-grid">
+<label class="field"><span>To</span><select name="key" id="compose-to">${base.map((c) => `<option value="comm:${esc(c.id)}" data-name="${esc(c.who ?? '')}" data-project="${esc(c.title)}">${esc(c.who ?? c.title)} · ${esc(c.title)}</option>`).join('') || '<option value="">No messages yet</option>'}</select></label>
+<label class="field"><span>Template</span><select name="template" id="compose-template">${MESSAGE_TEMPLATES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label>
+<label class="field"><span>Channel</span><select name="channel" id="compose-channel">${SEND_CHANNELS.map((c) => `<option>${c}</option>`).join('')}</select></label>
+<label class="field"><span>Sent date</span><input name="sentDate" id="compose-date" type="date" /></label>
+</div>
+<label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(first ? renderTemplate('follow-up', { name: first.who ?? undefined, project: first.title }) : renderTemplate('follow-up', {}))}</textarea></label>
+<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after you send.</p>
+<p class="form-err" id="compose-err" role="alert"></p>
+<div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Mark sent</button></div>
+</form></section>`;
   return `<div class="stack">
+${compose}
 <div class="toolbar">${filterChips('cstatus', COMM_STATUSES, countBy(base, (c) => c.status), st.commStatus)}</div>
-${table('Client messages', C_COLS, rows.map(commRow), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody })}
+${table('Client messages', C_COLS, rows.map((c) => commRow(c, sendFor(c))), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody })}
 ${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}
 </div>`;
 }
-function commRow(c: Communication): string {
+function commRow(c: Communication, send?: { channel: string; sentDate: string; replyDue: string }): string {
   const b = statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus);
-  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span>`)}</tr>`;
+  const sentNote = send ? `<span class="sent-note">Sent via ${esc(send.channel)} ${esc(fmtDay(send.sentDate))} · reply due ${esc(fmtDay(send.replyDue))} (+3 business days)</span>` : '';
+  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c) + sentNote, b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span>`)}</tr>`;
 }
 
 // ---------- projects ----------
@@ -333,15 +392,14 @@ export function testCount(s: DashboardSnapshot): number {
 export function work(s: DashboardSnapshot, st: ViewState): string {
   const kind = st.boardKind ?? 'prospect', view = st.workView ?? 'board';
   const pill = (attr: string, v: string, label: string, on: boolean) => `<button type="button" class="fchip" ${attr}="${v}" aria-pressed="${on}">${esc(label)}</button>`;
-  // Phone: the view switch is icons only (the label stays for wider screens and as the aria-label),
-  // and Add drops to "+ Add", so kind + view + Add fit one compact toolbar row.
+  // 3.2: board/list always shows icon + text, on phones too. No cryptic toggle.
   const viewPill = (v: WorkView, label: string, path: string) => `<button type="button" class="fchip view-btn" data-view="${v}" aria-pressed="${view === v}" aria-label="${esc(label)} view" title="${esc(label)} view"><svg class="ic view-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg><span class="view-lbl">${esc(label)}</span></button>`;
   const bar = `<div class="work-bar"><div class="chips seg-kind" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="work-bar-acts"><div class="chips seg-view" role="group" aria-label="View">${viewPill('board', COPY.board, 'M5 4v16M12 4v10M19 4v13')}${viewPill('list', COPY.list, 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01')}</div><button type="button" class="btn btn-sm btn-primary add-prospect" data-add-prospect aria-haspopup="dialog" aria-label="${esc(COPY.addProspect)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-lbl-full">${esc(COPY.addProspect)}</span><span class="add-lbl-short" aria-hidden="true">Add</span></button></div></div>`;
   const body = view === 'list'
     ? kind === 'prospect' ? prospects(s, st) : projects(s, st)
     : st.board ? boardHtml(st.board, kind, st.stage ?? '', st.showTest, st.res?.deleted, st.colPage) : noData();
-  // 3.1: Jobs above the board/list, no extra pill row
-  return `<div class="stack work-stack">${jobsSectionHtml(st.res)}${bar}${body}</div>`;
+  // 3.2: prospects/projects first (the pipeline Marco works), jobs below.
+  return `<div class="stack work-stack">${bar}${body}${jobsSectionHtml(st.res)}</div>`;
 }
 
 // ---------- reference files (3.0: was the Shelf tab; opens from the menu and from search) ----------
@@ -351,6 +409,49 @@ export function filesHtml(s: DashboardSnapshot | null, showTest: boolean): strin
   const groups = SHELF_GROUPS.map((g) => [g, items.filter((i) => i.group === g)] as const).filter(([, xs]) => xs.length);
   if (!groups.length) return `<p class="note">${esc(COPY.filesNone)}</p>`;
   return `${groups.map(([g, xs], gi) => `<section class="files-group" aria-labelledby="fg-${gi}"><h3 id="fg-${gi}">${esc(g)} <span class="n">${xs.length}</span></h3><ul class="files-list">${xs.map((f) => `<li><a class="file-link" href="${esc(itemHref(`file:${f.id}`))}" data-item="${esc(`file:${f.id}`)}" data-close><span class="kname">${esc(f.title)}</span><span class="kmeta">${esc(f.source ?? '')}${f.updated ? ` · ${esc(fmtDay(f.updated))}` : ''}</span></a>${testBadge(f)}</li>`).join('')}</ul></section>`).join('')}<p class="note">${esc(COPY.filesNote)}</p>`;
+}
+
+export interface Notification { key: string; kind: string; title: string; sub: string; at: number; read: boolean }
+
+/** 3.2: in-app notifications only. Derived from the same records as the inbox;
+ *  read state persists server-side. No push or email is claimed or sent. */
+export function notifications(s: DashboardSnapshot, st: ViewState): Notification[] {
+  const now = st.now ?? Date.now();
+  const read = st.res?.ops?.notifRead ?? {};
+  const out: Notification[] = [];
+  const push = (n: Omit<Notification, 'read'>) => out.push({ ...n, read: !!read[n.key] });
+  for (const it of inboxItems(s, st.res, st.showTest, now, st.board?.conflicts ?? []).filter((x) => !x.snoozedUntil)) {
+    push({ key: `approval:${it.key}`, kind: 'Approval needed', title: it.title, sub: `${it.kind} · ${it.sub}`, at: it.createdAt });
+  }
+  for (const full of st.res?.jobs ?? []) {
+    for (const t of full.tasks.filter((x) => x.status === 'blocked' && now - x.updatedAt > 24 * 3_600_000)) {
+      push({ key: `blocked:${full.job.id}:${t.id}:${Math.floor(t.updatedAt / 86_400_000)}`, kind: 'Blocked over 24h', title: t.title, sub: `${full.job.client} · blocked ${ageLabel(t.updatedAt, now)}`, at: t.updatedAt });
+    }
+    if (full.job.status === 'Blocked' && now - full.job.updatedAt > 24 * 3_600_000) {
+      push({ key: `blocked-job:${full.job.id}:${Math.floor(full.job.updatedAt / 86_400_000)}`, kind: 'Blocked over 24h', title: `${full.job.client} job is blocked`, sub: `Blocked ${ageLabel(full.job.updatedAt, now)}`, at: full.job.updatedAt });
+    }
+  }
+  for (const d of st.due ?? []) {
+    if (d.test && !st.showTest) continue;
+    push({ key: `followup:${d.key}:${d.sentDay}`, kind: 'Follow-up due', title: d.who ?? d.title, sub: d.title, at: now - d.daysOverdue * 86_400_000 });
+  }
+  const today = new Date(now).toISOString().slice(0, 10);
+  for (const inv of st.res?.invoices ?? []) {
+    if (inv.status === 'sent' && inv.dueDate < today) {
+      push({ key: `overdue:${inv.id}:${inv.dueDate}`, kind: 'Invoice overdue', title: `${inv.number} · ${inv.client}`, sub: `${moneyCents(inv.amountCents)} due ${fmtDay(inv.dueDate)}`, at: Date.parse(`${inv.dueDate}T12:00:00Z`) });
+    }
+  }
+  const seen = new Set<string>();
+  return out.filter((n) => (seen.has(n.key) ? false : (seen.add(n.key), true)))
+    .sort((a, b) => Number(a.read) - Number(b.read) || b.at - a.at);
+}
+
+export function digestText(list: Notification[], now: number): string {
+  const unread = list.filter((n) => !n.read);
+  const lines = [`Serrano Signal digest · ${fmtTime(now)}`, `${unread.length} unread of ${list.length} notifications (in-app only)`];
+  for (const n of unread.slice(0, 30)) lines.push(`- [${n.kind}] ${n.title}: ${n.sub}`);
+  if (!unread.length) lines.push('- All clear. Nothing unread.');
+  return lines.join('\n');
 }
 
 export function tabBody(s: DashboardSnapshot, st: ViewState): string {

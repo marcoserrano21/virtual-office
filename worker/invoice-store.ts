@@ -4,7 +4,7 @@
 // ignores them, and nothing here deletes: void is a status, the audit log is append only.
 // Every change writes one invoice_audit row with actor Marco and the before/after invoice.
 import {
-  applyStatus, changedFields, etToday, filterReady, invoiceNumber, invoiceSig, invoicesToCsv,
+  applyStatus, changedFields, etToday, filterReady, invoiceNumber, invoiceSig, invoicesToCsv, unifyReady,
   summarize, type Invoice, type InvoiceEditInput, type InvoiceInput, type InvoicingResponse,
   type PayMethod, type ReadyProject, type StatusInput,
 } from '../src/invoicing-model';
@@ -36,6 +36,9 @@ export function ensureInvoiceSchema(q: Q): void {
     input TEXT,
     UNIQUE (year, seq)
   )`);
+  // 3.2 additive: optional https payment link Marco pastes. Older code ignores it.
+  const invCols = (q(`PRAGMA table_info(invoice)`) as { name: string }[]).map((c) => c.name);
+  if (!invCols.includes('payment_link')) q(`ALTER TABLE invoice ADD COLUMN payment_link TEXT`);
   q(`CREATE UNIQUE INDEX IF NOT EXISTS invoice_client ON invoice (client_id) WHERE client_id IS NOT NULL`);
   q(`CREATE INDEX IF NOT EXISTS invoice_project ON invoice (project_key) WHERE project_key IS NOT NULL`);
   q(`CREATE TABLE IF NOT EXISTS invoice_audit (
@@ -50,12 +53,12 @@ export function ensureInvoiceSchema(q: Q): void {
 }
 
 const COLS = `id, number, client, project_key, project_title, description, amount_cents,
-  issued_date, due_date, status, paid_date, pay_method, pay_ref, notes, created_at, updated_at`;
+  issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, notes, created_at, updated_at`;
 
 type Row = {
   id: number; number: string; client: string; project_key: string | null; project_title: string | null;
   description: string; amount_cents: number; issued_date: string; due_date: string; status: string;
-  paid_date: string | null; pay_method: string | null; pay_ref: string | null; notes: string | null;
+  paid_date: string | null; pay_method: string | null; pay_ref: string | null; payment_link: string | null; notes: string | null;
   created_at: number; updated_at: number;
 };
 
@@ -63,7 +66,7 @@ const toInvoice = (r: Row): Invoice => ({
   id: Number(r.id), number: r.number, client: r.client, projectKey: r.project_key,
   projectTitle: r.project_title, description: r.description, amountCents: Number(r.amount_cents),
   issuedDate: r.issued_date, dueDate: r.due_date, status: r.status as Invoice['status'],
-  paidDate: r.paid_date, payMethod: r.pay_method as PayMethod | null, payRef: r.pay_ref,
+  paidDate: r.paid_date, payMethod: r.pay_method as PayMethod | null, payRef: r.pay_ref, paymentLink: r.payment_link ?? null,
   notes: r.notes, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
 });
 
@@ -127,11 +130,11 @@ export function createInvoice(q: Q, input: InvoiceInput, now: number): CreateRes
   const number = invoiceNumber(year, seq);
   const id = Number(q(
     `INSERT INTO invoice (number, year, seq, client, project_key, project_title, description,
-       amount_cents, issued_date, due_date, status, paid_date, pay_method, pay_ref, notes,
+       amount_cents, issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, notes,
        created_at, updated_at, client_id, input)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?) RETURNING id`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?) RETURNING id`,
     number, year, seq, input.client, input.projectKey, input.projectTitle, input.description,
-    input.amountCents, input.issuedDate, input.dueDate, input.status, input.notes,
+    input.amountCents, input.issuedDate, input.dueDate, input.status, input.paymentLink, input.notes,
     now, now, input.clientId, invoiceSig(input),
   )[0].id);
   const invoice = invoiceById(q, id)!;
@@ -152,10 +155,10 @@ export function updateInvoice(q: Q, id: number, edit: InvoiceEditInput, now: num
   const changed = changedFields(before, edit);
   if (!changed.length) return { invoice: before, unchanged: true };
   q(`UPDATE invoice SET client = ?, project_key = ?, project_title = ?, description = ?,
-       amount_cents = ?, issued_date = ?, due_date = ?, notes = ?, updated_at = ?
+       amount_cents = ?, issued_date = ?, due_date = ?, payment_link = ?, notes = ?, updated_at = ?
      WHERE id = ?`,
     edit.client, edit.projectKey, edit.projectTitle, edit.description, edit.amountCents,
-    edit.issuedDate, edit.dueDate, edit.notes, now, id);
+    edit.issuedDate, edit.dueDate, edit.paymentLink, edit.notes, now, id);
   const invoice = invoiceById(q, id)!;
   audit(q, id, 'updated', now, { changed, before, after: invoice });
   return { invoice };
@@ -187,7 +190,7 @@ export function changeInvoiceStatus(q: Q, id: number, input: StatusInput, now: n
  */
 export function invoicingPayload(q: Q, ready: readonly ReadyProject[], now: number): InvoicingResponse {
   const invoices = readInvoices(q);
-  return { now, invoices, ready: filterReady(ready, invoices), summary: summarize(invoices, etToday(now)) };
+  return { now, invoices, ready: unifyReady(filterReady(ready, invoices)), summary: summarize(invoices, etToday(now)) };
 }
 
 /** The GET /api/invoicing/export.csv body. */

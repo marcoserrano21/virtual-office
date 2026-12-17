@@ -76,6 +76,7 @@
         <label class="field"><span>Issued</span><input name="issuedDate" type="date" required /></label>
         <label class="field"><span>Due</span><input name="dueDate" type="date" required /></label>
       </div>
+      <label class="field"><span>Payment link <span class="hint">optional, https only, e.g. a Stripe invoice link</span></span><input name="paymentLink" type="url" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://invoice.stripe.com/…" /></label>
       <label class="field"><span>Notes <span class="hint">optional, only you see these</span></span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>
       <p id="inv-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary" id="inv-save">Save invoice</button><button type="button" class="btn" data-close>Cancel</button></div>

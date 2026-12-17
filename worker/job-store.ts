@@ -268,12 +268,13 @@ export function listJobs(q: Q): JobFull[] {
 /** Draft invoices waiting on Marco, newest first. Drafts are never auto-sent. */
 export function listApprovalInvoices(q: Q): ApprovalInvoice[] {
   const rows = q(
-    `SELECT id, number, client, amount_cents, status FROM invoice
+    `SELECT id, number, client, amount_cents, status, created_at, due_date FROM invoice
      WHERE status = 'draft' ORDER BY created_at DESC, id DESC`,
-  ) as { id: number; number: string; client: string; amount_cents: number; status: string }[];
+  ) as { id: number; number: string; client: string; amount_cents: number; status: string; created_at: number; due_date: string }[];
   return rows.map((r) => ({
     id: Number(r.id), number: r.number, client: r.client,
     amountCents: Number(r.amount_cents), status: r.status,
+    createdAt: Number(r.created_at), dueDate: r.due_date,
   }));
 }
 
@@ -591,7 +592,8 @@ export function createJobInvoice(
     issuedDate,
     dueDate: addDays(issuedDate, 7),
     status: 'draft',
-    notes: `Job #${job.id} ${kind} invoice. Sent and paid through Stripe Invoicing.`,
+    paymentLink: null,
+    notes: `Job #${job.id} ${kind} invoice. Add a Stripe payment link in Invoicing once Stripe is active.`,
     clientId: null,
   }, now);
   if (!('invoice' in created)) return { error: 'invoice create conflicted; try again' };

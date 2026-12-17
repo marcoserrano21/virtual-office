@@ -1,0 +1,221 @@
+// 3.2 ops tests: money+age inbox, dedupe, snooze/review gates, Today count
+// single source, templates/reply-due, notifications, auto-scorecards, payment
+// links, unified Ready, ops store (node:sqlite, same SQL as the Durable Object).
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { ageLabel, autoScorecards, inboxScore, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
+import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, nextAction } from '../src/dashboard/jobs-view.ts';
+import { digestText, notifications, tabCounts, today, work, scorecards, messages } from '../src/dashboard/view.ts';
+import { parseInvoiceInput, parsePaymentLink, readyFromJobs, unifyReady } from '../src/invoicing-model.ts';
+import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from '../worker/ops-store.ts';
+import { ensureInvoiceSchema, createInvoice, readInvoices } from '../worker/invoice-store.ts';
+
+let n = 0, fails = 0;
+function t(name, fn) { n++; try { fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); } }
+
+const NOW = Date.UTC(2026, 11, 17, 21, 0); // Dec 17 2026 ET afternoon
+const DAY = 86_400_000;
+const snap = {
+  version: 2, generatedAt: NOW, example: false, scorecards: [],
+  prospects: [{ id: 'acme', name: 'Acme', area: null, status: 'Recommended', found: '2026-12-15', by: null, note: null, confidence: null, test: false, source: null, hasBody: false }],
+  communications: [
+    { id: 'm1', title: 'Outreach', who: 'Acme', channel: 'Email', status: "Awaiting Marco's approval", updated: '2026-12-10', by: null, test: false, source: null, hasBody: false },
+    { id: 'm2', title: 'Check-in', who: 'Beta', channel: 'Email', status: 'Follow-up required', updated: '2026-12-16', by: null, test: false, source: null, hasBody: false },
+  ],
+  projects: [], shelf: [],
+};
+const job = (over = {}) => ({
+  job: { id: 1, client: 'Acme', prospectKey: 'prospect:acme', proposalId: 3, sprint: 'discovery', priceCents: 75000, status: 'Active', phase: 'Findings', ga4: { measurementId: null, connected: false, events: [{ name: 'a', done: false }, { name: 'b', done: false }, { name: 'c', done: false }] }, startDate: '2026-12-10', dueDate: '2026-12-20', createdAt: NOW - 7 * DAY, updatedAt: NOW - DAY, ...over },
+  tasks: [
+    { id: 1, jobId: 1, title: 'Kickoff', owner: 'Marco', status: 'done', due: null, note: null, sort: 0, createdAt: NOW - 7 * DAY, updatedAt: NOW - 6 * DAY, completedAt: NOW - 6 * DAY },
+    { id: 2, jobId: 1, title: 'Findings report', owner: 'Agent', status: 'blocked', due: null, note: null, sort: 1, createdAt: NOW - 7 * DAY, updatedAt: NOW - 2 * DAY, completedAt: null },
+  ],
+  deliverables: [1, 2, 3].map((v) => ({ id: v, jobId: 1, type: 'Documentation', title: 'Findings report', url: null, content: 'x', version: v, addedBy: 'Agent', status: 'Draft', createdAt: NOW - (4 - v) * DAY, updatedAt: NOW - DAY })),
+  handoffs: [{ id: 9, jobId: 1, status: 'Draft', summary: 'Wrap-up', nextSteps: '', missing: [], override: false, createdAt: NOW - DAY, updatedAt: NOW - DAY }],
+  events: [], invoices: [], agreement: null,
+});
+const res = (over = {}) => ({
+  now: NOW, snapshot: snap, receivedAt: NOW - 10 * DAY, goal: { amount: 5000, date: '2027-06-30', updatedAt: null, isDefault: true },
+  proposals: [{ id: 3, prospectKey: 'prospect:acme', clientName: 'Acme', company: null, projectName: 'Acme Discovery', coreProblem: 'x', problemDetail: 'y', sprint: 'discovery', founding: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], status: 'draft', priceCents: 250000, date: '2026-12-14', validUntil: '2027-01-13', createdAt: NOW - 3 * DAY, updatedAt: NOW - 3 * DAY }],
+  agreements: [], jobs: [job()], approvalInvoices: [{ id: 4, number: 'INV-2026-0004', client: 'Beta', amountCents: 37500, status: 'draft', createdAt: NOW - 5 * 3_600_000, dueDate: '2026-12-31' }],
+  invoices: [{ id: 5, number: 'INV-2026-0005', client: 'Gamma', amountCents: 100000, status: 'sent', issuedDate: '2026-11-20', dueDate: '2026-12-04', paidDate: null, createdAt: NOW - 27 * DAY }],
+  ops: { snoozes: {}, reviewed: {}, notifRead: {}, sends: [], runner: null, botTokens: { sharedTokenSet: true, perBotConfigured: 2, perBotTotal: 9, requireBotTokens: false } },
+  sync: { postAt: NOW - 10 * DAY, checkAt: null, open: [] },
+  taps: [], ...over,
+});
+const st = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, now: NOW, res: res(), board: null, due: [], taps: [] };
+
+t('inbox sorts by money and age, not type', () => {
+  const items = inboxItems(snap, res(), false, NOW);
+  assert.equal(items[0].key, 'proposal:3', '$2,500 proposal first');
+  assert.ok(inboxScore(250000, NOW - DAY, NOW) > inboxScore(50000, NOW - 7 * DAY, NOW));
+  assert.ok(inboxScore(0, NOW - 101 * DAY, NOW) > inboxScore(250000, NOW, NOW), 'old $0 rows eventually surface');
+  assert.equal(ageLabel(NOW - 3 * DAY, NOW), '3 days old');
+});
+t('deliverables dedupe to latest version with context', () => {
+  const items = inboxItems(snap, res(), false, NOW);
+  const d = items.filter((i) => i.kind === 'Deliverable');
+  assert.equal(d.length, 1);
+  assert.match(d[0].sub, /v3 latest · 2 older versions grouped/);
+});
+t('proposal and handoff Approve locked until opened/reviewed (Open is primary)', () => {
+  const html = approvalInboxHtml(snap, res(), false, NOW);
+  assert.doesNotMatch(html, /data-approve="proposal:3"/);
+  assert.doesNotMatch(html, /data-approve="handoff:9"/);
+  assert.match(html, /Open and review/);
+  const reviewed = res({ ops: { ...res().ops, reviewed: { 'proposal:3': NOW, 'handoff:9': NOW } } });
+  const html2 = approvalInboxHtml(snap, reviewed, false, NOW);
+  assert.match(html2, /data-approve="proposal:3"/);
+  assert.doesNotMatch(html2, /bulk/i.test(html2) ? /data-bulk/ : /data-bulk/);
+  assert.match(html2, /No bulk approve/);
+});
+t('snoozed items leave the count and list under Snoozed', () => {
+  const snoozed = res({ ops: { ...res().ops, snoozes: { 'proposal:3': NOW + DAY } } });
+  assert.equal(inboxCount(snap, snoozed, false, NOW), inboxCount(snap, res(), false, NOW) - 1);
+  const html = approvalInboxHtml(snap, snoozed, false, NOW);
+  assert.match(html, /Snoozed \(1\)/);
+  assert.match(html, /data-unsnooze="proposal:3"/);
+  assert.match(html, /data-snooze="invoice:4:1"/);
+  assert.match(html, /data-snooze="invoice:4:7"/);
+});
+t('inbox cards max 2 visible actions, snooze only in 3-dot menu', () => {
+  const html = approvalInboxHtml(snap, res(), false, NOW);
+  assert.doesNotMatch(html, /Snooze 1d|>1w</);
+  assert.match(html, /role="menuitem" class="menu-act" data-snooze="invoice:4:1">Snooze 1 day</);
+  assert.match(html, /role="menuitem" class="menu-act" data-snooze="invoice:4:7">Snooze 1 week</);
+  assert.match(html, /aria-haspopup="menu"/);
+  for (const card of html.split('<li class="item inbox-item">').slice(1)) {
+    const acts = card.split('inbox-acts')[1]?.split('</li>')[0] ?? '';
+    const visible = acts.split('<details class="act-menu">')[0];
+    assert.ok((visible.match(/class="btn /g) ?? []).length <= 1, 'one primary button visible');
+  }
+});
+t('Today tab count equals inbox count exactly (single source)', () => {
+  const counts = tabCounts(snap, false, st);
+  assert.equal(counts.today.n, inboxCount(snap, st.res, false, NOW, []));
+  const html = today(snap, st);
+  assert.match(html, new RegExp(`aria-label="${counts.today.n} waiting"`));
+});
+t('job drawer: pinned next action, phase pills only, folds', () => {
+  const html = jobWorkspaceHtml(job());
+  assert.match(html, /job-next-pin/);
+  assert.match(html, /Next: Unblock/);
+  assert.doesNotMatch(html, /data-job-phase-select|<select[^>]*phase/);
+  assert.match(html, /data-job-phase="Findings"[^>]*aria-current="step"/);
+  assert.match(html, /<details class="job-fold"><summary>Agreement<\/summary>/);
+  assert.equal(nextAction(job({ status: 'Active' })).label, 'Unblock');
+  const noBlock = job(); noBlock.tasks = noBlock.tasks.filter((x) => x.status !== 'blocked');
+  assert.equal(nextAction(noBlock).label, 'Approve deliverable');
+});
+t('work: prospects before jobs, board/list text labels', () => {
+  const html = work(snap, { ...st, tab: 'work', boardKind: 'prospect', workView: 'list', board: null });
+  assert.ok(html.indexOf('data-view="board"') < html.indexOf('id="jobs-h"'), 'pipeline before jobs');
+  assert.match(html, /view-lbl">Board</);
+  assert.match(html, /view-lbl">List</);
+});
+t('templates, reply due +3 business days, send validation', () => {
+  assert.match(renderTemplate('follow-up', { name: 'Alex', project: 'the site' }), /Hi Alex/);
+  assert.equal(replyDueFor('2026-12-17'), '2026-12-22'); // Thu -> Fri, Mon, Tue
+  assert.equal(parseSendInput({ key: 'comm:m1', channel: 'Email', sentDate: '2026-12-17', template: 'follow-up' }, NOW).ok, true);
+  assert.equal(parseSendInput({ key: 'comm:m1', channel: 'Pigeon' }, NOW).ok, false);
+  assert.equal(parseSendInput({ key: 'comm:m1', channel: 'Email', sentDate: '2027-01-01' }, NOW).ok, false);
+  const html = messages(snap, st);
+  assert.match(html, /Write and mark sent/);
+  assert.match(html, /Reply due 3 business days/);
+});
+t('notifications: approval, blocked 24h, follow-up, overdue; digest', () => {
+  const list = notifications(snap, { ...st, due: [{ key: 'comm:m2', title: 'Check-in', who: 'Beta', sentDay: '2026-12-10', daysOverdue: 2, reason: 'rule', test: false }] });
+  const kinds = new Set(list.map((x) => x.kind));
+  assert.ok(kinds.has('Approval needed') && kinds.has('Blocked over 24h') && kinds.has('Follow-up due') && kinds.has('Invoice overdue'), [...kinds].join(','));
+  assert.match(digestText(list, NOW), /in-app only/);
+  const read = notifications(snap, { ...st, res: res({ ops: { ...res().ops, notifRead: Object.fromEntries(list.map((x) => [x.key, NOW])) } }) });
+  assert.ok(read.every((x) => x.read || x.kind === 'Follow-up due'));
+});
+t('auto-scorecards count records; legacy stays read-only', () => {
+  const weeks = autoScorecards({
+    prospects: snap.prospects, proposals: res().proposals, agreements: [],
+    jobs: [job()], invoices: [{ id: 1, number: 'I', client: 'A', amountCents: 37500, status: 'paid', issuedDate: '2026-12-14', dueDate: '2026-12-28', paidDate: '2026-12-16', createdAt: NOW }],
+    taps: [{ id: 1, key: 'project:x', kind: 'hours', value: { hours: 4, week: '2026-12-14' }, at: NOW, undoneAt: null }],
+    sends: [{ id: 1, key: 'comm:m1', channel: 'Email', sentDate: '2026-12-16', replyDue: '2026-12-21', template: null, createdAt: NOW }],
+  }, NOW);
+  assert.equal(weeks[0].week, '2026-12-14');
+  assert.equal(weeks[0].prospects, 1);
+  assert.equal(weeks[0].sent, 1);
+  assert.equal(weeks[0].paidCents, 37500);
+  assert.equal(weeks[0].hours, 4);
+  const html = scorecards(snap, st);
+  assert.match(html, /counted for you/);
+  assert.match(html, /No manual scorecard entry/);
+});
+t('payment link https validation and invoice input', () => {
+  assert.equal(parsePaymentLink('https://invoice.stripe.com/i/acct_1').ok, true);
+  assert.equal(parsePaymentLink('http://invoice.stripe.com/x').ok, false);
+  assert.equal(parsePaymentLink('https://user:pass@example.com/x').ok, false);
+  assert.equal(parsePaymentLink('javascript:alert(1)').ok, false);
+  assert.equal(parsePaymentLink('').value, null);
+  const inv = parseInvoiceInput({ client: 'A', description: 'Work', amountCents: 100, paymentLink: 'https://pay.example.com/1' }, NOW);
+  assert.equal(inv.ok, true, inv.error);
+  assert.equal(inv.value.paymentLink, 'https://pay.example.com/1');
+});
+t('ready unified: job halves + projects, biggest first', () => {
+  const delivered = job({ status: 'Delivered' });
+  delivered.invoices = [{ kind: 'deposit', status: 'paid' }];
+  const ready = unifyReady([
+    ...readyFromJobs([delivered]),
+    { projectKey: 'project:p1', projectTitle: 'Site', client: 'Beta', amountCents: 90000, updated: null, source: 'project' },
+  ]);
+  assert.equal(ready[0].source, 'project');
+  assert.equal(ready[1].invoiceKind, 'final');
+  assert.equal(ready[1].amountCents, 37500);
+  const active = readyFromJobs([job()]);
+  assert.deepEqual(active.map((r) => r.invoiceKind), ['deposit'], 'final not ready until delivered');
+});
+t('ops input + heartbeat validation', () => {
+  assert.equal(parseOpsInput({ action: 'snooze', key: 'proposal:3', days: 7 }).ok, true);
+  assert.equal(parseOpsInput({ action: 'snooze', key: 'proposal:3', days: 3 }).ok, false);
+  assert.equal(parseOpsInput({ action: 'reviewed', key: 'evil' }).ok, false);
+  assert.equal(parseHeartbeat({ queueDepth: 3, researchPending: 1, agentTasks: 2 }).ok, true);
+  assert.equal(parseHeartbeat({ queueDepth: -1 }).ok, false);
+});
+t('ops store: snooze/review/read/send/heartbeat persist (additive SQL)', () => {
+  const db = new DatabaseSync(':memory:');
+  const q = (sql, ...args) => db.prepare(sql).all(...args);
+  ensureOpsSchema(q); ensureOpsSchema(q); // idempotent
+  applyOpsAction(q, { action: 'snooze', key: 'proposal:3', days: 1 }, NOW);
+  applyOpsAction(q, { action: 'reviewed', key: 'handoff:9' }, NOW);
+  applyOpsAction(q, { action: 'notif-read-all', keys: ['a', 'b'] }, NOW);
+  const send = recordSend(q, { key: 'comm:m1', channel: 'Email', sentDate: '2026-12-17', template: 'follow-up' }, NOW);
+  assert.equal(send.replyDue, '2026-12-22');
+  recordHeartbeat(q, { queueDepth: 2, researchPending: 1, agentTasks: 1, note: null }, NOW);
+  const ops = readOps(q, NOW);
+  assert.ok(ops.snoozes['proposal:3'] > NOW);
+  assert.equal(ops.reviewed['handoff:9'], NOW);
+  assert.equal(ops.sends.length, 1);
+  assert.equal(ops.runner.queueDepth, 2);
+  // expired snooze prunes
+  assert.deepEqual(readOps(q, NOW + 2 * DAY).snoozes, {});
+});
+t('invoice store: payment_link additive column round-trips', () => {
+  const db = new DatabaseSync(':memory:');
+  const q = (sql, ...args) => db.prepare(sql).all(...args);
+  ensureInvoiceSchema(q); ensureInvoiceSchema(q);
+  const made = createInvoice(q, {
+    client: 'A', projectKey: null, projectTitle: null, description: 'Work', amountCents: 500,
+    issuedDate: '2026-12-17', dueDate: '2026-12-31', status: 'draft', notes: null,
+    paymentLink: 'https://pay.example.com/1', clientId: null,
+  }, NOW);
+  assert.equal(made.invoice.paymentLink, 'https://pay.example.com/1');
+  assert.equal(readInvoices(q)[0].paymentLink, 'https://pay.example.com/1');
+});
+t('runner card labels activations honestly', () => {
+  const html = today(snap, st);
+  assert.match(html, /Stale sync/);
+  assert.match(html, /Not scheduled yet\. Needs a production token/);
+  assert.match(html, /Per-bot tokens/);
+  assert.match(html, /2 of 9 configured/);
+  assert.match(html, /activate Stripe/);
+  assert.doesNotMatch(html, /push notification|email notification/i);
+});
+
+console.log(`\n${n - fails}/${n} passed`);
+process.exit(fails ? 1 : 0);

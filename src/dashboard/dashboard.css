@@ -950,7 +950,6 @@ td.act-col .row-acts { width: 100%; }
   .hero .inbox-list .item { grid-template-columns: minmax(0, 1fr) auto; }
   .hero .inbox-list .inbox-acts { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; }
 }
-@media (max-width: 360px) { .hero .inbox-list .inbox-acts { gap: var(--s-2); } .hero .inbox-list .inbox-acts .btn { flex: 1 1 100%; } }
 
 /* 3.1: Agreements (prospect drawer section, workspace card, terms summary) and the
    Marketing Strategy add-on block in the New job dialog. Same 8/12/16 spacing,
@@ -972,3 +971,111 @@ td.act-col .row-acts { width: 100%; }
   .agreement-facts { grid-template-columns: 1fr; gap: var(--s-1); }
   .agreement-facts dd { margin-bottom: var(--s-2); }
 }
+
+/* ---------- 3.2: inbox badges/snooze, pinned next action, folds, runner,
+   compose, notifications, auto-scorecards. Same 8/12/16 system. ---------- */
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }
+.inbox-badges { display: flex; flex-wrap: wrap; gap: var(--s-2); grid-column: 1; }
+.btn-quiet { background: transparent; border-color: var(--line-strong); color: var(--ink-2); }
+.inbox-snoozed { padding: 0 var(--s-3) var(--s-3); }
+.inbox-snoozed > summary, .legacy-sc > summary, .runner-check > summary, .job-fold > summary {
+  display: flex; align-items: center; min-height: 44px; cursor: pointer;
+  font-size: var(--t-sm); font-weight: 700; color: var(--ink-2); padding: 0 var(--s-2);
+}
+.job-next-pin {
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+  background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0,0,0,.18);
+}
+.job-next-pin-main { flex: 1 1 200px; min-width: 0; display: grid; gap: 2px; }
+.job-next-pin-label { font-weight: 800; }
+.job-next-pin-detail { font-size: var(--t-sm); overflow-wrap: anywhere; }
+.job-next-pin .btn-primary { background: var(--bg); color: var(--ink); border-color: transparent; flex: none; }
+.phase-step { border: 1px solid var(--line-strong); cursor: pointer; font: inherit; min-height: 40px; }
+.phase-step:hover { border-color: var(--ink); }
+.job-fold { display: grid; gap: var(--s-2); min-width: 0; }
+.job-fold > summary { background: var(--bg); border-radius: var(--r-md); }
+.runner-list, .check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.runner-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); font-size: var(--t-sm); font-weight: 600; }
+.runner-note { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; font-size: var(--t-sm); color: var(--ink-2); }
+.check-list { padding: var(--s-2); font-size: var(--t-sm); color: var(--ink-2); }
+.check-list li { padding-left: var(--s-3); position: relative; }
+.check-list li::before { content: "•"; position: absolute; left: 0; }
+.compose-grid { display: grid; gap: var(--s-3); grid-template-columns: 1fr; margin-bottom: var(--s-3); }
+@media (min-width: 720px) { .compose-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.compose textarea { width: 100%; }
+.sent-note { display: block; font-size: var(--t-sm); color: var(--ok-ink); font-weight: 600; }
+.notif-list .item { display: grid; gap: var(--s-1); }
+.notif-item.is-read { opacity: .65; }
+.hd-bell { position: relative; }
+.hd-bell .tab-n { margin-left: 2px; }
+.legacy-sc { display: grid; gap: var(--s-3); }
+.legacy-sc > summary { background: var(--surface); border-radius: var(--r-md); }
+@media (max-width: 720px) {
+  /* 3.2: Board/List keeps its text label on phones; the bar wraps instead. */
+  .view-lbl { display: inline; }
+  .view-ic { display: block; width: 16px; height: 16px; }
+  .seg-view .view-btn { width: auto; min-width: 0; padding: 0 10px; gap: 6px; }
+  .work-bar { flex-wrap: wrap; }
+  .job-next-pin .btn { flex: 1 1 100%; justify-content: center; }
+  .hd-bell .lbl { display: none; }
+}
+@media (max-width: 360px) {
+  .inbox-badges .badge { flex: 1 1 auto; justify-content: center; }
+  .runner-row { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .job-next-pin { box-shadow: none; }
+}
+
+/* 3.2 mobile fix: inbox rows must shrink to the phone, never push the page
+   sideways. Grid children default to min-content; the action row (buttons +
+   snooze pair) was setting a 473px floor at 390px wide. */
+.stack > *, .inbox, .inbox-list, .inbox-list .item { min-width: 0; }
+.inbox-acts { min-width: 0; max-width: 100%; }
+.inbox-acts .btn { white-space: normal; text-align: center; }
+.runner-row { min-width: 0; }
+.runner-row .badge { white-space: normal; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.runner-list, .check-list { min-width: 0; }
+/* 3.2: selected tab keeps light text on hover (hover rule outranked it). */
+@media (hover: hover) { .tabs [role="tab"][aria-selected="true"]:hover { color: var(--bg); } }
+/* 3.2: header fits phones with the Alerts bell: tighter view pills. */
+@media (max-width: 719px) {
+  .views a { padding: 0 8px; }
+  .hd-bell .tab-n { min-width: 18px; padding: 0 4px; }
+}
+@media (max-width: 719px) {
+  /* Alerts badge rides the bell corner so the header fits with the bell added. */
+  .hd-bell { min-width: 40px; }
+  .hd-bell .tab-n { position: absolute; top: 2px; right: 0; margin: 0; }
+}
+@media (max-width: 399px) {
+  .views a { padding: 0 6px; font-size: 13px; }
+}
+@media (max-width: 399px) {
+  .logo-mark { width: 24px; }
+  .hd-brand { min-width: 32px; }
+}
+
+/* 3.2 fix (Marco): inbox cards max 2 visible actions, primary + 3-dot.
+   Snooze/Open/Request changes live in the lil menu popup. */
+.inbox-item { position: relative; }
+.inbox-item:has(.act-menu[open]) { z-index: 6; }
+.inbox-acts { align-items: center; gap: var(--s-2); flex-wrap: nowrap; }
+.inbox-acts .btn-primary { min-height: 40px; flex: 0 1 auto; }
+.inbox-acts .act-menu { flex: none; margin-left: auto; }
+.inbox-acts .kmenu { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+.inbox-open { font: inherit; color: inherit; text-decoration: none; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+@media (hover: hover) { .inbox-open:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.act-menu-pop a.menu-act { text-decoration: none; }
+@media (max-width: 719px) {
+  .inbox-acts { width: 100%; }
+  .inbox-acts .btn-primary { flex: 1 1 auto; justify-content: center; }
+}
+
+.fu-acts { align-items: center; flex-wrap: nowrap; }
+.fu-item { position: relative; }
+.fu-item:has(.act-menu[open]) { z-index: 6; }
+.fu-acts .kmenu { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+@media (max-width: 719px) { .fu-acts .btn-primary { flex: 1 1 auto; justify-content: center; } }

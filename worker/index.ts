@@ -1,4 +1,5 @@
-import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, TEAM, type BotState } from '../src/team';
+import { BOT_IDS, ACTIVE_BOT_IDS, ACTIVE_TEAM, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, TEAM, type BotState } from '../src/team';
+import { parseHeartbeat, parseOpsInput, parseSendInput } from '../src/ops';
 import { parseWith, formatWith, withStateError } from '../src/with';
 import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
@@ -17,7 +18,7 @@ import { countsKey, countsOf, parseCounts, snapshotHash, tripText } from '../src
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
 import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession } from './crypto';
-import { canReadAs, canReadFollowups, identifyBearer, ownerBotIdOf, type Bearer } from './bot-tokens';
+import { canReadAs, canReadFollowups, identifyBearer, ownerBotIdOf, parseBotTokens, type Bearer } from './bot-tokens';
 import { normalizeRecovery, parseRecoveryHashes, totpKey, verifyTotp } from './totp';
 import type { Env } from './env';
 import { loginPage } from './login-page';
@@ -411,6 +412,14 @@ export default {
       const res = await env.ASSETS.fetch(req);
       return withHeaders(res, { 'Cache-Control': 'public, max-age=31536000, immutable' });
     }
+    // 3.2: public sample ops tour. Fictional data baked into the demo build;
+    // it never calls the API and carries no auth data. Same CSP/noindex as /demo.
+    if (path === '/demo-ops' || path === '/demo-ops/' || path === '/demo-ops.html') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: BASE_HEADERS });
+      const assetUrl = new URL('/demo/demo-ops.html', url.origin);
+      const res = await env.ASSETS.fetch(new Request(assetUrl, { method: req.method }));
+      return withHeaders(res, { 'Content-Security-Policy': APP_CSP, 'Cache-Control': 'no-store' });
+    }
     // Public sample-data demo. Its bundle has no real bot ids and it never calls the API.
     if (path === '/demo' || path.startsWith('/demo/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: BASE_HEADERS });
@@ -487,6 +496,15 @@ export default {
     // 3.1 preview: agent job routes, shared STATUS_TOKEN only (like research). Agents
     // read jobs, claim/complete/block tasks, and submit deliverables as Drafts for
     // Marco to approve. No agent route approves, sends, invoices or hands off.
+    if (path === '/api/agent/heartbeat') {
+      if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await readJson(req); if (body instanceof Response) return body;
+      const beat = parseHeartbeat(body); if (!beat.ok) return json({ error: beat.error }, 400);
+      const r = await office(env).runnerHeartbeat(cardRules, beat.value, Date.now());
+      if (!r.ok) return limited(r);
+      return json({ ok: true, runner: r.runner });
+    }
     if (path === '/api/agent/jobs' || /^\/api\/agent\/job\/\d+\/(task\/\d+\/(claim|complete|block)|deliverable)$/.test(path)) {
       if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
       if (path === '/api/agent/jobs') {
@@ -589,7 +607,30 @@ export default {
       return json(await office(env).snapshot(Date.now()));
     }
     if (path === '/api/dashboard' && req.method === 'GET') {
-      return withHeaders(json(await office(env).dashboard(Date.now())), { 'Cache-Control': 'private, no-store' });
+      const dash = await office(env).dashboard(Date.now());
+      // 3.2: token readiness counts only, never values. Marco sees what is set up.
+      if (dash.ops) dash.ops.botTokens = {
+        sharedTokenSet: !!env.STATUS_TOKEN,
+        perBotConfigured: parseBotTokens(env.BOT_TOKENS).length,
+        perBotTotal: ACTIVE_TEAM.length,
+        requireBotTokens: env.REQUIRE_BOT_TOKENS === '1',
+      };
+      return withHeaders(json(dash), { 'Cache-Control': 'private, no-store' });
+    }
+    // 3.2: Marco's ops writes. Step-up checked above (dashApi); same-origin JSON.
+    if (path === '/api/dashboard/ops' || path === '/api/dashboard/message-send') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      if (path === '/api/dashboard/ops') {
+        const parsed = parseOpsInput(body); if (!parsed.ok) return json({ error: parsed.error }, 400);
+        const r = await office(env).opsAction(cardRules, parsed.value, now);
+        if (!r.ok) return limited(r);
+        return json({ ok: true, ops: r.ops });
+      }
+      const parsed = parseSendInput(body, now); if (!parsed.ok) return json({ error: parsed.error }, 400);
+      const r = await office(env).messageSend(cardRules, parsed.value, now);
+      if (!r.ok) return limited(r);
+      return json({ ok: true, send: r.send });
     }
 
     if (path === '/api/dashboard/note') {
