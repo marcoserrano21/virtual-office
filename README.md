@@ -12,11 +12,10 @@ Domain Expansion is your private ops console for Serrano Signal. It has two part
 - Lets you log Sent, Replied, Follow-up, Hours and Paid with one tap, and undo a tap.
 - Never sends a message to anyone. You always send things yourself.
 
-**Live:** 3.1.0, master merge `d86a022` (PR #26), deployed Dec 17, 2026, 10:41 AM EST via GitHub Actions run 50091479508: 3.0.2 delete/auto-sync/add prospects/mobile cleanup/Invoicing/notes/research queue/Generate Proposal, plus job workspace, deliverables vault, approval inbox, agreements, handoff package, Marketing Strategy workflow ($2,000 flat). Live verified after deploy: `/` 302, `/demo/` 200, `/api/state` 401, `/invoicing` and `/dashboard` 302 to login. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
+**Live:** 3.2.0, master merge `d0eb91c` (PR #27), deployed Dec 17, 2026 via GitHub Actions run 50161697183 (success): money-and-age approval inbox with snooze in the 3-dot menu and review-before-approve, pinned next action in the job drawer, auto-counted scorecards, message templates with reply-due tracking, in-app notifications (no push or email), invoicing Ready unified across jobs and projects with optional HTTPS payment links, agent runner heartbeat and token readiness on Today, and a public fictional ops tour at `/demo-ops`, on top of the 3.1.0 job workspace, deliverables vault, agreements, handoff package and Marketing Strategy workflow ($2,000 flat). Live verified after deploy: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/invoicing` 302 to login. What is live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
 
 Everything runs behind one password, except `/demo`, which is public and uses sample data.
 
-**Candidate (not live):** 3.2.0 preview on branch `preview/ten-ten-3-2` (draft PR). One approval inbox sorted by money and age with snooze and review-before-approve, pinned next action in the job drawer, auto-counted scorecards, message templates with reply-due tracking, in-app notifications (no push or email), invoicing Ready unified across jobs and projects with optional HTTPS payment links, agent runner heartbeat and token readiness on Today, and a public fictional ops tour at `/demo-ops`. Stripe activation and runner scheduling still need Marco; nothing in 3.2 claims otherwise. Screenshots: `~/workspace/your_files/virtual-office-preview-3-2/`.
 
 ## Quick start
 
