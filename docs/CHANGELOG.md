@@ -2,9 +2,9 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.1.0, Dec 17, 2026 (candidate, not merged, not deployed)
+## 3.1.0, Dec 17, 2026 (live)
 
-Job + handoff system on top of the 3.0.2 preview. Live production still 3.0.1.
+Job + handoff system on top of the 3.0.2 work. PR #26 merged as master `d86a022`; deployed Dec 17, 2026, 10:41 AM EST via GitHub Actions run 50091479508 (success). Live verified after deploy: `/` 302, `/demo/` 200, `/api/state` 401, `/invoicing` 302 to login, `/dashboard` 302 to login.
 
 - Job workspace: approved/sent proposal -> Create job, or manual New job. Checklist seeded exact v5.1 scope per sprint (Discovery research/audit/findings/recommendations/roadmap/readout/revision; Design brand/UX flow/wireframes/screens-or-landing/prototype/copy/QA/revision handoff; Launch positioning/landing copy/content calendar/10 posts/GA4 3 events/revision/publish checklist), owner Marco/Agent, status, due, note, progress, next action, blocked callout.
 - Marketing Strategy job workflow (Digital Marketing Strategist): audience/persona research, competitor audit, channel strategy, content pillars/calendar, SEO basics incl citations/local SEO, paid/social campaign plan, GA4 measurement plan, KPI dashboard/reporting, optimization sprint/A-B tests. Internal template, $2,000 flat fixed offer over 14 to 21 days (Marco, Dec 17 2026; no estimate wording), not a v5.1 proposal sprint, and the v5.1 sprints are unchanged. Built from standard practice plus Marco's Full Sail coursework folder listing (titles only seen Dec 17, 2026; contents not read, nothing invented from them).
@@ -18,7 +18,7 @@ Job + handoff system on top of the 3.0.2 preview. Live production still 3.0.1.
 - Agent runner stub `scripts/agent-runner.mjs`: polls `GET /api/research/queue` + `GET /api/agent/jobs` with `OFFICE_URL`/`OFFICE_STATUS_TOKEN` from the environment only (missing either exits 2), logs pending research and todo Agent tasks, exits 0 on empty queues, `--dry-run` writes nothing, `--claim` claims one pending research item only. It does no research itself and never approves, sends or invoices. Hourly overnight cron example in CURRENT-STATE; not scheduled anywhere yet, token needed on the box that runs it.
 - Dashboard bundle budget 40 -> 50 kB gzip and dashboard.html cap 6000 -> 6500 B, raised honestly for the job system; measured 47.52 kB / 6057 B.
 
-## 3.0.2, Dec 17, 2026 (candidate, not merged, not deployed)
+## 3.0.2, Dec 17, 2026 (shipped inside 3.1.0, PR #26)
 
 Preview fixes Marco asked for Dec 17, 2026: delete everywhere in the dashboard, and auto-sync on.
 
