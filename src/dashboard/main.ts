@@ -15,6 +15,12 @@ import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from 
 import { applyCards, rowOf, type BoardKind } from '../board';
 import { cardDrawer, checkFact, staleNote } from './board-view';
 import { failText, initBoard, newClientId, type Saved } from './board-ui';
+import { jobWorkspaceHtml, jobsOf } from './jobs-view';
+import {
+  MARKETING_ADDON_NOTE, MARKETING_OPTION_LABEL, MARKETING_PRICE_CENTS,
+  agreementForProposal, agreementSectionHtml, agreementsOf, marketingDeliverables,
+} from './agreement-view';
+import { etToday } from '../proposal';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
@@ -25,6 +31,8 @@ const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {} };
 let data: DashboardResponse | null = null;
 let loadError = '';
+/** 3.0.2: when the page last checked the office (auto-sync every 60 s, on focus, on show). */
+let lastChecked: number | null = null;
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
 /** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
@@ -74,7 +82,7 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   const stale = data ? staleNote(data) : '';
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale : COPY.loading;
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale + (lastChecked ? COPY.autoSync(fmtTime(lastChecked)) : '') : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError || !!stale);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -148,6 +156,7 @@ async function openItem(key: string) {
   openKey = key;
   const info = itemInfo(eff(), key);
   $('drawer-kind').textContent = info?.kind ?? 'Item';
+  ($('drawer-menu') as HTMLElement).hidden = !/^(prospect|project|comm):/.test(key);
   $('drawer-title').textContent = info?.title ?? (data ? COPY.notInSync.split('.')[0] : COPY.loading);
   $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(key) : data ? `<p class="note">${esc(COPY.notInSync)}</p>` : '') + (info ? drawerLogHtml(key, info.title) : '');
   if (!drawer.open) {
@@ -158,7 +167,7 @@ async function openItem(key: string) {
   }
   const body = $('drawer-body');
   if (!info) { body.innerHTML = ''; return; }
-  if (!info.hasBody) { body.innerHTML = noBodyHtml(info); return; }
+  if (!info.hasBody) { body.innerHTML = noteHtml(key) + noBodyHtml(info); return; }
   const cached = bodyCache.get(key);
   if (cached) { showBody(key, cached, info); return; }
   body.innerHTML = `<p class="note">${esc(COPY.loadingText)}</p>`;
@@ -174,9 +183,17 @@ async function openItem(key: string) {
     if (openKey === key) body.innerHTML = `<div class="empty"><p class="empty-title">${esc(COPY.textFailedTitle)}</p><p>${esc(COPY.textFailedBody)}</p></div>`;
   }
 }
+
+function noteHtml(key: string): string {
+  if (!/^(prospect|project|comm):/.test(key)) return '';
+  const note = data?.notes?.[key];
+  const job = data?.research?.[key];
+  const badge = job && job.status !== 'done' ? `<p class="note"><span class="badge ${job.status === 'failed' ? 'bad' : 'warn'}">${job.status === 'pending' ? 'Research queued' : job.status === 'researching' ? 'Researching…' : 'Research failed'}</span>${job.error ? ` ${esc(job.error)}` : ' Our team is researching this one.'}</p>` : '';
+  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet. Add what you know.</p>'}</section><h3 class="drawer-h">Synced text</h3>`;
+}
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
   if (openKey !== key) return;
-  $('drawer-body').innerHTML = item === 'none' ? noBodyHtml(info) : `<p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p><div class="md">${renderBody(item.text, item.links)}</div>`;
+  $('drawer-body').innerHTML = noteHtml(key) + (item === 'none' ? noBodyHtml(info) : `<p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p><div class="md">${renderBody(item.text, item.links)}</div>`);
 }
 function closeDrawer(updateHash = true) {
   if (!openKey) return;
@@ -191,6 +208,586 @@ function closeDrawer(updateHash = true) {
   void key;
 }
 drawer.addEventListener('close', () => { if (openKey) closeDrawer(); });
+$('drawer-menu').addEventListener('click', () => { if (openKey) document.dispatchEvent(new CustomEvent('open-action-menu', { detail: openKey })); });
+document.addEventListener('item-log', (e) => openLog((e as CustomEvent<string>).detail, null));
+
+
+
+function proposalHtml(key: string): string {
+  const drafts = (data?.proposals ?? []).filter((d) => d.prospectKey === key);
+  const rows = drafts.map((d) => {
+    const existing = d.id === null ? undefined : jobsOf(data).find((j) => j.job.proposalId === d.id);
+    const jobBtn = existing
+      ? `<button type="button" class="btn btn-sm btn-primary" data-job-open="${existing.job.id}" aria-haspopup="dialog">Open job</button>`
+      : d.status === 'approved' || d.status === 'sent'
+        ? `<button type="button" class="btn btn-sm btn-primary" data-proposal-job="${d.id}" data-client="${esc(d.clientName)}" data-sprint="${esc(d.sprint)}" data-prospect-key="${esc(d.prospectKey)}" data-price-cents="${d.priceCents}">Create job</button>`
+        : '';
+    return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · $${(d.priceCents/100).toLocaleString()} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'draft' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:approved">Approve</button>` : ''}${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Mark sent</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
+  }).join('');
+  return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet. Generate one above.</p>'}</section>`;
+}
+let proposalKey = '';
+function openProposal(key: string) {
+  proposalKey = key;
+  const p = eff()?.prospects.find((x) => `prospect:${x.id}` === key);
+  const form = $('proposal-form') as HTMLFormElement;
+  form.reset();
+  const set = (n: string, v: string) => { (form.elements.namedItem(n) as HTMLInputElement).value = v; };
+  set('clientName', p?.name ?? ''); set('company', p?.name ?? '');
+  set('projectName', p ? `${p.name} Discovery Sprint` : '');
+  set('coreProblem', ''); set('problemDetail', p?.note ?? '');
+  $('proposal-err').textContent = '';
+  updateProposalPrice();
+  ($('proposal') as HTMLDialogElement).showModal();
+}
+function updateProposalPrice() {
+  const form = $('proposal-form') as HTMLFormElement;
+  const sprint = (form.elements.namedItem('sprint') as HTMLSelectElement).value;
+  const founding = (form.elements.namedItem('founding') as HTMLInputElement).checked;
+  ($('proposal-founding-confirm-row') as HTMLElement).hidden = !founding;
+  const price = sprint === 'discovery' ? (founding ? 500 : 750) : sprint === 'design' ? 2500 : 1500;
+  const days = sprint === 'discovery' ? '7 to 10 days' : sprint === 'design' ? '14 to 21 days' : '14 days';
+  $('proposal-price').textContent = `Total $${price.toLocaleString()}, ${days}, 50% upfront and 50% on delivery via Stripe Invoicing.`;
+}
+document.addEventListener('generate-proposal', (e) => openProposal((e as CustomEvent<string>).detail));
+document.addEventListener('click', async (e) => {
+  const t = e.target as HTMLElement;
+  const nw = t.closest<HTMLElement>('[data-proposal-new]');
+  if (nw) { openProposal(nw.dataset.proposalNew!); return; }
+  const stBtn = t.closest<HTMLElement>('[data-proposal-status]');
+  const delBtn = t.closest<HTMLElement>('[data-proposal-del]');
+  if (stBtn) {
+    const [id, status] = stBtn.dataset.proposalStatus!.split(':');
+    const r = await fetch(`/api/dashboard/proposal/${id}/status`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
+    if (r.status === 401) { reauth(r); return; }
+    if (r.ok) { await load(); if (openKey) void openItem(openKey); showToast(status === 'approved' ? 'Proposal approved. Create the job from the prospect drawer.' : 'Proposal marked sent.'); announce(status === 'approved' ? 'Proposal approved.' : 'Proposal marked sent.'); }
+    else showToast('Not saved. Try again.');
+    return;
+  }
+  if (delBtn) {
+    if (!confirm('Delete this proposal draft?')) return;
+    const r = await fetch(`/api/dashboard/proposal/${delBtn.dataset.proposalDel}`, { method: 'DELETE', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (r.ok) { await load(); if (openKey) void openItem(openKey); }
+  }
+});
+$('proposal-sprint').addEventListener('change', updateProposalPrice);
+$('proposal-founding').addEventListener('change', updateProposalPrice);
+$('proposal-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target as HTMLFormElement;
+  const fd = new FormData(form);
+  const metric = String(fd.get('metric') ?? '').trim();
+  const body: Record<string, unknown> = {
+    prospectKey: proposalKey, clientName: fd.get('clientName'), company: fd.get('company') || null,
+    projectName: fd.get('projectName'), coreProblem: fd.get('coreProblem'), problemDetail: fd.get('problemDetail'),
+    sprint: fd.get('sprint'), founding: fd.get('founding') === 'on', foundingConfirmed: fd.get('foundingConfirmed') === 'on',
+    successOutcome: fd.get('successOutcome'), primaryOutcome: fd.get('primaryOutcome'),
+    operationalOutcome: fd.get('operationalOutcome'), measurementOutcome: fd.get('measurementOutcome'),
+    metrics: metric ? [{ metric, baseline: fd.get('baseline'), target: fd.get('target'), measuredBy: fd.get('measuredBy') }] : [],
+    clientId: newClientId(),
+  };
+  const r = await fetch('/api/dashboard/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
+  if (!r.ok || !j.ok) { $('proposal-err').textContent = j.error ?? 'Not generated. Check the fields.'; return; }
+  ($('proposal') as HTMLDialogElement).close();
+  await load();
+  if (openKey) void openItem(openKey);
+  announce('Proposal draft generated for your approval.');
+});
+
+// ---------- 3.1: Agreements (drawer section, workspace card, Today inbox) ----------
+// The two dialogs are built here so dashboard.html stays untouched. Both are native
+// <dialog> like the rest: focus stays inside, Esc cancels, focus goes back after.
+const agreementDlg = document.createElement('dialog');
+agreementDlg.id = 'agreement-accept';
+agreementDlg.className = 'goal-dialog';
+agreementDlg.setAttribute('aria-labelledby', 'agreement-accept-title');
+agreementDlg.innerHTML = `<form id="agreement-accept-form" class="goal-box" novalidate>
+<h2 id="agreement-accept-title">Record accepted</h2>
+<p class="note" id="agreement-accept-who"></p>
+<p class="note">The client accepted outside the app. This only records it here: no signature is created or forged in the app.</p>
+<label class="field"><span>Date accepted</span><input name="acceptedDate" id="agreement-accept-date" type="date" required /></label>
+<label class="field"><span>How they accepted</span><input name="method" id="agreement-accept-method" type="text" maxlength="80" list="agreement-accept-methods" placeholder="Email, signed copy, in person…" autocomplete="off" required /></label>
+<datalist id="agreement-accept-methods"><option value="Email"></option><option value="Signed copy"></option><option value="In person"></option><option value="Message"></option></datalist>
+<p id="agreement-accept-err" class="form-err" role="alert"></p>
+<div class="goal-actions"><button type="submit" class="btn btn-primary" id="agreement-accept-go">Record accepted</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form>`;
+document.body.append(agreementDlg);
+let acceptAgreementId: number | null = null;
+let acceptOpener: HTMLElement | null = null;
+function openRecordAccepted(id: number, opener: HTMLElement) {
+  const a = agreementsOf(data).find((x) => x.id === id);
+  acceptAgreementId = id;
+  acceptOpener = opener;
+  $('agreement-accept-who').textContent = a ? `${a.client} agreement. Mark it accepted once they have agreed to the terms you sent.` : 'Mark this agreement accepted once the client has agreed to the terms you sent.';
+  $<HTMLInputElement>('agreement-accept-date').value = etToday(Date.now());
+  $<HTMLInputElement>('agreement-accept-method').value = '';
+  $('agreement-accept-err').textContent = '';
+  if (!agreementDlg.open) agreementDlg.showModal();
+  $<HTMLInputElement>('agreement-accept-date').focus();
+}
+agreementDlg.addEventListener('close', () => {
+  const o = acceptOpener;
+  acceptAgreementId = null;
+  acceptOpener = null;
+  // the drawer, workspace or panel may have re-rendered under the dialog
+  const back = o?.isConnected ? o
+    : document.querySelector<HTMLElement>('[data-agreement-accept], [data-agreement-status], [data-agreement-create]')
+    ?? (drawer.open ? $('drawer-title') : $('panel'));
+  back.focus();
+});
+$<HTMLFormElement>('agreement-accept-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (acceptAgreementId === null) return;
+  const err = $('agreement-accept-err');
+  const date = $<HTMLInputElement>('agreement-accept-date').value;
+  const method = $<HTMLInputElement>('agreement-accept-method').value.trim();
+  if (!date) { err.textContent = 'Pick the date they accepted.'; $<HTMLInputElement>('agreement-accept-date').focus(); return; }
+  if (!method) { err.textContent = 'Say how they accepted: email, signed copy, in person…'; $<HTMLInputElement>('agreement-accept-method').focus(); return; }
+  const go = $<HTMLButtonElement>('agreement-accept-go');
+  go.disabled = true;
+  try {
+    const r = await postJson(`/api/dashboard/agreement/${acceptAgreementId}/status`, { status: 'accepted', acceptedDate: date, method });
+    if (!r) return;
+    if (!r.ok) { err.textContent = failText(r, 'Not recorded'); return; }
+    agreementDlg.close();
+    await load();
+    showToast('Agreement accepted. You can create the job now.');
+    announce('Agreement accepted.');
+    focusAgreementNext();
+  } finally { go.disabled = false; }
+});
+
+/** After a reload re-renders, land on the next agreement action (or Create job). */
+function focusAgreementNext() {
+  const scope = jobWs.open ? jobWs : drawer.open ? drawer : document;
+  scope.querySelector<HTMLElement>('[data-agreement-accept], [data-agreement-status], [data-agreement-create], [data-proposal-job]')?.focus();
+}
+/** Reload after an agreement change, then say what happened (load re-renders open views). */
+async function agreementDone(msg: string) {
+  await load();
+  showToast(msg);
+  announce(msg);
+  focusAgreementNext();
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target as HTMLElement;
+  const create = t.closest<HTMLButtonElement>('[data-agreement-create]');
+  const statusBtn = t.closest<HTMLButtonElement>('[data-agreement-status]');
+  const accept = t.closest<HTMLElement>('[data-agreement-accept]');
+  if (accept) { openRecordAccepted(Number(accept.dataset.agreementAccept), accept); return; }
+  if (create) {
+    if (create.disabled) return;
+    create.disabled = true;
+    try {
+      const r = await postJson('/api/dashboard/agreement', { proposalId: Number(create.dataset.agreementCreate) });
+      if (!r) return;
+      if (!r.ok) { showToast(failText(r, 'Agreement not created')); return; }
+      await agreementDone('Agreement draft created. Send it to the client, then mark it sent.');
+    } finally { if (create.isConnected) create.disabled = false; }
+    return;
+  }
+  if (statusBtn) {
+    const [id, status] = statusBtn.dataset.agreementStatus!.split(':');
+    if (status === 'void' && !confirm('Void this agreement? It stays on record as void, and you can create a new one from the proposal.')) return;
+    if (statusBtn.disabled) return;
+    statusBtn.disabled = true;
+    try {
+      const r = await postJson(`/api/dashboard/agreement/${id}/status`, { status });
+      if (!r) return;
+      if (!r.ok) { showToast(failText(r, 'Not saved')); return; }
+      await agreementDone(status === 'sent' ? 'Agreement marked sent. Record the acceptance when the client agrees.' : 'Agreement voided.');
+    } finally { if (statusBtn.isConnected) statusBtn.disabled = false; }
+  }
+});
+
+// Job create with no accepted agreement: the office answers 409 agreementRequired and
+// only Marco's explicit override here retries it. The override is logged by the office.
+const overrideDlg = document.createElement('dialog');
+overrideDlg.id = 'agreement-override';
+overrideDlg.className = 'goal-dialog';
+overrideDlg.setAttribute('role', 'alertdialog');
+overrideDlg.setAttribute('aria-labelledby', 'agreement-override-title');
+overrideDlg.setAttribute('aria-describedby', 'agreement-override-body');
+overrideDlg.innerHTML = `<div class="goal-box">
+<h2 id="agreement-override-title">Agreement not accepted. Create job anyway?</h2>
+<p class="note" id="agreement-override-body">No accepted agreement is on record for this work. Creating the job without one logs this override under your name, so it stays on the record.</p>
+<div class="goal-actions"><button type="button" class="btn btn-primary" id="agreement-override-go">Create job anyway</button><button type="button" class="btn" data-close id="agreement-override-cancel">Cancel</button></div>
+</div>`;
+document.body.append(overrideDlg);
+let overrideResolve: ((yes: boolean) => void) | null = null;
+let overrideOpener: HTMLElement | null = null;
+function confirmAgreementOverride(): Promise<boolean> {
+  overrideOpener = document.activeElement as HTMLElement | null;
+  return new Promise((resolve) => {
+    overrideResolve = resolve;
+    if (!overrideDlg.open) overrideDlg.showModal();
+    $('agreement-override-cancel').focus();
+  });
+}
+$('agreement-override-go').addEventListener('click', () => { const r = overrideResolve; overrideResolve = null; overrideDlg.close(); r?.(true); });
+overrideDlg.addEventListener('close', () => {
+  const r = overrideResolve;
+  overrideResolve = null;
+  if (overrideOpener?.isConnected) overrideOpener.focus();
+  overrideOpener = null;
+  r?.(false);
+});
+
+// ---------- 3.1: Jobs (Work section, workspace, Today approval inbox) ----------
+const jobWs = $<HTMLDialogElement>('job-workspace');
+let openJobId: number | null = null;
+let jobOpener: HTMLElement | null = null;
+
+function renderWorkspaceBody() {
+  const full = jobsOf(data).find((j) => j.job.id === openJobId);
+  const body = $('job-workspace-body');
+  const scroll = body.querySelector<HTMLElement>('.job-ws-scroll')?.scrollTop ?? 0;
+  body.innerHTML = full ? jobWorkspaceHtml(full)
+    : '<div class="drawer-head"><div class="drawer-titles"><p class="drawer-kind">Job workspace</p><h2 id="job-ws-title" tabindex="-1">Job not found</h2></div><span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div><div class="drawer-scroll"><p class="note">This job is not in the latest data. Close this and refresh.</p></div>';
+  for (const el of body.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
+  const sc = body.querySelector<HTMLElement>('.job-ws-scroll');
+  if (sc) sc.scrollTop = scroll;
+}
+function openJob(id: number, focusHandoff = false) {
+  if (!jobsOf(data).some((j) => j.job.id === id)) { showToast('That job is not loaded yet. Refresh and try again.'); return; }
+  if (drawer.open) closeDrawer(false);
+  const newDlg = $<HTMLDialogElement>('job-new');
+  if (newDlg.open) newDlg.close();
+  openJobId = id;
+  jobOpener = document.activeElement as HTMLElement | null;
+  renderWorkspaceBody();
+  if (!jobWs.open) jobWs.showModal();
+  const sc = jobWs.querySelector<HTMLElement>('.job-ws-scroll');
+  if (sc) sc.scrollTop = 0;
+  if (focusHandoff) {
+    jobWs.querySelector<HTMLElement>('#job-handoff')?.scrollIntoView({ block: 'start' });
+    jobWs.querySelector<HTMLTextAreaElement>('[data-job-form="handoff"] textarea[name="summary"]')?.focus();
+  } else $('job-ws-title')?.focus();
+}
+jobWs.addEventListener('close', () => {
+  openJobId = null;
+  const back = jobOpener?.isConnected ? jobOpener : document.querySelector<HTMLElement>('#panel [data-job-new]') ?? $('panel');
+  jobOpener = null;
+  back.focus();
+});
+
+/** Reload, then say what happened. load() re-renders the open workspace in place. */
+async function jobDone(msg: string) {
+  await load();
+  showToast(msg);
+  announce(msg);
+}
+async function jobMutate(url: string, body: unknown, msg: string, fail = 'Not saved'): Promise<boolean> {
+  const r = await postJson(url, body);
+  if (!r) return false;
+  if (!r.ok) { showToast(failText(r, fail)); return false; }
+  await jobDone(msg);
+  return true;
+}
+
+async function createJob(payload: Record<string, unknown>, errEl: HTMLElement | null): Promise<boolean> {
+  const r = await postJson('/api/dashboard/job', payload);
+  if (!r) return false;
+  if (!r.ok) {
+    // No accepted agreement: ask Marco outright, and only his yes retries with the
+    // override the office logs. Anything else leaves the job uncreated.
+    if (r.status === 409 && (r.body as { agreementRequired?: boolean }).agreementRequired === true && payload.agreementOverride !== true) {
+      if (await confirmAgreementOverride()) return createJob({ ...payload, agreementOverride: true }, errEl);
+      const msg = 'Job not created. The agreement is not accepted yet.';
+      if (errEl) errEl.textContent = msg; else showToast(msg);
+      announce(msg);
+      return false;
+    }
+    const msg = failText(r, 'Job not created');
+    if (errEl) errEl.textContent = msg; else showToast(msg);
+    return false;
+  }
+  const b = r.body as { job?: { job?: { id?: number }; id?: number } };
+  await load();
+  const jobs = jobsOf(data);
+  const made = jobs.find((j) => j.job.id === (b.job?.job?.id ?? b.job?.id))
+    ?? (payload.proposalId ? jobs.find((j) => j.job.proposalId === payload.proposalId) : undefined)
+    ?? [...jobs].filter((j) => j.job.client === payload.client).sort((a, z) => z.job.createdAt - a.job.createdAt)[0];
+  const msg = payload.agreementOverride === true
+    ? `Job created for ${String(payload.client)} with the agreement override logged.`
+    : `Job created for ${String(payload.client)}.`;
+  showToast(msg);
+  announce(msg);
+  if (made) openJob(made.job.id);
+  return true;
+}
+
+// one 3-dot menu at a time; a click anywhere else closes it
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  for (const d of document.querySelectorAll<HTMLDetailsElement>('details.act-menu[open]')) {
+    if (!d.contains(t) || t.closest('.menu-act')) d.open = false;
+  }
+});
+
+document.addEventListener('click', async (e) => {
+  const t = e.target as HTMLElement;
+  const open = t.closest<HTMLElement>('[data-job-open]');
+  if (open) { openJob(Number(open.dataset.jobOpen), open.dataset.jobFocus === 'handoff'); return; }
+  if (t.closest('[data-job-new]')) { openNewJob(); return; }
+  const fromProposal = t.closest<HTMLElement>('[data-proposal-job]');
+  if (fromProposal) {
+    if (fromProposal.getAttribute('aria-disabled') === 'true') return;
+    fromProposal.setAttribute('aria-disabled', 'true');
+    try {
+      await createJob({
+        client: fromProposal.dataset.client, prospectKey: fromProposal.dataset.prospectKey,
+        proposalId: Number(fromProposal.dataset.proposalJob), sprint: fromProposal.dataset.sprint,
+        priceCents: Number(fromProposal.dataset.priceCents), startDate: etToday(Date.now()),
+      }, null);
+    } finally { fromProposal.removeAttribute('aria-disabled'); }
+    return;
+  }
+  const act = t.closest<HTMLElement>('[data-job-act]');
+  if (act) {
+    const [kind, value] = act.dataset.jobAct!.split(':');
+    const id = act.dataset.jobId;
+    if (kind === 'handoff') { openJob(Number(id), true); return; }
+    if (kind === 'status') {
+      if (value === 'Closed' && !confirm('Close this job? It stays on record with its deliverables, invoices and handoffs.')) return;
+      if (value === 'Delivered' && !confirm('Mark this job delivered? A review / follow-up task is added for 7 days out.')) return;
+      await jobMutate(`/api/dashboard/job/${id}/status`, { status: value }, value === 'Closed' ? 'Job closed.' : `Job marked ${value}.`);
+      return;
+    }
+    if (kind === 'invoice') {
+      await jobMutate(`/api/dashboard/job/${id}/invoice`, { kind: value }, `${value === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Approve it from Today or Invoicing.`, 'Invoice not created');
+      return;
+    }
+  }
+  const deliv = t.closest<HTMLElement>('[data-deliv-act]');
+  if (deliv) {
+    const status = deliv.dataset.delivAct!;
+    await jobMutate(`/api/dashboard/job/${deliv.dataset.jobId}/deliverable/${deliv.dataset.delivId}/status`, { status },
+      status === 'Approved' ? 'Deliverable approved.' : status === 'Delivered' ? 'Deliverable marked delivered.' : 'Changes requested. It is back to Draft.');
+    return;
+  }
+  const handoff = t.closest<HTMLElement>('[data-handoff-act]');
+  if (handoff) {
+    const status = handoff.dataset.handoffAct!;
+    await jobMutate(`/api/dashboard/handoff/${handoff.dataset.handoffId}/status`, { status },
+      status === 'Approved' ? 'Handoff approved.' : 'Handoff marked sent.');
+    return;
+  }
+  const changes = t.closest<HTMLElement>('[data-request-changes]');
+  if (changes) {
+    // A Draft deliverable has no back-to-Draft transition, so the request lands as a
+    // revision task for the agent; the Draft stays unapproved until a new version arrives.
+    const [jobId, delivId] = changes.dataset.requestChanges!.split(':');
+    const full = jobsOf(data).find((j) => j.job.id === Number(jobId));
+    const d = full?.deliverables.find((x) => x.id === Number(delivId));
+    const title = `Revise deliverable: ${d ? `${d.type} - ${d.title} v${d.version}` : 'Draft deliverable'}`.slice(0, 160);
+    await jobMutate(`/api/dashboard/job/${jobId}/task`,
+      { title, owner: 'Agent', note: 'Marco requested changes. Add a new version of this deliverable; the current Draft stays unapproved.' },
+      'Changes requested. A revision task is on the checklist for the agent.', 'Request not saved');
+    return;
+  }
+  const approve = t.closest<HTMLElement>('[data-approve]');
+  if (approve) {
+    const [kind, a, b] = approve.dataset.approve!.split(':');
+    if (kind === 'proposal') await jobMutate(`/api/dashboard/proposal/${a}/status`, { status: 'approved' }, 'Proposal approved. Create the job from the prospect drawer.');
+    else if (kind === 'deliverable') await jobMutate(`/api/dashboard/job/${a}/deliverable/${b}/status`, { status: 'Approved' }, 'Deliverable approved.');
+    else if (kind === 'invoice') await jobMutate(`/api/invoicing/${a}/status`, { status: 'sent' }, 'Invoice marked sent.');
+    else if (kind === 'handoff') await jobMutate(`/api/dashboard/handoff/${a}/status`, { status: 'Approved' }, 'Handoff approved.');
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const t = e.target as HTMLElement;
+  const phaseSel = t.closest<HTMLSelectElement>('[data-job-phase-select]');
+  if (phaseSel) {
+    await jobMutate(`/api/dashboard/job/${phaseSel.dataset.jobId}/phase`, { phase: phaseSel.value }, `Phase set to ${phaseSel.value}.`);
+    jobWs.querySelector<HTMLElement>('[data-job-phase-select]')?.focus();
+    return;
+  }
+  const done = t.closest<HTMLInputElement>('[data-job-task-done]');
+  if (done) {
+    const [jobId, taskId] = done.dataset.jobTaskDone!.split(':');
+    await jobMutate(`/api/dashboard/job/${jobId}/task/${taskId}`, { status: done.checked ? 'done' : 'todo' }, done.checked ? 'Task done.' : 'Task back to To do.');
+    jobWs.querySelector<HTMLElement>(`[data-job-task-done="${jobId}:${taskId}"]`)?.focus();
+    return;
+  }
+  const taskSel = t.closest<HTMLSelectElement>('[data-job-task-status]');
+  if (taskSel) {
+    const [jobId, taskId] = taskSel.dataset.jobTaskStatus!.split(':');
+    await jobMutate(`/api/dashboard/job/${jobId}/task/${taskId}`, { status: taskSel.value }, 'Task updated.');
+    jobWs.querySelector<HTMLElement>(`[data-job-task-status="${jobId}:${taskId}"]`)?.focus();
+  }
+});
+
+jobWs.addEventListener('submit', async (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('[data-job-form]');
+  if (!form || form.dataset.busy) return;
+  e.preventDefault();
+  const kind = form.dataset.jobForm!;
+  const jobId = form.dataset.jobId!;
+  const fd = new FormData(form);
+  const err = form.querySelector<HTMLElement>('.job-form-err')!;
+  const go = form.querySelector<HTMLButtonElement>('button[type=submit]');
+  const val = (n: string) => String(fd.get(n) ?? '').trim();
+  err.textContent = '';
+  form.dataset.busy = '1';
+  if (go) go.disabled = true;
+  try {
+    if (kind === 'task') {
+      if (!val('title')) { err.textContent = 'Give the task a title.'; return; }
+      const ok = await jobMutate(`/api/dashboard/job/${jobId}/task`,
+        { title: val('title'), owner: val('owner'), ...(val('due') ? { due: val('due') } : {}) }, 'Task added.', 'Task not added');
+      if (ok) jobWs.querySelector<HTMLInputElement>('[data-job-form="task"] input[name="title"]')?.focus();
+    } else if (kind === 'ga4') {
+      const ok = await jobMutate(`/api/dashboard/job/${jobId}/ga4`, {
+        measurementId: val('measurementId') || null, connected: fd.get('connected') === 'on',
+        events: [0, 1, 2].map((i) => ({ name: val(`event${i}`), done: fd.get(`eventDone${i}`) === 'on' })),
+      }, 'GA4 settings saved.', 'GA4 settings not saved');
+      if (ok) jobWs.querySelector<HTMLElement>('#job-ga4-h')?.scrollIntoView({ block: 'start' });
+    } else if (kind === 'deliverable') {
+      if (!val('title')) { err.textContent = 'Give the deliverable a title.'; return; }
+      if (!val('url') && !val('content')) { err.textContent = 'Add a link or paste the text. One of the two is needed.'; return; }
+      const ok = await jobMutate(`/api/dashboard/job/${jobId}/deliverable`, {
+        type: val('type'), title: val('title'),
+        ...(val('url') ? { url: val('url') } : {}),
+        ...(val('content') ? { content: val('content') } : {}),
+        ...(val('version') ? { version: Number(val('version')) } : {}),
+      }, 'Deliverable added as a Draft for approval.', 'Deliverable not added');
+      if (ok) jobWs.querySelector<HTMLInputElement>('[data-job-form="deliverable"] input[name="title"]')?.focus();
+    } else if (kind === 'handoff') {
+      const r = await postJson(`/api/dashboard/job/${jobId}/handoff`,
+        { override: fd.get('override') === 'on', summary: val('summary'), nextSteps: val('nextSteps') });
+      if (!r) return;
+      if (r.status === 409) {
+        const missing = (r.body as { missing?: string[] }).missing ?? [];
+        err.textContent = missing.length
+          ? `Not generated. Missing deliverables: ${missing.join(', ')}. Add them above, or tick the override and generate on purpose.`
+          : 'Not generated. Deliverables are missing. Add them above, or tick the override.';
+        const sect = form.closest('.job-sect');
+        let warn = sect?.querySelector<HTMLElement>('[data-handoff-missing]');
+        if (!warn && sect && missing.length) {
+          warn = document.createElement('p');
+          warn.className = 'job-blocked';
+          warn.dataset.handoffMissing = '';
+          form.before(warn);
+        }
+        if (warn && missing.length) warn.textContent = `Missing deliverables: ${missing.join(', ')}.`;
+        form.querySelector<HTMLInputElement>('input[name="override"]')?.focus();
+        return;
+      }
+      if (!r.ok) { err.textContent = failText(r, 'Handoff not generated'); return; }
+      await jobDone('Handoff generated as a Draft. Approve it here or from Today.');
+      jobWs.querySelector<HTMLElement>('#job-handoff')?.scrollIntoView({ block: 'start' });
+    }
+  } finally {
+    delete form.dataset.busy;
+    if (go?.isConnected) go.disabled = false;
+  }
+});
+
+// manual New job dialog
+// Marketing Strategy is the $2,000 add-on sprint (14-21 days, 50/50). The label, the
+// deliverables block and the proposal-dialog note are set here so dashboard.html and
+// the v5.1 proposal sprint options stay exactly as they are.
+function setupMarketingUi() {
+  const option = document.querySelector<HTMLOptionElement>('#job-new-sprint option[value="marketing"]');
+  if (option) option.textContent = MARKETING_OPTION_LABEL;
+  if (!$('job-new-marketing')) {
+    const block = document.createElement('div');
+    block.id = 'job-new-marketing';
+    block.className = 'marketing-addon';
+    block.hidden = true;
+    block.innerHTML = `<p class="note"><strong>Add-on sprint.</strong> Deliverables:</p><ul>${marketingDeliverables().map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
+    $('job-new-price-row').after(block);
+  }
+  if (!$('proposal-marketing-note')) {
+    const note = document.createElement('p');
+    note.id = 'proposal-marketing-note';
+    note.className = 'note';
+    note.textContent = MARKETING_ADDON_NOTE;
+    $('proposal-price').after(note);
+  }
+}
+setupMarketingUi();
+function jobNewPrice() {
+  const form = $<HTMLFormElement>('job-new-form');
+  const sprint = (form.elements.namedItem('sprint') as HTMLSelectElement).value;
+  const founding = (form.elements.namedItem('founding') as HTMLInputElement).checked;
+  ($('job-new-founding-row') as HTMLElement).hidden = sprint !== 'discovery';
+  ($('job-new-price-row') as HTMLElement).hidden = sprint !== 'marketing';
+  const addon = document.getElementById('job-new-marketing');
+  if (addon) addon.hidden = sprint !== 'marketing';
+  const priceInput = form.elements.namedItem('price') as HTMLInputElement;
+  const custom = Math.round(Number(priceInput.value) * 100);
+  // Blank means the standard $2,000 add-on price; Marco can still type his own.
+  const cents = sprint === 'marketing' ? (priceInput.value.trim() && Number.isFinite(custom) ? custom : MARKETING_PRICE_CENTS)
+    : sprint === 'discovery' ? (founding ? 50000 : 75000) : sprint === 'design' ? 250000 : 150000;
+  $('job-new-price').textContent = sprint === 'marketing'
+    ? `Total $${(cents / 100).toLocaleString()}, 14-21 days, 50% upfront and 50% on delivery via Stripe Invoicing.`
+    : `Total $${(cents / 100).toLocaleString()}, 50% upfront and 50% on delivery via Stripe Invoicing.`;
+  return cents;
+}
+function openNewJob() {
+  const form = $<HTMLFormElement>('job-new-form');
+  form.reset();
+  (form.elements.namedItem('startDate') as HTMLInputElement).value = etToday(Date.now());
+  $('job-new-err').textContent = '';
+  jobNewPrice();
+  $<HTMLDialogElement>('job-new').showModal();
+  (form.elements.namedItem('client') as HTMLInputElement).focus();
+}
+$('job-new-sprint').addEventListener('change', () => {
+  const form = $<HTMLFormElement>('job-new-form');
+  const sprint = (form.elements.namedItem('sprint') as HTMLSelectElement).value;
+  const priceInput = form.elements.namedItem('price') as HTMLInputElement;
+  if (sprint === 'marketing' && !priceInput.value.trim()) priceInput.value = String(MARKETING_PRICE_CENTS / 100);
+  jobNewPrice();
+});
+$('job-new-founding').addEventListener('change', jobNewPrice);
+$('job-new-price-input').addEventListener('input', jobNewPrice);
+$('job-new-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target as HTMLFormElement;
+  const fd = new FormData(form);
+  const client = String(fd.get('client') ?? '').trim();
+  const err = $('job-new-err');
+  if (!client) { err.textContent = 'Name the client.'; return; }
+  if (!fd.get('startDate')) { err.textContent = 'Pick a start date.'; return; }
+  if (jobNewPrice() <= 0) { err.textContent = 'Set a price above $0, or clear the field for the standard $2,000.'; return; }
+  const go = $<HTMLButtonElement>('job-new-go');
+  go.disabled = true;
+  try {
+    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate') }, err);
+  } finally { go.disabled = false; }
+});
+
+// ---------- Marco's note ----------
+let noteKey = '';
+function openNote(key: string) {
+  noteKey = key;
+  ($('note-text') as HTMLTextAreaElement).value = data?.notes?.[noteKey]?.text ?? '';
+  $('note-err').textContent = '';
+  ($('note-del') as HTMLButtonElement).hidden = !data?.notes?.[noteKey];
+  ($('note') as HTMLDialogElement).showModal();
+  ($('note-text') as HTMLTextAreaElement).focus();
+}
+document.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-note-edit]');
+  if (b) openNote(b.dataset.noteEdit!);
+});
+async function saveNote(text: string | null) {
+  const r = await fetch('/api/dashboard/note', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: noteKey, text }) });
+  if (r.status === 401) { reauth(r); return; }
+  const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; note?: { key: string; text: string; updatedAt: number } | null };
+  if (!r.ok || !j.ok) { $('note-err').textContent = j.error ?? 'Not saved. Try again.'; return; }
+  if (data) { data.notes ??= {}; if (j.note) data.notes[noteKey] = j.note; else delete data.notes[noteKey]; }
+  ($('note') as HTMLDialogElement).close();
+  if (openKey === noteKey) void openItem(noteKey);
+  announce(text ? 'Note saved.' : 'Note deleted.');
+}
+$('note-form').addEventListener('submit', (e) => { e.preventDefault(); void saveNote(($('note-text') as HTMLTextAreaElement).value); });
+$('note-del').addEventListener('click', () => void saveNote(null));
 
 // ---------- search and commands (Ctrl K / Cmd K) ----------
 const pal = $<HTMLDialogElement>('palette');
@@ -336,10 +933,12 @@ function fileStatus(key: string): string | null {
 }
 /** 2.2: the drawer's brief check, conflict compare and Move to / Edit / Delete. */
 function drawerCard(key: string): string {
+  // 3.0.2: a message drawer gets a visible Delete, same confirm as cards.
+  if (key.startsWith('comm:')) return `<div class="card-acts"><div class="row-btns act-row drawer-primary"><button type="button" class="btn btn-sm btn-primary" data-log="${esc(key)}" aria-haspopup="dialog">Log</button></div></div>`;
   const f = eff() ? rowOf(eff()!, key) : null;
   if (!f) return '';
   const chk = f.kind === 'prospect' ? checkFact(f.row as never) : null;
-  return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}`;
+  return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}${f.kind === 'prospect' ? proposalHtml(key) : ''}`;
 }
 function drawerLogHtml(key: string, name: string): string {
   const onBoard = key.startsWith('prospect:') || key.startsWith('project:');
@@ -490,7 +1089,37 @@ document.addEventListener('click', (e) => {
   if (tap) { e.preventDefault(); tap.disabled = true; void postTap(tap.dataset.key!, tap.dataset.tap as TapKind).finally(() => { if (tap.isConnected) tap.disabled = false; }); return; }
   const undo = t.closest<HTMLButtonElement>('[data-undo]');
   if (undo) { e.preventDefault(); void undoTap(Number(undo.dataset.undo)); return; }
+  const tapDel = t.closest<HTMLButtonElement>('[data-tap-del]');
+  if (tapDel) { e.preventDefault(); openTapDelete(Number(tapDel.dataset.tapDel), tapDel.dataset.tapLabel ?? 'this entry'); return; }
   if (t.closest('[data-frule-edit]')) openFrule();
+});
+
+// 3.0.2: permanent delete of one log entry, behind its own confirm. Undo stays.
+const tdelDlg = $<HTMLDialogElement>('tdel');
+let tdelId = 0, tdelLabel = '';
+function openTapDelete(id: number, label: string) {
+  tdelId = id; tdelLabel = label;
+  $('tdel-title').textContent = `Delete log entry: ${label}?`;
+  $('tdel-err').textContent = '';
+  tdelDlg.showModal();
+  $('tdel-cancel').focus();
+}
+$('tdel-go').addEventListener('click', async () => {
+  const go = $<HTMLButtonElement>('tdel-go');
+  if (go.disabled || !tdelId) return;
+  go.disabled = true;
+  $('tdel-err').textContent = 'Deleting…';
+  const r = await postJson(`/api/dashboard/tap/${tdelId}/delete`, {});
+  go.disabled = false;
+  if (!r) return;
+  if (!r.ok) { $('tdel-err').textContent = failText(r, 'Not deleted'); return; }
+  if (data) data.taps = (data.taps ?? []).filter((t) => t.id !== tdelId);
+  const label = tdelLabel;
+  tdelId = 0;
+  tdelDlg.close();
+  refreshOpenViews();
+  showToast(`Log entry deleted: ${label}.`);
+  announce(`Log entry deleted: ${label}.`);
 });
 
 // the follow-up rule (like the goal)
@@ -604,7 +1233,7 @@ function reauth(r: Response) {
   });
 }
 /** Typing in a field? Then a background refresh waits, so nothing re-renders under the cursor. */
-const editing = () => { const a = document.activeElement; return !!a && panel.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName); };
+const editing = () => { const a = document.activeElement; return !!a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName); };
 async function load(background = false) {
   if (background && (editing() || document.querySelector('dialog[open]'))) return;
   $('refresh').setAttribute('aria-busy', 'true');
@@ -616,12 +1245,14 @@ async function load(background = false) {
     if (data?.receivedAt !== next.receivedAt) bodyCache.clear();
     data = next;
     loadError = '';
+    lastChecked = Date.now();
   } catch {
     loadError = data ? COPY.refreshFailed : COPY.unreachable;
   } finally {
     $('refresh').removeAttribute('aria-busy');
   }
   render();
+  if (openJobId !== null && jobWs.open) renderWorkspaceBody();
   // a deep link (#comm:...) waits for the data so it opens over the right tab
   const { item } = parseHash();
   if (item && !openKey) route(false);
@@ -639,3 +1270,4 @@ render();
 void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });
+addEventListener('focus', () => { if (document.visibilityState === 'visible') void load(true); });

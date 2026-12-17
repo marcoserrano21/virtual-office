@@ -6,6 +6,8 @@
 import { BOARDS, columnOf, fileFields, nameOf, rowOf, statusOf, type CardOp, type Fields } from '../board';
 import type { DashboardResponse, DashboardSnapshot } from '../dashboard-model';
 import { esc } from './view';
+import { COPY } from './copy';
+import { etToday, normalizeName } from '../manual-prospect';
 
 export interface Saved { ok: boolean; status: number; body: Record<string, unknown> & { error?: string } }
 export interface BoardCtx {
@@ -79,23 +81,39 @@ export function initBoard(ctx: BoardCtx) {
   let menuKey = '', menuBack = false;
   function openMenu(key: string, only: readonly string[] | null = null) {
     const f = find(key);
-    if (!f) return;
+    const comm = key.startsWith('comm:') ? ctx.shown()?.communications.find((c) => `comm:${c.id}` === key) : null;
+    if (!f && !comm) return;
     menuKey = key;
     menuBack = true;
-    const here = columnOf(f.kind, statusOf(f.row));
-    $('cmenu-title').textContent = nameOf(f.row);
-    $('cmenu-kind').textContent = only ? 'Which one?' : 'Move to';
-    const opts = BOARDS[f.kind].flatMap((c) => c.drop.map((s) => ({ c, s }))).filter((o) => !only || only.includes(o.s));
-    $('cmenu-list').innerHTML = opts.map(({ c, s }) => {
-      const cur = statusOf(f.row) === s || (c === here && c.drop.length === 1);
-      return `<li><button type="button" class="btn move-opt" data-move-to="${esc(s)}"${cur ? ' aria-current="true"' : ''}>${esc(c.drop.length > 1 ? `${c.label}: ${s}` : c.label)}${cur ? ' <span class="note">(here)</span>' : ''}</button></li>`;
-    }).join('');
-    $('cmenu-more').hidden = !!only;
+    const name = comm ? `${comm.who ?? 'Unknown'}: ${comm.title}` : nameOf(f!.row);
+    $('cmenu-title').textContent = name;
+    $('cmenu-kind').textContent = only ? 'Move to' : 'Actions';
+    const act = (id: string, label: string, cls = '') => `<li><button type="button" class="btn action-opt ${cls}" data-cm="${id}">${label}</button></li>`;
+    // Marco, Dec 17: card tap opens the drawer, so no Open here; notes edit inside the drawer.
+    // The 3-dot menu is actions only: Log, Move, Edit, Generate Proposal (prospects), Delete last.
+    $('cmenu-actions').innerHTML = only ? '' : [
+      act('log', 'Log'),
+      ...(f ? [act('move', 'Move to…'), act('edit', 'Edit')] : []),
+      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal')] : []),
+      act('delete', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete', 'del-btn'),
+    ].join('');
+    ($('cmenu-actions') as HTMLElement).hidden = !!only;
+    const moveBox = $('cmenu-move') as HTMLElement;
+    if (f) {
+      const here = columnOf(f.kind, statusOf(f.row));
+      const opts = BOARDS[f.kind].flatMap((c) => c.drop.map((st) => ({ c, s: st }))).filter((o) => !only || only.includes(o.s));
+      $('cmenu-list').innerHTML = opts.map(({ c, s: st }) => {
+        const cur = statusOf(f.row) === st || (c === here && c.drop.length === 1);
+        return `<li><button type="button" class="btn move-opt" data-move-to="${esc(st)}"${cur ? ' aria-current="true"' : ''}>${esc(c.drop.length > 1 ? `${c.label}: ${st}` : c.label)}${cur ? ' <span class="note">(here)</span>' : ''}</button></li>`;
+      }).join('');
+    }
+    moveBox.hidden = !only;
     menu.showModal();
-    (menu.querySelector<HTMLElement>('.move-opt:not([aria-current])') ?? menu.querySelector<HTMLElement>('.move-opt'))?.focus();
+    (menu.querySelector<HTMLElement>('.action-opt, .move-opt:not([aria-current]), .move-opt'))?.focus();
   }
+  document.addEventListener('open-action-menu', (e) => openMenu((e as CustomEvent<string>).detail));
   menu.addEventListener('keydown', (e) => {
-    const btns = [...menu.querySelectorAll<HTMLElement>('.move-opt, #cmenu-more:not([hidden]) .btn')];
+    const btns = [...menu.querySelectorAll<HTMLElement>('#cmenu-actions .btn, #cmenu-move:not([hidden]) .move-opt')];
     const i = btns.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); btns[(i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length].focus(); }
@@ -109,11 +127,14 @@ export function initBoard(ctx: BoardCtx) {
     menuBack = false;
     menu.close();
     if (mv) moveTo(key, mv.dataset.moveTo!);
+    else if (cm === 'move') { menuBack = false; openMenu(key, BOARDS[find(key)!.kind].flatMap((c) => c.drop)); }
+    else if (cm === 'log') document.dispatchEvent(new CustomEvent('item-log', { detail: key }));
+    else if (cm === 'proposal') document.dispatchEvent(new CustomEvent('generate-proposal', { detail: key }));
     else if (cm === 'edit') openEdit(key);
     else openDelete(key);
   });
   menu.addEventListener('close', () => { if (menuBack) (drawerBtn() ?? focusCard(menuKey)); });
-  const drawerBtn = () => { const b = document.querySelector<HTMLElement>('#drawer[open] [data-card-move]'); b?.focus(); return b; };
+  const drawerBtn = () => { const b = document.querySelector<HTMLElement>('#drawer[open] #drawer-menu'); b?.focus(); return b; };
 
   // ---------- edit ----------
   const edit = $<HTMLDialogElement>('cedit');
@@ -153,15 +174,17 @@ export function initBoard(ctx: BoardCtx) {
   let delKey = '', delName = '', delId = '';
   function openDelete(key: string) {
     const f = find(key);
-    if (!f) return;
+    // 3.0.2: messages delete through the same confirm; the name shown is the drawer title.
+    const comm = key.startsWith('comm:') ? ctx.shown()?.communications.find((c) => `comm:${c.id}` === key) : null;
+    if (!f && !comm) return;
     ctx.closeDrawer();
-    delKey = key; delName = nameOf(f.row); delId = newClientId();
+    delKey = key; delName = comm ? `${comm.who ?? 'Unknown'}: ${comm.title}` : nameOf(f!.row); delId = newClientId();
     $('cdel-title').textContent = `Delete ${delName}?`;
     $('cdel-err').textContent = '';
     del.showModal();
     $('cdel-cancel').focus();
   }
-  del.addEventListener('close', () => { if (find(delKey)) focusCard(delKey); });
+  del.addEventListener('close', () => { if (delKey && find(delKey)) focusCard(delKey); });
   $('cdel-go').addEventListener('click', async () => {
     const go = $<HTMLButtonElement>('cdel-go');
     if (go.disabled) return;
@@ -180,14 +203,65 @@ export function initBoard(ctx: BoardCtx) {
     $('panel').focus();
   });
 
+
+  // ---------- 3.0.2: Marco adds a prospect himself ----------
+  const padd = $<HTMLDialogElement>('padd');
+  const paddForm = $<HTMLFormElement>('padd-form');
+  let paddId = '', paddDupeOk = false;
+  function openAddProspect() {
+    paddForm.reset();
+    paddId = newClientId(); paddDupeOk = false;
+    const found = paddForm.elements.namedItem('found') as HTMLInputElement;
+    found.value = etToday(Date.now()); found.max = etToday(Date.now() + 86400000);
+    $('padd-err').textContent = '';
+    ($('padd-go') as HTMLButtonElement).textContent = COPY.addProspect;
+    padd.showModal();
+    (paddForm.elements.namedItem('name') as HTMLInputElement).focus();
+  }
+  paddForm.addEventListener('input', () => { paddDupeOk = false; ($('padd-go') as HTMLButtonElement).textContent = COPY.addProspect; });
+  paddForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const go = $('padd-go') as HTMLButtonElement;
+    if (go.disabled) return;
+    const fd = new FormData(paddForm);
+    const name = String(fd.get('name') ?? '').trim();
+    const err = $('padd-err');
+    const nameEl = paddForm.elements.namedItem('name') as HTMLInputElement;
+    if (!name) { err.textContent = 'Name is required.'; nameEl.setAttribute('aria-invalid', 'true'); nameEl.focus(); return; }
+    nameEl.removeAttribute('aria-invalid');
+    // warn before the round trip when the name already exists; second submit confirms
+    const dupe = (ctx.shown()?.prospects ?? []).find((x) => normalizeName(x.name) === normalizeName(name));
+    if (dupe && !paddDupeOk) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(dupe.name); go.textContent = 'Add anyway'; go.focus(); return; }
+    go.disabled = true; err.textContent = 'Saving…';
+    const r = await ctx.post('/api/dashboard/prospect', {
+      name, area: String(fd.get('area') ?? '').trim() || null, status: String(fd.get('status') ?? 'New'),
+      confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
+      found: String(fd.get('found') ?? '') || null, clientId: paddId, allowDuplicate: paddDupeOk,
+    });
+    go.disabled = false;
+    if (!r) return;
+    if (!r.ok) {
+      if (r.body.duplicateName) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(String(r.body.duplicateName)); go.textContent = 'Add anyway'; }
+      else err.textContent = failText(r, 'Not added');
+      return;
+    }
+    const prospect = r.body.prospect as { id: string; name: string };
+    padd.close();
+    await ctx.reload();
+    ctx.toast(`${prospect.name} added to prospects.`);
+    ctx.announce(`${prospect.name} added to prospects.`);
+    location.hash = `prospect:${prospect.id}`;
+  });
+
   // ---------- clicks: menus, drawer actions, conflicts, board switches ----------
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (Date.now() < noClickUntil && t.closest('.kcard')) { e.preventDefault(); e.stopPropagation(); return; }
+    if (t.closest('[data-add-prospect]')) { e.preventDefault(); openAddProspect(); return; }
     const m = t.closest<HTMLElement>('[data-card-menu]');
     if (m) { e.preventDefault(); openMenu(m.dataset.cardMenu!); return; }
     const mv = t.closest<HTMLElement>('[data-card-move]'), ed = t.closest<HTMLElement>('[data-card-edit]'), dl = t.closest<HTMLElement>('[data-card-del]');
-    if (mv) { openMenu(mv.dataset.cardMove!); return; }
+    if (mv) { const f = find(mv.dataset.cardMove!); if (f) openMenu(mv.dataset.cardMove!, BOARDS[f.kind].flatMap((c) => c.drop)); return; }
     if (ed) { openEdit(ed.dataset.cardEdit!); return; }
     if (dl) { openDelete(dl.dataset.cardDel!); return; }
     const rs = t.closest<HTMLElement>('[data-resolve]');

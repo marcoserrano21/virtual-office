@@ -19,9 +19,9 @@ const DASH_MARKERS = ['/api/dashboard', 'data-goal-edit', 'data-card-menu'];
 const THREE_MARKERS = ['WebGLRenderer', 'THREE.', 'WEBGL_'];
 // gzip budgets (kB) for the JS + CSS of each first load, three.js aside. 2.0.0 measured 78.8 office, 22.8 dashboard; 2.1.0 29.4 dashboard (one-tap logging).
 // 2.2: lazy chunks are counted (backtick fix), and a chunk no page reaches fails the check.
-const BUDGET = { office: 95, dashboard: 40 };
+const BUDGET = { office: 95, dashboard: 54, invoicing: 25 }; // 3.1: job workspace/vault/inbox/handoff added ~8.5 kB gzip, budget raised honestly Dec 17 (+1 phase/GA4/expectations, +3 agreement chain Dec 17), still no three.js
 // 2.3 (Marco, Dec 7): dashboard.html gets its own gzip cap in bytes, separate from the 40 kB JS + CSS budget.
-const HTML_CAP = { 'dashboard.html': 5500 };
+const HTML_CAP = { 'dashboard.html': 6500 }; // 3.1: job dialogs added, cap raised honestly Dec 17
 
 function graph(html) {
   const page = readFileSync(join(dist, html), 'utf8');
@@ -49,6 +49,7 @@ let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
 const office = graph('index.html');
 const dash = graph('dashboard.html');
+const inv = existsSync(join(dist,'invoicing.html')) ? graph('invoicing.html') : [];
 const officeDash = has(office, DASH_MARKERS).concat(office.filter((f) => /\/dashboard-/.test(f)));
 check(!officeDash.length, `the office load has no dashboard code (${office.length} files)${officeDash.length ? `: ${officeDash.join(', ')}` : ''}`);
 const dashThree = has(dash.filter((f) => f.endsWith('.js')), THREE_MARKERS).concat(dash.filter((f) => /\/three-/.test(f)));
@@ -59,9 +60,11 @@ const threeFiles = office.filter((f) => /\/three-/.test(f));
 const o = size(office.filter((f) => !threeFiles.includes(f))), d = size(dash), th = size(threeFiles);
 // 2.2: every JS chunk the build wrote must be reachable from a page, so nothing hides from the count.
 const all = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.js')).map((f) => `assets/${f}`);
-const missed = all.filter((f) => !office.includes(f) && !dash.includes(f));
+const missed = all.filter((f) => !office.includes(f) && !dash.includes(f) && !inv.includes(f));
 check(!missed.length, `self-check: every built JS chunk is counted by a page (${all.length} chunks)${missed.length ? `; not reached: ${missed.join(', ')}` : ''}`);
 check(o <= BUDGET.office, `office first load ${o.toFixed(2)} kB gzip plus three.js ${th.toFixed(2)} kB; office code budget ${BUDGET.office} kB`);
+check(size(inv) <= BUDGET.invoicing, `invoicing load ${size(inv).toFixed(2)} kB gzip, budget ${BUDGET.invoicing} kB`);
+check(!has(inv.filter((f)=>f.endsWith('.js')), THREE_MARKERS).length, 'the invoicing load has no three.js');
 check(d <= BUDGET.dashboard, `dashboard load ${d.toFixed(2)} kB gzip, budget ${BUDGET.dashboard} kB (margin ${(BUDGET.dashboard - d).toFixed(2)} kB)`);
 for (const [f, cap] of Object.entries(HTML_CAP)) {
   const b = gzipSync(readFileSync(join(dist, f))).length;

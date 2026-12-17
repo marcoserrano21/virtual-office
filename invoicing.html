@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f7f6f3" />
+  <title>Invoicing · Serrano Signal</title>
+  <link rel="preload" href="/fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/satoshi-700.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+  <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to invoicing</a>
+  <header class="top">
+    <div class="site-head">
+      <!--SITE_HEAD:invoicing-->
+      <div class="hd-actions">
+        <details class="menu" id="menu">
+          <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
+          <div class="menu-pop">
+            <button id="refresh" type="button" class="menu-act">Refresh now</button>
+            <a id="export-csv" class="menu-act" href="/api/invoicing/export.csv" download>Export CSV</a>
+            <button type="button" class="menu-act" id="print-list">Print list</button>
+            <p class="label" id="theme-l">Theme</p>
+            <div class="seg" role="group" aria-labelledby="theme-l">
+              <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div>
+            <p class="label">Account</p>
+            <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
+            <form method="post" action="/logout"><button type="submit" class="menu-act">Sign out on this device</button></form>
+            <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
+            <p class="menu-note">Unlocks last 8 hours. Log out everywhere signs out every phone and computer at once.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="main" tabindex="-1">
+    <div class="page-head">
+      <div>
+        <h1>Invoicing</h1>
+        <p class="note">What clients owe, what landed, and what is ready to bill. Times and dates are Eastern (ET).</p>
+        <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
+      </div>
+      <div class="page-acts">
+<button type="button" class="btn btn-primary" id="new-invoice">New invoice</button>
+      </div>
+    </div>
+    <p id="announce" class="sr-only" aria-live="polite"></p>
+    <div id="panel" class="stack"></div>
+  </main>
+  <footer class="wrap"><p class="foot">Invoices live in the office, not in git. Every change is logged with its time. Voiding keeps the number; nothing here deletes.</p></footer>
+
+  <!-- One invoice, laid out for paper. Filled by main.ts when a row's Print is tapped. -->
+  <section id="print-sheet" aria-hidden="true"></section>
+
+  <!-- Create or edit an invoice. Status is picked at create; after that it moves by its own buttons. -->
+  <dialog id="inv-edit" class="inv-dialog" aria-labelledby="inv-edit-title">
+    <form id="inv-form" class="goal-box" novalidate>
+      <h2 id="inv-edit-title">New invoice</h2>
+      <p class="note" id="inv-edit-note">Numbers are assigned in order when you save, like INV-2026-0001.</p>
+      <label class="field"><span>Client</span><input name="client" type="text" maxlength="80" autocomplete="off" required /></label>
+      <label class="field"><span>Project <span class="hint">optional</span></span><input name="projectTitle" type="text" maxlength="120" autocomplete="off" /></label>
+      <label class="field"><span>Description</span><textarea name="description" rows="3" maxlength="500" required placeholder="Discovery sprint, 50% on delivery…"></textarea></label>
+      <div class="form-grid">
+        <label class="field"><span>Amount in dollars</span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="1250.00" /></label>
+        <label class="field" id="inv-status-field"><span>Start as</span><select name="status"><option value="draft">Draft</option><option value="sent">Sent</option></select></label>
+        <label class="field"><span>Issued</span><input name="issuedDate" type="date" required /></label>
+        <label class="field"><span>Due</span><input name="dueDate" type="date" required /></label>
+      </div>
+      <label class="field"><span>Notes <span class="hint">optional, only you see these</span></span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+      <p id="inv-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="inv-save">Save invoice</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <!-- Mark paid: when, how, and the reference if there is one. Paid is final. -->
+  <dialog id="inv-paid" class="inv-dialog" aria-labelledby="inv-paid-title">
+    <form id="paid-form" class="goal-box" novalidate>
+      <h2 id="inv-paid-title">Mark paid</h2>
+      <p class="note" id="paid-note"></p>
+      <div class="form-grid">
+        <label class="field"><span>Paid on</span><input name="paidDate" type="date" required /></label>
+        <label class="field"><span>Paid by</span><select name="payMethod">
+          <option value="stripe">Stripe</option>
+          <option value="ach">Bank transfer (ACH)</option>
+          <option value="card">Card</option>
+          <option value="cash">Cash</option>
+          <option value="check">Check</option>
+          <option value="other">Other</option>
+        </select></label>
+      </div>
+      <label class="field"><span>Reference <span class="hint">optional, like a Stripe payment id</span></span><input name="payRef" type="text" maxlength="80" autocomplete="off" /></label>
+      <p id="paid-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="paid-save">Mark paid</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <!-- Void confirm. Names the invoice; Cancel has focus first; Esc and the backdrop cancel. -->
+  <dialog id="inv-void" class="inv-dialog" role="alertdialog" aria-labelledby="inv-void-title" aria-describedby="inv-void-body">
+    <div class="goal-box">
+      <h2 id="inv-void-title">Void this invoice?</h2>
+      <p class="note" id="inv-void-body"></p>
+      <p id="void-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="button" class="btn" data-close id="void-cancel">Keep it</button><button type="button" class="btn btn-dark" id="void-go">Void invoice</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="inv-letter" class="letter-dialog" aria-labelledby="letter-title">
+    <div class="letter-wrap">
+      <div class="letter-bar"><h2 id="letter-title">Invoice letter</h2><span class="letter-bar-acts"><button type="button" class="btn btn-sm btn-primary" id="letter-print">Print / Save PDF</button><button type="button" class="btn btn-sm" data-close>Close</button></span></div>
+      <div id="letter-sheet" class="letter-sheet"></div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span></div>
+  <script type="module" src="/src/invoicing/main.ts"></script>
+</body>
+</html>

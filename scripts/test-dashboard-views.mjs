@@ -9,6 +9,8 @@ import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
 import { today, kpis, work, filesHtml, scorecards, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
+import { agreementCardHtml, agreementSectionHtml, MARKETING_ADDON_NOTE, MARKETING_OPTION_LABEL, MARKETING_PRICE_CENTS, marketingDeliverables } from '../src/dashboard/agreement-view.ts';
+import { approvalInboxHtml } from '../src/dashboard/jobs-view.ts';
 
 let n = 0, fails = 0;
 function t(name, fn) {
@@ -119,6 +121,12 @@ t('rows with text link to the drawer by hash', () => {
   const html = tabBody(exs, { ...st, tab: 'messages' });
   assert.match(html, /href="#comm:example-river-florist-outreach" data-item="comm:example-river-florist-outreach"/);
   assert.doesNotMatch(html, /Chat history/);
+  assert.match(html, /data-card-menu="comm:example-river-florist-outreach"/, 'message rows carry the one 3-dot action menu');
+  assert.doesNotMatch(html, /data-card-del="comm:/, 'no standalone Delete on message rows');
+  const menuSrc = readFileSync(new URL('../src/dashboard/board-ui.ts', import.meta.url), 'utf8');
+  const menuActs = [...menuSrc.matchAll(/act\('([a-z]+)',/g)].map((m) => m[1]);
+  assert.deepEqual(menuActs, ['log', 'move', 'edit', 'proposal', 'delete'], '3-dot menu is Log/Move/Edit/Generate Proposal/Delete only, no Open or note');
+  assert.doesNotMatch(menuSrc, /Add \/ edit note/, 'note editing lives in the drawer body, not the menu');
 });
 
 // ---------- new tabs ----------
@@ -213,6 +221,63 @@ t('sync before the 2.0 deploy: a 1.8.x office gets the same rows as version 1, a
   assert.deepEqual(Object.keys(v1).sort(), ['communications', 'example', 'generatedAt', 'projects', 'prospects', 'scorecards', 'version']);
   assert.equal(v1.prospects.length, exs.prospects.length);
   assert.ok(v1.prospects.every((p) => !('hasBody' in p)));
+});
+
+// ---------- 3.1: agreements + Marketing Strategy add-on ----------
+const agr = (status, over = {}) => ({
+  id: 7, proposalId: 3, prospectKey: 'prospect:acme', client: 'Acme <b>Co</b>', sprint: 'discovery',
+  priceCents: 75000, status,
+  terms: { scope: 'Scope text', timeline: '7 to 10 days', revision: 'One round', payment: '50/50', ip: 'Yours on final payment', support: '14 days' },
+  sentAt: status === 'draft' ? null : 1766000000000,
+  acceptedDate: status === 'accepted' ? '2026-12-17' : null,
+  acceptedMethod: status === 'accepted' ? 'signed PDF by email' : null,
+  createdAt: 1766000000000, updatedAt: 1766000000000, ...over,
+});
+const prop = (status) => ({ id: 3, status, projectName: 'Acme Discovery Sprint' });
+t('agreement section: only approved/sent proposals, one primary per state, terms expandable', () => {
+  assert.equal(agreementSectionHtml(prop('draft'), null), '', 'a draft proposal has no agreement section');
+  assert.match(agreementSectionHtml(prop('approved'), null), /data-agreement-create="3"[^>]*>Create agreement</);
+  const draft = agreementSectionHtml(prop('sent'), agr('draft'));
+  assert.match(draft, /Agreement draft/);
+  assert.match(draft, /btn-primary" data-agreement-status="7:sent">Mark sent</);
+  assert.match(draft, /data-agreement-status="7:void">Void agreement</, 'void lives in the 3-dot menu');
+  assert.match(draft, /<details class="agreement-terms"><summary>Terms summary<\/summary>/);
+  assert.match(draft, /Scope text/);
+  const sent = agreementSectionHtml(prop('sent'), agr('sent'));
+  assert.match(sent, /btn-primary" data-agreement-accept="7" aria-haspopup="dialog">Record accepted</);
+  const accepted = agreementSectionHtml(prop('sent'), agr('accepted'));
+  assert.match(accepted, /Agreement accepted/);
+  assert.match(accepted, /recorded by Marco\. The client accepted outside the app\./);
+  assert.doesNotMatch(accepted, /data-agreement-(accept|status|create)/, 'accepted is final, no actions');
+  assert.match(agreementSectionHtml(prop('sent'), agr('void')), /Create new agreement/);
+});
+t('approval inbox: Agreements pending group with state primary and Open prospect', () => {
+  const res = { proposals: [], jobs: [], approvalInvoices: [], agreements: [agr('draft'), agr('sent', { id: 8, client: 'Beta' }), agr('accepted', { id: 9, client: 'Gamma' })] };
+  const html = approvalInboxHtml(exs, res, false);
+  assert.match(html, /Agreements pending/);
+  assert.match(html, /data-agreement-status="7:sent">Mark sent</);
+  assert.match(html, /data-agreement-accept="8" aria-haspopup="dialog">Record accepted</);
+  assert.match(html, /href="#prospect:acme" data-item="prospect:acme">Open prospect</);
+  assert.doesNotMatch(html, /Gamma/, 'an accepted agreement is not pending');
+  assert.doesNotMatch(html, /Acme <b>Co<\/b>/, 'client names are escaped');
+});
+t('job workspace agreement card: reference, accepted record, missing states', () => {
+  const full = (agreement, proposalId = 3) => ({ job: { id: 1, client: 'Acme', proposalId }, agreement });
+  const card = agreementCardHtml(full(agr('accepted')));
+  assert.match(card, /Agreement accepted/);
+  assert.match(card, /Agreement #7 · Proposal #3/);
+  assert.match(card, /signed PDF by email/);
+  assert.match(agreementCardHtml(full(null)), /No agreement on record/);
+  assert.match(agreementCardHtml(full(null)), /data-agreement-create="3"/);
+  assert.doesNotMatch(agreementCardHtml(full(null, null)), /data-agreement-create/, 'a manual job has no proposal to create from');
+  assert.match(agreementCardHtml({ job: { id: 1, client: 'Acme', proposalId: 3 } }), /not in this data yet/, 'older data says so instead of guessing');
+});
+t('Marketing Strategy: $2,000 add-on label, deliverables, proposal note keeps v5.1 sprints', () => {
+  assert.equal(MARKETING_PRICE_CENTS, 200000);
+  assert.equal(MARKETING_OPTION_LABEL, 'Marketing Strategy — $2,000 add-on sprint, 14-21 days, 50/50');
+  assert.deepEqual(marketingDeliverables(), ['Strategy doc', 'Audience research', 'Content calendar', 'Campaign plan', 'Analytics report']);
+  assert.match(MARKETING_ADDON_NOTE, /\$2,000, 14-21 days/);
+  assert.match(MARKETING_ADDON_NOTE, /not one of the three v5\.1 proposal sprints/);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

@@ -9,6 +9,7 @@ export const COPY = {
   noSync: 'Nothing synced yet',
   synced: (rel: string, at: string) => `Synced ${rel} · ${at}`,
   stale: (at: string) => ` Data is stale. Last sync was ${at}. Run the dashboard sync before you act on these numbers.`,
+  autoSync: (at: string) => ` · Auto-sync on, checked ${at}`,
   refreshFailed: "Couldn't refresh. You're looking at the last copy.",
   unreachable: "Can't reach the office.",
   loading: 'Loading…',
@@ -58,7 +59,10 @@ export const COPY = {
 
   // Work
   board: 'Board', list: 'List', prospects: 'Prospects', projects: 'Projects',
-  boardEmpty: 'Nothing in the pipeline yet. It fills in after the next sync.',
+  boardEmpty: 'Nothing in the pipeline yet. Add a prospect yourself, or it fills in after the next sync.',
+  addProspect: 'Add prospect',
+  addProspectNote: 'Yours saves right here and stays through every sync. Our team adds theirs from outreach briefs.',
+  duplicateProspect: (n: string) => `${n} is already in prospects. Add anyway only if this is a different business.`,
   colEmpty: 'Nothing here',
   pageOf: (from: number, to: number, n: number) => `${from}\u2013${to} of ${n}`,
   prevPage: (col: string) => `Previous page in ${col}`,

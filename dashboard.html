@@ -69,7 +69,7 @@
     <div class="drawer-panel">
       <header class="drawer-head">
         <div class="drawer-titles"><p class="drawer-kind" id="drawer-kind"></p><h2 id="drawer-title" tabindex="-1"></h2></div>
-        <button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <span class="drawer-head-acts"><button type="button" class="btn icon kmenu" id="drawer-menu" aria-haspopup="dialog" aria-label="Actions" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
       </header>
       <div class="drawer-scroll">
         <div id="drawer-info"></div>
@@ -126,10 +126,10 @@
   <dialog id="cmenu" class="log-sheet" aria-labelledby="cmenu-title">
     <div class="log-box">
       <header class="log-head">
-        <div class="drawer-titles"><p class="drawer-kind" id="cmenu-kind">Move to</p><h2 id="cmenu-title" tabindex="-1"></h2></div>
+        <div class="drawer-titles"><p class="drawer-kind" id="cmenu-kind">Actions</p><h2 id="cmenu-title" tabindex="-1"></h2></div>
         <button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </header>
-      <div class="log-body"><ul id="cmenu-list" class="move-list" aria-label="Stages"></ul><div id="cmenu-more" class="row-btns"><button type="button" class="btn" data-cm="edit">Edit</button><button type="button" class="btn" data-cm="delete">Delete</button></div></div>
+      <div class="log-body"><ul id="cmenu-actions" class="action-list" aria-label="Actions"></ul><div id="cmenu-move" hidden><p class="menu-sect">Move to</p><ul id="cmenu-list" class="move-list" aria-label="Stages"></ul></div></div>
     </div>
   </dialog>
 
@@ -144,11 +144,30 @@
         <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="200"></textarea></label>
       </fieldset>
       <fieldset id="cedit-project" class="stack bare"><legend class="sr-only">Project</legend>
-        <label class="field"><span>Client</span><input name="client" type="text" maxlength="80" autocomplete="off" /></label>
+        <label class="field"><span>Client</span><input name="client" type="text" maxlength="120" autocomplete="off" /></label>
         <label class="field"><span>Value in dollars</span><input name="value" type="text" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
       </fieldset>
       <p id="cedit-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+
+  <!-- 3.0.2: Marco adds a prospect himself. Agent outreach prospects arrive by sync. -->
+  <dialog id="padd" class="goal-dialog" aria-labelledby="padd-title">
+    <form id="padd-form" class="goal-box" novalidate>
+      <h2 id="padd-title">Add prospect</h2>
+      <p class="note">Yours saves right here and stays through every sync. Our team adds theirs from outreach briefs.</p>
+      <label class="field"><span>Name</span><input name="name" type="text" maxlength="80" autocomplete="off" required /></label>
+      <label class="field"><span>Area <span class="hint">optional</span></span><input name="area" type="text" maxlength="80" autocomplete="off" placeholder="Lake Nona, Kissimmee…" /></label>
+      <div class="padd-grid">
+        <label class="field"><span>Stage</span><select name="status"><option>New</option><option>In review</option><option>Recommended</option><option>Outreach drafted</option><option>Contacted</option><option>Not a fit</option><option>Dropped</option></select></label>
+        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+      </div>
+      <label class="field"><span>Found</span><input name="found" type="date" /></label>
+      <label class="field"><span>Note <span class="hint">optional</span></span><textarea name="note" rows="3" maxlength="200" placeholder="How you found them, what they need…"></textarea></label>
+      <p id="padd-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="padd-go">Add prospect</button><button type="button" class="btn" data-close>Cancel</button></div>
     </form>
   </dialog>
 
@@ -159,6 +178,76 @@
       <p id="cdel-body">This removes the item for good, with everything logged on it, not just Paid and Hours. Totals drop to match. The bots' brief files don't change. You can't undo this.</p>
       <p id="cdel-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="button" class="btn" data-close id="cdel-cancel">Cancel</button><button type="button" class="btn btn-dark" id="cdel-go">Delete for good</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="note" class="goal-dialog" aria-labelledby="note-title">
+    <form id="note-form" class="goal-box" novalidate>
+      <h2 id="note-title">Your note</h2>
+      <p class="note">Your words, saved here. Syncs never erase it. Emails, phone numbers and secret lines are stripped before saving.</p>
+      <label class="field"><span>Note</span><textarea id="note-text" rows="8" maxlength="16000" placeholder="What you know, what they need, next step…"></textarea></label>
+      <p id="note-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="note-go">Save note</button><button type="button" class="btn btn-quiet" id="note-del">Delete note</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="proposal" class="goal-dialog" aria-labelledby="proposal-title">
+    <form id="proposal-form" class="goal-box" novalidate>
+      <h2 id="proposal-title">Generate Proposal</h2>
+      <p class="note">Draft for your approval. Nothing is sent. Only real problems and numbers, never invented.</p>
+      <label class="field"><span>Client name</span><input name="clientName" required maxlength="80" /></label>
+      <label class="field"><span>Company <span class="hint">optional</span></span><input name="company" maxlength="80" /></label>
+      <label class="field"><span>Suggested project</span><input name="projectName" required maxlength="120" /></label>
+      <label class="field"><span>Core problem, in their words</span><textarea name="coreProblem" rows="2" required maxlength="300"></textarea></label>
+      <label class="field"><span>Problem detail</span><textarea name="problemDetail" rows="3" required maxlength="1000"></textarea></label>
+      <label class="field"><span>Sprint</span><select name="sprint" id="proposal-sprint"><option value="discovery">Discovery Sprint, $750, 7 to 10 days</option><option value="design">Design Sprint, $2,500, 14 to 21 days</option><option value="launch">Launch Sprint, $1,500, 14 days</option></select></label>
+      <label class="switch"><input type="checkbox" name="founding" id="proposal-founding" /> <span>Founding Discovery, $500, first 3 clients</span></label>
+      <label class="switch" id="proposal-founding-confirm-row" hidden><input type="checkbox" name="foundingConfirmed" /> <span>I confirm a founding slot is open for this prospect</span></label>
+      <label class="field"><span>Success outcome</span><input name="successOutcome" required maxlength="300" /></label>
+      <label class="field"><span>Primary outcome</span><input name="primaryOutcome" required maxlength="300" /></label>
+      <label class="field"><span>Operational outcome</span><input name="operationalOutcome" required maxlength="300" /></label>
+      <label class="field"><span>Measurement outcome</span><input name="measurementOutcome" required maxlength="300" /></label>
+      <p class="note">Metrics stay out unless real baseline and target numbers exist. Add them only from prospect-provided or published data.</p>
+      <div class="padd-grid">
+        <label class="field"><span>Metric <span class="hint">optional</span></span><input name="metric" maxlength="80" /></label>
+        <label class="field"><span>Measured by</span><input name="measuredBy" maxlength="80" /></label>
+        <label class="field"><span>Baseline</span><input name="baseline" maxlength="80" /></label>
+        <label class="field"><span>Target</span><input name="target" maxlength="80" /></label>
+      </div>
+      <p id="proposal-price" class="note" aria-live="polite"></p>
+      <p id="proposal-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary">Generate draft</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <!-- 3.1: start a job by hand (the usual path is Create job on an approved proposal) -->
+  <dialog id="job-new" class="goal-dialog" aria-labelledby="job-new-title">
+    <form id="job-new-form" class="goal-box" novalidate>
+      <h2 id="job-new-title">New job</h2>
+      <p class="note">The job holds the checklist, deliverables, invoices and handoff. Nothing is sent to the client.</p>
+      <label class="field"><span>Client</span><input name="client" type="text" maxlength="120" autocomplete="off" required /></label>
+      <label class="field"><span>Sprint</span><select name="sprint" id="job-new-sprint"><option value="discovery">Discovery Sprint, $750, 7 to 10 days</option><option value="design">Design Sprint, $2,500, 14 to 21 days</option><option value="launch">Launch Sprint, $1,500, 14 days</option><option value="marketing">Marketing Strategy, price set by Marco</option></select></label>
+      <label class="field" id="job-new-price-row" hidden><span>Price (USD)</span><input name="price" id="job-new-price-input" type="number" min="1" step="1" inputmode="numeric" /></label>
+      <label class="switch job-check" id="job-new-founding-row"><input type="checkbox" name="founding" id="job-new-founding" /> <span>Founding Discovery, $500, first 3 clients</span></label>
+      <label class="field"><span>Start date</span><input name="startDate" id="job-new-start" type="date" required /></label>
+      <p id="job-new-price" class="note" aria-live="polite"></p>
+      <p id="job-new-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="job-new-go">Create job</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <!-- 3.1: the job workspace. A wide drawer on desktop, full-screen on phones; main.ts fills the body. -->
+  <dialog id="job-workspace" class="drawer job-workspace" aria-labelledby="job-ws-title">
+    <div class="drawer-panel" id="job-workspace-body"></div>
+  </dialog>
+
+  <!-- 3.0.2: permanent delete of one log entry. Names the entry; Cancel has focus first. -->
+  <dialog id="tdel" class="log-sheet" role="alertdialog" aria-labelledby="tdel-title" aria-describedby="tdel-body">
+    <div class="log-box">
+      <h2 id="tdel-title"></h2>
+      <p id="tdel-body">This removes this log entry for good. Totals drop to match. You can't undo this. Undo is still there if you only want to reverse an entry.</p>
+      <p id="tdel-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="button" class="btn" data-close id="tdel-cancel">Cancel</button><button type="button" class="btn btn-dark" id="tdel-go">Delete for good</button></div>
     </div>
   </dialog>
 

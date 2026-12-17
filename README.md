@@ -12,7 +12,7 @@ Domain Expansion is your private ops console for Serrano Signal. It has two part
 - Lets you log Sent, Replied, Follow-up, Hours and Paid with one tap, and undo a tap.
 - Never sends a message to anyone. You always send things yourself.
 
-**Live:** 3.0.1, master `72d58b0`, deployed Dec 17, 2026 via GitHub Actions run 50004286005 after PR #25 merged (`be00949`). What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
+**Live:** 3.0.1, master `72d58b0`, deployed Dec 17, 2026 via GitHub Actions run 50004286005 after PR #25 merged (`be00949`). **Candidate:** 3.1.0 on preview branch `preview/delete-autosync-3-0-2`, not merged and not deployed: 3.0.2 delete/auto-sync/add prospects/mobile cleanup/Invoicing/notes/research queue/Generate Proposal, plus job workspace, deliverables vault, approval inbox, handoff package, Marketing Strategy workflow. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
 
 Everything runs behind one password, except `/demo`, which is public and uses sample data.
 

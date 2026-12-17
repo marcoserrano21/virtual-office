@@ -24,15 +24,16 @@ function botCount(): Plugin {
   return { name: 'bot-count', transformIndexHtml: (html) => html.replaceAll('%BOT_COUNT%', String(n)) };
 }
 
-/** 2.3 Phase 3: the shared header's markup (src/site-head.html) goes into both pages at build time. */
+/** 2.3 Phase 3: the shared header's markup (src/site-head.html) goes into each page at build time. */
 function siteHead(): Plugin {
   const tpl = readFileSync(new URL('./src/site-head.html', import.meta.url), 'utf8');
   const cur = ' aria-current="page"';
   return {
     name: 'site-head',
     transformIndexHtml: (html) => html
-      .replace('<!--SITE_HEAD:office-->', tpl.replace('%OFFICE%', cur).replace('%DASH%', ''))
-      .replace('<!--SITE_HEAD:dashboard-->', tpl.replace('%OFFICE%', '').replace('%DASH%', cur)),
+      .replace('<!--SITE_HEAD:office-->', tpl.replace('%OFFICE%', cur).replace('%DASH%', '').replace('%INV%', ''))
+      .replace('<!--SITE_HEAD:dashboard-->', tpl.replace('%OFFICE%', '').replace('%DASH%', cur).replace('%INV%', ''))
+      .replace('<!--SITE_HEAD:invoicing-->', tpl.replace('%OFFICE%', '').replace('%DASH%', '').replace('%INV%', cur)),
   };
 }
 
@@ -92,7 +93,7 @@ export default defineConfig(({ mode }) => {
       // 1.8.0: the private build has a second page, /dashboard. The public demo does not.
       // 1.8.0: three.js is its own long-cached chunk, loaded after the small boot script.
       rolldownOptions: {
-        ...(demo ? {} : { input: { main: 'index.html', dashboard: 'dashboard.html' } }),
+        ...(demo ? {} : { input: { main: 'index.html', dashboard: 'dashboard.html', invoicing: 'invoicing.html' } }),
         output: { advancedChunks: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } },
       },
     },

@@ -7,7 +7,7 @@
 // now equals the dashboard value -> converged; file changed to something else -> a conflict that
 // Marco settles ("Keep my move" or "Use the brief"). Nothing resolves on its own.
 import { CONFIDENCE, PROJECT_STAGES, PROSPECT_STATUSES, cleanText, type DashboardSnapshot, type Prospect, type Project, type Result } from './dashboard-model';
-import { CLIENT_ID } from './dashboard-taps';
+import { CLIENT_ID } from './dashboard-taps.ts';
 
 export interface Column { id: string; label: string; statuses: readonly string[]; drop: readonly string[] }
 /** Frieren's 4-column stage map (Nov 28, 10:15 PM) and the Projects tab. The files keep all 7 statuses. */

@@ -232,6 +232,17 @@ export interface DashboardResponse {
   vitals?: Record<string, import('./vitals.ts').Vital[]>;
   /** 2.2: last post and check, and open sync asks and guard trips (Needs you) */
   sync?: { postAt: number | null; checkAt: number | null; open: SyncItem[] };
+  /** 3.0.2: Marco's notes and agent research jobs by item key */
+  notes?: Record<string, import('./item-note.ts').ItemNote>;
+  research?: Record<string, import('./research.ts').ResearchJob>;
+  proposals?: import('./proposal.ts').ProposalDraft[];
+  /** 3.1 preview: sold sprints with tasks, deliverables, handoffs, events and invoices */
+  jobs?: import('./job.ts').JobFull[];
+  /** 3.1 preview: proposal agreements (draft/sent/accepted/void), newest first */
+  agreements?: import('./agreement.ts').Agreement[];
+  /** 3.1 preview: draft invoices waiting on Marco; approvals is the same list */
+  approvalInvoices?: import('./job.ts').ApprovalInvoice[];
+  approvals?: import('./job.ts').ApprovalInvoice[];
 }
 /** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
 export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }

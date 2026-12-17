@@ -18,7 +18,8 @@ html[data-theme="dark"] .logo-mark { color: var(--c-dk-accent); }
 @media (max-width: 719px) { .hd-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .views { justify-self: center; display: inline-flex; padding: var(--s-1); border-radius: var(--r-pill); background: var(--tray, var(--surface-2)); }
 .views a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); color: var(--ink); font: 500 var(--t-md)/1 var(--font); text-decoration: none; }
-@media (max-width: 399px) { .views a { padding: 0 var(--s-3); } }
+@media (max-width: 719px) { .site-head{--hd-gutter:12px} .logo-mark{width:32px} .views{max-width:100%;overflow-x:auto;scrollbar-width:none} .views::-webkit-scrollbar{display:none} .views a{min-height:40px;padding:0 10px;font-size:var(--t-sm);white-space:nowrap} .hd-btn{min-width:40px;min-height:40px} }
+@media (max-width: 399px) { .views a { padding: 0 8px; } }
 @media (max-width: 359px) {
   .site-head { --hd-gutter: 8px; column-gap: var(--s-1); }
   .logo-mark { width: 32px; }
