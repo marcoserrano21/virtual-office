@@ -73,8 +73,9 @@ function render(focusPanel = false) {
   st.orphans = applied?.orphans ?? [];
   st.taps = data?.taps ?? [];
   st.now = now;
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + staleNote(data) : COPY.loading;
-  $('fresh').classList.toggle('err', !!loadError);
+  const stale = data ? staleNote(data) : '';
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale : COPY.loading;
+  $('fresh').classList.toggle('err', !!loadError || !!stale);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
   const tc = s ? testCount(s) : 0;

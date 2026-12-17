@@ -1,6 +1,6 @@
 # Domain Expansion: case study
 
-Step inside. 27 bots, one domain, zero misses.
+Step inside. 11 active bots, 16 scenery, one domain.
 
 Note: this story is about the office. Domain Expansion also has a dashboard at `/dashboard`, behind the same password. It has four tabs: Today, Work, Messages and Scorecards. See [CURRENT-STATE.md](CURRENT-STATE.md) for details.
 

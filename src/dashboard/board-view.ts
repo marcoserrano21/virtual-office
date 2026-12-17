@@ -106,8 +106,7 @@ export function syncItems(sync: DashboardResponse['sync']): string {
 export const needsCount = (sync: DashboardResponse['sync'], b: Board | null) => (sync?.open ?? []).filter((x) => x.decision === null).length + (b?.conflicts.length ?? 0);
 export function staleNote(res: DashboardResponse): string {
   const s = res.sync;
-  if (!s) return '';
-  const last = Math.max(s.postAt ?? 0, s.checkAt ?? 0, res.receivedAt ?? 0) || null;
+  const last = Math.max(s?.postAt ?? 0, s?.checkAt ?? 0, res.receivedAt ?? 0) || null;
   return isStale(last, res.now) ? COPY.stale(fmtTime(last!)) : '';
 }
 

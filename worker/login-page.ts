@@ -74,7 +74,7 @@ export function loginPage(opts: LoginOpts): string {
   const foot = dash
     ? `<footer><a href="/">Back to the office</a></footer>
   <form method="post" action="/logout/everywhere" class="plain"><button type="submit" class="alt">Log out everywhere</button></form>`
-    : '<footer>Stays signed in for 7 days on this device.</footer>';
+    : '<footer>Stays signed in for 7 days on this device.<br><a href="/demo/">Just looking? See the demo</a></footer>';
   // step-up only: copy #item into the form, so a deep link still opens its item after unlocking
   const script = dash ? `<script nonce="${opts.nonce}">(function(){var h=location.hash.slice(1);var f=document.getElementById('h');if(f&&/^[a-z0-9:_-]{1,120}$/.test(h))f.value=h;})();</script>` : '';
   return `<!doctype html>

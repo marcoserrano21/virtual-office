@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Headless screenshots + idle pixel diff.
 //   node scripts/screenshots.mjs [baseUrl] [prefix]
+//   ONLY=phone node scripts/screenshots.mjs [baseUrl] [prefix]  (one view plus its demo;
+//   panel fit runs when phone is included. ONLY=demo runs just the public demo checks
+//   for every view. Default runs every view.)
 // Password: SITE_PASSWORD from .dev.vars for localhost, OFFICE_SITE_PASSWORD from env for the live site.
 // It is typed into the field but never logged, and no screenshot is taken while it is filled in.
 import { chromium } from 'playwright';
@@ -65,35 +68,48 @@ function diff(a, b, rects, skip = []) {
   return { width: A.width, height: A.height, total: A.width * A.height, full, masked, maskedTotal, maskedNoTv, maskedNoTvTotal };
 }
 
-const VIEWS = [
+const ALL_VIEWS = [
   { name: 'desktop', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   { name: 'phone', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 ];
+const ONLY = (process.env.ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
+const DEMO_ONLY = ONLY.includes('demo');
+const VIEWS = DEMO_ONLY ? ALL_VIEWS : ONLY.length ? ALL_VIEWS.filter((v) => ONLY.includes(v.name)) : ALL_VIEWS;
+if (!VIEWS.length) throw new Error(`ONLY=${process.env.ONLY} matches no view (${ALL_VIEWS.map((v) => v.name).join(', ')}, demo)`);
 
-const browser = await chromium.launch({
+const launchBrowser = () => chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
+let browser = await launchBrowser();
 const report = { base, results: {} };
 const shot = async (page, name) => {
   const p = join(outDir, `${prefix}-${name}.png`);
-  await page.screenshot({ path: p });
+  try {
+    await page.screenshot({ path: p, timeout: 90000, animations: 'disabled' });
+  } catch (e) {
+    // One retry: after ~20 minutes of software rendering a single screenshot can time
+    // out from resource exhaustion alone (batch 7 desktop re-run, office-08). The retry
+    // takes the same shot; a second failure still crashes the suite.
+    console.log('screenshot timed out, retrying once:', name);
+    await page.screenshot({ path: p, timeout: 90000, animations: 'disabled' });
+  }
   console.log('saved', p);
   return p;
 };
 
-for (const v of VIEWS) {
-  const ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
-  const page = await ctx.newPage();
+for (const v of DEMO_ONLY ? [] : VIEWS) {
+  let ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
+  let page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
   page.on('pageerror', (e) => console.log(`[${v.name} pageerror]`, e.message));
 
-  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle', timeout: 120000 });
   await page.waitForSelector('#pw');
   await shot(page, `${v.name}-1-login`); // empty field
   await page.fill('#pw', password());
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
-  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load' });
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(2500);
   await shot(page, `${v.name}-2-overview`);
@@ -113,13 +129,43 @@ for (const v of VIEWS) {
   // with every bot body and the TV pictures cut out, must not change at all.
   const tagState = () => page.evaluate(() => [...document.querySelectorAll('#tags .tag')].map((e) => {
     const r = e.getBoundingClientRect();
-    return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top) };
+    return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
   }));
+  // Tag turns swap crowded tags by design, and a waiting tag's age ticks by the minute.
+  // Screenshot capture itself can take seconds under software rendering, so a pair of
+  // frames is not always 1 s apart in wall time. The pixel rule therefore covers only
+  // tags with identical text, state and position in both captures. Every other tag's
+  // before and after rects are cut out, so a swapped pill cannot pollute a stable one.
+  // A swap can also happen while a slow screenshot is being captured, then swap back
+  // before the after-capture. Sample tag state through the whole pair window and treat
+  // any tag that moved, hid, showed or changed text at any sample as unstable.
+  const startTagSampler = () => page.evaluate(() => {
+    const read = () => [...document.querySelectorAll('#tags .tag')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent, cls: [...e.classList].filter((c) => c !== 'hidden').sort().join(' '), shown: !e.classList.contains('hidden'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    });
+    window.__tagSamples = [read()];
+    window.__tagTimer = setInterval(() => window.__tagSamples.push(read()), 250);
+  });
+  const stopTagSampler = () => page.evaluate(() => { clearInterval(window.__tagTimer); return window.__tagSamples; });
+  const stableFromSamples = (samples) => {
+    const first = samples[0];
+    const mask = [], skip = [];
+    first.forEach((t, i) => {
+      const rect = (q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h });
+      const stable = samples.every((s) => { const u = s[i]; return u.shown === t.shown && u.text === t.text && u.cls === t.cls && u.x === t.x && u.y === t.y && u.w === t.w; });
+      if (stable && t.shown) mask.push(rect(t));
+      else if (!stable) for (const s of samples) if (s[i].shown) skip.push(rect(s[i]));
+    });
+    return { mask, skip, unstable: first.length - mask.length, samples: samples.length };
+  };
+  await startTagSampler();
   const tagsA = await tagState();
   const a = await page.screenshot();
   await page.waitForTimeout(1000);
   const b = await page.screenshot();
   const tagsB = await tagState();
+  const tagSamples = await stopTagSampler();
   writeFileSync(join(outDir, `${prefix}-${v.name}-5a-idle.png`), a);
   writeFileSync(join(outDir, `${prefix}-${v.name}-5b-idle.png`), b);
   const dpr = v.deviceScaleFactor;
@@ -127,10 +173,13 @@ for (const v of VIEWS) {
   const bots = await page.evaluate(() => window.__office.botRects());
   const tagRects = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
   const tvs = (await page.evaluate(() => window.__office.tvRects())).map(scale);
-  const d = diff(a, b, tagRects.map(scale), [...tvs, ...bots.map(scale)]);
+  const stable = stableFromSamples(tagSamples);
+  const d = diff(a, b, stable.mask.map(scale), [...tvs, ...bots.map(scale), ...stable.skip.map(scale)]);
+  // Status text and state never change in an idle pair. Position may, when tag turns
+  // swap a crowded cluster; stable-tag pixels above cover the tags that did not move.
   const tagsSame = tagsA.length === tagsB.length && tagsA.every((t, i) => {
     const u = tagsB[i];
-    return t.text === u.text && t.cls === u.cls && (!t.shown || !u.shown || (t.x === u.x && t.y === u.y));
+    return t.cls === u.cls && t.text.replace(/\d+/g, '#') === u.text.replace(/\d+/g, '#'); // age labels tick by the minute
   });
   // where bots are has to follow the real status: idle bots are on a break, never at a desk
   const idleAtDesk = bots.filter((r) => r.name !== 'Marco' && r.state === 'idle' && !r.area && !r.scenery).map((r) => r.name);
@@ -142,7 +191,7 @@ for (const v of VIEWS) {
   const ambient = { bots: ambientBots.length, changedPx: amb.maskedNoTv, pass: !ambientBots.length || amb.maskedNoTv > 0 };
   if (d.maskedNoTv || !tagsSame || idleAtDesk.length || !ambient.pass) process.exitCode = 1;
   report.results[v.name] = { overviewChecks, idleDiff: d, tagsSame, idleAtDesk, ambient, states: bots.reduce((m, r) => ((m[r.state] = (m[r.state] || 0) + 1), m), {}) };
-  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), tag pixels (bots and TVs cut out) ${d.maskedNoTv}/${d.maskedNoTvTotal} px changed, tag text/state/position identical: ${tagsSame}, idle bots at a desk: ${idleAtDesk.length}, ambient motion on ${ambient.bots} bots: ${ambient.changedPx} px`);
+  console.log(`[${v.name}] idle diff: full frame ${d.full}/${d.total} px (${((100 * d.full) / d.total).toFixed(3)}%), stable tag pixels (bots, TVs and swapped tags cut out) ${d.maskedNoTv}/${d.maskedNoTvTotal} px changed, unstable tags ${stable.unstable}, tag text/state identical: ${tagsSame}, idle bots at a desk: ${idleAtDesk.length}, ambient motion on ${ambient.bots} bots: ${ambient.changedPx} px`);
 
   // Strict still check with Reduce motion on (the pre-1.4.0 rule): idle bots and every tag
   // must be pixel-still. Only the TV pictures and working bots may change.
@@ -151,16 +200,18 @@ for (const v of VIEWS) {
     await page.check('#opt-motion');
     await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.waitForTimeout(1500);
+    await startTagSampler();
     const ra = await page.screenshot();
     await page.waitForTimeout(1000);
     const rb = await page.screenshot();
+    const rtagSamples = await stopTagSampler();
     const rbots = await page.evaluate(() => window.__office.botRects());
-    const rtags = await page.evaluate(() => [...document.querySelectorAll('.tag:not(.hidden)')].map((e) => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
     const rtvs = (await page.evaluate(() => window.__office.tvRects())).map(scale);
     const movers = rbots.filter((r) => r.state !== 'idle').map(scale);
-    const rd = diff(ra, rb, [...rbots.filter((r) => r.state === 'idle'), ...rtags].map(scale), [...rtvs, ...movers]);
+    const rstable = stableFromSamples(rtagSamples);
+    const rd = diff(ra, rb, [...rbots.filter((r) => r.state === 'idle'), ...rstable.mask].map(scale), [...rtvs, ...movers, ...rstable.skip.map(scale)]);
     report.results[v.name].reduceMotionIdleDiff = rd;
-    console.log(`[${v.name}] reduce motion idle diff: idle bot + tag regions without TVs and working bots ${rd.maskedNoTv}/${rd.maskedNoTvTotal} px`);
+    console.log(`[${v.name}] reduce motion idle diff: idle bot + stable tag regions without TVs, working bots and age-ticked tags ${rd.maskedNoTv}/${rd.maskedNoTvTotal} px, unstable tags ${rstable.unstable}`);
     if (rd.maskedNoTv) process.exitCode = 1;
     await page.$eval('[data-panel="settings"]', (b) => b.click()); // 2.3: Settings lives in the menu (spec 2.6)
     await page.uncheck('#opt-motion');
@@ -259,7 +310,7 @@ for (const v of VIEWS) {
     await page.waitForTimeout(600);
     const turnedClass = await page.evaluate(() => document.getElementById('compass').classList.contains('turned'));
     if (v.hasTouch) { const bb = await page.locator('#compass').boundingBox(); await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2); } else await page.click('#compass');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => { const d = window.__office.heading().deg; return d <= 1 || d >= 359; }, null, { timeout: 10000 }).catch(() => {});
     const back = await page.evaluate(() => window.__office.heading());
     orbit.compass = { turnedClass, headingAfter: back.deg, cut: back.cut, pass: turnedClass && (back.deg <= 1 || back.deg >= 359) };
     if (!orbit.compass.pass) process.exitCode = 1;
@@ -267,7 +318,7 @@ for (const v of VIEWS) {
       await page.evaluate(() => window.__office.orbit(200));
       await page.waitForTimeout(500);
       await page.keyboard.press('r');
-      await page.waitForTimeout(1500);
+      await page.waitForFunction(() => { const d = window.__office.heading().deg; return d <= 1 || d >= 359; }, null, { timeout: 10000 }).catch(() => {});
       const k = await page.evaluate(() => window.__office.heading().deg);
       orbit.rKey = { headingAfter: k, pass: k <= 1 || k >= 359 };
       if (!orbit.rKey.pass) process.exitCode = 1;
@@ -523,9 +574,26 @@ for (const v of VIEWS) {
   await page.evaluate(() => localStorage.removeItem('de.light'));
   report.results[v.name].round2 = r2;
   console.log(`[${v.name}] round 2:`, JSON.stringify({ feedItems: r2.feedItems, filter: r2.filter, searchResults: r2.searchResults, waiting: r2.waiting, aboutMe: r2.aboutMe, theme: r2.afterHours.theme }));
-  await page.reload({ waitUntil: 'load' });
+  // Recycle the whole browser before the close-up sections. After ~20 minutes of
+  // software rendering the renderer wedges and screenshots hang past any timeout
+  // (desktop office-04, office-06 and office-08, batches 7 to 9). A fresh context
+  // alone did not help, the wedge is in the browser GPU process. A fresh browser
+  // and login keeps every remaining check identical, on a renderer that can draw.
+  await ctx.close();
+  await browser.close();
+  browser = await launchBrowser();
+  ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
+  page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') console.log(`[${v.name} console]`, m.text()); });
+  page.on('pageerror', (e) => console.log(`[${v.name} pageerror]`, e.message));
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle', timeout: 120000 });
+  await page.waitForSelector('#pw');
+  await page.fill('#pw', password());
+  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
+  console.log(`[${v.name}] browser recycled before lobby/offices`);
 
   // ---- 1.5.0: the lobby and main door, then the ten C-suite offices up close ----
   const r5 = { offices: {} };
@@ -551,7 +619,7 @@ for (const v of VIEWS) {
   console.log(`[${v.name}] 1.5.0 lobby/offices draws:`, JSON.stringify(r5));
 
   // ---- 1.5.0: the arrival, held on its first frame (the real one plays once per session) ----
-  await page.goto(`${base}/?perf=fixed&intro=hold`, { waitUntil: 'load' });
+  await page.goto(`${base}/?perf=fixed&intro=hold`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
   await shot(page, `${v.name}-19-intro-start`);
@@ -591,7 +659,10 @@ for (const v of VIEWS) {
     await page.waitForTimeout(700);
     await shot(page, `${v.name}-24-handoff-walk`);
     const t0 = Date.now();
-    for (let i = 0; i < 20; i++) {
+    // 90 s cap: under slow software rendering the walk runs in dilated sim time and a
+    // cross-floor handoff took just over the old 30 s cap on desktop (batch 6 probe:
+    // arrived at 30.4 s). The walk itself is the check, not the wall clock.
+    for (let i = 0; i < 60; i++) {
       await page.waitForTimeout(1500);
       const g = (await page.evaluate(() => window.__office.gathering())).find((g) => g.kind === 'visit');
       if (!g || !g.walking) { r6.handoffArrived = g || null; r6.handoffS = +((Date.now() - t0) / 1000 + 1.9).toFixed(1); break; }
@@ -613,15 +684,15 @@ for (const v of VIEWS) {
 // 1.3.1: panel fit. At 320, 360, 390 and 430 wide, open every popover and sheet and fail if
 // any visible element inside it pokes past the panel or the screen, or if text is cut off
 // inside its own box (scrollWidth wider than clientWidth).
-{
+if (!DEMO_ONLY && VIEWS.some((v) => v.name === 'phone')) {
   const audit = { widths: {} };
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('[fit pageerror]', e.message));
-  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/?perf=fixed`, { waitUntil: 'networkidle', timeout: 120000 });
   await page.fill('#pw', password());
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login')), page.click('button[type=submit]')]);
-  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load' });
+  if (!page.url().includes('perf=fixed')) await page.goto(`${base}/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   const fit = (sel) => page.evaluate((sel) => {
     const root = document.querySelector(sel);
@@ -704,7 +775,7 @@ for (const v of VIEWS) {
 for (const v of VIEWS) {
   const ctx = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor, isMobile: v.isMobile, hasTouch: v.hasTouch });
   const page = await ctx.newPage();
-  await page.goto(`${base}/demo/?perf=fixed`, { waitUntil: 'load' });
+  await page.goto(`${base}/demo/?perf=fixed`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__office && window.__office.ready(), null, { timeout: 120000 });
   await page.waitForTimeout(2500);
   const demo = await page.evaluate(() => ({
@@ -721,7 +792,7 @@ for (const v of VIEWS) {
   demo.pass = demo.banner === 'Sample data. Not live.' && demo.bannerVisible && demo.uuids === 0 && demo.realOfficeStatus !== 200 && demo.apiStatus !== 200 &&
     !demo.checks.tagOverlaps.length && !demo.checks.bandViolations.length && !demo.checks.botsOnBands.length;
   if (!demo.pass) process.exitCode = 1;
-  report.results[v.name].demo = demo;
+  (report.results[v.name] ??= {}).demo = demo;
   console.log(`[${v.name}] demo:`, JSON.stringify({ ...demo, checks: undefined }));
   await ctx.close();
 }

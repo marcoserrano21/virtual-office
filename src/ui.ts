@@ -84,6 +84,8 @@ export class Tags {
   private tags = new Map<string, TagEl>();
   private v = new THREE.Vector3();
   hovered: string | null = null;
+  /** Reduce motion: crowded-out tags stay put instead of taking turns on top. */
+  calm = false;
 
   constructor(private host: HTMLElement, private agents: BotAgent[]) {
     for (const a of agents) {
@@ -170,9 +172,10 @@ export class Tags {
       it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : op && a.eff.state === 'error' ? 2.4 : op && a.eff.state === 'waiting' ? 2.2 : op && a.eff.state === 'blocked' ? 2.1 : op && a.eff.state !== 'idle' ? 2 : 1;
       // No tag stays hidden for good: one that has been crowded out for a while takes a
       // turn on top for a few seconds, and whoever it bumps waits for its own turn.
-      if (!it.ok || t.faded || it.pri >= 3) t.hiddenAt = 0;
+      if (this.calm) { t.hiddenAt = 0; t.boostUntil = 0; }
+      else if (!it.ok || t.faded || it.pri >= 3) t.hiddenAt = 0;
       else if (!t.vis && t.hiddenAt && now - t.hiddenAt > TURN_WAIT_MS && now >= t.boostUntil) t.boostUntil = now + TURN_HOLD_MS;
-      if (now < t.boostUntil && it.ok && !t.faded && it.pri < 3) it.pri = 2.9;
+      if (!this.calm && now < t.boostUntil && it.ok && !t.faded && it.pri < 3) it.pri = 2.9;
       it.depth = this.v.z;
     }
     items.sort(this.order);

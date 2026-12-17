@@ -421,6 +421,7 @@ async function boot() {
   const setReduce = (on: boolean) => {
     reduce = on;
     Avatar.calm = on;
+    tags.calm = on;
     document.documentElement.dataset.reduceMotion = on ? '1' : '0';
     controls.enableDamping = !on;
     kick();
@@ -428,6 +429,7 @@ async function boot() {
   };
   controls.enableDamping = !reduce;
   Avatar.calm = reduce;
+  tags.calm = reduce;
 
   const lightNote = () => {
     const m = lighting.mode;
@@ -597,7 +599,9 @@ async function boot() {
       const el = document.getElementById('feed-pill')!;
       el.dataset.state = 'demo';
       el.dataset.short = 'Sample';
-      document.getElementById('feed-pill-text')!.textContent = 'Sample feed, not live';
+      document.getElementById('feed-pill-text')!.textContent = 'Open sample feed';
+      el.setAttribute('aria-label', 'Open activity feed. Sample data, not live.');
+      el.title = 'Open activity feed';
       return;
     }
     hud.pill(lastSnap, fetchSt);
@@ -852,7 +856,7 @@ async function boot() {
     syncCompass();
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) {
-      shown = true; mark('firstDraw'); loading.classList.add('done'); runIntro();
+      shown = true; mark('firstDraw'); loading.classList.add('done'); loading.setAttribute('aria-hidden', 'true'); runIntro();
     }
   };
 
