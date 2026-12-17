@@ -671,3 +671,10 @@ td.act-col .row-acts { width: 100%; }
   .hero li .log-btn { width: 62px; min-width: 62px; padding: 0 10px; }
   .hero li .log-btn svg { display: block; width: 14px; height: 14px; }
 }
+
+/* 3.0.2: add prospect, aligned with the smaller row-button system */
+.work-bar-acts { display: inline-flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.add-prospect { flex: none; }
+.padd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.card.empty .btn { margin-top: var(--s-3); }
+@media (max-width: 560px) { .padd-grid { grid-template-columns: 1fr; } .work-bar-acts { width: 100%; justify-content: space-between; } }

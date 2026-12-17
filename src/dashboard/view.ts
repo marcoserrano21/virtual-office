@@ -330,7 +330,7 @@ export function testCount(s: DashboardSnapshot): number {
 export function work(s: DashboardSnapshot, st: ViewState): string {
   const kind = st.boardKind ?? 'prospect', view = st.workView ?? 'board';
   const pill = (attr: string, v: string, label: string, on: boolean) => `<button type="button" class="fchip" ${attr}="${v}" aria-pressed="${on}">${esc(label)}</button>`;
-  const bar = `<div class="work-bar"><div class="chips" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="chips seg-view" role="group" aria-label="View">${pill('data-view', 'board', COPY.board, view === 'board')}${pill('data-view', 'list', COPY.list, view === 'list')}</div></div>`;
+  const bar = `<div class="work-bar"><div class="chips" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="work-bar-acts"><div class="chips seg-view" role="group" aria-label="View">${pill('data-view', 'board', COPY.board, view === 'board')}${pill('data-view', 'list', COPY.list, view === 'list')}</div><button type="button" class="btn btn-sm btn-primary add-prospect" data-add-prospect aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${esc(COPY.addProspect)}</button></div></div>`;
   const body = view === 'list'
     ? kind === 'prospect' ? prospects(s, st) : projects(s, st)
     : st.board ? boardHtml(st.board, kind, st.stage ?? '', st.showTest, st.res?.deleted, st.colPage) : noData();

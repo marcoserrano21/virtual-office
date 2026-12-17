@@ -2,6 +2,7 @@ import { BOT_IDS, ACTIVE_BOT_IDS, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, TEAM, 
 import { parseWith, formatWith, withStateError } from '../src/with';
 import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
+import { parseProspectInput } from '../src/manual-prospect';
 import { countsKey, countsOf, parseCounts, snapshotHash, tripText } from '../src/sync-guard';
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
@@ -579,7 +580,7 @@ export default {
     // 2.2: the board. Same rules as taps: step-up (checked above), Origin, JSON, small bodies, the
     // rate limit first, client ids (a retry returns the first result, a reuse is 409). No token can write.
     const cardUndo = path.match(CARD_UNDO), syncDecide = path.match(SYNC_DECIDE);
-    if (path === '/api/dashboard/card' || path === '/api/dashboard/card/delete' || cardUndo || syncDecide) {
+    if (path === '/api/dashboard/card' || path === '/api/dashboard/card/delete' || path === '/api/dashboard/prospect' || cardUndo || syncDecide) {
       if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
       const body = await pageJson(req, url);
       if (body instanceof Response) return body;
@@ -606,6 +607,15 @@ export default {
         if (r.missing) return json({ error: 'that item is not in the latest sync, or was already deleted' }, 404);
         if (r.wrongName) return json({ error: 'the name does not match that item' }, 409);
         return json({ ok: true, deleted: r.deleted, ...(r.duplicate ? { duplicate: true } : {}) });
+      }
+      if (path === '/api/dashboard/prospect') {
+        const p = parseProspectInput(body, now);
+        if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).addProspect(cardRules, p.value, now);
+        if (!r.ok) return limited(r);
+        if (r.conflict) return json({ error: 'that clientId was already used for a different prospect' }, 409);
+        if (r.duplicateName) return json({ error: `a prospect named ${r.duplicateName} already exists`, duplicateName: r.duplicateName }, 409);
+        return json({ ok: true, prospect: r.prospect, ...(r.duplicate ? { duplicate: true } : {}) });
       }
       const p = parseCardInput(body);
       if (!p.ok) return json({ error: p.error }, 400);

@@ -6,6 +6,8 @@
 import { BOARDS, columnOf, fileFields, nameOf, rowOf, statusOf, type CardOp, type Fields } from '../board';
 import type { DashboardResponse, DashboardSnapshot } from '../dashboard-model';
 import { esc } from './view';
+import { COPY } from './copy';
+import { etToday, normalizeName } from '../manual-prospect';
 
 export interface Saved { ok: boolean; status: number; body: Record<string, unknown> & { error?: string } }
 export interface BoardCtx {
@@ -182,10 +184,61 @@ export function initBoard(ctx: BoardCtx) {
     $('panel').focus();
   });
 
+
+  // ---------- 3.0.2: Marco adds a prospect himself ----------
+  const padd = $<HTMLDialogElement>('padd');
+  const paddForm = $<HTMLFormElement>('padd-form');
+  let paddId = '', paddDupeOk = false;
+  function openAddProspect() {
+    paddForm.reset();
+    paddId = newClientId(); paddDupeOk = false;
+    const found = paddForm.elements.namedItem('found') as HTMLInputElement;
+    found.value = etToday(Date.now()); found.max = etToday(Date.now() + 86400000);
+    $('padd-err').textContent = '';
+    ($('padd-go') as HTMLButtonElement).textContent = COPY.addProspect;
+    padd.showModal();
+    (paddForm.elements.namedItem('name') as HTMLInputElement).focus();
+  }
+  paddForm.addEventListener('input', () => { paddDupeOk = false; ($('padd-go') as HTMLButtonElement).textContent = COPY.addProspect; });
+  paddForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const go = $('padd-go') as HTMLButtonElement;
+    if (go.disabled) return;
+    const fd = new FormData(paddForm);
+    const name = String(fd.get('name') ?? '').trim();
+    const err = $('padd-err');
+    const nameEl = paddForm.elements.namedItem('name') as HTMLInputElement;
+    if (!name) { err.textContent = 'Name is required.'; nameEl.setAttribute('aria-invalid', 'true'); nameEl.focus(); return; }
+    nameEl.removeAttribute('aria-invalid');
+    // warn before the round trip when the name already exists; second submit confirms
+    const dupe = (ctx.shown()?.prospects ?? []).find((x) => normalizeName(x.name) === normalizeName(name));
+    if (dupe && !paddDupeOk) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(dupe.name); go.textContent = 'Add anyway'; go.focus(); return; }
+    go.disabled = true; err.textContent = 'Saving…';
+    const r = await ctx.post('/api/dashboard/prospect', {
+      name, area: String(fd.get('area') ?? '').trim() || null, status: String(fd.get('status') ?? 'New'),
+      confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
+      found: String(fd.get('found') ?? '') || null, clientId: paddId, allowDuplicate: paddDupeOk,
+    });
+    go.disabled = false;
+    if (!r) return;
+    if (!r.ok) {
+      if (r.body.duplicateName) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(String(r.body.duplicateName)); go.textContent = 'Add anyway'; }
+      else err.textContent = failText(r, 'Not added');
+      return;
+    }
+    const prospect = r.body.prospect as { id: string; name: string };
+    padd.close();
+    await ctx.reload();
+    ctx.toast(`${prospect.name} added to prospects.`);
+    ctx.announce(`${prospect.name} added to prospects.`);
+    location.hash = `prospect:${prospect.id}`;
+  });
+
   // ---------- clicks: menus, drawer actions, conflicts, board switches ----------
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (Date.now() < noClickUntil && t.closest('.kcard')) { e.preventDefault(); e.stopPropagation(); return; }
+    if (t.closest('[data-add-prospect]')) { e.preventDefault(); openAddProspect(); return; }
     const m = t.closest<HTMLElement>('[data-card-menu]');
     if (m) { e.preventDefault(); openMenu(m.dataset.cardMenu!); return; }
     const mv = t.closest<HTMLElement>('[data-card-move]'), ed = t.closest<HTMLElement>('[data-card-edit]'), dl = t.closest<HTMLElement>('[data-card-del]');

@@ -56,7 +56,7 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
       const foot = n > PAGE_SIZE ? `<div class="kcol-foot"><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg - 1}" aria-label="${esc(COPY.prevPage(c.label))}"${pg ? '' : ' disabled'}>${arrow('M15 6l-6 6 6 6')}</button><span class="kcol-range">${esc(COPY.pageOf(pg * PAGE_SIZE + 1, pg * PAGE_SIZE + shown.length, n))}</span><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg + 1}" aria-label="${esc(COPY.nextPage(c.label))}"${pg < last ? '' : ' disabled'}>${arrow('M9 6l6 6-6 6')}</button></div>` : '';
       return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${n}</span></h2>${n ? `<ul class="kcards">${shown.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : `<p class="kempty">${esc(COPY.colEmpty)}</p>`}${foot}</section>`;
     }).join('')}</div>`
-    : `<div class="card empty"><p class="empty-title">${esc(COPY.boardEmpty)}</p></div>`;
+    : `<div class="card empty"><p class="empty-title">${esc(COPY.boardEmpty)}</p>${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : ''}</div>`;
   const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
   return `<div class="stack board-wrap">${stages}${body}${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}</div>`;
 }
@@ -87,7 +87,7 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
   const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length
     ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span></span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h2 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h2><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
-    : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p></div>`;
+    : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div>`;
   return `<div class="stack">${head}<p class="count" aria-live="polite">${esc(COPY.countOf(rows.length, all.length))}</p>${list}</div>`;
 }
 

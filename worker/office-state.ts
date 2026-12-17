@@ -9,6 +9,8 @@ import type { Env } from './env';
 import { FOLLOWUP_DEFAULT, type FollowupRule, type Tap, type TapInput, type TapsOlder } from '../src/dashboard-taps';
 import { byClientId, deleteTapRow, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
 import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, isDeleted, readDeleted, deleteItem, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
+import { ensureManualSchema, readManual, manualByClientId, insertManual, deleteManual, type ManualProspect } from './manual-store';
+import { manualToProspect, normalizeName, prospectSig, slugOf, type ProspectInput } from '../src/manual-prospect';
 import { applyCards, cardState, fileFields, resolveFields, rowOf, type CardInput, type CardOp, type Fields } from '../src/board';
 import { countsKey, countsOf, guardTrips, type Counts, type Trip } from '../src/sync-guard';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
@@ -144,6 +146,8 @@ export class OfficeState extends DurableObject<Env> {
     ensureTapSchema(this.q);
     // 2.2: card_log, card_deleted, vitals, sync_ask (worker/card-store.ts). Additive only.
     ensureBoardSchema(this.q);
+    // 3.0.2: prospects Marco adds himself. Additive; a sync never touches this table.
+    ensureManualSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -242,6 +246,38 @@ export class OfficeState extends DurableObject<Env> {
     };
   }
 
+  /** 3.0.2: synced snapshot plus Marco's manual prospects. Synced id wins a collision. */
+  private mergedSnapshot(stored: DashboardSnapshot | null): DashboardSnapshot | null {
+    const manual = readManual(this.q).map(manualToProspect);
+    if (!stored) {
+      if (!manual.length) return null;
+      return { version: 2, generatedAt: 0, example: false, scorecards: [], prospects: manual, communications: [], projects: [], shelf: [] } as DashboardSnapshot;
+    }
+    if (!manual.length) return stored;
+    const ids = new Set(stored.prospects.map((x) => x.id));
+    return { ...stored, prospects: [...stored.prospects, ...manual.filter((m) => !ids.has(m.id))] };
+  }
+
+  /** 3.0.2: add a prospect Marco found himself. Duplicate name needs his confirm. */
+  async addProspect(rules: Rule[], input: ProspectInput, now: number): Promise<RateResult & { prospect?: ManualProspect; duplicate?: boolean; conflict?: boolean; duplicateName?: string }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    if (input.clientId) {
+      const prev = manualByClientId(this.q, input.clientId);
+      if (prev) return prev.input === prospectSig(input) ? { ...r, prospect: prev.prospect, duplicate: true } : { ...r, conflict: true };
+    }
+    const merged = this.mergedSnapshot(this.storedSnapshot());
+    const existing = merged?.prospects ?? [];
+    const dupe = existing.find((x) => normalizeName(x.name) === normalizeName(input.name) && !isDeleted(this.q, `prospect:${x.id}`));
+    if (dupe && !input.allowDuplicate) return { ...r, duplicateName: dupe.name };
+    const taken = new Set([...existing.map((x) => x.id), ...readDeleted(this.q).filter((d) => d.key.startsWith('prospect:')).map((d) => d.key.slice(9))]);
+    const base = slugOf(input.name);
+    let id = base, n = 2;
+    while (taken.has(id)) id = `${base}-${n++}`;
+    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found }, input.clientId, prospectSig(input), now);
+    return { ...r, prospect };
+  }
+
   /**
    * 2.2: POST /api/dashboard/check (the sync script, shared token). Records the check time; when the
    * hash differs from the last post, opens (or returns) the one "data changed, OK to sync?" ask.
@@ -274,10 +310,10 @@ export class OfficeState extends DurableObject<Env> {
     // 2.2: board ops, deletes still listed in the files and the sync state (vitals stopped in 2.3)
     const extra = { cards: readCards(this.q), sync: this.syncState() };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
-    const stored = this.storedSnapshot();
-    if (!row || !stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
+    const stored = this.mergedSnapshot(this.storedSnapshot());
+    if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
     const live = this.liveSnapshot(stored);
-    return { now, snapshot: live.snapshot, receivedAt: row.received_at, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles };
+    return { now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles };
   }
 
   private syncState() {
@@ -331,10 +367,9 @@ export class OfficeState extends DurableObject<Env> {
    */
   private itemTitle(key: string): string | null | undefined {
     if (isDeleted(this.q, key)) return undefined;
-    const row = this.sql.exec<{ body: string }>(`SELECT body FROM dashboard WHERE id = 1`).toArray()[0];
-    if (!row) return undefined;
     try {
-      const s = JSON.parse(row.body) as DashboardSnapshot;
+      const s = this.mergedSnapshot(this.storedSnapshot());
+      if (!s) return undefined;
       const i = key.indexOf(':'), kind = key.slice(0, i), id = key.slice(i + 1);
       if (kind === 'comm') { const c = s.communications.find((x) => x.id === id); return c ? (c.who ? `${c.title} for ${c.who}` : c.title) : undefined; }
       if (kind === 'prospect') { const p = s.prospects.find((x) => x.id === id); return p ? p.name : undefined; }
@@ -406,7 +441,7 @@ export class OfficeState extends DurableObject<Env> {
     const r = this.rate(rules, now);
     if (!r.ok) return r;
     // 2.2: deleted items are gone, and board moves count (the same merge the page runs)
-    const stored = this.storedSnapshot();
+    const stored = this.mergedSnapshot(this.storedSnapshot());
     const snapshot = stored ? applyCards(this.liveSnapshot(stored).snapshot, readCards(this.q)).snapshot : null;
     const taps = readListed(this.q);
     return { ...r, snapshot, taps, tapsOlder: readOlder(this.q, taps), rule: this.readFollowupRule() };
@@ -427,7 +462,7 @@ export class OfficeState extends DurableObject<Env> {
       const prev = cardByClientId(this.q, input.clientId);
       if (prev) return prev.kind === 'op' && prev.input === inputSig(input) ? { ...r, op: prev.op, duplicate: true } : { ...r, conflict: true };
     }
-    const stored = this.storedSnapshot();
+    const stored = this.mergedSnapshot(this.storedSnapshot());
     const found = stored && !isDeleted(this.q, input.key) ? rowOf(stored, input.key) : null;
     if (!found) return { ...r, missing: true };
     const file = fileFields(found.kind, found.row);
@@ -460,7 +495,7 @@ export class OfficeState extends DurableObject<Env> {
       const prev = cardByClientId(this.q, clientId);
       if (prev) return prev.kind === 'delete' && prev.key === key ? { ...r, deleted: { key: prev.key, title: prev.title, at: prev.at, tapsRemoved: prev.tapsRemoved }, duplicate: true } : { ...r, conflict: true };
     }
-    const stored = this.storedSnapshot();
+    const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored || isDeleted(this.q, key)) return { ...r, missing: true };
     // 3.0.2: messages delete the same way. The confirm shows the drawer title (who: title);
     // the raw message title is accepted too, so either wording Marco saw can confirm.
@@ -480,7 +515,10 @@ export class OfficeState extends DurableObject<Env> {
     const title = 'name' in found.row ? found.row.name : found.row.title;
     if (name !== title && name !== ('name' in shown ? shown.name : shown.title)) return { ...r, wrongName: true };
     let tapsRemoved = 0;
-    this.ctx.storage.transactionSync(() => { tapsRemoved = deleteItem(this.q, key, title, clientId, now); });
+    this.ctx.storage.transactionSync(() => {
+      tapsRemoved = deleteItem(this.q, key, title, clientId, now);
+      if (key.startsWith('prospect:')) deleteManual(this.q, key.slice(9));
+    });
     return { ...r, deleted: { key, title, at: now, tapsRemoved } };
   }
 
@@ -489,7 +527,7 @@ export class OfficeState extends DurableObject<Env> {
     const r = this.rate(rules, now);
     if (!r.ok) return r;
     const ops = readCards(this.q, 500);
-    const stored = this.storedSnapshot();
+    const stored = this.mergedSnapshot(this.storedSnapshot());
     const conflicts = stored ? applyCards(this.liveSnapshot(stored).snapshot, ops).conflicts.map((c) => ({ key: c.key, fields: c.conflicts })) : [];
     return { ...r, changes: {
       now,

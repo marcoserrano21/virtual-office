@@ -49,7 +49,7 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
     return { key, kind: 'Prospect', title: p.name, tab: 'work', board: 'prospect', hasBody: p.hasBody, source: p.source,
       badges: badge(p.status, (PROSPECT_TONE[p.status] ?? 'plain') as never) + testB(p.test),
       facts: [['Stage', p.status], ['Area', f(p.area)], ['Found', p.found ? fmtDay(p.found) : 'Not recorded'], ['By', f(p.by)], ['Confidence', f(p.confidence)], ['Note', f(p.note)], ['File', f(p.source)]],
-      note: COPY.noteProspect };
+      note: p.source === 'Added in dashboard' ? 'Added by you in the dashboard. It stays through every sync.' : COPY.noteProspect };
   }
   if (kind === 'project') {
     const p = s.projects.find((x) => x.id === id);

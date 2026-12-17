@@ -152,6 +152,25 @@
     </form>
   </dialog>
 
+
+  <!-- 3.0.2: Marco adds a prospect himself. Agent outreach prospects arrive by sync. -->
+  <dialog id="padd" class="goal-dialog" aria-labelledby="padd-title">
+    <form id="padd-form" class="goal-box" novalidate>
+      <h2 id="padd-title">Add prospect</h2>
+      <p class="note">Yours saves right here and stays through every sync. Our team adds theirs from outreach briefs.</p>
+      <label class="field"><span>Name</span><input name="name" type="text" maxlength="80" autocomplete="off" required /></label>
+      <label class="field"><span>Area <span class="hint">optional</span></span><input name="area" type="text" maxlength="80" autocomplete="off" placeholder="Lake Nona, Kissimmee…" /></label>
+      <div class="padd-grid">
+        <label class="field"><span>Stage</span><select name="status"><option>New</option><option>In review</option><option>Recommended</option><option>Outreach drafted</option><option>Contacted</option><option>Not a fit</option><option>Dropped</option></select></label>
+        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+      </div>
+      <label class="field"><span>Found</span><input name="found" type="date" /></label>
+      <label class="field"><span>Note <span class="hint">optional</span></span><textarea name="note" rows="3" maxlength="200" placeholder="How you found them, what they need…"></textarea></label>
+      <p id="padd-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="padd-go">Add prospect</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
   <!-- 2.2: permanent delete. Names the item; Cancel has focus first; Esc and the backdrop cancel. -->
   <dialog id="cdel" class="log-sheet" role="alertdialog" aria-labelledby="cdel-title" aria-describedby="cdel-body">
     <div class="log-box">
