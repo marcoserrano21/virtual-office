@@ -30,9 +30,9 @@ const TASK_LABEL: Record<JobTask['status'], string> = { todo: 'To do', doing: 'D
 const dots = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 /** The one 3-dot menu (same <details> pattern as proposal drafts). down: opens below the button. */
 const actMenu = (label: string, items: string, down = false) =>
-  `<details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(label)}" title="${esc(label)}">${dots}</summary><div class="act-menu-pop${down ? ' down' : ''}">${items}</div></details>`;
+  `<details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(label)}" aria-haspopup="menu" title="${esc(label)}">${dots}</summary><div class="act-menu-pop${down ? ' down' : ''}" role="menu" aria-label="${esc(label)}">${items}</div></details>`;
 const menuItem = (attrs: string, label: string, danger = false) =>
-  `<button type="button" class="menu-act${danger ? ' del-btn' : ''}" ${attrs}>${esc(label)}</button>`;
+  `<button type="button" role="menuitem" class="menu-act${danger ? ' del-btn' : ''}" ${attrs}>${esc(label)}</button>`;
 
 interface Progress { done: number; total: number; percent: number; next: JobTask | null; blocked: number; blockedTitle: string | null }
 function progressOf(tasks: JobTask[]): Progress {
@@ -92,12 +92,21 @@ export interface InboxItem {
   valueCents: number;
   createdAt: number;
   primary: string;
-  open: string;
+  /** Secondary actions, rendered only inside the 3-dot menu popup. */
+  menu: string;
+  /** Card-tap target: same destination as the menu Open item, or null. */
+  open: OpenAct | null;
   snoozedUntil: number | null;
 }
 const primaryBtn = (attrs: string, label: string, disabled = false) =>
   `<button type="button" class="btn btn-sm btn-primary" ${attrs}${disabled ? ' disabled aria-disabled="true" title="Open it and review first, then Approve unlocks"' : ''}>${esc(label)}</button>`;
-const openBtn = (attrs: string, label = 'Open') => `<button type="button" class="btn btn-sm" ${attrs}>${esc(label)}</button>`;
+interface OpenAct { label: string; attrs?: string; href?: string }
+const openPrimary = (o: OpenAct) => o.href
+  ? `<a class="btn btn-sm btn-primary" href="${esc(o.href)}" ${o.attrs ?? ''}>${esc(o.label)}</a>`
+  : `<button type="button" class="btn btn-sm btn-primary" ${o.attrs ?? ''}>${esc(o.label)}</button>`;
+const openMenuItem = (o: OpenAct) => o.href
+  ? `<a role="menuitem" class="menu-act" href="${esc(o.href)}" ${o.attrs ?? ''}>${esc(o.label)}</a>`
+  : menuItem(o.attrs ?? '', o.label);
 const dayMs = (d: string | null | undefined, now: number) => {
   if (!d) return now;
   const t = Date.parse(`${d}T12:00:00Z`);
@@ -127,8 +136,10 @@ export function inboxItems(
       key, kind: 'Proposal', title: d.projectName,
       sub: `${d.clientName} · ${sprintLabel(d.sprint)}${reviewed(key) ? '' : ' · open to review before approving'}`,
       valueCents: d.priceCents, createdAt: d.createdAt ?? dayMs(d.date, now),
-      primary: primaryBtn(`data-approve="proposal:${d.id}"`, 'Approve', !reviewed(key)),
-      open: `<a class="btn btn-sm" href="#${esc(d.prospectKey)}" data-item="${esc(d.prospectKey)}" data-review="${key}">Open and review</a>`,
+      primary: reviewed(key)
+        ? primaryBtn(`data-approve="proposal:${d.id}"`, 'Approve')
+        : openPrimary({ label: 'Open and review', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` }),
+      menu: '', open: { label: 'Open', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` },
     });
   }
   for (const a of pendingAgreements(res)) {
@@ -138,23 +149,25 @@ export function inboxItems(
       primary: a.status === 'draft'
         ? primaryBtn(`data-agreement-status="${a.id}:sent"`, 'Mark sent')
         : primaryBtn(`data-agreement-accept="${a.id}" aria-haspopup="dialog"`, 'Record accepted'),
-      open: a.prospectKey ? `<a class="btn btn-sm" href="#${esc(a.prospectKey)}" data-item="${esc(a.prospectKey)}">Open prospect</a>` : '',
+      menu: '', open: a.prospectKey ? { label: 'Open prospect', href: `#${a.prospectKey}`, attrs: `data-item="${esc(a.prospectKey)}"` } : null,
     });
   }
   for (const c of visible(s.communications, showTest)) {
     if (c.status === "Awaiting Marco's approval") {
       push({
         key: `message:comm:${c.id}`, kind: 'Message', title: c.who ?? c.title, sub: `${c.title} · Needs your approval`,
-        valueCents: 0, createdAt: dayMs(c.updated, now), primary: '',
-        open: `<a class="btn btn-sm btn-primary" href="#comm:${esc(c.id)}" data-item="comm:${esc(c.id)}">Review</a>`,
+        valueCents: 0, createdAt: dayMs(c.updated, now),
+        primary: openPrimary({ label: 'Review', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` }),
+        menu: '', open: { label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` },
       });
     } else if (c.status === 'Follow-up required' || c.status === 'Approved') {
       push({
         key: `followup:comm:${c.id}`, kind: c.status === 'Approved' ? 'Approved message' : 'Follow-up needed',
         title: c.who ?? c.title,
         sub: c.status === 'Approved' ? `${c.title} · approved, not sent yet` : c.title,
-        valueCents: 0, createdAt: dayMs(c.updated, now), primary: '',
-        open: `<a class="btn btn-sm" href="#comm:${esc(c.id)}" data-item="comm:${esc(c.id)}">Open</a>`,
+        valueCents: 0, createdAt: dayMs(c.updated, now),
+        primary: openPrimary({ label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` }),
+        menu: '', open: { label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` },
       });
     }
   }
@@ -174,8 +187,9 @@ export function inboxItems(
         key: `deliverable:${full.job.id}:${d.id}`, kind: 'Deliverable', title: d.title,
         sub: `${full.job.client} · ${d.type} · v${d.version} latest${older ? ` · ${older} older version${older === 1 ? '' : 's'} grouped` : ''} · by ${d.addedBy}`,
         valueCents: full.job.priceCents, createdAt: d.createdAt,
-        primary: `${primaryBtn(`data-approve="deliverable:${full.job.id}:${d.id}"`, 'Approve')}<button type="button" class="btn btn-sm" data-request-changes="${full.job.id}:${d.id}">Request changes</button>`,
-        open: openBtn(`data-job-open="${full.job.id}" aria-haspopup="dialog"`),
+        primary: primaryBtn(`data-approve="deliverable:${full.job.id}:${d.id}"`, 'Approve'),
+        menu: menuItem(`data-request-changes="${full.job.id}:${d.id}"`, 'Request changes'),
+        open: { label: 'Open', attrs: `data-job-open="${full.job.id}" aria-haspopup="dialog"` },
       });
     }
     for (const h of full.handoffs.filter((x) => x.status === 'Draft')) {
@@ -184,8 +198,10 @@ export function inboxItems(
         key, kind: 'Handoff', title: `${full.job.client} handoff`,
         sub: `${h.summary || sprintLabel(full.job.sprint)}${reviewed(key) ? '' : ' · open to review before approving'}`,
         valueCents: full.job.priceCents, createdAt: h.createdAt,
-        primary: primaryBtn(`data-approve="handoff:${h.id}"`, 'Approve', !reviewed(key)),
-        open: openBtn(`data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"`, 'Open and review'),
+        primary: reviewed(key)
+          ? primaryBtn(`data-approve="handoff:${h.id}"`, 'Approve')
+          : openPrimary({ label: 'Open and review', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` }),
+        menu: '', open: { label: 'Open', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` },
       });
     }
   }
@@ -194,8 +210,8 @@ export function inboxItems(
       key: `invoice:${inv.id}`, kind: 'Invoice', title: `${inv.number} · ${inv.client}`,
       sub: `${inv.status} · due ${fmtDay(inv.dueDate)}`,
       valueCents: inv.amountCents, createdAt: inv.createdAt ?? now,
-      primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Mark sent') : '',
-      open: '<a class="btn btn-sm" href="/invoicing">Open</a>',
+      primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Mark sent') : openPrimary({ label: 'Open', href: '/invoicing' }),
+      menu: '', open: { label: 'Open', href: '/invoicing' },
     });
   }
   for (const it of (res?.sync?.open ?? []).filter((x) => x.decision === null)) {
@@ -204,15 +220,17 @@ export function inboxItems(
       title: it.kind === 'trip' ? 'A sync would drop data' : 'Data changed, OK to sync?',
       sub: 'Answer here and the next sync posts it',
       valueCents: 0, createdAt: it.at,
-      primary: `<button type="button" class="btn btn-sm btn-primary" data-sync="${it.id}" data-decision="ok">${it.kind === 'trip' ? 'Confirm the drop' : 'OK to sync'}</button><button type="button" class="btn btn-sm" data-sync="${it.id}" data-decision="no">${it.kind === 'trip' ? 'Keep the old data' : 'Not now'}</button>`,
-      open: '',
+      primary: `<button type="button" class="btn btn-sm btn-primary" data-sync="${it.id}" data-decision="ok">${it.kind === 'trip' ? 'Confirm the drop' : 'OK to sync'}</button>`,
+      menu: menuItem(`data-sync="${it.id}" data-decision="no"`, it.kind === 'trip' ? 'Keep the old data' : 'Not now'),
+      open: null,
     });
   }
   for (const c of conflicts) {
     push({
       key: `conflict:${c.key}`, kind: 'Needs your call', title: 'Board edit conflicts with the brief',
-      sub: c.key, valueCents: 0, createdAt: now, primary: '',
-      open: `<a class="btn btn-sm" href="#work" data-tab-link="work" data-work-board>Open conflicts</a>`,
+      sub: c.key, valueCents: 0, createdAt: now,
+      primary: openPrimary({ label: 'Open conflicts', href: '#work', attrs: 'data-tab-link="work" data-work-board' }),
+      menu: '', open: { label: 'Open', href: '#work', attrs: 'data-tab-link="work" data-work-board' },
     });
   }
   // Dedupe by key (a repeated source row never shows twice), then money + age.
@@ -231,9 +249,18 @@ export function inboxCount(
   return inboxItems(s, res, showTest, now, conflicts).filter((it) => !it.snoozedUntil).length;
 }
 
-const snoozeBtns = (it: InboxItem) => it.snoozedUntil
-  ? `<button type="button" class="btn btn-sm btn-quiet" data-unsnooze="${esc(it.key)}">Unsnooze</button>`
-  : `<span class="snooze" role="group" aria-label="Snooze ${esc(it.title)}"><button type="button" class="btn btn-sm btn-quiet" data-snooze="${esc(it.key)}:1">Snooze 1d</button><button type="button" class="btn btn-sm btn-quiet" data-snooze="${esc(it.key)}:7">1w</button></span>`;
+// Marco, Dec 17: snooze lives in the 3-dot popup, never as card buttons.
+const snoozeMenu = (it: InboxItem) => it.snoozedUntil
+  ? menuItem(`data-unsnooze="${esc(it.key)}"`, 'Unsnooze')
+  : menuItem(`data-snooze="${esc(it.key)}:1"`, 'Snooze 1 day') + menuItem(`data-snooze="${esc(it.key)}:7"`, 'Snooze 1 week');
+const inboxMenu = (it: InboxItem) => actMenu(
+  `More actions for ${it.title}`,
+  `${it.open ? openMenuItem(it.open) : ''}${it.menu}${snoozeMenu(it)}`, true);
+const inboxTitle = (r: InboxItem) => !r.open
+  ? esc(r.title)
+  : r.open.href
+    ? `<a class="inbox-open" href="${esc(r.open.href)}" ${r.open.attrs ?? ''} aria-label="Open ${esc(r.title)}">${esc(r.title)}</a>`
+    : `<button type="button" class="inbox-open" ${r.open.attrs ?? ''} aria-label="Open ${esc(r.title)}">${esc(r.title)}</button>`;
 
 export function approvalInboxHtml(
   s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean,
@@ -242,10 +269,11 @@ export function approvalInboxHtml(
   const all = inboxItems(s, res, showTest, now, conflicts);
   const live = all.filter((it) => !it.snoozedUntil);
   const snoozed = all.filter((it) => it.snoozedUntil);
-  const row = (r: InboxItem) => `<li class="item inbox-item"><p class="item-title">${esc(r.title)}</p>
+  // Max 2 visible actions per card: the primary + the 3-dot menu.
+  const row = (r: InboxItem) => `<li class="item inbox-item"><p class="item-title">${inboxTitle(r)}</p>
 <p class="item-sub">${esc(r.kind)} · ${esc(r.sub)}</p>
 <p class="inbox-badges">${r.valueCents ? badge(moneyCents(r.valueCents), 'info') : ''}${badge(ageLabel(r.createdAt, now), ageTone(r.createdAt, now))}${r.snoozedUntil ? badge(`Snoozed until ${fmtTime(r.snoozedUntil)}`, 'plain') : ''}</p>
-<div class="item-meta inbox-acts">${r.primary}${r.open}${snoozeBtns(r)}</div></li>`;
+<div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div></li>`;
   const body = live.length
     ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
     : '<div class="empty"><p class="empty-title">All clear</p><p>Nothing is waiting on you: no proposals, agreements, messages, deliverables, draft invoices, handoffs or sync asks.</p></div>';

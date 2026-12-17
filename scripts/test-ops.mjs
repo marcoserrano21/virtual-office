@@ -58,14 +58,14 @@ t('deliverables dedupe to latest version with context', () => {
   assert.equal(d.length, 1);
   assert.match(d[0].sub, /v3 latest · 2 older versions grouped/);
 });
-t('proposal and handoff Approve disabled until opened/reviewed', () => {
+t('proposal and handoff Approve locked until opened/reviewed (Open is primary)', () => {
   const html = approvalInboxHtml(snap, res(), false, NOW);
-  assert.match(html, /data-approve="proposal:3" disabled/);
-  assert.match(html, /data-approve="handoff:9" disabled/);
+  assert.doesNotMatch(html, /data-approve="proposal:3"/);
+  assert.doesNotMatch(html, /data-approve="handoff:9"/);
   assert.match(html, /Open and review/);
   const reviewed = res({ ops: { ...res().ops, reviewed: { 'proposal:3': NOW, 'handoff:9': NOW } } });
   const html2 = approvalInboxHtml(snap, reviewed, false, NOW);
-  assert.doesNotMatch(html2, /data-approve="proposal:3" disabled/);
+  assert.match(html2, /data-approve="proposal:3"/);
   assert.doesNotMatch(html2, /bulk/i.test(html2) ? /data-bulk/ : /data-bulk/);
   assert.match(html2, /No bulk approve/);
 });
@@ -77,6 +77,18 @@ t('snoozed items leave the count and list under Snoozed', () => {
   assert.match(html, /data-unsnooze="proposal:3"/);
   assert.match(html, /data-snooze="invoice:4:1"/);
   assert.match(html, /data-snooze="invoice:4:7"/);
+});
+t('inbox cards max 2 visible actions, snooze only in 3-dot menu', () => {
+  const html = approvalInboxHtml(snap, res(), false, NOW);
+  assert.doesNotMatch(html, /Snooze 1d|>1w</);
+  assert.match(html, /role="menuitem" class="menu-act" data-snooze="invoice:4:1">Snooze 1 day</);
+  assert.match(html, /role="menuitem" class="menu-act" data-snooze="invoice:4:7">Snooze 1 week</);
+  assert.match(html, /aria-haspopup="menu"/);
+  for (const card of html.split('<li class="item inbox-item">').slice(1)) {
+    const acts = card.split('inbox-acts')[1]?.split('</li>')[0] ?? '';
+    const visible = acts.split('<details class="act-menu">')[0];
+    assert.ok((visible.match(/class="btn /g) ?? []).length <= 1, 'one primary button visible');
+  }
 });
 t('Today tab count equals inbox count exactly (single source)', () => {
   const counts = tabCounts(snap, false, st);
