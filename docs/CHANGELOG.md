@@ -2,7 +2,9 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.0.1, Dec 15, 2026 (candidate, not merged, not deployed)
+## 3.0.1, Dec 17, 2026 (live)
+
+Merged Dec 17, 2026 in PR #25 (`be00949`) after Marco approved merge and deploy, a signed-in live check, and a production backup. Deployed the same day via the new manual GitHub Actions workflow (`72d58b0`, run 50004286005, success). Signed-out production checks after deploy: `/` 302, `/demo/` 200, `/api/state` 401, login shows 11 active bots copy and the demo link, demo bundle shows Open sample feed. Entries below were written while this was a preview candidate Dec 15 to 17, 2026.
 
 Preview fixes from the Dec 15 audit. Marco confirmed Domain Expansion is private-use only for him, as his personal Serrano Signal dashboard for clients, projects and getting work done. The code repo is public. The app stays behind one password, with `/demo` on sample data.
 
