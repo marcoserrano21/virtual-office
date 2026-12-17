@@ -58,7 +58,7 @@ const tapLine = (t: Tap) => {
 export function tapList(taps: Tap[], key: string, limit = 12): string {
   const mine = taps.filter((t) => t.key === key).sort((a, b) => b.at - a.at || b.id - a.id).slice(0, limit);
   if (!mine.length) return '<p class="note">Nothing logged yet.</p>';
-  return `<ul class="tap-list">${mine.map((t) => `<li class="tap-row${t.undoneAt ? ' undone' : ''}"><span class="tap-what">${esc(tapLine(t))}<span class="tap-when">${esc(fmtTime(t.at))}${t.undoneAt ? ` · undone ${esc(fmtTime(t.undoneAt))}` : ''}</span></span>${t.undoneAt ? '<span class="note">Undone</span>' : `<button type="button" class="btn btn-sm" data-undo="${t.id}">Undo<span class="sr-only"> ${esc(tapLine(t))}</span></button>`}</li>`).join('')}</ul>`;
+  return `<ul class="tap-list">${mine.map((t) => `<li class="tap-row${t.undoneAt ? ' undone' : ''}"><span class="tap-what">${esc(tapLine(t))}<span class="tap-when">${esc(fmtTime(t.at))}${t.undoneAt ? ` · undone ${esc(fmtTime(t.undoneAt))}` : ''}</span></span>${t.undoneAt ? '<span class="note">Undone</span>' : `<button type="button" class="btn btn-sm" data-undo="${t.id}">Undo<span class="sr-only"> ${esc(tapLine(t))}</span></button>`}<button type="button" class="btn btn-sm btn-quiet" data-tap-del="${t.id}" data-tap-label="${esc(tapLine(t))}">Delete<span class="sr-only"> log entry ${esc(tapLine(t))}</span></button></li>`).join('')}</ul>`;
 }
 
 /** The drawer section: what the files say, what you logged, and the log itself. */
@@ -94,7 +94,7 @@ export function logSheet(key: string, name: string, offered: TapKind[], now: num
 <label class="field"><span>Paid on</span><input name="date" type="date" value="${esc(etDay(now))}" max="${esc(etDay(now))}" min="${esc(paidEarliest(etDay(now)))}" required /></label></div>
 <button type="submit" class="btn btn-primary">Log payment</button></form>` : '';
   // 2.2: board items (prospects, projects) end the grid with Delete…, which opens the permanent-delete confirm
-  const del = /^pro/.test(key) ? `<button type="button" class="btn tap-del" data-close data-card-del="${esc(key)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete…</button>` : '';
+  const del = /^(prospect|project|comm):/.test(key) ? `<button type="button" class="btn tap-del" data-close data-card-del="${esc(key)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete…</button>` : '';
   return `${buttons + del ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}${del}</div>` : ''}${hours}${paid}
 <p id="log-err" class="form-err" role="alert"></p>
 <p class="note">Sent, Replied and Follow-up save with the time, and you can undo them. Nothing is sent to anyone.${del ? ' Delete is permanent.' : ''}</p>

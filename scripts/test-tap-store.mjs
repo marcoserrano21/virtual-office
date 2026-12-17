@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 // Also: the additive schema (an old tap_log gains title and client_id, rows kept), client ids.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureTapSchema, readListed, readOlder, insertTap, byClientId, undoTapRow, sameTap, TAP_COLUMNS } from '../worker/tap-store.ts';
+import { ensureTapSchema, readListed, readOlder, insertTap, byClientId, undoTapRow, deleteTapRow, sameTap, TAP_COLUMNS } from '../worker/tap-store.ts';
 import { applyTaps, TAPS_READ_MAX, weekOf, etDay, addDays } from '../src/dashboard-taps.ts';
 import { parseIngest } from '../src/dashboard-model.ts';
 
@@ -61,6 +61,18 @@ t('client ids: one row per id (unique index), a lookup finds the first tap; no i
   assert.equal(byClientId(q, 'zzzzzzzzzzzzzzzz'), null);
   assert.equal(undoTapRow(q, a.id, 20).undoneAt, 20);
   assert.equal(undoTapRow(q, a.id, 30).undoneAt, 20, 'undo keeps the first time');
+});
+
+t('permanent log delete removes one entry for good; undo stays for the rest', () => {
+  const { q } = open();
+  ensureTapSchema(q);
+  const a = insertTap(q, { key: 'comm:a', kind: 'sent', value: null, clientId: null }, 'Hello for A', 10);
+  const b = insertTap(q, { key: 'comm:a', kind: 'replied', value: null, clientId: null }, 'Hello for A', 11);
+  assert.equal(deleteTapRow(q, a.id).id, a.id);
+  assert.deepEqual(readListed(q).map((x) => x.id), [b.id]);
+  assert.equal(deleteTapRow(q, a.id), null, 'already gone');
+  assert.equal(deleteTapRow(q, 999), null);
+  assert.equal(undoTapRow(q, b.id, 20).undoneAt, 20, 'undo still works');
 });
 
 t('a repeat must match the values too: other hours, amount, week or date is not the same tap; Snooze ignores its end', () => {

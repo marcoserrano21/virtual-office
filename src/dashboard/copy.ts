@@ -9,6 +9,7 @@ export const COPY = {
   noSync: 'Nothing synced yet',
   synced: (rel: string, at: string) => `Synced ${rel} · ${at}`,
   stale: (at: string) => ` Data is stale. Last sync was ${at}. Run the dashboard sync before you act on these numbers.`,
+  autoSync: (at: string) => ` · Auto-sync on, checked ${at}`,
   refreshFailed: "Couldn't refresh. You're looking at the last copy.",
   unreachable: "Can't reach the office.",
   loading: 'Loading…',

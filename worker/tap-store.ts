@@ -79,3 +79,10 @@ export function undoTapRow(q: Q, id: number, now: number): Tap | null {
   const r = (q(`SELECT ${COLS} FROM tap_log WHERE id = ?`, id) as Row[])[0];
   return r ? rowToTap(r) : null;
 }
+/** 3.0.2: permanent delete of one log entry. Returns the removed tap, or null when it never existed. */
+export function deleteTapRow(q: Q, id: number): Tap | null {
+  const r = (q(`SELECT ${COLS} FROM tap_log WHERE id = ?`, id) as Row[])[0];
+  if (!r) return null;
+  q(`DELETE FROM tap_log WHERE id = ?`, id);
+  return rowToTap(r);
+}

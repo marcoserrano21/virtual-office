@@ -295,14 +295,16 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const base = visible(s.communications, st.showTest);
   const order = (c: Communication) => COMM_STATUSES.indexOf(c.status);
   const rows = base.filter((c) => !st.commStatus || c.status === st.commStatus).sort((a, b) => order(a) - order(b) || (b.updated ?? '').localeCompare(a.updated ?? ''));
+  const gone = (st.res?.deleted ?? []).filter((d) => d.key.startsWith('comm:'));
   return `<div class="stack">
 <div class="toolbar">${filterChips('cstatus', COMM_STATUSES, countBy(base, (c) => c.status), st.commStatus)}</div>
 ${table('Client messages', C_COLS, rows.map(commRow), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody })}
+${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}
 </div>`;
 }
 function commRow(c: Communication): string {
   const b = statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus);
-  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, logButton(`comm:${c.id}`, c.who ?? c.title))}</tr>`;
+  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `${logButton(`comm:${c.id}`, c.who ?? c.title)} <button type="button" class="btn btn-sm btn-quiet" data-card-del="comm:${esc(c.id)}">Delete<span class="sr-only"> ${esc(c.who ?? 'Unknown')}: ${esc(c.title)}</span></button>`)}</tr>`;
 }
 
 // ---------- projects ----------
@@ -314,7 +316,7 @@ export function projects(s: DashboardSnapshot, st: ViewState): string {
   const rows = [...base].sort((a, b) => order(a) - order(b) || (b.updated ?? '').localeCompare(a.updated ?? ''));
   return `<div class="stack">${table('Projects and proposals', J_COLS, rows.map((p) => {
     const b = statusBadge(p.stage, PROJECT_TONE[p.stage], p.logged, p.fileStatus);
-    return `<tr>${titleCell(esc(p.title), testBadge(p), b, `project:${p.id}`)}${cell(J_COLS[1], p.client ? esc(p.client) : dash)}${cell(J_COLS[2], b)}${cell(J_COLS[3], esc(fmtMoney(p.value)))}${cell(J_COLS[4], esc(fmtDay(p.updated)))}${cell(LOG_COL, logButton(`project:${p.id}`, p.title))}</tr>`;
+    return `<tr>${titleCell(esc(p.title), testBadge(p), b, `project:${p.id}`)}${cell(J_COLS[1], p.client ? esc(p.client) : dash)}${cell(J_COLS[2], b)}${cell(J_COLS[3], esc(fmtMoney(p.value)))}${cell(J_COLS[4], esc(fmtDay(p.updated)))}${cell(LOG_COL, `${logButton(`project:${p.id}`, p.title)} <button type="button" class="btn btn-sm btn-quiet" data-card-del="project:${esc(p.id)}">Delete<span class="sr-only"> ${esc(p.title)}</span></button>`)}</tr>`;
   }), { title: COPY.noProjectsTitle, body: COPY.noProjectsBody })}</div>`;
 }
 

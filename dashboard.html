@@ -162,6 +162,16 @@
     </div>
   </dialog>
 
+  <!-- 3.0.2: permanent delete of one log entry. Names the entry; Cancel has focus first. -->
+  <dialog id="tdel" class="log-sheet" role="alertdialog" aria-labelledby="tdel-title" aria-describedby="tdel-body">
+    <div class="log-box">
+      <h2 id="tdel-title"></h2>
+      <p id="tdel-body">This removes this log entry for good. Totals drop to match. You can't undo this. Undo is still there if you only want to reverse an entry.</p>
+      <p id="tdel-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="button" class="btn" data-close id="tdel-cancel">Cancel</button><button type="button" class="btn btn-dark" id="tdel-go">Delete for good</button></div>
+    </div>
+  </dialog>
+
   <!-- 3.0: four sections, the same on the phone bar. Reference files open from the menu. -->
   <nav id="bbar" class="bbar" aria-label="Dashboard sections, phone">
     <a data-tab="today" href="#today"><span class="bi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg><span class="tab-n"></span></span>Today</a>

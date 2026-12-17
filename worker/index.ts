@@ -271,6 +271,7 @@ function clearCookies(url: URL): Headers {
 const FOLLOWUP_OWNER_BOT_ID = ownerBotIdOf(TEAM, FOLLOWUP_OWNER.key);
 
 const TAP_UNDO = /^\/api\/dashboard\/tap\/([1-9]\d{0,15})\/undo$/;
+const TAP_DELETE = /^\/api\/dashboard\/tap\/([1-9]\d{0,15})\/delete$/;
 // 2.2: board routes (step-up, Origin, JSON, rate limit first), Marco's sync answers, and who reads board changes
 const CARD_UNDO = /^\/api\/dashboard\/card\/([1-9]\d{0,15})\/undo$/;
 const SYNC_DECIDE = /^\/api\/dashboard\/sync\/([1-9]\d{0,15})$/;
@@ -539,7 +540,7 @@ export default {
     }
     // 2.1: one-tap logging. Same rules as the goal: step-up (checked above), same-origin with an
     // Origin header, JSON only, small bodies, a rate limit. Only the page can tap; no token can.
-    if (path === '/api/dashboard/tap' || TAP_UNDO.test(path) || path === '/api/dashboard/followup-rule') {
+    if (path === '/api/dashboard/tap' || TAP_UNDO.test(path) || TAP_DELETE.test(path) || path === '/api/dashboard/followup-rule') {
       const isRule = path === '/api/dashboard/followup-rule';
       if (isRule && req.method === 'GET') return withHeaders(json(await office(env).followupRule()), { 'Cache-Control': 'private, no-store' });
       const allowed = isRule ? 'GET, PUT' : 'POST';
@@ -552,6 +553,13 @@ export default {
         const r = await office(env).setFollowupRule(followupRules, f.value.days, now);
         if (!r.ok) return limited(r);
         return json({ ok: true, rule: r.rule });
+      }
+      const tapDel = path.match(TAP_DELETE);
+      if (tapDel) {
+        const r = await office(env).deleteTap(tapRules, Number(tapDel[1]), now);
+        if (!r.ok) return limited(r);
+        if (r.missing) return json({ error: 'no such log entry' }, 404);
+        return json({ ok: true, deleted: r.tap });
       }
       const undo = path.match(TAP_UNDO);
       if (undo) {
@@ -589,7 +597,7 @@ export default {
         return json({ ok: true, op: r.op });
       }
       if (path === '/api/dashboard/card/delete') {
-        if (typeof body.key !== 'string' || !/^(prospect|project):[a-z0-9][a-z0-9-]{0,79}$/.test(body.key)) return json({ error: 'key must be prospect: or project: plus an id' }, 400);
+        if (typeof body.key !== 'string' || !/^(prospect|project|comm):[a-z0-9][a-z0-9-]{0,79}$/.test(body.key)) return json({ error: 'key must be prospect:, project: or comm: plus an id' }, 400);
         if (typeof body.name !== 'string' || !body.name || body.name.length > 200) return json({ error: 'name must be the name the confirm dialog showed' }, 400);
         if (body.clientId !== undefined && (typeof body.clientId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.clientId))) return json({ error: 'clientId must be 16 to 64 letters, digits, - or _' }, 400);
         const r = await office(env).deleteCard(cardRules, body.key, body.name, typeof body.clientId === 'string' ? body.clientId : null, now);

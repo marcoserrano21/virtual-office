@@ -7,7 +7,7 @@ import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 import { FOLLOWUP_DEFAULT, type FollowupRule, type Tap, type TapInput, type TapsOlder } from '../src/dashboard-taps';
-import { byClientId, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
+import { byClientId, deleteTapRow, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
 import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, isDeleted, readDeleted, deleteItem, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
 import { applyCards, cardState, fileFields, resolveFields, rowOf, type CardInput, type CardOp, type Fields } from '../src/board';
 import { countsKey, countsOf, guardTrips, type Counts, type Trip } from '../src/sync-guard';
@@ -235,9 +235,9 @@ export class OfficeState extends DurableObject<Env> {
     const del = readDeleted(this.q);
     if (!del.length) return { snapshot: s, stillInFiles: [] };
     const gone = new Set(del.map((d) => d.key));
-    const has = new Set([...s.prospects.map((p) => `prospect:${p.id}`), ...s.projects.map((p) => `project:${p.id}`)]);
+    const has = new Set([...s.prospects.map((p) => `prospect:${p.id}`), ...s.projects.map((p) => `project:${p.id}`), ...s.communications.map((c) => `comm:${c.id}`)]);
     return {
-      snapshot: { ...s, prospects: s.prospects.filter((p) => !gone.has(`prospect:${p.id}`)), projects: s.projects.filter((p) => !gone.has(`project:${p.id}`)) },
+      snapshot: { ...s, prospects: s.prospects.filter((p) => !gone.has(`prospect:${p.id}`)), projects: s.projects.filter((p) => !gone.has(`project:${p.id}`)), communications: s.communications.filter((c) => !gone.has(`comm:${c.id}`)) },
       stillInFiles: del.filter((d) => has.has(d.key)),
     };
   }
@@ -372,6 +372,14 @@ export class OfficeState extends DurableObject<Env> {
     return tap ? { ...r, tap } : { ...r, missing: true };
   }
 
+  /** 3.0.2: permanently delete one log entry. Undo stays for entries Marco only wants to reverse. */
+  async deleteTap(rules: Rule[], id: number, now: number): Promise<RateResult & { tap?: Tap; missing?: boolean }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    const tap = deleteTapRow(this.q, id);
+    return tap ? { ...r, tap } : { ...r, missing: true };
+  }
+
   private readFollowupRule(): FollowupRule {
     const row = this.sql.exec<{ days: number; at: number }>(`SELECT days, at FROM followup_rule ORDER BY id DESC LIMIT 1`).toArray()[0];
     return row ? { days: row.days, updatedAt: row.at, isDefault: false } : { ...FOLLOWUP_DEFAULT };
@@ -453,9 +461,21 @@ export class OfficeState extends DurableObject<Env> {
       if (prev) return prev.kind === 'delete' && prev.key === key ? { ...r, deleted: { key: prev.key, title: prev.title, at: prev.at, tapsRemoved: prev.tapsRemoved }, duplicate: true } : { ...r, conflict: true };
     }
     const stored = this.storedSnapshot();
-    const found = stored && !isDeleted(this.q, key) ? rowOf(stored, key) : null;
+    if (!stored || isDeleted(this.q, key)) return { ...r, missing: true };
+    // 3.0.2: messages delete the same way. The confirm shows the drawer title (who: title);
+    // the raw message title is accepted too, so either wording Marco saw can confirm.
+    if (key.startsWith('comm:')) {
+      const c = stored.communications.find((x) => `comm:${x.id}` === key);
+      if (!c) return { ...r, missing: true };
+      const title = `${c.who ?? 'Unknown'}: ${c.title}`;
+      if (name !== title && name !== c.title) return { ...r, wrongName: true };
+      let tapsRemoved = 0;
+      this.ctx.storage.transactionSync(() => { tapsRemoved = deleteItem(this.q, key, title, clientId, now); });
+      return { ...r, deleted: { key, title, at: now, tapsRemoved } };
+    }
+    const found = rowOf(stored, key);
     if (!found) return { ...r, missing: true };
-    const view = applyCards(stored!, readCards(this.q)).snapshot;
+    const view = applyCards(stored, readCards(this.q)).snapshot;
     const shown = rowOf(view, key)!.row;
     const title = 'name' in found.row ? found.row.name : found.row.title;
     if (name !== title && name !== ('name' in shown ? shown.name : shown.title)) return { ...r, wrongName: true };

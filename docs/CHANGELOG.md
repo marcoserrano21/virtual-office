@@ -2,6 +2,18 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.0.2, Dec 17, 2026 (candidate, not merged, not deployed)
+
+Preview fixes Marco asked for Dec 17, 2026: delete everywhere in the dashboard, and auto-sync on.
+
+- Messages delete: visible Delete on every Messages row and in the message drawer, same permanent-delete confirm as cards. The tombstone removes the message, its log entries and its synced text, and a later sync cannot bring it back. Deleted messages still in the brief files are named under the table.
+- Log entries delete: every entry in Your log has Delete beside Undo, behind its own confirm. Permanent. Undo stays.
+- Clients delete is visible: Delete on board cards, prospect list cards and project rows, not only in the card menu and drawer. Menu and drawer paths stay.
+- Auto-sync on the page: the dashboard re-checks every 60 seconds while visible, on window focus and when shown again, skipping while a dialog is open or a field is focused. The header says Auto-sync on with the last checked time. The stale warning stays.
+- Auto-sync in the sync script: `--if-changed` posts changed data without asking by default (Marco, Dec 17, 2026, overriding ask-first). `OFFICE_SYNC_ASK=1` restores ask-first. The shrink guard still holds every big drop for Marco's confirm, in any mode.
+- Production caveat, plain: the brief files live on the box, not in this VM. Nothing here schedules the sync. Production auto-sync needs the briefs source plus `OFFICE_URL` and `OFFICE_STATUS_TOKEN` in the env on that box, running `node scripts/sync-dashboard.mjs --if-changed --remote` after brief changes or on a schedule. Until that runs, production data stays as stale as the header says. No fake claim otherwise.
+- Package version 3.0.2. Live production still says 3.0.1 until Marco merges and deploys.
+
 ## 3.0.1, Dec 17, 2026 (live)
 
 Merged Dec 17, 2026 in PR #25 (`be00949`) after Marco approved merge and deploy, a signed-in live check, and a production backup. Deployed the same day via the new manual GitHub Actions workflow (`72d58b0`, run 50004286005, success). Signed-out production checks after deploy: `/` 302, `/demo/` 200, `/api/state` 401, login shows 11 active bots copy and the demo link, demo bundle shows Open sample feed. Entries below were written while this was a preview candidate Dec 15 to 17, 2026.

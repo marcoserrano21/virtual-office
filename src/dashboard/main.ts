@@ -25,6 +25,8 @@ const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {} };
 let data: DashboardResponse | null = null;
 let loadError = '';
+/** 3.0.2: when the page last checked the office (auto-sync every 60 s, on focus, on show). */
+let lastChecked: number | null = null;
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
 /** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
@@ -74,7 +76,7 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   const stale = data ? staleNote(data) : '';
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale : COPY.loading;
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale + (lastChecked ? COPY.autoSync(fmtTime(lastChecked)) : '') : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError || !!stale);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -336,6 +338,8 @@ function fileStatus(key: string): string | null {
 }
 /** 2.2: the drawer's brief check, conflict compare and Move to / Edit / Delete. */
 function drawerCard(key: string): string {
+  // 3.0.2: a message drawer gets a visible Delete, same confirm as cards.
+  if (key.startsWith('comm:')) return `<div class="card-acts"><div class="row-btns act-row"><button type="button" class="btn" data-log="${esc(key)}" aria-haspopup="dialog">Log</button><button type="button" class="btn btn-quiet" data-card-del="${esc(key)}">Delete…</button></div></div>`;
   const f = eff() ? rowOf(eff()!, key) : null;
   if (!f) return '';
   const chk = f.kind === 'prospect' ? checkFact(f.row as never) : null;
@@ -490,7 +494,37 @@ document.addEventListener('click', (e) => {
   if (tap) { e.preventDefault(); tap.disabled = true; void postTap(tap.dataset.key!, tap.dataset.tap as TapKind).finally(() => { if (tap.isConnected) tap.disabled = false; }); return; }
   const undo = t.closest<HTMLButtonElement>('[data-undo]');
   if (undo) { e.preventDefault(); void undoTap(Number(undo.dataset.undo)); return; }
+  const tapDel = t.closest<HTMLButtonElement>('[data-tap-del]');
+  if (tapDel) { e.preventDefault(); openTapDelete(Number(tapDel.dataset.tapDel), tapDel.dataset.tapLabel ?? 'this entry'); return; }
   if (t.closest('[data-frule-edit]')) openFrule();
+});
+
+// 3.0.2: permanent delete of one log entry, behind its own confirm. Undo stays.
+const tdelDlg = $<HTMLDialogElement>('tdel');
+let tdelId = 0, tdelLabel = '';
+function openTapDelete(id: number, label: string) {
+  tdelId = id; tdelLabel = label;
+  $('tdel-title').textContent = `Delete log entry: ${label}?`;
+  $('tdel-err').textContent = '';
+  tdelDlg.showModal();
+  $('tdel-cancel').focus();
+}
+$('tdel-go').addEventListener('click', async () => {
+  const go = $<HTMLButtonElement>('tdel-go');
+  if (go.disabled || !tdelId) return;
+  go.disabled = true;
+  $('tdel-err').textContent = 'Deleting…';
+  const r = await postJson(`/api/dashboard/tap/${tdelId}/delete`, {});
+  go.disabled = false;
+  if (!r) return;
+  if (!r.ok) { $('tdel-err').textContent = failText(r, 'Not deleted'); return; }
+  if (data) data.taps = (data.taps ?? []).filter((t) => t.id !== tdelId);
+  const label = tdelLabel;
+  tdelId = 0;
+  tdelDlg.close();
+  refreshOpenViews();
+  showToast(`Log entry deleted: ${label}.`);
+  announce(`Log entry deleted: ${label}.`);
 });
 
 // the follow-up rule (like the goal)
@@ -604,7 +638,7 @@ function reauth(r: Response) {
   });
 }
 /** Typing in a field? Then a background refresh waits, so nothing re-renders under the cursor. */
-const editing = () => { const a = document.activeElement; return !!a && panel.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName); };
+const editing = () => { const a = document.activeElement; return !!a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName); };
 async function load(background = false) {
   if (background && (editing() || document.querySelector('dialog[open]'))) return;
   $('refresh').setAttribute('aria-busy', 'true');
@@ -616,6 +650,7 @@ async function load(background = false) {
     if (data?.receivedAt !== next.receivedAt) bodyCache.clear();
     data = next;
     loadError = '';
+    lastChecked = Date.now();
   } catch {
     loadError = data ? COPY.refreshFailed : COPY.unreachable;
   } finally {
@@ -639,3 +674,4 @@ render();
 void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });
+addEventListener('focus', () => { if (document.visibilityState === 'visible') void load(true); });

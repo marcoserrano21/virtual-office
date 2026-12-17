@@ -153,15 +153,17 @@ export function initBoard(ctx: BoardCtx) {
   let delKey = '', delName = '', delId = '';
   function openDelete(key: string) {
     const f = find(key);
-    if (!f) return;
+    // 3.0.2: messages delete through the same confirm; the name shown is the drawer title.
+    const comm = key.startsWith('comm:') ? ctx.shown()?.communications.find((c) => `comm:${c.id}` === key) : null;
+    if (!f && !comm) return;
     ctx.closeDrawer();
-    delKey = key; delName = nameOf(f.row); delId = newClientId();
+    delKey = key; delName = comm ? `${comm.who ?? 'Unknown'}: ${comm.title}` : nameOf(f!.row); delId = newClientId();
     $('cdel-title').textContent = `Delete ${delName}?`;
     $('cdel-err').textContent = '';
     del.showModal();
     $('cdel-cancel').focus();
   }
-  del.addEventListener('close', () => { if (find(delKey)) focusCard(delKey); });
+  del.addEventListener('close', () => { if (delKey && find(delKey)) focusCard(delKey); });
   $('cdel-go').addEventListener('click', async () => {
     const go = $<HTMLButtonElement>('cdel-go');
     if (go.disabled) return;

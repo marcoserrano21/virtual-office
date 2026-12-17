@@ -462,7 +462,7 @@ dialog::backdrop { background: var(--scrim); }
 table.rows td.act-col { display: block; grid-column: 1 / -1; padding-top: var(--s-1); }
 table.rows td.act-col::before { display: none; }
 /* above the stretched row link (z-index 1), so the button gets its own tap */
-.log-btn, .fu-acts .btn { position: relative; z-index: 2; }
+.log-btn, .fu-acts .btn, td.act-col [data-card-del] { position: relative; z-index: 2; }
 .log-btn { gap: var(--s-1); }
 .log-btn svg { width: 16px; height: 16px; }
 .item-meta .log-btn { margin-left: auto; }
@@ -573,6 +573,8 @@ table.rows td.act-col::before { display: none; }
 .board .kcard .kcard-link { grid-column: 1; grid-row: 1; min-width: 0; min-height: 44px; }
 .board .kcard .kmenu { grid-column: 2; grid-row: 1; position: static; justify-self: end; }
 .board .kcard .kmeta, .board .kcard .kchips { grid-column: 1 / -1; }
+.kacts { position: relative; z-index: 2; display: flex; justify-content: flex-end; }
+.tap-row { flex-wrap: wrap; }
 .board .kname { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .board .kmeta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kcol-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }

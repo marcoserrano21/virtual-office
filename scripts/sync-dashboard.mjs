@@ -7,16 +7,16 @@
 //   node scripts/sync-dashboard.mjs --out /tmp/snap.json # write it to a file (keep it out of the repo)
 //   node scripts/sync-dashboard.mjs --post               # POST to OFFICE_URL /api/dashboard
 //   node scripts/sync-dashboard.mjs --fixture --post     # post the labeled example fixture instead
-//   node scripts/sync-dashboard.mjs --if-changed         # 2.2: post only if the data changed AND Marco said OK
+//   node scripts/sync-dashboard.mjs --if-changed         # post when the data changed (auto-sync)
 //
-// 2.2 auto-sync (--if-changed, what the bots run after writing a brief): the snapshot is hashed
+// Auto-sync (--if-changed, what the bots run after writing a brief): the snapshot is hashed
 // (generatedAt aside) and checked against the office. Unchanged: the check is recorded (so quiet days
-// don't look stale) and nothing is posted. Changed: the office opens one "Data changed, OK to sync?"
-// item in Needs you, and the script HOLDS. It posts only after Marco taps OK there (a later run sees
-// it). OFFICE_SYNC_UNATTENDED=1 in the env file would skip the ask; it is OFF by default and stays
-// off (Marco, Nov 28: "auto-sync should ask me before each post"). A run that would drop data
-// (src/sync-guard.ts) never posts until Marco confirms that exact drop, in any mode; the office
-// answers 409 otherwise. --ask-as <botId> also pushes a waiting status line for /api/waiting.
+// don't look stale) and nothing is posted. Changed: it posts right away, no ask (Marco, Dec 17, 2026:
+// fully updated every time, overriding the Nov 28 ask-first rule). OFFICE_SYNC_ASK=1 restores
+// ask-first: the office opens one "Data changed, OK to sync?" item in Needs you and the script holds
+// until Marco taps OK. A run that would drop data (src/sync-guard.ts) never posts until Marco
+// confirms that exact drop, in any mode; the office answers 409 otherwise. --ask-as <botId> also
+// pushes a waiting status line for /api/waiting when a run is held.
 //
 // Flags: --briefs <dir> (default /workspace/briefs), --scorecards <dir> (default <briefs>/scorecards),
 // --strategy <dir> (default /workspace/strategy; 2.0, the freelancer shelf), --no-bodies (rows only),
@@ -116,7 +116,7 @@ async function main() {
   if (!flag('--post') && !flag('--if-changed')) return;
 
   let url, token;
-  // OFFICE_SYNC_UNATTENDED (default OFF) is read from the env, or the env file for real syncs.
+  // OFFICE_SYNC_ASK=1 restores ask-first; read from the env, or the env file for real syncs.
   // Local test runs (--local-dev-vars) never read the env file, so they can't pick up the live URL.
   if (flag('--local-dev-vars')) {
     url = process.env.OFFICE_URL || 'http://127.0.0.1:8797';
@@ -162,8 +162,8 @@ async function main() {
   console.log(`posted to ${host}: ${text.slice(0, 200)}`);
 }
 
-/** 2.2: true only when OFFICE_SYNC_UNATTENDED=1 is in the env (or the env file). Default OFF. */
-export const unattended = (env = process.env) => env.OFFICE_SYNC_UNATTENDED === '1';
+/** 3.0.2: auto-sync posts without asking by default (Marco, Dec 17, 2026). OFFICE_SYNC_ASK=1 restores ask-first. */
+export const unattended = (env = process.env) => env.OFFICE_SYNC_ASK !== '1';
 
 /**
  * 2.2: the --if-changed decision. Returns { post, confirm }. Pure apart from the one check request,
@@ -178,7 +178,7 @@ export function decide(answer, isUnattended, localTrips = []) {
   }
   if (answer.ask?.decision === 'ok') return { post: true, confirm: null, why: `Marco said OK (ask #${answer.ask.id})` };
   if (answer.ask?.decision === 'no') return { post: false, held: 'declined', why: `Marco said not now (ask #${answer.ask.id}); a new change asks again` };
-  if (isUnattended) return { post: true, confirm: null, why: 'OFFICE_SYNC_UNATTENDED=1 (no shrink)' };
+  if (isUnattended) return { post: true, confirm: null, why: 'auto-sync: changed, posting without asking (no shrink)' };
   return { post: false, held: 'ask', why: `held: waiting for Marco's OK in Needs you (ask #${answer.ask?.id})` };
 }
 

@@ -144,6 +144,19 @@ await t('permanent delete removes every tap on the item (Paid and Hours too) and
   assert.equal(hrs(before), 3); assert.equal(hrs(after), 0, 'its Hours go too');
   assert.throws(() => deleteItem(q, 'project:x', 'Proj x', null, now), /UNIQUE|PRIMARY/, 'a second delete of the same key is refused');
 });
+await t('message delete: tombstone removes its taps and text, readDeleted keeps the drawer title', () => {
+  const { q } = open();
+  const now = Date.parse('2026-12-17T15:00:00Z');
+  insertTap(q, { key: 'comm:m1', kind: 'sent', value: null, clientId: null }, 'Hello for Biz', now);
+  insertTap(q, { key: 'comm:m2', kind: 'sent', value: null, clientId: null }, 'Other for Biz', now);
+  q(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES ('comm:m1', 'Hello', NULL, 'text', '[]')`);
+  const removed = deleteItem(q, 'comm:m1', 'Biz: Hello', 'e'.repeat(20), now);
+  assert.equal(removed, 1);
+  assert.deepEqual(readListed(q).map((x) => x.key), ['comm:m2']);
+  assert.equal(q(`SELECT COUNT(*) AS n FROM dashboard_body`)[0].n, 0);
+  assert.ok(isDeleted(q, 'comm:m1'));
+  assert.deepEqual(readDeleted(q).map((d) => [d.key, d.title]), [['comm:m1', 'Biz: Hello']]);
+});
 await t('vitals keep the newest 200 rows and show 10 per page', () => {
   const { q } = open();
   for (let i = 0; i < VITALS_KEEP + 30; i++) insertVital(q, { page: i % 2 ? 'office' : 'dashboard', load: i, lcp: null, inp: null, cls: null, draws: null, vw: null }, i);
@@ -202,7 +215,7 @@ await t('snapshot hash ignores generatedAt and key order, and sees any real chan
   assert.notEqual(a, await snapshotHash({ generatedAt: 1, prospects: [{ id: 'a', name: 'B' }] }, []));
   assert.match(a, /^[0-9a-f]{64}$/);
 });
-await t('the sync script asks before every post: unchanged -> nothing; trip -> held until confirmed; ask ok -> post; unattended only without a shrink', () => {
+await t('auto-sync posts without asking by default: unchanged -> nothing; trip -> held until confirmed; ask ok -> post; a no still beats auto-sync', () => {
   assert.equal(decide({ changed: false }, true).post, false);
   const trips = [{ kind: 'prospects', from: 7, to: 1 }];
   assert.equal(decide({ changed: true, trips }, true).held, 'guard', 'unattended never skips the guard');
@@ -211,8 +224,10 @@ await t('the sync script asks before every post: unchanged -> nothing; trip -> h
   assert.equal(decide({ changed: true, ask: { id: 1, decision: 'ok' } }, false).post, true);
   assert.equal(decide({ changed: true, ask: { id: 1, decision: 'no' } }, true).post, false, 'a no beats unattended');
   assert.equal(decide({ changed: true, ask: { id: 1, decision: null } }, true).post, true);
-  assert.equal(unattended({}), false, 'OFFICE_SYNC_UNATTENDED defaults off');
-  assert.equal(unattended({ OFFICE_SYNC_UNATTENDED: '1' }), true);
+  assert.equal(unattended({}), true, 'auto-sync on by default (Marco, Dec 17, 2026)');
+  assert.equal(unattended({ OFFICE_SYNC_ASK: '1' }), false, 'OFFICE_SYNC_ASK=1 restores ask-first');
+  assert.equal(decide({ changed: true, ask: { id: 1, decision: null } }, unattended({})).post, true, 'changed data posts with no ask');
+  assert.equal(decide({ changed: true, ask: { id: 1, decision: null } }, unattended({ OFFICE_SYNC_ASK: '1' })).held, 'ask');
 });
 
 // ---------- vitals ----------
