@@ -3,7 +3,7 @@
 // Marco and the agent are partners: agent outreach arrives by sync, Marco's adds arrive here,
 // both show on the same board. Pure, shared by page, Worker and tests.
 import { CONFIDENCE, PROSPECT_STATUSES, cleanText, type Confidence, type Prospect, type ProspectStatus, type Result } from './dashboard-model';
-import { CLIENT_ID } from './dashboard-taps';
+import { CLIENT_ID } from './dashboard-taps.ts';
 
 export interface ProspectInput {
   name: string;

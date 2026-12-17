@@ -81,23 +81,39 @@ export function initBoard(ctx: BoardCtx) {
   let menuKey = '', menuBack = false;
   function openMenu(key: string, only: readonly string[] | null = null) {
     const f = find(key);
-    if (!f) return;
+    const comm = key.startsWith('comm:') ? ctx.shown()?.communications.find((c) => `comm:${c.id}` === key) : null;
+    if (!f && !comm) return;
     menuKey = key;
     menuBack = true;
-    const here = columnOf(f.kind, statusOf(f.row));
-    $('cmenu-title').textContent = nameOf(f.row);
-    $('cmenu-kind').textContent = only ? 'Which one?' : 'Move to';
-    const opts = BOARDS[f.kind].flatMap((c) => c.drop.map((s) => ({ c, s }))).filter((o) => !only || only.includes(o.s));
-    $('cmenu-list').innerHTML = opts.map(({ c, s }) => {
-      const cur = statusOf(f.row) === s || (c === here && c.drop.length === 1);
-      return `<li><button type="button" class="btn move-opt" data-move-to="${esc(s)}"${cur ? ' aria-current="true"' : ''}>${esc(c.drop.length > 1 ? `${c.label}: ${s}` : c.label)}${cur ? ' <span class="note">(here)</span>' : ''}</button></li>`;
-    }).join('');
-    $('cmenu-more').hidden = !!only;
+    const name = comm ? `${comm.who ?? 'Unknown'}: ${comm.title}` : nameOf(f!.row);
+    $('cmenu-title').textContent = name;
+    $('cmenu-kind').textContent = only ? 'Move to' : 'Actions';
+    const act = (id: string, label: string, cls = '') => `<li><button type="button" class="btn action-opt ${cls}" data-cm="${id}">${label}</button></li>`;
+    // Marco, Dec 17: card tap opens the drawer, so no Open here; notes edit inside the drawer.
+    // The 3-dot menu is actions only: Log, Move, Edit, Generate Proposal (prospects), Delete last.
+    $('cmenu-actions').innerHTML = only ? '' : [
+      act('log', 'Log'),
+      ...(f ? [act('move', 'Move to…'), act('edit', 'Edit')] : []),
+      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal')] : []),
+      act('delete', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete', 'del-btn'),
+    ].join('');
+    ($('cmenu-actions') as HTMLElement).hidden = !!only;
+    const moveBox = $('cmenu-move') as HTMLElement;
+    if (f) {
+      const here = columnOf(f.kind, statusOf(f.row));
+      const opts = BOARDS[f.kind].flatMap((c) => c.drop.map((st) => ({ c, s: st }))).filter((o) => !only || only.includes(o.s));
+      $('cmenu-list').innerHTML = opts.map(({ c, s: st }) => {
+        const cur = statusOf(f.row) === st || (c === here && c.drop.length === 1);
+        return `<li><button type="button" class="btn move-opt" data-move-to="${esc(st)}"${cur ? ' aria-current="true"' : ''}>${esc(c.drop.length > 1 ? `${c.label}: ${st}` : c.label)}${cur ? ' <span class="note">(here)</span>' : ''}</button></li>`;
+      }).join('');
+    }
+    moveBox.hidden = !only;
     menu.showModal();
-    (menu.querySelector<HTMLElement>('.move-opt:not([aria-current])') ?? menu.querySelector<HTMLElement>('.move-opt'))?.focus();
+    (menu.querySelector<HTMLElement>('.action-opt, .move-opt:not([aria-current]), .move-opt'))?.focus();
   }
+  document.addEventListener('open-action-menu', (e) => openMenu((e as CustomEvent<string>).detail));
   menu.addEventListener('keydown', (e) => {
-    const btns = [...menu.querySelectorAll<HTMLElement>('.move-opt, #cmenu-more:not([hidden]) .btn')];
+    const btns = [...menu.querySelectorAll<HTMLElement>('#cmenu-actions .btn, #cmenu-move:not([hidden]) .move-opt')];
     const i = btns.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); btns[(i + (e.key === 'ArrowDown' ? 1 : btns.length - 1)) % btns.length].focus(); }
@@ -111,11 +127,14 @@ export function initBoard(ctx: BoardCtx) {
     menuBack = false;
     menu.close();
     if (mv) moveTo(key, mv.dataset.moveTo!);
+    else if (cm === 'move') { menuBack = false; openMenu(key, BOARDS[find(key)!.kind].flatMap((c) => c.drop)); }
+    else if (cm === 'log') document.dispatchEvent(new CustomEvent('item-log', { detail: key }));
+    else if (cm === 'proposal') document.dispatchEvent(new CustomEvent('generate-proposal', { detail: key }));
     else if (cm === 'edit') openEdit(key);
     else openDelete(key);
   });
   menu.addEventListener('close', () => { if (menuBack) (drawerBtn() ?? focusCard(menuKey)); });
-  const drawerBtn = () => { const b = document.querySelector<HTMLElement>('#drawer[open] [data-card-move]'); b?.focus(); return b; };
+  const drawerBtn = () => { const b = document.querySelector<HTMLElement>('#drawer[open] #drawer-menu'); b?.focus(); return b; };
 
   // ---------- edit ----------
   const edit = $<HTMLDialogElement>('cedit');
@@ -242,7 +261,7 @@ export function initBoard(ctx: BoardCtx) {
     const m = t.closest<HTMLElement>('[data-card-menu]');
     if (m) { e.preventDefault(); openMenu(m.dataset.cardMenu!); return; }
     const mv = t.closest<HTMLElement>('[data-card-move]'), ed = t.closest<HTMLElement>('[data-card-edit]'), dl = t.closest<HTMLElement>('[data-card-del]');
-    if (mv) { openMenu(mv.dataset.cardMove!); return; }
+    if (mv) { const f = find(mv.dataset.cardMove!); if (f) openMenu(mv.dataset.cardMove!, BOARDS[f.kind].flatMap((c) => c.drop)); return; }
     if (ed) { openEdit(ed.dataset.cardEdit!); return; }
     if (dl) { openDelete(dl.dataset.cardDel!); return; }
     const rs = t.closest<HTMLElement>('[data-resolve]');

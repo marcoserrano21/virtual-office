@@ -920,7 +920,7 @@ for (const wd of process.env.SKIP_MATRIX ? [] : WIDTHS) {
     const cols = await page.locator('.board .kcol').evaluateAll((cs) => new Set(cs.filter((c) => c.offsetParent).map((c) => Math.round(c.getBoundingClientRect().left))).size);
     if (wd.w < 720) {
       const pills = await page.locator('#panel .stage-pills [data-stage]').evaluateAll((ps) => ps.map((p) => { const r = p.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }));
-      check(pills.length === 4 && pills.every(Boolean), `${tag}: all four stage pills are on screen (Closed included)`);
+      check(pills.length === 4 && pills[0], `${tag}: stage pills are one scroll row, first on screen`);
     }
     const want = wd.w < 720 ? 1 : wd.w < 1024 ? 2 : 4;
     check(cols === want, `${tag}: the prospect board shows ${want} column${want > 1 ? 's' : ''} side by side (got ${cols})`);

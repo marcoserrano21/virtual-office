@@ -12,6 +12,7 @@ import { followupSection, logButton, orphansSection, statusBadge } from './taps-
 import { menuBtn } from './board-view';
 import type { Board, BoardKind } from '../board';
 import { boardHtml, needsCount, prospectsHtml, syncItems } from './board-view';
+import { approvalExtraCount, approvalInboxHtml, jobsSectionHtml } from './jobs-view';
 import { COPY } from './copy';
 
 export const TABS = [
@@ -152,7 +153,8 @@ export function noData(): string {
 /** Counts in the tab bar: next steps on Today, work in play, messages. */
 export function tabCounts(s: DashboardSnapshot | null, showTest: boolean, st?: ViewState): Partial<Record<TabId, { n: number }>> {
   if (!s) return {};
-  const needs = needsYou(visible(s.communications, showTest)).length + needsCount(st?.res?.sync, st?.board ?? null);
+  const needs = needsYou(visible(s.communications, showTest)).length + needsCount(st?.res?.sync, st?.board ?? null)
+    + approvalExtraCount(s, st?.res, showTest);
   const live = visible(s.prospects, showTest).filter((p) => p.status !== 'Dropped' && p.status !== 'Not a fit').length
     + visible(s.projects, showTest).filter((p) => p.stage !== 'Delivered' && p.stage !== 'Closed').length;
   return {
@@ -217,15 +219,16 @@ export function today(s: DashboardSnapshot, st: ViewState): string {
   const nc = st.board?.conflicts.length ?? 0;
   const callList = nc ? `<p class="item">${badge(COPY.needsCall, 'warn')} ${esc(COPY.conflicts(nc))} <a href="#work" data-tab-link="work" data-work-board>${esc(COPY.openConflicts(nc))}</a></p>` : '';
   const needList = needs.length
-    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><div class="item-line"><p class="item-sub">${esc(c.title)}</p>${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}</div><div class="item-meta"><span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}<button type="button" class="btn btn-sm btn-quiet del-btn" data-card-del="comm:${esc(c.id)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete<span class="sr-only"> ${esc(c.who ?? 'Unknown')}: ${esc(c.title)}</span></button></span></div></li>`).join('')}</ul>`
+    ? `<ul class="list">${needs.map((c) => `<li class="item linked-item"><p class="item-title">${itemLink(`comm:${c.id}`, esc(c.who ?? c.title))} ${testBadge(c)}</p><div class="item-line"><p class="item-sub">${esc(c.title)}</p>${statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus)}${c.updated ? `<time datetime="${esc(c.updated)}">${esc(fmtDay(c.updated))}</time>` : ''}</div><div class="item-meta"><span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span></div></li>`).join('')}</ul>`
     : sync || callList ? '' : `<div class="empty"><p class="empty-title">${esc(COPY.caughtUpTitle)}</p><p>${esc(COPY.caughtUpBody)}</p></div>`;
   const hero = `<section class="card hero section" aria-labelledby="needs-h">
 ${sectionHead('needs-h', `${esc(COPY.needsYou)}${needs.length + extra ? ` <span class="sr-only">:</span><span class="tab-n warn">${needs.length + extra}</span>` : ''}`, needs.length ? `<a href="#messages" data-tab-link="messages">${esc(COPY.allMessages)}</a>` : '')}
 ${sync}${callList}${needList}
 </section>`;
   const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, st.now ?? Date.now());
-  // the next-steps count lives in this heading only, the goal in the KPI strip only, the funnel on Scorecards
-  return `<div class="stack">${hero}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  // 3.1: the approval inbox sits on top; the next-steps count lives in the Needs you heading
+  // only, the goal in the KPI strip only, the funnel on Scorecards
+  return `<div class="stack">${approvalInboxHtml(s, st.res, st.showTest)}${hero}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -305,7 +308,7 @@ ${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title)
 }
 function commRow(c: Communication): string {
   const b = statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus);
-  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}<button type="button" class="btn btn-sm btn-quiet del-btn" data-card-del="comm:${esc(c.id)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete<span class="sr-only"> ${esc(c.who ?? 'Unknown')}: ${esc(c.title)}</span></button></span>`)}</tr>`;
+  return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c), b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span>`)}</tr>`;
 }
 
 // ---------- projects ----------
@@ -330,11 +333,15 @@ export function testCount(s: DashboardSnapshot): number {
 export function work(s: DashboardSnapshot, st: ViewState): string {
   const kind = st.boardKind ?? 'prospect', view = st.workView ?? 'board';
   const pill = (attr: string, v: string, label: string, on: boolean) => `<button type="button" class="fchip" ${attr}="${v}" aria-pressed="${on}">${esc(label)}</button>`;
-  const bar = `<div class="work-bar"><div class="chips" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="work-bar-acts"><div class="chips seg-view" role="group" aria-label="View">${pill('data-view', 'board', COPY.board, view === 'board')}${pill('data-view', 'list', COPY.list, view === 'list')}</div><button type="button" class="btn btn-sm btn-primary add-prospect" data-add-prospect aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${esc(COPY.addProspect)}</button></div></div>`;
+  // Phone: the view switch is icons only (the label stays for wider screens and as the aria-label),
+  // and Add drops to "+ Add", so kind + view + Add fit one compact toolbar row.
+  const viewPill = (v: WorkView, label: string, path: string) => `<button type="button" class="fchip view-btn" data-view="${v}" aria-pressed="${view === v}" aria-label="${esc(label)} view" title="${esc(label)} view"><svg class="ic view-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg><span class="view-lbl">${esc(label)}</span></button>`;
+  const bar = `<div class="work-bar"><div class="chips seg-kind" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="work-bar-acts"><div class="chips seg-view" role="group" aria-label="View">${viewPill('board', COPY.board, 'M5 4v16M12 4v10M19 4v13')}${viewPill('list', COPY.list, 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01')}</div><button type="button" class="btn btn-sm btn-primary add-prospect" data-add-prospect aria-haspopup="dialog" aria-label="${esc(COPY.addProspect)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-lbl-full">${esc(COPY.addProspect)}</span><span class="add-lbl-short" aria-hidden="true">Add</span></button></div></div>`;
   const body = view === 'list'
     ? kind === 'prospect' ? prospects(s, st) : projects(s, st)
     : st.board ? boardHtml(st.board, kind, st.stage ?? '', st.showTest, st.res?.deleted, st.colPage) : noData();
-  return `<div class="stack">${bar}${body}</div>`;
+  // 3.1: Jobs above the board/list, no extra pill row
+  return `<div class="stack work-stack">${jobsSectionHtml(st.res)}${bar}${body}</div>`;
 }
 
 // ---------- reference files (3.0: was the Shelf tab; opens from the menu and from search) ----------

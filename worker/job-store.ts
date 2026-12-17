@@ -1,0 +1,661 @@
+// 3.1 preview: the job tables' SQL, kept pure like proposal-store/invoice-store so
+// node can run the same statements against node:sqlite (scripts/test-job.mjs) that
+// the Durable Object runs. Additive tables only: job, job_task, deliverable, handoff,
+// client_event, plus job_invoice linking a job to its deposit/final invoices (the
+// invoice table itself is untouched). A sync never touches any of them and older
+// code ignores them. Every mutation writes one client_event with its actor, Marco
+// or Agent; agent submissions are always Draft, and nothing here sends anything.
+import {
+  FOLLOWUP_DAYS, FOLLOWUP_TASK_TITLE, canTransitionDeliverable, canTransitionHandoff,
+  JOB_SPRINT_NAMES, canTransitionJob, missingDeliverables, seedTasks, splitCents, sprintDueDate,
+  type ApprovalInvoice, type ClientEvent, type Deliverable, type DeliverableInput,
+  type DeliverableStatus, type DeliverableType, type Handoff, type HandoffInput,
+  type HandoffStatus, type InvoiceKind, type Job, type JobFull, type JobInput,
+  type Ga4Input, type JobSprint, type JobStatus, type JobTask, type Owner, type TaskInput, type TaskStatus,
+  defaultGa4Events, defaultPhase, isJobPhase, MARKETING_PRICE_CENTS,
+} from '../src/job';
+import { SPRINTS, addDays, etToday } from '../src/proposal';
+import { createInvoice, ensureInvoiceSchema, invoiceById } from './invoice-store';
+import { ensureProposalSchema, getProposalDraft } from './proposal-store';
+import {
+  acceptedAgreementForProposal, ensureAgreementSchema, latestAgreementForProposal,
+} from './agreement-store';
+import type { Invoice } from '../src/invoicing-model';
+import type { Q } from './tap-store';
+
+export function ensureJobSchema(q: Q): void {
+  ensureInvoiceSchema(q);
+  ensureProposalSchema(q);
+  ensureAgreementSchema(q);
+  q(`CREATE TABLE IF NOT EXISTS job (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client TEXT NOT NULL,
+    prospect_key TEXT,
+    proposal_id INTEGER,
+    sprint TEXT NOT NULL,
+    price_cents INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    due_date TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  // additive 3.1 fixes: phase + GA4 settings on existing job tables
+  const jobCols = (q(`PRAGMA table_info(job)`) as { name: string }[]).map((c) => c.name);
+  if (!jobCols.includes('phase')) q(`ALTER TABLE job ADD COLUMN phase TEXT`);
+  if (!jobCols.includes('ga4_measurement_id')) q(`ALTER TABLE job ADD COLUMN ga4_measurement_id TEXT`);
+  if (!jobCols.includes('ga4_connected')) q(`ALTER TABLE job ADD COLUMN ga4_connected INTEGER NOT NULL DEFAULT 0`);
+  if (!jobCols.includes('ga4_events')) q(`ALTER TABLE job ADD COLUMN ga4_events TEXT`);
+  q(`CREATE INDEX IF NOT EXISTS job_status ON job (status, created_at DESC, id DESC)`);
+  q(`CREATE INDEX IF NOT EXISTS job_proposal ON job (proposal_id) WHERE proposal_id IS NOT NULL`);
+  q(`CREATE TABLE IF NOT EXISTS job_task (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    status TEXT NOT NULL,
+    due TEXT,
+    note TEXT,
+    sort INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    completed_at INTEGER
+  )`);
+  q(`CREATE INDEX IF NOT EXISTS job_task_job ON job_task (job_id, sort, id)`);
+  q(`CREATE TABLE IF NOT EXISTS deliverable (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT,
+    content TEXT,
+    version INTEGER NOT NULL,
+    added_by TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  q(`CREATE INDEX IF NOT EXISTS deliverable_job ON deliverable (job_id, created_at, id)`);
+  q(`CREATE TABLE IF NOT EXISTS handoff (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    next_steps TEXT NOT NULL,
+    missing TEXT NOT NULL,
+    override INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  q(`CREATE INDEX IF NOT EXISTS handoff_job ON handoff (job_id, created_at DESC, id DESC)`);
+  q(`CREATE TABLE IF NOT EXISTS client_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER,
+    prospect_key TEXT,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`);
+  q(`CREATE INDEX IF NOT EXISTS client_event_job ON client_event (job_id, id)`);
+  q(`CREATE TABLE IF NOT EXISTS job_invoice (
+    job_id INTEGER NOT NULL,
+    invoice_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    PRIMARY KEY (job_id, kind),
+    UNIQUE (invoice_id)
+  )`);
+}
+
+// ---------- row shapes ----------
+
+const JOB_COLS = `id, client, prospect_key, proposal_id, sprint, price_cents, status,
+  start_date, due_date, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events`;
+type JobRow = {
+  id: number; client: string; prospect_key: string | null; proposal_id: number | null;
+  sprint: string; price_cents: number; status: string; start_date: string; due_date: string;
+  created_at: number; updated_at: number;
+  phase: string | null; ga4_measurement_id: string | null; ga4_connected: number; ga4_events: string | null;
+};
+const parseGa4Events = (raw: string | null) => {
+  try { const v = JSON.parse(raw ?? ''); if (Array.isArray(v) && v.length === 3) return v; } catch { /* default */ }
+  return defaultGa4Events();
+};
+const toJob = (r: JobRow): Job => ({
+  phase: r.phase && isJobPhase(r.sprint as JobSprint, r.phase) ? r.phase : defaultPhase(r.sprint as JobSprint),
+  ga4: { measurementId: r.ga4_measurement_id, connected: Number(r.ga4_connected) === 1, events: parseGa4Events(r.ga4_events) },
+  id: Number(r.id), client: r.client, prospectKey: r.prospect_key,
+  proposalId: r.proposal_id === null ? null : Number(r.proposal_id),
+  sprint: r.sprint as JobSprint, priceCents: Number(r.price_cents), status: r.status as JobStatus,
+  startDate: r.start_date, dueDate: r.due_date,
+  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+});
+
+const TASK_COLS = `id, job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at`;
+type TaskRow = {
+  id: number; job_id: number; title: string; owner: string; status: string;
+  due: string | null; note: string | null; sort: number;
+  created_at: number; updated_at: number; completed_at: number | null;
+};
+const toTask = (r: TaskRow): JobTask => ({
+  id: Number(r.id), jobId: Number(r.job_id), title: r.title, owner: r.owner as Owner,
+  status: r.status as TaskStatus, due: r.due, note: r.note, sort: Number(r.sort),
+  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  completedAt: r.completed_at === null ? null : Number(r.completed_at),
+});
+
+const DELIV_COLS = `id, job_id, type, title, url, content, version, added_by, status, created_at, updated_at`;
+type DelivRow = {
+  id: number; job_id: number; type: string; title: string; url: string | null;
+  content: string | null; version: number; added_by: string; status: string;
+  created_at: number; updated_at: number;
+};
+const toDeliverable = (r: DelivRow): Deliverable => ({
+  id: Number(r.id), jobId: Number(r.job_id), type: r.type as DeliverableType, title: r.title,
+  url: r.url, content: r.content, version: Number(r.version), addedBy: r.added_by as Owner,
+  status: r.status as DeliverableStatus,
+  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+});
+
+const HANDOFF_COLS = `id, job_id, status, summary, next_steps, missing, override, created_at, updated_at`;
+type HandoffRow = {
+  id: number; job_id: number; status: string; summary: string; next_steps: string;
+  missing: string; override: number; created_at: number; updated_at: number;
+};
+const toHandoff = (r: HandoffRow): Handoff => {
+  let missing: DeliverableType[] = [];
+  try { missing = JSON.parse(r.missing) as DeliverableType[]; } catch { /* stored by us, so never */ }
+  return {
+    id: Number(r.id), jobId: Number(r.job_id), status: r.status as HandoffStatus,
+    summary: r.summary, nextSteps: r.next_steps, missing: Array.isArray(missing) ? missing : [],
+    override: Number(r.override) === 1,
+    createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  };
+};
+
+type EventRow = {
+  id: number; job_id: number | null; prospect_key: string | null;
+  kind: string; label: string; actor: string; at: number;
+};
+const toEvent = (r: EventRow): ClientEvent => ({
+  id: Number(r.id), jobId: r.job_id === null ? null : Number(r.job_id),
+  prospectKey: r.prospect_key, kind: r.kind, label: r.label, actor: r.actor, at: Number(r.at),
+});
+
+// ---------- events ----------
+
+/** Append one client_event. Every mutation in this file logs through here. */
+export function logEvent(
+  q: Q, jobId: number | null, prospectKey: string | null,
+  kind: string, label: string, actor: Owner, now: number,
+): ClientEvent {
+  const id = Number(q(
+    `INSERT INTO client_event (job_id, prospect_key, kind, label, actor, at)
+     VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+    jobId, prospectKey, kind, label, actor, now,
+  )[0].id);
+  return { id, jobId, prospectKey, kind, label, actor, at: now };
+}
+
+/** One job's events, oldest first, newest 500 kept in view. */
+export function listEvents(q: Q, jobId: number, limit = 500): ClientEvent[] {
+  const cap = Math.min(2000, Math.max(1, Math.floor(limit) || 500));
+  const rows = q(
+    `SELECT id, job_id, prospect_key, kind, label, actor, at FROM client_event
+     WHERE job_id = ? ORDER BY id DESC LIMIT ?`, jobId, cap,
+  ) as unknown as EventRow[];
+  return rows.map(toEvent).reverse();
+}
+
+// ---------- reads ----------
+
+export function getJob(q: Q, id: number): Job | null {
+  const r = (q(`SELECT ${JOB_COLS} FROM job WHERE id = ?`, id) as unknown as JobRow[])[0];
+  return r ? toJob(r) : null;
+}
+
+export const listTasks = (q: Q, jobId: number): JobTask[] =>
+  (q(`SELECT ${TASK_COLS} FROM job_task WHERE job_id = ? ORDER BY sort, id`, jobId) as unknown as TaskRow[]).map(toTask);
+
+export const listDeliverables = (q: Q, jobId: number): Deliverable[] =>
+  (q(`SELECT ${DELIV_COLS} FROM deliverable WHERE job_id = ? ORDER BY created_at, id`, jobId) as unknown as DelivRow[]).map(toDeliverable);
+
+/** Newest first, so the current handoff is handoffs[0]. */
+export const listHandoffs = (q: Q, jobId: number): Handoff[] =>
+  (q(`SELECT ${HANDOFF_COLS} FROM handoff WHERE job_id = ? ORDER BY created_at DESC, id DESC`, jobId) as unknown as HandoffRow[]).map(toHandoff);
+
+export function getHandoff(q: Q, id: number): Handoff | null {
+  const r = (q(`SELECT ${HANDOFF_COLS} FROM handoff WHERE id = ?`, id) as unknown as HandoffRow[])[0];
+  return r ? toHandoff(r) : null;
+}
+
+function jobInvoices(q: Q, jobId: number): JobFull['invoices'] {
+  const rows = q(
+    `SELECT i.id AS id, i.number AS number, ji.kind AS kind, i.status AS status,
+            i.amount_cents AS amount_cents
+     FROM job_invoice ji JOIN invoice i ON i.id = ji.invoice_id
+     WHERE ji.job_id = ?
+     ORDER BY CASE ji.kind WHEN 'deposit' THEN 0 ELSE 1 END, i.id`, jobId,
+  ) as { id: number; number: string; kind: string; status: string; amount_cents: number }[];
+  return rows.map((r) => ({
+    id: Number(r.id), number: r.number, kind: r.kind as InvoiceKind,
+    status: r.status, amountCents: Number(r.amount_cents),
+  }));
+}
+
+/** One job with everything the dashboard shows for it, or null. */
+export function getJobFull(q: Q, id: number): JobFull | null {
+  const job = getJob(q, id);
+  if (!job) return null;
+  return {
+    job,
+    tasks: listTasks(q, id),
+    deliverables: listDeliverables(q, id),
+    handoffs: listHandoffs(q, id),
+    events: listEvents(q, id),
+    invoices: jobInvoices(q, id),
+    agreement: job.proposalId !== null ? latestAgreementForProposal(q, job.proposalId) : null,
+  };
+}
+
+/** Every job, newest first, fully assembled. */
+export function listJobs(q: Q): JobFull[] {
+  const ids = (q(`SELECT id FROM job ORDER BY created_at DESC, id DESC`) as { id: number }[])
+    .map((r) => Number(r.id));
+  return ids.map((id) => getJobFull(q, id)!).filter(Boolean);
+}
+
+/** Draft invoices waiting on Marco, newest first. Drafts are never auto-sent. */
+export function listApprovalInvoices(q: Q): ApprovalInvoice[] {
+  const rows = q(
+    `SELECT id, number, client, amount_cents, status FROM invoice
+     WHERE status = 'draft' ORDER BY created_at DESC, id DESC`,
+  ) as { id: number; number: string; client: string; amount_cents: number; status: string }[];
+  return rows.map((r) => ({
+    id: Number(r.id), number: r.number, client: r.client,
+    amountCents: Number(r.amount_cents), status: r.status,
+  }));
+}
+
+// ---------- create ----------
+
+export type CreateJobResult =
+  | { job: JobFull }
+  | { error: string; agreementRequired?: true };
+
+/**
+ * Create a job and seed its tasks from the sprint scope. With a proposalId the
+ * proposal must exist and be approved or sent, and its sprint, price and prospect
+ * win; a sprint in the body that disagrees is refused. A proposal job also needs
+ * an accepted agreement: without one the create is refused with
+ * agreementRequired unless Marco set agreementOverride, which is logged as an
+ * agreement.override client event. Manual jobs (no proposal) have no gate.
+ * Manual create defaults the price to the sprint price (founding Discovery $500
+ * when founding is set, Marketing Strategy $2,000 flat).
+ */
+export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Marco'): CreateJobResult {
+  let { client, prospectKey, sprint, priceCents } = input;
+  let agreementOverridden = false;
+  if (input.proposalId !== null) {
+    const proposal = getProposalDraft(q, input.proposalId);
+    if (!proposal) return { error: `no such proposal: ${input.proposalId}` };
+    if (proposal.status !== 'approved' && proposal.status !== 'sent') {
+      return { error: `proposal ${input.proposalId} is ${proposal.status}; a job needs an approved or sent proposal` };
+    }
+    if (sprint && sprint !== proposal.sprint) {
+      return { error: `sprint ${sprint} does not match the proposal sprint ${proposal.sprint}` };
+    }
+    sprint = proposal.sprint;
+    priceCents = proposal.priceCents;
+    agreementOverridden = !acceptedAgreementForProposal(q, input.proposalId);
+    if (agreementOverridden && !input.agreementOverride) {
+      return {
+        error: `proposal ${input.proposalId} has no accepted agreement; record the client's acceptance first, or create the job with agreementOverride`,
+        agreementRequired: true,
+      };
+    }
+    prospectKey = prospectKey ?? proposal.prospectKey;
+    client = client ?? proposal.company ?? proposal.clientName;
+  }
+  if (!sprint) return { error: 'sprint is required' };
+  if (!client) return { error: 'client is required' };
+  if (input.founding && sprint !== 'discovery') {
+    return { error: 'the founding rate only applies to the Discovery Sprint' };
+  }
+  if (priceCents === null) {
+    priceCents = input.founding ? SPRINTS.discovery.foundingPriceCents! : sprint === 'marketing' ? MARKETING_PRICE_CENTS : SPRINTS[sprint].priceCents;
+  }
+  const dueDate = input.dueDate ?? sprintDueDate(sprint, input.startDate);
+  const id = Number(q(
+    `INSERT INTO job (client, prospect_key, proposal_id, sprint, price_cents, status,
+       start_date, due_date, created_at, updated_at, phase, ga4_events)
+     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?) RETURNING id`,
+    client, prospectKey, input.proposalId, sprint, priceCents,
+    input.startDate, dueDate, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()),
+  )[0].id);
+  seedTasks(sprint, input.startDate).forEach((t, i) => {
+    q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
+       VALUES (?, ?, ?, 'todo', ?, NULL, ?, ?, ?, NULL)`,
+      id, t.title, t.owner, addDays(input.startDate, t.dueOffsetDays), i, now, now);
+  });
+  logEvent(q, id, prospectKey, 'job.created',
+    `Job created for ${client}: ${JOB_SPRINT_NAMES[sprint]}, due ${dueDate}`, actor, now);
+  if (agreementOverridden && input.agreementOverride) {
+    logEvent(q, id, prospectKey, 'agreement.override',
+      `Job created without an accepted agreement for proposal #${input.proposalId} (Marco override)`,
+      actor, now);
+  }
+  return { job: getJobFull(q, id)! };
+}
+
+// ---------- job status ----------
+
+export type JobStatusResult = { job: JobFull } | { missing: true } | { error: string };
+
+/**
+ * Move a job along the model's transitions. Landing on Delivered spawns the
+ * review/follow-up task due 7 days out, once, however often the job is delivered.
+ */
+export function setJobStatus(
+  q: Q, id: number, status: JobStatus, now: number, actor: Owner = 'Marco',
+): JobStatusResult {
+  const before = getJob(q, id);
+  if (!before) return { missing: true };
+  if (!canTransitionJob(before.status, status)) {
+    return { error: `a ${before.status} job cannot become ${status}` };
+  }
+  q(`UPDATE job SET status = ?, updated_at = ? WHERE id = ?`, status, now, id);
+  logEvent(q, id, before.prospectKey, 'job.status',
+    `Job status: ${before.status} to ${status}`, actor, now);
+  if (status === 'Delivered') {
+    const have = q(`SELECT id FROM job_task WHERE job_id = ? AND title = ?`, id, FOLLOWUP_TASK_TITLE);
+    if (!have.length) {
+      const sort = Number(q(`SELECT COALESCE(MAX(sort), -1) + 1 AS next FROM job_task WHERE job_id = ?`, id)[0].next);
+      const due = addDays(etToday(now), FOLLOWUP_DAYS);
+      q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
+         VALUES (?, ?, 'Marco', 'todo', ?, NULL, ?, ?, ?, NULL)`,
+        id, FOLLOWUP_TASK_TITLE, due, sort, now, now);
+      logEvent(q, id, before.prospectKey, 'task.created',
+        `Follow-up task added: ${FOLLOWUP_TASK_TITLE} (due ${due})`, actor, now);
+    }
+  }
+  return { job: getJobFull(q, id)! };
+}
+
+export function setJobPhase(q: Q, id: number, phase: string, now: number, actor: Owner = 'Marco'): JobStatusResult {
+  const before = getJob(q, id);
+  if (!before) return { missing: true };
+  if (!isJobPhase(before.sprint, phase)) return { error: `phase must be one of the ${before.sprint} phases` };
+  if (before.phase === phase) return { job: getJobFull(q, id)! };
+  q(`UPDATE job SET phase = ?, updated_at = ? WHERE id = ?`, phase, now, id);
+  logEvent(q, id, before.prospectKey, 'job.phase', `Job phase: ${before.phase} to ${phase}`, actor, now);
+  return { job: getJobFull(q, id)! };
+}
+export function setJobGa4(q: Q, id: number, input: Ga4Input, now: number, actor: Owner = 'Marco'): JobStatusResult {
+  const before = getJob(q, id);
+  if (!before) return { missing: true };
+  q(`UPDATE job SET ga4_measurement_id = ?, ga4_connected = ?, ga4_events = ?, updated_at = ? WHERE id = ?`,
+    input.measurementId, input.connected ? 1 : 0, JSON.stringify(input.events), now, id);
+  logEvent(q, id, before.prospectKey, 'job.ga4',
+    `GA4 ${input.connected ? 'marked connected by Marco' : 'not connected'}${input.measurementId ? ` (${input.measurementId})` : ''}; events ${input.events.filter((e) => e.done).length}/3 verified`, actor, now);
+  return { job: getJobFull(q, id)! };
+}
+
+// ---------- tasks ----------
+
+export type TaskResult = { task: JobTask; job: JobFull } | { missing: true } | { error: string };
+
+function getTask(q: Q, jobId: number, taskId: number): JobTask | null {
+  const r = (q(`SELECT ${TASK_COLS} FROM job_task WHERE id = ? AND job_id = ?`, taskId, jobId) as unknown as TaskRow[])[0];
+  return r ? toTask(r) : null;
+}
+
+export function addTask(
+  q: Q, jobId: number, input: TaskInput, now: number, actor: Owner = 'Marco',
+): TaskResult {
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  const sort = input.sort
+    ?? Number(q(`SELECT COALESCE(MAX(sort), -1) + 1 AS next FROM job_task WHERE job_id = ?`, jobId)[0].next);
+  const id = Number(q(
+    `INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    jobId, input.title, input.owner, input.status, input.due, input.note, sort,
+    now, now, input.status === 'done' ? now : null,
+  )[0].id);
+  logEvent(q, jobId, job.prospectKey, 'task.created', `Task added: ${input.title} (${input.owner})`, actor, now);
+  return { task: getTask(q, jobId, id)!, job: getJobFull(q, jobId)! };
+}
+
+export interface TaskPatch {
+  title?: string;
+  owner?: Owner;
+  status?: TaskStatus;
+  due?: string | null;
+  note?: string | null;
+  sort?: number;
+}
+
+/** Patch one task. completedAt follows the status: set on done, cleared otherwise. */
+export function updateTask(
+  q: Q, jobId: number, taskId: number, patch: TaskPatch, now: number, actor: Owner = 'Marco',
+): TaskResult {
+  const job = getJob(q, jobId);
+  const before = job ? getTask(q, jobId, taskId) : null;
+  if (!job || !before) return { missing: true };
+  const next: JobTask = {
+    ...before,
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.owner !== undefined ? { owner: patch.owner } : {}),
+    ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.due !== undefined ? { due: patch.due } : {}),
+    ...(patch.note !== undefined ? { note: patch.note } : {}),
+    ...(patch.sort !== undefined ? { sort: patch.sort } : {}),
+  };
+  next.completedAt = next.status === 'done' ? (before.status === 'done' ? before.completedAt ?? now : now) : null;
+  q(`UPDATE job_task SET title = ?, owner = ?, status = ?, due = ?, note = ?, sort = ?,
+       completed_at = ?, updated_at = ? WHERE id = ? AND job_id = ?`,
+    next.title, next.owner, next.status, next.due, next.note, next.sort,
+    next.completedAt, now, taskId, jobId);
+  const changed = patch.status !== undefined && patch.status !== before.status
+    ? `Task ${patch.status}: ${next.title}`
+    : `Task updated: ${next.title}`;
+  logEvent(q, jobId, job.prospectKey, 'task.updated', changed, actor, now);
+  return { task: getTask(q, jobId, taskId)!, job: getJobFull(q, jobId)! };
+}
+
+export type AgentTaskAction = 'claim' | 'complete' | 'block';
+
+/**
+ * An agent working a task: claim (todo/blocked -> doing), complete (-> done) or
+ * block (todo/doing -> blocked). The task's owner becomes Agent; a done task is
+ * final for agents, and repeating the current state is a no-op success.
+ */
+export function agentTaskAction(
+  q: Q, jobId: number, taskId: number, action: AgentTaskAction,
+  note: string | null, now: number,
+): TaskResult {
+  const job = getJob(q, jobId);
+  const before = job ? getTask(q, jobId, taskId) : null;
+  if (!job || !before) return { missing: true };
+  const target: TaskStatus = action === 'claim' ? 'doing' : action === 'complete' ? 'done' : 'blocked';
+  if (before.status === 'done' && target !== 'done') {
+    return { error: `task ${taskId} is done and cannot become ${target}` };
+  }
+  if (before.status === target && before.owner === 'Agent' && note === null) {
+    return { task: before, job: getJobFull(q, jobId)! };
+  }
+  const patch: TaskPatch = { status: target, owner: 'Agent', ...(note !== null ? { note } : {}) };
+  const r = updateTask(q, jobId, taskId, patch, now, 'Agent');
+  if ('task' in r) {
+    logEvent(q, jobId, job.prospectKey, `task.${action}`,
+      `Agent ${action === 'claim' ? 'claimed' : action === 'complete' ? 'completed' : 'blocked'}: ${before.title}`,
+      'Agent', now);
+    return { task: r.task, job: getJobFull(q, jobId)! };
+  }
+  return r;
+}
+
+// ---------- deliverables ----------
+
+export type DeliverableResult =
+  | { deliverable: Deliverable; job: JobFull }
+  | { missing: true }
+  | { error: string };
+
+/**
+ * Add a deliverable to the vault. Always Draft, whoever adds it: Marco approves
+ * before anything counts or goes to the client. Version defaults to the next one
+ * for this type + title on the job.
+ */
+export function addDeliverable(
+  q: Q, jobId: number, input: DeliverableInput, addedBy: Owner, now: number,
+): DeliverableResult {
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  const version = input.version ?? Number(q(
+    `SELECT COALESCE(MAX(version), 0) + 1 AS next FROM deliverable
+     WHERE job_id = ? AND type = ? AND title = ?`, jobId, input.type, input.title,
+  )[0].next);
+  const id = Number(q(
+    `INSERT INTO deliverable (job_id, type, title, url, content, version, added_by, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'Draft', ?, ?) RETURNING id`,
+    jobId, input.type, input.title, input.url, input.content, version, addedBy, now, now,
+  )[0].id);
+  logEvent(q, jobId, job.prospectKey, 'deliverable.added',
+    `Deliverable added (${addedBy}, Draft): ${input.type} - ${input.title} v${version}`, addedBy, now);
+  const deliverable = listDeliverables(q, jobId).find((d) => d.id === id)!;
+  return { deliverable, job: getJobFull(q, jobId)! };
+}
+
+/** Draft -> Approved -> Delivered; Approved -> Draft requests changes. */
+export function setDeliverableStatus(
+  q: Q, jobId: number, deliverableId: number, status: DeliverableStatus,
+  now: number, actor: Owner = 'Marco',
+): DeliverableResult {
+  const job = getJob(q, jobId);
+  const before = job ? listDeliverables(q, jobId).find((d) => d.id === deliverableId) : undefined;
+  if (!job || !before) return { missing: true };
+  if (!canTransitionDeliverable(before.status, status)) {
+    return { error: `a ${before.status} deliverable cannot become ${status}` };
+  }
+  q(`UPDATE deliverable SET status = ?, updated_at = ? WHERE id = ? AND job_id = ?`,
+    status, now, deliverableId, jobId);
+  logEvent(q, jobId, job.prospectKey, 'deliverable.status',
+    `Deliverable ${before.status} to ${status}: ${before.type} - ${before.title} v${before.version}`,
+    actor, now);
+  const deliverable = listDeliverables(q, jobId).find((d) => d.id === deliverableId)!;
+  return { deliverable, job: getJobFull(q, jobId)! };
+}
+
+// ---------- invoices ----------
+
+export type JobInvoiceResult =
+  | { invoice: Invoice; duplicate?: boolean; job: JobFull }
+  | { missing: true }
+  | { error: string };
+
+/**
+ * Create the job's deposit or final invoice (50/50 split, odd cent on final) as a
+ * draft in the existing invoice store, due in 7 days per v5.1. One live invoice
+ * per kind: a repeat returns the existing one (duplicate), and only a voided
+ * invoice frees the slot for a reissue. Nothing is sent; Marco sends from invoicing.
+ */
+export function createJobInvoice(
+  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco',
+): JobInvoiceResult {
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  const linked = (q(
+    `SELECT invoice_id FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind,
+  ) as { invoice_id: number }[])[0];
+  if (linked) {
+    const existing = invoiceById(q, Number(linked.invoice_id));
+    if (existing && existing.status !== 'void') {
+      return { invoice: existing, duplicate: true, job: getJobFull(q, jobId)! };
+    }
+    q(`DELETE FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind);
+  }
+  const split = splitCents(job.priceCents);
+  const amountCents = kind === 'deposit' ? split.deposit : split.final;
+  const sprintName = JOB_SPRINT_NAMES[job.sprint];
+  const issuedDate = etToday(now);
+  const created = createInvoice(q, {
+    client: job.client,
+    projectKey: null,
+    projectTitle: `${sprintName} for ${job.client}`,
+    description: kind === 'deposit'
+      ? `${sprintName} deposit (50% upfront to reserve your sprint slot)`
+      : `${sprintName} final payment (50% on delivery)`,
+    amountCents,
+    issuedDate,
+    dueDate: addDays(issuedDate, 7),
+    status: 'draft',
+    notes: `Job #${job.id} ${kind} invoice. Sent and paid through Stripe Invoicing.`,
+    clientId: null,
+  }, now);
+  if (!('invoice' in created)) return { error: 'invoice create conflicted; try again' };
+  q(`INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)`,
+    jobId, created.invoice.id, kind);
+  logEvent(q, jobId, job.prospectKey, 'invoice.created',
+    `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice drafted: ${created.invoice.number}`,
+    actor, now);
+  return { invoice: created.invoice, job: getJobFull(q, jobId)! };
+}
+
+// ---------- handoffs ----------
+
+export type HandoffResult =
+  | { handoff: Handoff; job: JobFull }
+  | { missing: true }
+  | { missingDeliverables: DeliverableType[] }
+  | { error: string };
+
+/**
+ * Create a Draft handoff. Required deliverables still missing (Drafts never count)
+ * refuse the create unless Marco overrides; either way the missing list is recorded
+ * on the handoff. Empty summary/nextSteps get plain defaults naming the job.
+ */
+export function createHandoff(
+  q: Q, jobId: number, input: HandoffInput, now: number, actor: Owner = 'Marco',
+): HandoffResult {
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  const missing = missingDeliverables(job.sprint, listDeliverables(q, jobId));
+  if (missing.length && !input.override) return { missingDeliverables: missing };
+  const sprintName = JOB_SPRINT_NAMES[job.sprint];
+  const summary = input.summary
+    || `Handoff for ${job.client}: the ${sprintName} is wrapped up. Everything delivered is listed below with links and versions.`;
+  const nextSteps = input.nextSteps
+    || 'Review the deliverables below and reply with any questions. If anything delivered looks broken, tell me within 14 days of handoff and I will fix it.';
+  const id = Number(q(
+    `INSERT INTO handoff (job_id, status, summary, next_steps, missing, override, created_at, updated_at)
+     VALUES (?, 'Draft', ?, ?, ?, ?, ?, ?) RETURNING id`,
+    jobId, summary, nextSteps, JSON.stringify(missing), input.override ? 1 : 0, now, now,
+  )[0].id);
+  logEvent(q, jobId, job.prospectKey, 'handoff.created',
+    `Handoff drafted${missing.length ? ` with override (missing: ${missing.join(', ')})` : ''}`,
+    actor, now);
+  return { handoff: getHandoff(q, id)!, job: getJobFull(q, jobId)! };
+}
+
+export type SetHandoffStatusResult =
+  | { handoff: Handoff; job: JobFull }
+  | { missing: true }
+  | { error: string };
+
+/** Draft -> Approved -> Sent; Approved -> Draft for edits. Sent is final. */
+export function setHandoffStatus(
+  q: Q, handoffId: number, status: HandoffStatus, now: number, actor: Owner = 'Marco',
+): SetHandoffStatusResult {
+  const before = getHandoff(q, handoffId);
+  if (!before) return { missing: true };
+  if (!canTransitionHandoff(before.status, status)) {
+    return { error: `a ${before.status} handoff cannot become ${status}` };
+  }
+  const job = getJob(q, before.jobId);
+  q(`UPDATE handoff SET status = ?, updated_at = ? WHERE id = ?`, status, now, handoffId);
+  logEvent(q, before.jobId, job?.prospectKey ?? null, 'handoff.status',
+    `Handoff ${before.status} to ${status}`, actor, now);
+  return { handoff: getHandoff(q, handoffId)!, job: getJobFull(q, before.jobId)! };
+}

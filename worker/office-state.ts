@@ -13,7 +13,26 @@ import { ensureManualSchema, readManual, manualByClientId, insertManual, deleteM
 import { manualToProspect, normalizeName, prospectSig, slugOf, type ProspectInput } from '../src/manual-prospect';
 import { applyCards, cardState, fileFields, resolveFields, rowOf, type CardInput, type CardOp, type Fields } from '../src/board';
 import { countsKey, countsOf, guardTrips, type Counts, type Trip } from '../src/sync-guard';
+import { ensureNoteSchema, notesMap, upsertNote, deleteNote } from './note-store';
+import { ensureResearchSchema, enqueueResearch, readResearchQueue, claimResearch, completeResearch, failResearch, getResearchJob, latestResearchByKeys, deleteResearchForItem } from './research-store';
+import type { NoteInput } from '../src/item-note';
+import type { ResearchBody } from '../src/research';
+import { ensureProposalSchema, createProposalDraft as storeProposal, listAllProposals, getProposalDraft, setProposalStatus, deleteProposalDraft } from './proposal-store';
+import { renderProposalHtml, type ProposalInput, type ProposalStatus } from '../src/proposal';
+import { ensureAgreementSchema, listAgreements, createAgreementForProposal, setAgreementStatus } from './agreement-store';
+import type { AgreementStatusInput } from '../src/agreement';
+import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, changeInvoiceStatus, invoiceCsv } from './invoice-store';
+import { readyFromProjects, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
+import {
+  ensureJobSchema, listJobs, listApprovalInvoices, createJob, setJobStatus, setJobPhase, setJobGa4, addTask,
+  updateTask, agentTaskAction, addDeliverable, setDeliverableStatus, createJobInvoice,
+  createHandoff, setHandoffStatus, getHandoff, getJobFull, type TaskPatch, type AgentTaskAction,
+} from './job-store';
+import {
+  parseTaskInput, renderHandoffHtml, type DeliverableInput, type DeliverableStatus,
+  type Ga4Input, type HandoffInput, type HandoffStatus, type InvoiceKind, type JobInput, type JobStatus,
+} from '../src/job';
 
 // Read-side operational view only. Scenery rows stay stored; active history retention is unchanged.
 const ACTIVE_IDS = [...ACTIVE_BOT_IDS];
@@ -148,6 +167,9 @@ export class OfficeState extends DurableObject<Env> {
     ensureBoardSchema(this.q);
     // 3.0.2: prospects Marco adds himself. Additive; a sync never touches this table.
     ensureManualSchema(this.q);
+    ensureNoteSchema(this.q); ensureResearchSchema(this.q); ensureInvoiceSchema(this.q); ensureProposalSchema(this.q);
+    // 3.1 preview: jobs (sold sprints), tasks, deliverable vault, handoffs, client events.
+    ensureJobSchema(this.q); ensureAgreementSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -219,8 +241,10 @@ export class OfficeState extends DurableObject<Env> {
     }
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(`INSERT INTO dashboard (id, body, received_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, received_at = excluded.received_at`, JSON.stringify(snap), now);
+      const keep = this.sql.exec<{key:string;title:string;source:string|null;text:string;links:string}>(`SELECT key,title,source,text,links FROM dashboard_body WHERE source = 'Agent research'`).toArray();
       this.sql.exec(`DELETE FROM dashboard_body`);
       for (const b of bodies) this.sql.exec(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES (?, ?, ?, ?, ?)`, b.key, b.title, b.source, b.text, JSON.stringify(b.links));
+      for (const b of keep) if (!bodies.some((x)=>x.key===b.key)) this.sql.exec(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES (?, ?, ?, ?, ?)`, b.key, b.title, b.source, b.text, b.links);
       if (hash) this.setMeta('syncHash', hash);
       this.setMeta('syncPostAt', String(now));
       closeAsks(this.q, now);
@@ -275,6 +299,7 @@ export class OfficeState extends DurableObject<Env> {
     let id = base, n = 2;
     while (taken.has(id)) id = `${base}-${n++}`;
     const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found }, input.clientId, prospectSig(input), now);
+    enqueueResearch(this.q, `prospect:${id}`, input.name, now);
     return { ...r, prospect };
   }
 
@@ -308,11 +333,16 @@ export class OfficeState extends DurableObject<Env> {
     // Levi P2: the list is capped; anything older arrives summed in SQL (tapsOlder) and still counts.
     const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
     // 2.2: board ops, deletes still listed in the files and the sync state (vitals stopped in 2.3)
-    const extra = { cards: readCards(this.q), sync: this.syncState() };
+    const approvalInvoices = listApprovalInvoices(this.q);
+    const extra = { cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
     const live = this.liveSnapshot(stored);
+    const bodyKeys = new Set(this.sql.exec<{key:string}>(`SELECT key FROM dashboard_body`).toArray().map((r)=>r.key));
+    for (const p of live.snapshot.prospects) if (bodyKeys.has(`prospect:${p.id}`)) p.hasBody = true;
+    for (const p of live.snapshot.projects) if (bodyKeys.has(`project:${p.id}`)) p.hasBody = true;
+    for (const c of live.snapshot.communications) if (bodyKeys.has(`comm:${c.id}`)) c.hasBody = true;
     return { now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles };
   }
 
@@ -521,6 +551,83 @@ export class OfficeState extends DurableObject<Env> {
     });
     return { ...r, deleted: { key, title, at: now, tapsRemoved } };
   }
+
+
+  async saveNote(rules: Rule[], input: NoteInput, now: number) {
+    const r = this.rate(rules, now); if (!r.ok) return r;
+    if (input.text === null) { deleteNote(this.q, input.key); return { ...r, note: null }; }
+    return { ...r, note: upsertNote(this.q, input.key, input.text, now) };
+  }
+  async researchQueue(rules: Rule[]) { const r=this.rate(rules,Date.now()); return r.ok?{...r,jobs:readResearchQueue(this.q)}:r; }
+  async researchClaim(rules: Rule[], id: number, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; const job=claimResearch(this.q,id,now); return job?{...r,job}:{...r,missing:true}; }
+  async researchComplete(rules: Rule[], id: number, body: ResearchBody, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const job=getResearchJob(this.q,id); if(!job||job.status!=='researching') return {...r,missing:true};
+    this.ctx.storage.transactionSync(()=>{
+      this.sql.exec(`INSERT INTO dashboard_body (key,title,source,text,links) VALUES (?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET title=excluded.title,source=excluded.source,text=excluded.text,links=excluded.links`, job.itemKey, body.title, 'Agent research', body.text, JSON.stringify(body.links));
+      completeResearch(this.q,id,now);
+    });
+    return {...r,job:getResearchJob(this.q,id)};
+  }
+  async researchFail(rules: Rule[], id: number, error: string, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; const job=failResearch(this.q,id,error,now); return job?{...r,job}:{...r,missing:true}; }
+  async invoicing(now: number) {
+    const snap=this.mergedSnapshot(this.storedSnapshot());
+    const live=snap?this.liveSnapshot(snap).snapshot:null;
+    const projects=(live?.projects??[]).map((p)=>({id:p.id,title:p.title,client:p.client,value:p.value,stage:p.stage}));
+    return invoicingPayload(this.q, readyFromProjects(projects as never), now);
+  }
+  async invoiceCreate(rules: Rule[], input: InvoiceInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createInvoice(this.q,input,now)}; }
+  async invoiceUpdate(rules: Rule[], id: number, edit: InvoiceEditInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...updateInvoice(this.q,id,edit,now)}; }
+  async invoiceStatus(rules: Rule[], id: number, input: StatusInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...changeInvoiceStatus(this.q,id,input,now)}; }
+  async invoiceExport(now: number) { return invoiceCsv(this.q, now); }
+
+
+  async proposalCreate(rules: Rule[], input: ProposalInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...storeProposal(this.q,input,now)}; }
+  async proposalStatus(rules: Rule[], id: number, status: ProposalStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setProposalStatus(this.q,id,status,now)}; }
+  async proposalDelete(rules: Rule[], id: number, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...deleteProposalDraft(this.q,id)}; }
+  async proposalDownload(id: number) { const d=getProposalDraft(this.q,id); return d?{draft:d,html:renderProposalHtml(d)}:null; }
+  // 3.1 preview: agreements. Marco-only dashboard routes; acceptance is recorded
+  // by Marco with date + method, never signed or sent by the office.
+  async agreementCreate(rules: Rule[], proposalId: number, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createAgreementForProposal(this.q,proposalId,now)}; }
+  async agreementStatus(rules: Rule[], id: number, input: AgreementStatusInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setAgreementStatus(this.q,id,input,now)}; }
+
+  // ---------- 3.1 preview: jobs ----------
+  // Marco's writes come through the step-up dashboard routes; agents only ever get
+  // the shared-token routes (list, claim/complete/block, Draft deliverables).
+  async jobCreate(rules: Rule[], input: JobInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJob(this.q,input,now)}; }
+  async jobStatus(rules: Rule[], id: number, status: JobStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobStatus(this.q,id,status,now)}; }
+  async jobPhase(rules: Rule[], id: number, phase: string, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobPhase(this.q,id,phase,now)}; }
+  async jobGa4(rules: Rule[], id: number, input: Ga4Input, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobGa4(this.q,id,input,now)}; }
+  async jobTaskCreate(rules: Rule[], jobId: number, input: Parameters<typeof addTask>[2], now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...addTask(this.q,jobId,input,now)}; }
+  /** A partial task patch: merged over the stored task, then validated as a whole. */
+  async jobTaskUpdate(rules: Rule[], jobId: number, taskId: number, patch: Record<string, unknown>, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const full=getJobFull(this.q,jobId);
+    const before=full?.tasks.find((t)=>t.id===taskId);
+    if(!full||!before) return {...r,missing:true as const};
+    const allowed=['title','owner','status','due','note','sort'];
+    for(const k of Object.keys(patch)) if(!allowed.includes(k)) return {...r,error:`unknown field: ${k}`};
+    if(!Object.keys(patch).length) return {...r,error:'nothing to update'};
+    const merged={title:before.title,owner:before.owner,status:before.status,due:before.due,note:before.note,sort:before.sort,...patch};
+    const parsed=parseTaskInput(merged);
+    if(!parsed.ok) return {...r,error:parsed.error};
+    const next: TaskPatch={};
+    for(const k of allowed as (keyof TaskPatch)[]) if(k in patch) (next as Record<string,unknown>)[k]=parsed.value[k];
+    return {...r,...updateTask(this.q,jobId,taskId,next,now)};
+  }
+  async jobDeliverableCreate(rules: Rule[], jobId: number, input: DeliverableInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...addDeliverable(this.q,jobId,input,'Marco',now)}; }
+  async jobDeliverableStatus(rules: Rule[], jobId: number, deliverableId: number, status: DeliverableStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setDeliverableStatus(this.q,jobId,deliverableId,status,now)}; }
+  async jobInvoiceCreate(rules: Rule[], jobId: number, kind: InvoiceKind, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJobInvoice(this.q,jobId,kind,now)}; }
+  async jobHandoffCreate(rules: Rule[], jobId: number, input: HandoffInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createHandoff(this.q,jobId,input,now)}; }
+  async handoffStatus(rules: Rule[], id: number, status: HandoffStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setHandoffStatus(this.q,id,status,now)}; }
+  async handoffDownload(id: number) {
+    const handoff=getHandoff(this.q,id); if(!handoff) return null;
+    const full=getJobFull(this.q,handoff.jobId); if(!full) return null;
+    return { handoff, html: renderHandoffHtml(full,handoff) };
+  }
+  async agentJobs(rules: Rule[], now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,jobs:listJobs(this.q)}; }
+  async agentJobTask(rules: Rule[], jobId: number, taskId: number, action: AgentTaskAction, note: string | null, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...agentTaskAction(this.q,jobId,taskId,action,note,now)}; }
+  async agentJobDeliverable(rules: Rule[], jobId: number, input: DeliverableInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...addDeliverable(this.q,jobId,input,'Agent',now)}; }
 
   /** GET /api/board-changes for the owning bots: ops and deletes, keys and titles only, no bodies. */
   async boardChanges(rules: Rule[], now: number): Promise<RateResult & { changes?: BoardChanges }> {

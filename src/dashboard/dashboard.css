@@ -678,3 +678,297 @@ td.act-col .row-acts { width: 100%; }
 .padd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
 .card.empty .btn { margin-top: var(--s-3); }
 @media (max-width: 560px) { .padd-grid { grid-template-columns: 1fr; } .work-bar-acts { width: 100%; justify-content: space-between; } }
+
+/* 3.0.2 mobile Work cleanup: desktop keeps the labelled Board/List pills and "Add prospect";
+   phones (<=720px) get one compact toolbar row instead of stacked pill rows. */
+.view-ic, .add-lbl-short { display: none; }
+@media (max-width: 720px) {
+  /* Header: the sync line is one truncated line, and the three view links
+     (Office / Dashboard / Invoicing) shrink to fit beside the mark and actions. */
+  .fresh { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site-head { --hd-gutter: 12px; column-gap: var(--s-1); }
+  .logo-mark { width: 32px; }
+  .views { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+  .views::-webkit-scrollbar { display: none; }
+  .views a { flex: none; min-height: 40px; padding: 0 10px; font-size: var(--t-sm); }
+  .hd-actions .hd-btn { min-width: 40px; }
+
+  /* Work toolbar: segmented Prospects|Projects, icon Board/List toggle, + Add, one row.
+     Controls are 40px tall (tap target) inside a 46px tray, so it still reads compact. */
+  .work-stack, .work-stack > .stack, .work-stack .board-wrap { gap: var(--s-3); }
+  .work-bar { flex-wrap: nowrap; gap: 6px; }
+  .work-bar .chips { flex-wrap: nowrap; overflow: visible; padding-bottom: 0; }
+  .seg-kind, .seg-view { gap: 0; padding: 3px; border-radius: var(--r-pill); background: var(--surface-2); }
+  .seg-kind { flex: 1 1 auto; min-width: 0; }
+  .seg-kind .fchip, .seg-view .fchip { min-height: 40px; background: transparent; }
+  .seg-kind .fchip { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+  .seg-kind .fchip[aria-pressed="true"], .seg-view .fchip[aria-pressed="true"] { background: var(--ink); }
+  .work-bar-acts { flex: none; flex-wrap: nowrap; width: auto; gap: 6px; }
+  .seg-view .view-btn { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
+  .view-ic { display: block; width: 18px; height: 18px; }
+  .view-lbl, .add-lbl-full { display: none; }
+  .add-lbl-short { display: inline; }
+  .add-prospect { min-height: 40px; height: 40px; padding: 0 10px; white-space: nowrap; }
+
+  /* Stage filter (board) and status filter (prospect list): one horizontal
+     scroll row, never wrapping, counts inline after the label. */
+  .chips.stage-pills, .psearch .chips {
+    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 6px;
+    padding-bottom: 2px; scroll-padding-inline: var(--s-2);
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  }
+  .stage-pills .fchip, .psearch .fchip { min-height: 40px; padding: 0 10px; white-space: nowrap; }
+  .psearch { gap: 6px; }
+
+  /* Cards tighter; the 3-dot menu is a 40px target centred on the title row. */
+  .kcol { padding: 10px; gap: 6px; }
+  .kcards, .pcards { gap: 6px; }
+  .board .kcard { padding: 8px 6px 10px 12px; column-gap: 2px; }
+  .board .kcard .kcard-link { min-height: 40px; }
+  .board .kcard .kmenu, .pcard .kmenu {
+    width: 40px; height: 40px; min-width: 40px; min-height: 40px;
+    align-self: center; justify-self: end;
+  }
+  .pcard { padding: 10px 8px 10px 12px; gap: 2px; }
+  .work-stack table.rows tr { padding: 10px 12px; }
+}
+@media (max-width: 400px) {
+  .views a { padding: 0 8px; }
+  .work-bar, .work-bar-acts { gap: 4px; }
+  .add-prospect { padding: 0 8px; }
+}
+
+/* 3.0.2 button audit: one 3-dot action menu, drawer max 2 primary actions, 8/12/16 spacing */
+.action-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.action-opt { width: 100%; min-height: 44px; justify-content: flex-start; gap: 8px; padding: 0 12px; }
+.menu-sect { font-size: var(--t-sm); font-weight: 700; color: var(--muted); margin: 12px 0 8px; }
+.drawer-head-acts { display: inline-flex; gap: 4px; flex: none; }
+.drawer-head-acts .kmenu { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+.drawer-primary { gap: 8px; padding: 0 4px; }
+.drawer-primary .btn { min-height: 40px; }
+.drawer-gen { flex: 1 1 auto; }
+.marco-note { padding: 16px; display: grid; gap: 12px; }
+.marco-note .sect-label { display: block; }
+.proposal-draft { padding: 12px 0; }
+.draft-acts { gap: 8px; align-items: center; }
+.act-menu { position: relative; }
+.act-menu > summary { list-style: none; cursor: pointer; }
+.act-menu > summary::-webkit-details-marker { display: none; }
+.act-menu-pop { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; min-width: 180px; display: grid; gap: 2px; padding: 8px; background: var(--surface); border-radius: var(--r-md); box-shadow: 0 12px 32px rgba(0,0,0,.22); }
+.act-menu-pop .menu-act { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: 600 var(--t-sm)/1.2 var(--font); text-align: left; cursor: pointer; }
+@media (max-width: 1024px) {
+  .marco-note [data-note-edit] { display: none; }
+  .drawer-scroll { padding-inline: 16px; }
+  .drawer-primary { padding: 0; }
+}
+@media (max-width: 720px) {
+  /* cards/rows: title/status + single 3-dot; Log/Delete live in the menu */
+  .row-acts .log-btn, .row-acts .del-btn { display: none; }
+  .row-acts .kmenu { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .kcol-h { display: none; }
+  .chips[aria-label="Filter by status"] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .chips[aria-label="Filter by status"]::-webkit-scrollbar { display: none; }
+  .chips[aria-label="Filter by status"] .fchip { flex: none; min-height: 40px; }
+  .drawer-primary .btn { flex: 1 1 0; }
+  .drawer-gen { flex: 2 1 0; }
+}
+.drawer-primary .btn-primary { background: var(--ink); color: var(--bg); border-color: transparent; }
+
+/* ---------- 3.1: Jobs, approval inbox, job workspace ----------
+   Same system: 8/12/16 spacing, dot badges (no pill soup), one 3-dot menu,
+   buttons padded inside their cards, never touching a border. */
+.jobs .section-head .btn { flex: none; }
+.job-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.job-card { position: relative; display: grid; gap: var(--s-2); padding: var(--s-4); align-content: start; }
+.job-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); }
+.job-open { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 32px; min-width: 0; }
+.job-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-md); }
+.job-open:focus-visible { outline: none; }
+.job-card:has(.job-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) { .job-card:hover { background: var(--surface-2); } .job-open:hover .kname { text-decoration: underline; text-underline-offset: 3px; } }
+.job-card .act-menu { position: relative; z-index: 2; flex: none; }
+.job-card:has(.act-menu[open]) { z-index: 5; }
+.act-menu-pop.down { top: calc(100% + 6px); bottom: auto; }
+.job-meta { font-size: var(--t-sm); color: var(--ink-2); }
+.job-progress { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.job-meter { flex: 1 1 auto; margin-top: 0; }
+.job-pct { font-size: var(--t-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.job-next { font-size: var(--t-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.job-next-l { font-weight: 700; color: var(--ink); }
+.job-blocked { font-size: var(--t-sm); color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
+.job-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.job-count { font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Today approval inbox: grouped rows, one primary action plus Open */
+.inbox .section-head { padding: var(--s-4) var(--s-4) 0; }
+.inbox-group { font-size: var(--t-sm); font-weight: 700; color: var(--muted); padding: var(--s-3) var(--s-4) 0; display: flex; align-items: center; gap: var(--s-2); }
+.inbox-list .item { grid-template-columns: minmax(0, 1fr); }
+.inbox-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-top: var(--s-1); }
+.inbox-acts .btn { flex: none; }
+@media (min-width: 720px) {
+  .inbox-list .item { grid-template-columns: minmax(0, 1fr) auto; }
+  .inbox-acts { grid-column: 2; grid-row: 1 / span 2; align-content: center; justify-content: flex-end; padding-top: 0; }
+}
+
+/* workspace: wide drawer, full-screen sheet on phones */
+.job-workspace { width: 100vw; }
+@media (min-width: 720px) { .job-workspace { width: min(760px, 94vw); } }
+.job-ws-scroll { gap: var(--s-5); }
+.job-ws-top { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3); }
+.job-status-field { flex: none; min-width: 140px; }
+.job-sect { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--bg); min-width: 0; }
+.job-sect h3 { font-size: var(--t-md); font-weight: 700; }
+.money-list, .task-list, .vault-list, .timeline { list-style: none; margin: 0; padding: 0; display: grid; }
+.money-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.money-row:first-child { border-top: 0; }
+.money-kind { font-weight: 700; min-width: 64px; }
+.money-inv { font-size: var(--t-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.money-row .btn { margin-left: auto; }
+
+.task-group { font-size: var(--t-sm); font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+.task-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s-1) var(--s-2); align-items: center; padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.task-check { display: grid; place-items: center; width: 40px; height: 40px; cursor: pointer; }
+.task-check input { width: 20px; height: 20px; accent-color: var(--accent-ink); }
+.task-main { min-width: 0; display: grid; gap: 2px; }
+.task-title { font-weight: 600; overflow-wrap: anywhere; }
+.task-row.is-done .task-title { color: var(--muted); text-decoration: line-through; }
+.task-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-2); font-size: var(--t-sm); color: var(--muted); }
+.task-note { overflow-wrap: anywhere; }
+.task-status { grid-column: 2; justify-self: start; }
+.task-status select { font: 400 16px/1.2 var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--r-sm); min-height: 40px; padding: 0 var(--s-2); }
+@media (min-width: 560px) {
+  .task-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .task-status { grid-column: 3; justify-self: end; }
+}
+
+.vault-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.vault-row:first-child { border-top: 0; padding-top: var(--s-1); }
+.vault-main { min-width: 0; display: grid; gap: var(--s-1); flex: 1 1 auto; }
+.vault-title { font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
+.vault-sub { font-size: var(--t-sm); color: var(--muted); overflow-wrap: anywhere; }
+.vault-content { font-size: var(--t-sm); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vault-row .act-menu { flex: none; }
+.vault-row .act-row { padding-top: var(--s-1); }
+
+.timeline-row { display: grid; gap: 2px; padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.timeline-row:first-child { border-top: 0; }
+.timeline-what { font-weight: 600; overflow-wrap: anywhere; }
+.timeline-meta { color: var(--muted); }
+@media (min-width: 560px) {
+  .timeline-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); }
+  .timeline-meta { white-space: nowrap; }
+}
+
+/* compact forms inside the workspace; fields stack on phones */
+.job-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-2); padding-top: var(--s-1); }
+.job-form .field { min-width: 0; }
+.job-form .grow { flex: 1 1 180px; }
+.job-form-go { flex: none; min-height: 44px; }
+.job-form-err { flex-basis: 100%; min-height: 0; }
+.job-form-err:empty { display: none; }
+.job-form-stack { display: grid; align-items: stretch; gap: var(--s-3); }
+.job-form-stack .job-form-go { justify-self: start; }
+.job-form-grid { display: grid; gap: var(--s-3); grid-template-columns: 1fr; }
+@media (min-width: 560px) { .job-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.job-check { display: flex; margin-left: 0; white-space: normal; }
+.job-override { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); white-space: normal; }
+.job-override input { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--accent-ink); }
+
+@media (max-width: 719px) {
+  /* phone 390: one column everywhere, workspace is the whole screen, menus stay on screen */
+  .job-grid { grid-template-columns: 1fr; }
+  .job-ws-scroll { padding-inline: var(--s-3); }
+  .job-sect { padding: var(--s-3); }
+  .job-form { display: grid; align-items: stretch; }
+  .job-form .job-form-go { justify-self: stretch; }
+  .act-menu-pop { min-width: min(220px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+  .money-row .btn { margin-left: 0; }
+  .inbox-acts .btn { flex: 1 1 auto; }
+}
+@media (prefers-contrast: more) {
+  .job-sect { border: 1.5px solid var(--ink); }
+}
+@media (forced-colors: active) {
+  .job-sect { border: 1px solid CanvasText; }
+  .job-card:has(.job-open:focus-visible) { outline: 3px solid Highlight; }
+}
+
+.inbox-group { padding: var(--s-4) var(--s-4) var(--s-2); }
+.inbox-list { display: grid; gap: var(--s-2); padding: 0 var(--s-3) var(--s-3); }
+.inbox-list .item { padding: var(--s-4); gap: var(--s-2) var(--s-4); border-radius: var(--r-md); background: var(--bg); }
+.inbox-acts { gap: var(--s-3); padding-top: var(--s-3); align-items: center; }
+.inbox-acts .btn, .status-btns .btn, .vault-row .act-row .btn { min-height: 40px; padding-inline: var(--s-4); }
+.vault-row .act-row { gap: var(--s-3); padding-top: var(--s-2); }
+.phase-track { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.phase-step { padding: var(--s-2) var(--s-3); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+.phase-step.is-done { color: var(--ink-2); }
+.phase-step.is-current { background: var(--ink); color: var(--bg); }
+.phase-controls { display: grid; gap: var(--s-3); }
+.phase-controls .field > span { display: block; margin-bottom: var(--s-2); font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
+.phase-controls select { width: 100%; min-height: 44px; padding: 0 var(--s-3); border-radius: var(--r-sm); border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); font: inherit; }
+.status-btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.expect-grid { display: grid; gap: var(--s-3); grid-template-columns: 1fr; }
+.expect-col { padding: var(--s-3); border-radius: var(--r-md); background: var(--surface); }
+.expect-col h4 { font-size: var(--t-sm); font-weight: 700; margin-bottom: var(--s-2); }
+.expect-col ul { margin: 0; padding-left: 18px; display: grid; gap: var(--s-1); font-size: var(--t-sm); color: var(--ink-2); }
+.ga4-event { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3); }
+.ga4-event .grow { flex: 1 1 160px; }
+.job-card-foot { flex-wrap: wrap; justify-content: flex-start; }
+.job-count { margin-left: auto; }
+@media (min-width: 720px) {
+  .phase-controls { grid-template-columns: minmax(200px, 1fr) auto; align-items: start; }
+  .expect-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inbox-acts { padding-top: 0; }
+}
+@media (max-width: 719px) {
+  .inbox-acts .btn { flex: 1 1 128px; }
+  .status-btns .btn { flex: 1 1 96px; }
+  .job-form-stack .job-form-go { justify-self: stretch; }
+}
+@media (max-width: 360px) {
+  /* foldable / small phone class: 280-360px, nothing touches, buttons stack clean */
+  .inbox-list { padding-inline: var(--s-2); }
+  .inbox-list .item { padding: var(--s-3); }
+  .inbox-group, .inbox .section-head { padding-inline: var(--s-3); }
+  .inbox-acts { gap: var(--s-2); }
+  .inbox-acts .btn { flex: 1 1 100%; }
+  .status-btns .btn { flex: 1 1 calc(50% - var(--s-2)); }
+  .phase-step { flex: 1 1 auto; text-align: center; }
+  .job-sect { padding: var(--s-3); }
+}
+.inbox-list .item { display: grid; grid-template-columns: minmax(0, 1fr); }
+.inbox-list .item-title, .inbox-list .item-sub { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.inbox-list .inbox-acts { grid-column: 1; grid-row: auto; display: flex; flex-wrap: wrap; }
+@media (min-width: 720px) {
+  .inbox-list .item { grid-template-columns: minmax(0, 1fr) auto; }
+  .inbox-list .inbox-acts { grid-column: 2; grid-row: 1 / span 2; align-content: center; justify-content: flex-end; }
+}
+.hero .inbox-list .item { display: grid; grid-template-columns: minmax(0, 1fr); }
+.hero .inbox-list .item-title { white-space: normal; overflow: visible; text-overflow: clip; }
+.hero .inbox-list .inbox-acts { display: flex; flex-wrap: wrap; gap: var(--s-3); grid-column: 1; grid-row: auto; }
+@media (min-width: 720px) {
+  .hero .inbox-list .item { grid-template-columns: minmax(0, 1fr) auto; }
+  .hero .inbox-list .inbox-acts { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; }
+}
+@media (max-width: 360px) { .hero .inbox-list .inbox-acts { gap: var(--s-2); } .hero .inbox-list .inbox-acts .btn { flex: 1 1 100%; } }
+
+/* 3.1: Agreements (prospect drawer section, workspace card, terms summary) and the
+   Marketing Strategy add-on block in the New job dialog. Same 8/12/16 spacing,
+   40px buttons, one 3-dot menu. */
+.agreement { display: grid; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); min-width: 0; }
+.agreement-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.agreement-acts { gap: var(--s-2); align-items: center; }
+.agreement-acts .btn { min-height: 40px; }
+.agreement-acts .act-menu { margin-left: auto; }
+.agreement-terms { min-width: 0; }
+.agreement-terms > summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; font-size: var(--t-sm); font-weight: 700; color: var(--ink-2); }
+.agreement-facts { padding: var(--s-2) 0 var(--s-1); }
+.agreement-facts dd { overflow-wrap: anywhere; }
+.marketing-addon { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--bg); }
+.marketing-addon[hidden] { display: none; }
+.marketing-addon ul { margin: 0; padding-left: 18px; display: grid; gap: var(--s-1); font-size: var(--t-sm); color: var(--ink-2); }
+@media (max-width: 719px) {
+  .agreement-acts .btn-primary { flex: 1 1 auto; }
+  .agreement-facts { grid-template-columns: 1fr; gap: var(--s-1); }
+  .agreement-facts dd { margin-bottom: var(--s-2); }
+}

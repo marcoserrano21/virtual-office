@@ -28,7 +28,7 @@ export function checkFact(p: Prospect): [string, string] {
   return ['Brief check', c.state === 'checked' ? `Checked in a browser${on}: ${c.ctas ?? '?'} buttons, ${c.broken ?? '?'} broken` : c.state === 'unverified' ? 'The brief says something is broken, but nobody checked it in a browser. Verify it before you pitch it.' : `We couldn't load the site${on}. Nothing is known to be broken.`];
 }
 const conflictChip = (st?: CardState) => (st?.conflicts.length ? badge(COPY.needsCall, 'warn') : '');
-export const menuBtn = (key: string, name: string) => `<button type="button" class="btn icon kmenu" data-card-menu="${esc(key)}" aria-haspopup="dialog" aria-label="Move, edit or delete ${esc(name)}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>`;
+export const menuBtn = (key: string, name: string) => `<button type="button" class="btn icon kmenu" data-card-menu="${esc(key)}" aria-haspopup="dialog" aria-label="Actions for ${esc(name)}" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>`;
 
 function card(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
   const key = `${kind}:${r.id}`, name = nameOf(r);
@@ -68,7 +68,7 @@ export function cardDrawer(kind: BoardKind, r: Prospect | Project, st?: CardStat
   const v = (x: unknown) => (x === null || x === undefined || x === '' ? 'Not set' : String(x));
   const cmp = st?.conflicts.length ? `<div class="conflict" role="group" aria-label="${esc(COPY.needsCall)}"><p class="conflict-h">${badge(COPY.needsCall, 'warn')} ${esc(COPY.conflictLead)}</p><dl class="cmp"><dt></dt><dd><strong>${esc(COPY.dashSays)}</strong></dd><dd><strong>${esc(COPY.briefSays)}</strong></dd>${st.conflicts.map((c) => `<dt>${esc(label(c.field))}</dt><dd>${esc(v(c.mine))}</dd><dd>${esc(v(c.file))}</dd>`).join('')}</dl><div class="row-btns"><button type="button" class="btn" data-resolve="mine" data-key="${esc(key)}">${esc(COPY.keepMine)}</button><button type="button" class="btn" data-resolve="file" data-key="${esc(key)}">${esc(COPY.keepBrief)}</button></div></div>` : '';
   const chips = `${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}`;
-  return `<div class="card-acts">${chips ? `<div class="drawer-badges">${chips}</div>` : ''}${cmp}<div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-card-move="${esc(key)}">Move to…</button><button type="button" class="btn btn-sm" data-log="${esc(key)}" aria-haspopup="dialog">Log</button><button type="button" class="btn btn-sm" data-card-edit="${esc(key)}">Edit</button><button type="button" class="btn btn-sm btn-quiet del-btn" data-card-del="${esc(key)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete</button></div></div>`;
+  return `<div class="card-acts">${chips ? `<div class="drawer-badges">${chips}</div>` : ''}${cmp}<div class="row-btns act-row drawer-primary">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary drawer-gen" data-proposal-new="${esc(key)}">Generate Proposal</button>` : ''}<button type="button" class="btn btn-sm${kind === 'prospect' ? '' : ' btn-primary'}" data-log="${esc(key)}" aria-haspopup="dialog">Log</button></div></div>`;
 }
 
 // ---------- prospects (Frieren: cards on phones, a 2-column grid at 768, a lean table at 1280) ----------

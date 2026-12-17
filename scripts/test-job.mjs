@@ -1,0 +1,376 @@
+// 3.1 preview: Serrano Signal jobs. Pure model (seed scope per sprint, progress,
+// 50/50 split with the odd cent on final, required/missing deliverables, transitions,
+// validation, handoff rendering) plus the additive store against node:sqlite, the
+// same statements the Durable Object runs: proposal gate, agent Draft deliverables,
+// invoice duplicate guard, handoff missing/override, delivered follow-up task.
+//   node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-job.mjs
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  canTransitionDeliverable, canTransitionHandoff, canTransitionJob, jobProgress,
+  missingDeliverables, parseDeliverableInput, parseHandoffInput, parseJobInput,
+  parseGa4Input, parseTaskInput, phasesFor, renderHandoffHtml, requiredDeliverables, seedTasks, splitCents, timelineExpectation,
+} from '../src/job.ts';
+import {
+  addDeliverable, agentTaskAction, createHandoff, createJob, createJobInvoice,
+  ensureJobSchema, getJobFull, listApprovalInvoices, listJobs, setDeliverableStatus,
+  setHandoffStatus, setJobGa4, setJobPhase, setJobStatus,
+} from '../worker/job-store.ts';
+import { createProposalDraft, setProposalStatus } from '../worker/proposal-store.ts';
+import { createAgreementForProposal, setAgreementStatus } from '../worker/agreement-store.ts';
+import { parseAgreementStatusInput } from '../src/agreement.ts';
+import { parseProposalInput } from '../src/proposal.ts';
+
+let n = 0, fails = 0;
+function t(name, fn) { n++; try { fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); } }
+const NOW = Date.parse('2026-12-17T15:00:00Z'); // 10 AM ET, Dec 17 2026
+
+function freshDb() {
+  const db = new DatabaseSync(':memory:');
+  const q = (sql, ...args) => db.prepare(sql).all(...args);
+  ensureJobSchema(q);
+  ensureJobSchema(q); // additive schema is idempotent
+  return q;
+}
+const jobInput = (over = {}) => parseJobInput(
+  { client: 'Sample Studio', sprint: 'discovery', startDate: '2026-12-17', ...over }, NOW).value;
+
+t('seed: each sprint seeds its exact v5.1 scope, offsets inside the timeline', () => {
+  const titles = (s) => seedTasks(s, '2026-12-17').map((x) => x.title.toLowerCase()).join(' | ');
+  const discovery = titles('discovery');
+  for (const k of ['kickoff', 'research', 'audit', 'findings', 'recommendations', 'roadmap', 'readout']) {
+    assert.ok(discovery.includes(k), `discovery seed misses ${k}`);
+  }
+  const design = titles('design');
+  for (const k of ['brand', 'ux flow', 'screens', 'landing', 'prototype', 'qa']) {
+    assert.ok(design.includes(k), `design seed misses ${k}`);
+  }
+  const launch = titles('launch');
+  for (const k of ['positioning', 'content calendar', '10 launch posts', 'ga4', '3 core conversion events', 'publish checklist']) {
+    assert.ok(launch.includes(k), `launch seed misses ${k}`);
+  }
+  for (const [sprint, max] of [['discovery', 10], ['design', 21], ['launch', 14]]) {
+    const seeds = seedTasks(sprint, '2026-12-17');
+    assert.ok(seeds.length >= 5);
+    assert.ok(seeds.every((x) => x.dueOffsetDays >= 0 && x.dueOffsetDays <= max), sprint);
+    assert.ok(seeds.every((x) => x.owner === 'Marco' || x.owner === 'Agent'), sprint);
+    assert.deepEqual(seeds.map((x) => x.dueOffsetDays), [...seeds.map((x) => x.dueOffsetDays)].sort((a, b) => a - b));
+  }
+  assert.throws(() => seedTasks('discovery', '12/17/2026'), /startDate/);
+});
+
+t('progress: done/total/percent, next open task, blocked list', () => {
+  const task = (id, status, sort) => ({
+    id, jobId: 1, title: `t${id}`, owner: 'Marco', status, due: null, note: null,
+    sort, createdAt: NOW, updatedAt: NOW, completedAt: status === 'done' ? NOW : null,
+  });
+  assert.deepEqual(jobProgress([]), { done: 0, total: 0, percent: 0, next: null, blocked: [] });
+  const p = jobProgress([task(3, 'blocked', 2), task(1, 'done', 0), task(2, 'doing', 1), task(4, 'todo', 3)]);
+  assert.equal(p.done, 1); assert.equal(p.total, 4); assert.equal(p.percent, 25);
+  assert.equal(p.next.id, 2);
+  assert.deepEqual(p.blocked.map((x) => x.id), [3]);
+  const all = jobProgress([task(1, 'done', 0), task(2, 'done', 1)]);
+  assert.equal(all.percent, 100); assert.equal(all.next, null);
+});
+
+t('split: 50/50, odd cent lands on the final half', () => {
+  assert.deepEqual(splitCents(75000), { deposit: 37500, final: 37500 });
+  assert.deepEqual(splitCents(50000), { deposit: 25000, final: 25000 });
+  assert.deepEqual(splitCents(75001), { deposit: 37500, final: 37501 });
+  assert.deepEqual(splitCents(1), { deposit: 0, final: 1 });
+  assert.throws(() => splitCents(-5), /priceCents/);
+  assert.throws(() => splitCents(10.5), /priceCents/);
+});
+
+t('missing deliverables: required per sprint, Drafts never count', () => {
+  assert.deepEqual(requiredDeliverables('discovery'), ['Documentation', 'Screenshots']);
+  assert.deepEqual(requiredDeliverables('design'), ['Figma', 'Screenshots', 'Documentation']);
+  assert.deepEqual(requiredDeliverables('launch'), ['Documentation', 'Content calendar']);
+  assert.deepEqual(requiredDeliverables('marketing'), ['Strategy doc', 'Audience research', 'Content calendar', 'Campaign plan', 'Analytics report']);
+  assert.ok(seedTasks('marketing','2026-12-17').some(t=>/persona/.test(t.title)));
+  assert.ok(seedTasks('launch','2026-12-17').some(t=>/Landing page copy/.test(t.title)));
+  const d = (type, status) => ({ type, status });
+  assert.deepEqual(missingDeliverables('design', []), ['Figma', 'Screenshots', 'Documentation']);
+  assert.deepEqual(
+    missingDeliverables('design', [d('Figma', 'Draft'), d('Screenshots', 'Approved'), d('Documentation', 'Delivered')]),
+    ['Figma']);
+  assert.deepEqual(missingDeliverables('launch', [d('Documentation', 'Approved'), d('Content calendar', 'Approved')]), []);
+});
+
+t('transitions: job, handoff and deliverable move only along their tables', () => {
+  assert.equal(canTransitionJob('Active', 'Blocked'), true);
+  assert.equal(canTransitionJob('Active', 'QA'), true);
+  assert.equal(canTransitionJob('QA', 'Delivered'), true);
+  assert.equal(canTransitionJob('Delivered', 'Closed'), true);
+  assert.equal(canTransitionJob('Closed', 'Active'), true);
+  assert.equal(canTransitionJob('Active', 'Active'), false);
+  assert.equal(canTransitionJob('Closed', 'Delivered'), false);
+  assert.equal(canTransitionHandoff('Draft', 'Approved'), true);
+  assert.equal(canTransitionHandoff('Approved', 'Sent'), true);
+  assert.equal(canTransitionHandoff('Approved', 'Draft'), true);
+  assert.equal(canTransitionHandoff('Draft', 'Sent'), false);
+  assert.equal(canTransitionHandoff('Sent', 'Draft'), false);
+  assert.equal(canTransitionDeliverable('Draft', 'Approved'), true);
+  assert.equal(canTransitionDeliverable('Approved', 'Delivered'), true);
+  assert.equal(canTransitionDeliverable('Approved', 'Draft'), true);
+  assert.equal(canTransitionDeliverable('Draft', 'Delivered'), false);
+  assert.equal(canTransitionDeliverable('Delivered', 'Draft'), false);
+});
+
+t('validation: job/task/deliverable/handoff inputs are strict', () => {
+  assert.equal(parseJobInput({ sprint: 'discovery' }, NOW).ok, false); // no client, no proposal
+  assert.equal(parseJobInput({ client: 'X' }, NOW).ok, false); // no sprint, no proposal
+  assert.equal(parseJobInput({ client: 'X', sprint: 'audit' }, NOW).ok, false);
+  assert.equal(parseJobInput({ client: 'X', sprint: 'design', founding: true }, NOW).ok, false);
+  assert.equal(parseJobInput({ client: 'X', sprint: 'discovery', priceCents: 1.5 }, NOW).ok, false);
+  assert.equal(parseJobInput({ client: 'X', sprint: 'discovery', startDate: '2026-12-17', dueDate: '2026-12-01' }, NOW).ok, false);
+  assert.equal(parseJobInput({ client: 'X', sprint: 'discovery', status: 'Active' }, NOW).ok, false);
+  const manual = parseJobInput({ client: 'X', sprint: 'launch' }, NOW);
+  assert.equal(manual.ok, true, manual.error);
+  assert.deepEqual([manual.value.startDate, manual.value.dueDate, manual.value.priceCents],
+    ['2026-12-17', '2026-12-31', null]);
+  const fromProposal = parseJobInput({ proposalId: 7 }, NOW);
+  assert.equal(fromProposal.ok, true, fromProposal.error);
+  assert.equal(fromProposal.value.sprint, null);
+
+  assert.equal(parseTaskInput({}).ok, false);
+  assert.equal(parseTaskInput({ title: 'x', owner: 'Bot' }).ok, false);
+  assert.equal(parseTaskInput({ title: 'x', status: 'wip' }).ok, false);
+  assert.equal(parseTaskInput({ title: 'x', due: 'tomorrow' }).ok, false);
+  assert.deepEqual(parseTaskInput({ title: ' Ship it ' }).value,
+    { title: 'Ship it', owner: 'Marco', status: 'todo', due: null, note: null, sort: null });
+
+  assert.equal(parseDeliverableInput({ type: 'Figma', title: 'x' }).ok, false); // url or content required
+  assert.equal(parseDeliverableInput({ type: 'Figma', title: 'x', url: 'http://figma.com/f' }).ok, false);
+  assert.equal(parseDeliverableInput({ type: 'Figma', title: 'x', url: 'javascript:alert(1)' }).ok, false);
+  assert.equal(parseDeliverableInput({ type: 'Figma', title: 'x', url: 'https://user:pw@figma.com/f' }).ok, false);
+  assert.equal(parseDeliverableInput({ type: 'Video', title: 'x', content: 'y' }).ok, false);
+  assert.equal(parseDeliverableInput({ type: 'Figma', title: 'x', content: 'y', status: 'Approved' }).ok, false);
+  assert.equal(parseDeliverableInput({ type: 'Colors', title: 'Palette', content: 'x'.repeat(10001) }).ok, false);
+  const ok = parseDeliverableInput({ type: 'Figma', title: 'Flow', url: 'https://www.figma.com/file/abc' });
+  assert.equal(ok.ok, true, ok.error);
+  assert.equal(ok.value.version, null);
+
+  assert.deepEqual(parseHandoffInput({}).value, { summary: '', nextSteps: '', override: false });
+  assert.equal(parseHandoffInput({ override: 'yes' }).ok, false);
+  assert.equal(parseHandoffInput({ summary: 'Done [CLIENT NAME]' }).ok, false);
+});
+
+t('store: manual create seeds tasks, defaults price and due date, logs the event', () => {
+  const q = freshDb();
+  const r = createJob(q, jobInput(), NOW);
+  assert.ok(r.job, r.error);
+  assert.equal(r.job.job.status, 'Active');
+  assert.equal(r.job.job.priceCents, 75000);
+  assert.equal(r.job.job.dueDate, '2026-12-27');
+  assert.equal(r.job.tasks.length, seedTasks('discovery', '2026-12-17').length);
+  assert.equal(r.job.tasks[0].due, '2026-12-17');
+  assert.equal(r.job.events.length, 1);
+  assert.equal(r.job.events[0].kind, 'job.created');
+  assert.equal(r.job.events[0].actor, 'Marco');
+  const founding = createJob(q, jobInput({ founding: true }), NOW);
+  assert.equal(founding.job.job.priceCents, 50000);
+  assert.equal(listJobs(q).length, 2);
+});
+
+t('store: proposal create needs approved/sent and takes price, sprint, client', () => {
+  const q = freshDb();
+  const proposal = parseProposalInput({
+    prospectKey: 'prospect:sample-studio', clientName: 'Sample Owner', company: 'Sample Studio',
+    projectName: 'Booking flow Discovery Sprint',
+    coreProblem: 'customers call to finish booking because the next step is not clear',
+    problemDetail: 'Customers hesitate at the deposit step and call the shop.',
+    sprint: 'discovery', founding: true, foundingConfirmed: true,
+    successOutcome: 'a ranked list of where booking breaks down',
+    primaryOutcome: 'A teardown of the booking flow',
+    operationalOutcome: 'A prioritized fix list',
+    measurementOutcome: 'A baseline for booking completion',
+    date: '2026-12-17',
+  }, NOW).value;
+  const draft = createProposalDraft(q, proposal, NOW).draft;
+  const refused = createJob(q, parseJobInput({ proposalId: draft.id }, NOW).value, NOW);
+  assert.match(refused.error, /approved or sent/);
+  assert.match(createJob(q, parseJobInput({ proposalId: 999 }, NOW).value, NOW).error, /no such proposal/);
+  setProposalStatus(q, draft.id, 'approved', NOW);
+  const mismatch = createJob(q, parseJobInput({ proposalId: draft.id, sprint: 'design' }, NOW).value, NOW);
+  assert.match(mismatch.error, /does not match/);
+  const gated = createJob(q, parseJobInput({ proposalId: draft.id }, NOW).value, NOW);
+  assert.equal(gated.agreementRequired, true); // no accepted agreement yet
+  const agreement = createAgreementForProposal(q, draft.id, NOW).agreement;
+  setAgreementStatus(q, agreement.id, parseAgreementStatusInput({ status: 'sent' }).value, NOW);
+  setAgreementStatus(q, agreement.id,
+    parseAgreementStatusInput({ status: 'accepted', acceptedDate: '2026-12-17', method: 'signed PDF returned by email' }).value, NOW);
+  const r = createJob(q, parseJobInput({ proposalId: draft.id, startDate: '2026-12-18' }, NOW).value, NOW);
+  assert.ok(r.job, r.error);
+  assert.equal(r.job.job.client, 'Sample Studio');
+  assert.equal(r.job.job.sprint, 'discovery');
+  assert.equal(r.job.job.priceCents, 50000); // founding price from the proposal
+  assert.equal(r.job.job.prospectKey, 'prospect:sample-studio');
+  assert.equal(r.job.job.dueDate, '2026-12-28');
+  assert.equal(r.job.agreement.status, 'accepted');
+  assert.equal(r.job.agreement.acceptedDate, '2026-12-17');
+});
+
+t('store: agent deliverable lands Draft, versions climb, approval counts', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput({ sprint: 'design' }), NOW).job;
+  const input = parseDeliverableInput({ type: 'Figma', title: 'Core flow', url: 'https://www.figma.com/file/abc' }).value;
+  const first = addDeliverable(q, job.job.id, input, 'Agent', NOW);
+  assert.equal(first.deliverable.status, 'Draft');
+  assert.equal(first.deliverable.addedBy, 'Agent');
+  assert.equal(first.deliverable.version, 1);
+  const second = addDeliverable(q, job.job.id, input, 'Agent', NOW + 1);
+  assert.equal(second.deliverable.version, 2);
+  assert.deepEqual(missingDeliverables('design', second.job.deliverables),
+    ['Figma', 'Screenshots', 'Documentation']); // Drafts do not count
+  const approved = setDeliverableStatus(q, job.job.id, second.deliverable.id, 'Approved', NOW + 2);
+  assert.equal(approved.deliverable.status, 'Approved');
+  assert.deepEqual(missingDeliverables('design', approved.job.deliverables), ['Screenshots', 'Documentation']);
+  assert.match(setDeliverableStatus(q, job.job.id, first.deliverable.id, 'Delivered', NOW).error, /cannot become/);
+  const back = setDeliverableStatus(q, job.job.id, second.deliverable.id, 'Draft', NOW + 3);
+  assert.equal(back.deliverable.status, 'Draft'); // request changes
+  assert.ok(back.job.events.some((e) => e.actor === 'Agent' && e.kind === 'deliverable.added'));
+});
+
+t('store: agent claim/complete/block, done is final', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput(), NOW).job;
+  const task = job.tasks.find((x) => x.owner === 'Agent');
+  const claimed = agentTaskAction(q, job.job.id, task.id, 'claim', null, NOW);
+  assert.equal(claimed.task.status, 'doing');
+  assert.equal(claimed.task.owner, 'Agent');
+  const blocked = agentTaskAction(q, job.job.id, task.id, 'block', 'Waiting on access', NOW + 1);
+  assert.equal(blocked.task.status, 'blocked');
+  assert.equal(blocked.task.note, 'Waiting on access');
+  const done = agentTaskAction(q, job.job.id, task.id, 'complete', null, NOW + 2);
+  assert.equal(done.task.status, 'done');
+  assert.equal(done.task.completedAt, NOW + 2);
+  assert.match(agentTaskAction(q, job.job.id, task.id, 'claim', null, NOW + 3).error, /done/);
+  assert.equal(agentTaskAction(q, job.job.id, 999, 'claim', null, NOW).missing, true);
+  assert.ok(done.job.events.some((e) => e.kind === 'task.complete' && e.actor === 'Agent'));
+});
+
+t('store: deposit/final invoices split 50/50, duplicate guard, approvals queue', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput({ priceCents: 75001 }), NOW).job;
+  const deposit = createJobInvoice(q, job.job.id, 'deposit', NOW);
+  assert.equal(deposit.invoice.amountCents, 37500);
+  assert.equal(deposit.invoice.status, 'draft'); // never auto-sent
+  assert.equal(deposit.invoice.dueDate, '2026-12-24'); // 7 days, v5.1 terms
+  const again = createJobInvoice(q, job.job.id, 'deposit', NOW + 1);
+  assert.equal(again.duplicate, true);
+  assert.equal(again.invoice.id, deposit.invoice.id);
+  const final = createJobInvoice(q, job.job.id, 'final', NOW);
+  assert.equal(final.invoice.amountCents, 37501); // odd cent on final
+  assert.deepEqual(final.job.invoices.map((i) => [i.kind, i.amountCents]),
+    [['deposit', 37500], ['final', 37501]]);
+  assert.deepEqual(listApprovalInvoices(q).map((i) => i.id).sort(),
+    [deposit.invoice.id, final.invoice.id].sort());
+  assert.equal(createJobInvoice(q, 999, 'deposit', NOW).missing, true);
+});
+
+t('store: handoff refuses missing deliverables, override records them', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput(), NOW).job;
+  const refused = createHandoff(q, job.job.id, parseHandoffInput({ summary: 'All done.' }).value, NOW);
+  assert.deepEqual(refused.missingDeliverables, ['Documentation', 'Screenshots']);
+  const forced = createHandoff(q, job.job.id,
+    parseHandoffInput({ summary: 'All done.', override: true }).value, NOW);
+  assert.equal(forced.handoff.status, 'Draft');
+  assert.deepEqual(forced.handoff.missing, ['Documentation', 'Screenshots']);
+  assert.equal(forced.handoff.override, true);
+  assert.match(setHandoffStatus(q, forced.handoff.id, 'Sent', NOW).error, /cannot become/);
+  assert.equal(setHandoffStatus(q, forced.handoff.id, 'Approved', NOW).handoff.status, 'Approved');
+  assert.equal(setHandoffStatus(q, forced.handoff.id, 'Draft', NOW).handoff.status, 'Draft');
+  setHandoffStatus(q, forced.handoff.id, 'Approved', NOW);
+  assert.equal(setHandoffStatus(q, forced.handoff.id, 'Sent', NOW).handoff.status, 'Sent');
+});
+
+t('store: Delivered spawns one follow-up task due in 7 days', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput(), NOW).job;
+  const delivered = setJobStatus(q, job.job.id, 'Delivered', NOW);
+  const followups = delivered.job.tasks.filter((x) => x.title === 'Review / follow-up with client');
+  assert.equal(followups.length, 1);
+  assert.equal(followups[0].due, '2026-12-24');
+  assert.equal(followups[0].owner, 'Marco');
+  setJobStatus(q, job.job.id, 'Active', NOW + 1);
+  const again = setJobStatus(q, job.job.id, 'Delivered', NOW + 2);
+  assert.equal(again.job.tasks.filter((x) => x.title === 'Review / follow-up with client').length, 1);
+  assert.match(setJobStatus(q, job.job.id, 'QA', NOW).error, /cannot become/);
+  assert.equal(setJobStatus(q, 999, 'Active', NOW).missing, true);
+});
+
+t('render: handoff has every section, escapes text, throws on placeholders', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput({ client: 'Sample <Studio> & Sons', sprint: 'design' }), NOW).job;
+  const add = (type, title, extra) => addDeliverable(q, job.job.id,
+    parseDeliverableInput({ type, title, ...extra }).value, 'Marco', NOW).deliverable;
+  const figma = add('Figma', 'Core flow', { url: 'https://www.figma.com/file/abc' });
+  add('Colors', 'Palette', { content: 'Ink #1c1c1a\nPaper #f4f4f2' });
+  add('Fonts', 'Type', { content: 'Headings: Inter\nBody: Inter' });
+  add('Logo', 'Primary logo', { url: 'https://example.com/logo.svg' });
+  add('Screenshots', 'Before and after', { url: 'https://example.com/shots' });
+  add('Documentation', 'Handoff notes', { content: 'Components and spacing specs.' });
+  setDeliverableStatus(q, job.job.id, figma.id, 'Approved', NOW);
+  createJobInvoice(q, job.job.id, 'final', NOW);
+  const handoff = createHandoff(q, job.job.id, parseHandoffInput({
+    summary: 'The core flow is redesigned and ready for build.',
+    nextSteps: 'Review the prototype with your team this week.',
+    override: true,
+  }).value, NOW).handoff;
+  const full = getJobFull(q, job.job.id);
+  const html = renderHandoffHtml(full, handoff);
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(!html.includes('<script'));
+  for (const s of [
+    'Serrano Signal', 'Handoff: Design Sprint for Sample &lt;Studio&gt; &amp; Sons',
+    'December 17, 2026', 'January 7, 2027', 'Summary',
+    'The core flow is redesigned', 'Completed checklist', 'Deliverables',
+    'Core flow', 'v1', 'https://www.figma.com/file/abc',
+    'Brand kit', 'Palette', '#1c1c1a', 'Fonts', 'Primary logo',
+    'Screenshots', 'Before and after', 'Documentation', 'Handoff notes',
+    'Credentials transferred', 'No passwords are included',
+    'Next steps', 'Review the prototype', '14-day bug-fix support',
+    'Final invoice', 'INV-2026-0001', 'hello@serranosignal.com',
+  ]) assert.ok(html.includes(s), s);
+  assert.ok(!html.includes('Sample <Studio>'), 'client text must be escaped');
+  const tampered = { ...handoff, summary: 'Done for [CLIENT NAME].' };
+  assert.throws(() => renderHandoffHtml(full, tampered), /bracket placeholder/);
+  const evil = {
+    ...full,
+    deliverables: [{ ...figma, url: 'javascript:alert(1)', title: '<img src=x onerror=alert(1)>' }],
+  };
+  const safe = renderHandoffHtml(evil, handoff, 'INV-2026-0009');
+  assert.ok(!safe.includes('href="javascript:'), 'non-https urls are never linked');
+  assert.ok(!safe.includes('<img'), 'deliverable titles are escaped');
+  assert.ok(safe.includes('Final invoice: INV-2026-0009'));
+});
+
+t('phase + GA4 + expectations: setter logs, invalid refused, ID only', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput({ sprint: 'launch' }), NOW).job;
+  assert.equal(job.job.phase, 'Kickoff');
+  assert.deepEqual(phasesFor('launch'), ['Kickoff', 'Positioning', 'Copy', 'Content', 'GA4 setup', 'Publish']);
+  assert.equal(timelineExpectation('discovery').rangeLabel, '7 to 10 calendar days');
+  assert.equal(timelineExpectation('marketing').estimate, false);
+  assert.equal(timelineExpectation('marketing').rangeLabel, '14 to 21 calendar days');
+  const moved = setJobPhase(q, job.job.id, 'GA4 setup', NOW + 1);
+  assert.equal(moved.job.job.phase, 'GA4 setup');
+  assert.ok(moved.job.events.some((e) => e.kind === 'job.phase'));
+  assert.ok('error' in setJobPhase(q, job.job.id, 'Design', NOW + 2));
+  assert.equal(parseGa4Input({ connected: true }).ok, false);
+  assert.equal(parseGa4Input({ measurementId: 'nope' }).ok, false);
+  const ga4 = parseGa4Input({ measurementId: 'g-abc123xyz', connected: true, events: [
+    { name: 'generate_lead', done: true }, { name: 'book_call', done: true }, { name: 'purchase', done: false }] });
+  assert.equal(ga4.ok, true); assert.equal(ga4.value.measurementId, 'G-ABC123XYZ');
+  const saved = setJobGa4(q, job.job.id, ga4.value, NOW + 3);
+  assert.equal(saved.job.job.ga4.connected, true);
+  assert.equal(saved.job.job.ga4.events.filter((e) => e.done).length, 2);
+  assert.ok(saved.job.events.some((e) => e.kind === 'job.ga4'));
+  // agent read is listJobs: phase + ga4 ride along
+  assert.equal(listJobs(q)[0].job.phase, 'GA4 setup');
+});
+
+console.log(`\n${n - fails}/${n} passed`);
+if (fails) process.exit(1);

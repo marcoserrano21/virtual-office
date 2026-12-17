@@ -3,6 +3,16 @@ import { parseWith, formatWith, withStateError } from '../src/with';
 import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
 import { parseProspectInput } from '../src/manual-prospect';
+import { parseNoteInput } from '../src/item-note';
+import { parseResearchComplete, parseResearchFail } from '../src/research';
+import { parseInvoiceInput, parseInvoiceEditInput, parseStatusInput } from '../src/invoicing-model';
+import { parseProposalInput, PROPOSAL_STATUSES, type ProposalStatus } from '../src/proposal';
+import { parseAgreementInput, parseAgreementStatusInput } from '../src/agreement';
+import {
+  parseJobInput, parseTaskInput, parseDeliverableInput, parseHandoffInput, parseGa4Input,
+  JOB_STATUSES, DELIVERABLE_STATUSES, HANDOFF_STATUSES,
+  type JobStatus, type DeliverableStatus, type HandoffStatus, type InvoiceKind,
+} from '../src/job';
 import { countsKey, countsOf, parseCounts, snapshotHash, tripText } from '../src/sync-guard';
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
@@ -183,6 +193,7 @@ function sameOrigin(req: Request, url: URL, requireHeader = false): boolean {
 const totpOn = (env: Env) => totpKey(env.TOTP_SECRET) !== null;
 const HASH_RE = /^[a-z0-9:_-]{1,120}$/;
 const DASH_PATHS = new Set(['/dashboard', '/dashboard/', '/dashboard.html']);
+const INV_PATHS = new Set(['/invoicing', '/invoicing/', '/invoicing.html']);
 
 async function handleLogin(req: Request, env: Env, url: URL): Promise<Response> {
   if (req.method === 'GET') {
@@ -455,6 +466,68 @@ export default {
       if (!r.ok) return limited(r);
       return json(r.changed ? { changed: true, ask: { id: r.ask!.id, decision: r.ask!.decision }, trips: r.trips, tripConfirmed: r.tripOk, confirm: countsKey(counts) } : { changed: false });
     }
+
+    if (path === '/api/research/queue' || /^\/api\/research\/\d+\/(claim|complete|fail)$/.test(path)) {
+      if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+      if (path === '/api/research/queue') {
+        if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+        const r = await office(env).researchQueue(cardRules);
+        if (!r.ok) return limited(r);
+        return withHeaders(json({ jobs: r.jobs }), { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+      }
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const m = path.match(/^\/api\/research\/(\d+)\/(claim|complete|fail)$/)!;
+      const id = Number(m[1]), now2 = Date.now();
+      if (m[2] === 'claim') { const r = await office(env).researchClaim(cardRules, id, now2); if (!r.ok) return limited(r); if ('missing' in r) return json({ error: 'job is not pending' }, 409); return json({ ok: true, job: r.job }); }
+      const body = await readJson(req); if (body instanceof Response) return body;
+      if (m[2] === 'fail') { const f = parseResearchFail(body); if (!f.ok) return json({ error: f.error }, 400); const r = await office(env).researchFail(cardRules, id, f.value.error, now2); if (!r.ok) return limited(r); if ('missing' in r) return json({ error: 'job is not researching' }, 409); return json({ ok: true, job: r.job }); }
+      const c = parseResearchComplete(body, 'Research brief'); if (!c.ok) return json({ error: c.error }, 400);
+      const r = await office(env).researchComplete(cardRules, id, c.value, now2); if (!r.ok) return limited(r); if ('missing' in r) return json({ error: 'job is not researching' }, 409); return json({ ok: true, job: r.job });
+    }
+    // 3.1 preview: agent job routes, shared STATUS_TOKEN only (like research). Agents
+    // read jobs, claim/complete/block tasks, and submit deliverables as Drafts for
+    // Marco to approve. No agent route approves, sends, invoices or hands off.
+    if (path === '/api/agent/jobs' || /^\/api\/agent\/job\/\d+\/(task\/\d+\/(claim|complete|block)|deliverable)$/.test(path)) {
+      if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+      if (path === '/api/agent/jobs') {
+        if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+        const r = await office(env).agentJobs(cardRules, Date.now());
+        if (!r.ok) return limited(r);
+        return withHeaders(json({ jobs: r.jobs }), { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+      }
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const now2 = Date.now();
+      const dm = path.match(/^\/api\/agent\/job\/(\d+)\/deliverable$/);
+      if (dm) {
+        const body = await readJson(req, 32768); if (body instanceof Response) return body;
+        const p = parseDeliverableInput(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).agentJobDeliverable(cardRules, Number(dm[1]), p.value, now2);
+        if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, deliverable: r.deliverable, job: r.job });
+      }
+      const tm = path.match(/^\/api\/agent\/job\/(\d+)\/task\/(\d+)\/(claim|complete|block)$/)!;
+      let note: string | null = null;
+      const raw = await readTextCapped(req, 4096);
+      if (!raw.ok) return json({ error: 'body must be under 4096 bytes' }, 413);
+      if (raw.text.trim()) {
+        let body: unknown;
+        try { body = JSON.parse(raw.text); } catch { return json({ error: 'body must be a JSON object' }, 400); }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'body must be a JSON object' }, 400);
+        const b = body as Record<string, unknown>;
+        for (const k of Object.keys(b)) if (k !== 'note') return json({ error: `unknown field: ${k}` }, 400);
+        if (b.note !== undefined && b.note !== null) {
+          if (typeof b.note !== 'string' || b.note.length > 1000) return json({ error: 'note must be text of at most 1000 characters' }, 400);
+          note = b.note.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').trim() || null;
+        }
+      }
+      const r = await office(env).agentJobTask(cardRules, Number(tm[1]), Number(tm[2]), tm[3] as 'claim' | 'complete' | 'block', note, now2);
+      if (!r.ok) return limited(r);
+      if ('missing' in r) return json({ error: 'no such job or task' }, 404);
+      if ('error' in r) return json({ error: r.error }, 409);
+      return json({ ok: true, task: r.task, job: r.job });
+    }
     if (path === '/api/usage' && req.method === 'POST') return handleUsagePush(req, env);
     if (path === '/login') return handleLogin(req, env, url);
     if (path === '/logout') {
@@ -473,8 +546,8 @@ export default {
     if (!authed) {
       if (path.startsWith('/api/')) return json({ error: 'unauthorized' }, 401);
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Unauthorized', { status: 401 });
-      const target = DASH_PATHS.has(path) || path.startsWith('/dashboard/') ? '/dashboard' : path;
-      const next = target === '/' && !url.search ? '' : `?next=${encodeURIComponent(target + (DASH_PATHS.has(path) ? '' : url.search))}`;
+      const target = DASH_PATHS.has(path) || path.startsWith('/dashboard/') ? '/dashboard' : INV_PATHS.has(path) ? '/invoicing' : path;
+      const next = target === '/' && !url.search ? '' : `?next=${encodeURIComponent(target + (DASH_PATHS.has(path) || INV_PATHS.has(path) ? '' : url.search))}`;
       return withHeaders(new Response(null, { status: 302, headers: { Location: `/login${next}` } }), { 'Cache-Control': 'no-store' });
     }
 
@@ -500,10 +573,11 @@ export default {
     }
     // 2.0: the dashboard page and its data need the step-up cookie as well (8 hours).
     const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/');
-    if (DASH_PATHS.has(path) || dashApi) {
+    const invApi = path === '/api/invoicing' || path.startsWith('/api/invoicing/');
+    if (DASH_PATHS.has(path) || dashApi || INV_PATHS.has(path) || invApi) {
       const unlocked = await verifySession(env.SESSION_SECRET, readCookie(req, DASH_COOKIE), now, version, 'dash');
       if (!unlocked) {
-        if (dashApi) return json({ error: 'step_up', detail: 'unlock the dashboard first' }, 401);
+        if (dashApi || invApi) return json({ error: 'step_up', detail: 'unlock the dashboard first' }, 401);
         return withHeaders(new Response(null, { status: 302, headers: { Location: '/dashboard/unlock' } }), { 'Cache-Control': 'no-store' });
       }
     }
@@ -516,6 +590,192 @@ export default {
     }
     if (path === '/api/dashboard' && req.method === 'GET') {
       return withHeaders(json(await office(env).dashboard(Date.now())), { 'Cache-Control': 'private, no-store' });
+    }
+
+    if (path === '/api/dashboard/note') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      const p = parseNoteInput(body); if (!p.ok) return json({ error: p.error }, 400);
+      const r = await office(env).saveNote(cardRules, p.value, now);
+      if (!r.ok) return limited(r);
+      return json({ ok: true, note: r.note });
+    }
+
+    if (path === '/api/dashboard/proposal' || /^\/api\/dashboard\/proposal\/\d+(\/(status|download))?$/.test(path)) {
+      const m = path.match(/^\/api\/dashboard\/proposal\/(\d+)(\/(status|download))?$/);
+      if (m && m[3] === 'download') {
+        if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+        const d = await office(env).proposalDownload(Number(m[1]));
+        if (!d) return json({ error: 'no such proposal draft' }, 404);
+        return withHeaders(new Response(d.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-disposition': `attachment; filename="serrano-signal-proposal-${d.draft.id}.html"` } }), { 'Cache-Control': 'private, no-store' });
+      }
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      if (path === '/api/dashboard/proposal' && req.method === 'POST') {
+        const p = parseProposalInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).proposalCreate(cardRules, p.value, now); if (!r.ok) return limited(r);
+        if ('conflict' in r) return json({ error: 'that clientId was already used for a different proposal' }, 409);
+        return json({ ok: true, draft: r.draft, ...(r.duplicate ? { duplicate: true } : {}) });
+      }
+      if (m && m[3] === 'status' && req.method === 'POST') {
+        if (typeof body.status !== 'string' || !(PROPOSAL_STATUSES as readonly string[]).includes(body.status)) return json({ error: 'status must be draft, approved or sent' }, 400);
+        const r = await office(env).proposalStatus(cardRules, Number(m[1]), body.status as ProposalStatus, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such proposal draft' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, draft: r.draft });
+      }
+      if (m && !m[3] && req.method === 'DELETE') {
+        const r = await office(env).proposalDelete(cardRules, Number(m[1]), now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such proposal draft' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, deleted: true });
+      }
+      return withHeaders(json({ error: 'method not allowed' }, 405), { Allow: 'POST, DELETE, GET' });
+    }
+    // 3.1 preview: Marco's agreement routes. Step-up checked above (dashApi);
+    // same-origin JSON like proposals. Create is idempotent per proposal and
+    // needs an approved/sent proposal (409 otherwise); accepted is Marco
+    // recording a real acceptance with date + method, never a forged signature.
+    if (path === '/api/dashboard/agreement' || /^\/api\/dashboard\/agreement\/\d+\/status$/.test(path)) {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      if (path === '/api/dashboard/agreement') {
+        const p = parseAgreementInput(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).agreementCreate(cardRules, p.value.proposalId, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such proposal draft' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, agreement: r.agreement, ...(r.duplicate ? { duplicate: true } : {}) });
+      }
+      const m = path.match(/^\/api\/dashboard\/agreement\/(\d+)\/status$/)!;
+      const p = parseAgreementStatusInput(body); if (!p.ok) return json({ error: p.error }, 400);
+      const r = await office(env).agreementStatus(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
+      if ('missing' in r) return json({ error: 'no such agreement' }, 404);
+      if ('error' in r) return json({ error: r.error }, 409);
+      return json({ ok: true, agreement: r.agreement });
+    }
+    // 3.1 preview: Marco's job routes. Step-up checked above (dashApi); same-origin
+    // JSON like proposals. Handoff create refuses with 409 { missing } unless Marco
+    // overrides; invoices land as drafts, nothing is ever auto-sent.
+    if (path === '/api/dashboard/job' || /^\/api\/dashboard\/(job\/\d+(\/(status|phase|ga4|task(\/\d+)?|deliverable(\/\d+\/status)?|invoice|handoff))?|handoff\/\d+\/(status|download))$/.test(path)) {
+      const dl = path.match(/^\/api\/dashboard\/handoff\/(\d+)\/download$/);
+      if (dl) {
+        if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+        const d = await office(env).handoffDownload(Number(dl[1]));
+        if (!d) return json({ error: 'no such handoff' }, 404);
+        return withHeaders(new Response(d.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-disposition': `attachment; filename="serrano-signal-handoff-${d.handoff.id}.html"` } }), { 'Cache-Control': 'private, no-store' });
+      }
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST, GET' });
+      const body = await pageJson(req, url, 32768); if (body instanceof Response) return body;
+      const stub = office(env);
+      if (path === '/api/dashboard/job') {
+        const p = parseJobInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await stub.jobCreate(cardRules, p.value, now); if (!r.ok) return limited(r);
+        if ('error' in r) return json({ error: r.error, ...(r.agreementRequired ? { agreementRequired: true } : {}) }, 409);
+        return json({ ok: true, job: r.job });
+      }
+      const hs = path.match(/^\/api\/dashboard\/handoff\/(\d+)\/status$/);
+      if (hs) {
+        if (typeof body.status !== 'string' || !(HANDOFF_STATUSES as readonly string[]).includes(body.status)) return json({ error: `status must be one of ${HANDOFF_STATUSES.join(', ')}` }, 400);
+        const r = await stub.handoffStatus(cardRules, Number(hs[1]), body.status as HandoffStatus, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such handoff' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, handoff: r.handoff, job: r.job });
+      }
+      const m = path.match(/^\/api\/dashboard\/job\/(\d+)(?:\/(status|phase|ga4|task(?:\/(\d+))?|deliverable(?:\/(\d+)\/status)?|invoice|handoff))?$/)!;
+      const jobId = Number(m[1]), action = m[2] ?? '';
+      if (action === 'status') {
+        if (typeof body.status !== 'string' || !(JOB_STATUSES as readonly string[]).includes(body.status)) return json({ error: `status must be one of ${JOB_STATUSES.join(', ')}` }, 400);
+        const r = await stub.jobStatus(cardRules, jobId, body.status as JobStatus, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, job: r.job });
+      }
+      if (action === 'phase') {
+        if (typeof body.phase !== 'string' || !body.phase) return json({ error: 'phase is required' }, 400);
+        const r = await stub.jobPhase(cardRules, jobId, body.phase, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, job: r.job });
+      }
+      if (action === 'ga4') {
+        const p = parseGa4Input(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await stub.jobGa4(cardRules, jobId, p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, job: r.job });
+      }
+      if (action === 'task') {
+        const p = parseTaskInput(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await stub.jobTaskCreate(cardRules, jobId, p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, task: r.task, job: r.job });
+      }
+      if (action.startsWith('task/')) {
+        const r = await stub.jobTaskUpdate(cardRules, jobId, Number(m[3]), body, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job or task' }, 404);
+        if ('error' in r) return json({ error: r.error }, 400);
+        return json({ ok: true, task: r.task, job: r.job });
+      }
+      if (action === 'deliverable') {
+        const p = parseDeliverableInput(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await stub.jobDeliverableCreate(cardRules, jobId, p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, deliverable: r.deliverable, job: r.job });
+      }
+      if (action.startsWith('deliverable/')) {
+        if (typeof body.status !== 'string' || !(DELIVERABLE_STATUSES as readonly string[]).includes(body.status)) return json({ error: `status must be one of ${DELIVERABLE_STATUSES.join(', ')}` }, 400);
+        const r = await stub.jobDeliverableStatus(cardRules, jobId, Number(m[4]), body.status as DeliverableStatus, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job or deliverable' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, deliverable: r.deliverable, job: r.job });
+      }
+      if (action === 'invoice') {
+        if (body.kind !== 'deposit' && body.kind !== 'final') return json({ error: 'kind must be deposit or final' }, 400);
+        const r = await stub.jobInvoiceCreate(cardRules, jobId, body.kind as InvoiceKind, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, invoice: r.invoice, job: r.job, ...(r.duplicate ? { duplicate: true } : {}) });
+      }
+      if (action === 'handoff') {
+        const p = parseHandoffInput(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await stub.jobHandoffCreate(cardRules, jobId, p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        if ('missingDeliverables' in r) return json({ error: 'missing deliverables', missing: r.missingDeliverables }, 409);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, handoff: r.handoff, job: r.job });
+      }
+      return withHeaders(json({ error: 'method not allowed' }, 405), { Allow: 'POST, GET' });
+    }
+    if (path === '/api/invoicing' || path === '/api/invoicing/export.csv' || /^\/api\/invoicing\/\d+(\/status)?$/.test(path)) {
+      if (path === '/api/invoicing/export.csv') {
+        if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+        return withHeaders(new Response(await office(env).invoiceExport(now), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="invoices.csv"' } }), { 'Cache-Control': 'private, no-store' });
+      }
+      if (path === '/api/invoicing' && req.method === 'GET') return withHeaders(json(await office(env).invoicing(now)), { 'Cache-Control': 'private, no-store' });
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      if (path === '/api/invoicing' && req.method === 'POST') {
+        const p = parseInvoiceInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).invoiceCreate(cardRules, p.value, now); if (!r.ok) return limited(r);
+        if ('conflict' in r) return json({ error: 'that clientId was already used for a different invoice' }, 409);
+        return json({ ok: true, invoice: r.invoice, ...(r.duplicate ? { duplicate: true } : {}) });
+      }
+      const m = path.match(/^\/api\/invoicing\/(\d+)(\/status)?$/);
+      if (m && !m[2] && req.method === 'PUT') {
+        const p = parseInvoiceEditInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).invoiceUpdate(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such invoice' }, 404);
+        if ('locked' in r) return json({ error: `a ${r.locked} invoice cannot be edited` }, 409);
+        return json({ ok: true, invoice: r.invoice });
+      }
+      if (m && m[2] && req.method === 'POST') {
+        const p = parseStatusInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).invoiceStatus(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such invoice' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, invoice: r.invoice });
+      }
+      return withHeaders(json({ error: 'method not allowed' }, 405), { Allow: 'GET, POST, PUT' });
     }
     // 2.0: one item's sanitized text, loaded when its drawer opens.
     if (path.startsWith('/api/dashboard/item/')) {

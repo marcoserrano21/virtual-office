@@ -2,7 +2,7 @@
 // - The drop guard: a sync that loses data must be confirmed by Marco (Needs you), never posted blind.
 // - The stale rule: the dashboard warns when no sync check ran for 26 h on weekdays, 74 h across a weekend.
 // - The snapshot hash ignores generatedAt, so an unchanged brief folder hashes the same every run.
-import { weekday, etDay, addDays } from './dashboard-taps';
+import { weekday, etDay, addDays } from './dashboard-taps.ts';
 
 export const GUARD_KINDS = ['prospects', 'communications', 'projects', 'scorecards'] as const;
 export type GuardKind = (typeof GUARD_KINDS)[number];
