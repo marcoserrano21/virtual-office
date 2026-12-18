@@ -28,6 +28,14 @@ export const MAX_AMOUNT_CENTS = 100_000_000;
 /** Default payment terms when a create body leaves the due date out. */
 export const DEFAULT_TERMS_DAYS = 14;
 
+/** 3.3: one billed line. qty may be fractional (hours); rate is integer cents. */
+export interface LineItem { description: string; qty: number; rateCents: number }
+export const lineTotalCents = (items: readonly LineItem[]): number =>
+  items.reduce((a, i) => a + Math.round(i.qty * i.rateCents), 0);
+/** An invoice's lines: stored items, or one line from description + amount (pre-3.3 rows). */
+export const invoiceLines = (inv: Pick<Invoice, 'description' | 'amountCents' | 'lineItems'>): LineItem[] =>
+  inv.lineItems?.length ? inv.lineItems : [{ description: inv.description, qty: 1, rateCents: inv.amountCents }];
+
 export interface Invoice {
   id: number;
   /** INV-YYYY-####, sequential per issued year, never reused (void keeps its number). */
@@ -50,6 +58,10 @@ export interface Invoice {
   /** 3.2: optional https payment link Marco pastes (e.g. Stripe). Null = none;
    *  the letter only shows Pay online when this is set. Never invented. */
   paymentLink: string | null;
+  /** 3.3: billed lines; amountCents is always their total. Null on pre-3.3 rows. */
+  lineItems: LineItem[] | null;
+  /** 3.3: linked job id when this invoice belongs to a job, else null. */
+  jobId: number | null;
   notes: string | null;
   createdAt: number;
   updatedAt: number;
@@ -84,6 +96,17 @@ export interface InvoiceSummary {
   paidYearCount: number;
   draftCents: number;
   draftCount: number;
+  /** 3.3: all-time collected (paid), the same total Scorecards counts. */
+  collectedCents: number;
+  collectedCount: number;
+}
+/** 3.3: a client the picker offers, from prospects, projects and jobs. */
+export interface ClientOption {
+  name: string;
+  source: 'prospect' | 'project' | 'job';
+  projectKey: string | null;
+  projectTitle: string | null;
+  jobId: number | null;
 }
 
 /** What GET /api/invoicing returns. No audit log: that stays in the office. */
@@ -92,6 +115,9 @@ export interface InvoicingResponse {
   invoices: Invoice[];
   ready: ReadyProject[];
   summary: InvoiceSummary;
+  /** 3.3: client picker options + jobs for create/link. Older offices omit them. */
+  clients?: ClientOption[];
+  jobs?: { id: number; client: string; sprint: string; status: string; priceCents: number }[];
 }
 
 // ---------- dates (ET) ----------
@@ -180,6 +206,7 @@ export interface InvoiceInput {
   /** A new invoice starts as a draft, or already sent. Paid only happens by transition. */
   status: 'draft' | 'sent';
   paymentLink: string | null;
+  lineItems: LineItem[] | null;
   notes: string | null;
   /** The page's own id for this create, so a retry returns the first invoice (like taps). */
   clientId: string | null;
@@ -280,7 +307,7 @@ function datePair(r: Record<string, unknown>, now: number, defaults: boolean): R
   return { ok: true, value: { issuedDate, dueDate } };
 }
 
-const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink'] as const;
+const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink', 'lineItems'] as const;
 
 /** 3.2: a payment link must be a real https URL, no credentials, no spaces. */
 export function parsePaymentLink(raw: unknown): Result<string | null> {
@@ -294,6 +321,31 @@ export function parsePaymentLink(raw: unknown): Result<string | null> {
   return { ok: true, value: u.toString() };
 }
 
+/** 3.3: validate billed lines. 1 to 20 lines, qty 0.01..9999, rate 1 cent..max. */
+export function parseLineItems(raw: unknown): Result<LineItem[] | null> {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 20) return err('lineItems must be a list of 1 to 20 lines');
+  const out: LineItem[] = [];
+  for (const [i, row] of raw.entries()) {
+    if (!isObj(row)) return err(`lineItems[${i}] must be an object`);
+    const unknown = noUnknown(row, ['description', 'qty', 'rateCents']);
+    if (unknown) return err(`lineItems[${i}]: ${unknown}`);
+    const d = typeof row.description === 'string' ? cleanLine(row.description) : '';
+    if (!d || d.length > 200) return err(`lineItems[${i}].description must be 1 to 200 characters`);
+    const qty = row.qty;
+    if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || qty > 9999 || Math.round(qty * 100) !== qty * 100) {
+      return err(`lineItems[${i}].qty must be a number like 1 or 2.5`);
+    }
+    const rate = row.rateCents;
+    if (typeof rate !== 'number' || !Number.isInteger(rate) || rate < 1 || rate > MAX_AMOUNT_CENTS) {
+      return err(`lineItems[${i}].rateCents must be a whole number of cents`);
+    }
+    out.push({ description: d, qty, rateCents: rate });
+  }
+  if (lineTotalCents(out) > MAX_AMOUNT_CENTS) return err('lineItems total is too large');
+  return { ok: true, value: out };
+}
+
 function parseEditable(r: Record<string, unknown>, now: number, defaults: boolean): Result<InvoiceEditInput> {
   const client = textField(r, 'client', true);
   if (!client.ok) return client;
@@ -305,14 +357,19 @@ function parseEditable(r: Record<string, unknown>, now: number, defaults: boolea
   if (!paymentLink.ok) return paymentLink;
   const project = projectFields(r);
   if (!project.ok) return project;
-  const amount = amountField(r);
+  const lines = parseLineItems(r.lineItems);
+  if (!lines.ok) return lines;
+  const amount = lines.value ? { ok: true as const, value: lineTotalCents(lines.value) } : amountField(r);
   if (!amount.ok) return amount;
+  if (lines.value && r.amountCents !== undefined && r.amountCents !== amount.value) {
+    return err('amountCents must equal the line items total');
+  }
   const dates = datePair(r, now, defaults);
   if (!dates.ok) return dates;
   return {
     ok: true,
     value: {
-      client: client.value!, description: description.value!, notes: notes.value, paymentLink: paymentLink.value,
+      client: client.value!, description: description.value!, notes: notes.value, paymentLink: paymentLink.value, lineItems: lines.value,
       ...project.value, amountCents: amount.value, ...dates.value,
     },
   };
@@ -404,12 +461,12 @@ export function applyStatus(inv: Invoice, input: StatusInput, today: string): Re
 
 /** Which editable fields an edit actually changes, for the audit log. Empty means a no-op. */
 export function changedFields(before: Invoice, edit: InvoiceEditInput): string[] {
-  return EDITABLE.filter((f) => before[f] !== edit[f]);
+  return EDITABLE.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(edit[f]));
 }
 
 /** Same-input check for clientId retries on create. */
 export const invoiceSig = (i: InvoiceInput): string =>
-  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink]);
+  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink, i.lineItems]);
 
 // ---------- summary, ready list, list filtering ----------
 
@@ -417,7 +474,7 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
   const s: InvoiceSummary = {
     outstandingCents: 0, outstandingCount: 0, overdueCents: 0, overdueCount: 0,
     paidMonthCents: 0, paidMonthCount: 0, paidYearCents: 0, paidYearCount: 0,
-    draftCents: 0, draftCount: 0,
+    draftCents: 0, draftCount: 0, collectedCents: 0, collectedCount: 0,
   };
   const month = today.slice(0, 7), year = today.slice(0, 4);
   for (const inv of invoices) {
@@ -428,7 +485,9 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
     } else if (inv.status === 'draft') {
       s.draftCents += inv.amountCents;
       s.draftCount++;
-    } else if (inv.status === 'paid' && inv.paidDate) {
+    } else if (inv.status === 'paid') {
+      s.collectedCents += inv.amountCents; s.collectedCount++;
+      if (!inv.paidDate) continue;
       if (inv.paidDate.startsWith(year)) { s.paidYearCents += inv.amountCents; s.paidYearCount++; }
       if (inv.paidDate.startsWith(month)) { s.paidMonthCents += inv.amountCents; s.paidMonthCount++; }
     }

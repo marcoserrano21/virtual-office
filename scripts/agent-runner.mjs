@@ -91,13 +91,16 @@ try {
   // A write, so --dry-run skips it. Failure to heartbeat never hides queue work.
   if (!dryRun) {
     try {
-      await call('/api/agent/heartbeat', 'POST', {
+      const beat = await call('/api/agent/heartbeat', 'POST', {
         queueDepth: pending.length + researching.length + todoAgentTasks.length,
         researchPending: pending.length,
         agentTasks: todoAgentTasks.length,
         note: claim ? 'runner check with --claim' : 'runner check, log only',
       });
       console.log('agent-runner: heartbeat recorded for the dashboard runner card.');
+      if (beat?.runner?.syncRequestedAt) {
+        console.log('agent-runner: Marco pressed Sync now in the dashboard. Run the dashboard sync (scripts/sync-dashboard.mjs) from the agent box to post fresh numbers; this runner cannot read the source files itself.');
+      }
     } catch (e) {
       console.log(`agent-runner: heartbeat not recorded (${e instanceof Error ? e.message : String(e)}). Queue results below still count.`);
     }

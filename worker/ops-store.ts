@@ -56,6 +56,7 @@ export function readOps(q: Q, now: number): OpsState {
     reviewed: prune(getJson(q, 'reviewed', {}), now),
     notifRead: prune(getJson(q, 'notifRead', {}), now),
     sends,
+    syncRequestedAt: getJson<number | null>(q, 'syncRequestedAt', null),
     runner: getJson<RunnerStatus | null>(q, 'runner', null),
     botTokens: null, // filled by the Worker from env; never stored, never a secret value
   };
@@ -71,6 +72,8 @@ export function applyOpsAction(q: Q, input: OpsAction, now: number): OpsState {
     const reviewed = prune(getJson(q, 'reviewed', {}), now);
     reviewed[input.key] = now;
     setJson(q, 'reviewed', reviewed, now);
+  } else if (input.action === 'sync-request') {
+    setJson(q, 'syncRequestedAt', now, now);
   } else {
     const read = prune(getJson(q, 'notifRead', {}), now);
     if (input.action === 'notif-read') read[input.key] = now;
@@ -90,8 +93,12 @@ export function recordSend(q: Q, input: SendInput, now: number): MessageSend {
   return { id, key: input.key, channel: input.channel, sentDate: input.sentDate, replyDue, template: input.template, createdAt: now };
 }
 
-export function recordHeartbeat(q: Q, beat: Omit<RunnerStatus, 'lastRunAt'>, now: number): RunnerStatus {
+export function recordHeartbeat(q: Q, beat: Omit<RunnerStatus, 'lastRunAt'>, now: number): RunnerStatus & { syncRequestedAt: number | null } {
   const runner: RunnerStatus = { ...beat, lastRunAt: now };
   setJson(q, 'runner', runner, now);
-  return runner;
+  // 3.3: hand any pending Sync now request to the runner, then clear it so
+  // the dashboard stops saying "requested" once the box has seen it.
+  const syncRequestedAt = getJson<number | null>(q, 'syncRequestedAt', null);
+  if (syncRequestedAt) setJson(q, 'syncRequestedAt', null, now);
+  return { ...runner, syncRequestedAt };
 }

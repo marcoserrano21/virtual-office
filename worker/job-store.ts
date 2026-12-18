@@ -238,7 +238,7 @@ function jobInvoices(q: Q, jobId: number): JobFull['invoices'] {
      ORDER BY CASE ji.kind WHEN 'deposit' THEN 0 ELSE 1 END, i.id`, jobId,
   ) as { id: number; number: string; kind: string; status: string; amount_cents: number }[];
   return rows.map((r) => ({
-    id: Number(r.id), number: r.number, kind: r.kind as InvoiceKind,
+    id: Number(r.id), number: r.number, kind: r.kind === 'deposit' || r.kind === 'final' ? r.kind : null,
     status: r.status, amountCents: Number(r.amount_cents),
   }));
 }
@@ -592,7 +592,7 @@ export function createJobInvoice(
     issuedDate,
     dueDate: addDays(issuedDate, 7),
     status: 'draft',
-    paymentLink: null,
+    paymentLink: null, lineItems: null,
     notes: `Job #${job.id} ${kind} invoice. Add a Stripe payment link in Invoicing once Stripe is active.`,
     clientId: null,
   }, now);

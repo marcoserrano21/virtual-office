@@ -285,3 +285,20 @@ dialog::backdrop { background: var(--scrim); }
   .letter-grid { gap: 16px; }
   .letter-items th, .letter-items td { padding-inline: 4px; }
 }
+
+/* 3.3: line items, live letter, next action, deep-link target */
+.line-items { border: 1px solid var(--line, var(--tray)); border-radius: var(--r-md); padding: var(--s-3); display: grid; gap: var(--s-2); }
+.line-row { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: end; }
+.line-row .grow { flex: 1 1 180px; }
+.line-qty { width: 76px; } .line-rate { width: 110px; }
+.line-total { min-width: 84px; text-align: right; font-weight: 700; padding-bottom: 10px; }
+.live-letter { margin-top: var(--s-3); }
+.live-letter .letter-sheet { max-height: 420px; overflow: auto; border: 1px solid var(--line, var(--tray)); border-radius: var(--r-md); padding: var(--s-3); }
+.inv-next { font-size: var(--t-sm); color: var(--muted); margin-top: var(--s-1); }
+.inv-item.is-target { outline: 2px solid var(--focus); outline-offset: 2px; }
+.inv-dialog .goal-box { min-width: 0; box-sizing: border-box; }
+.inv-dialog .field, .inv-dialog input, .inv-dialog select, .inv-dialog textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.line-row { display: grid; grid-template-columns: minmax(0,1fr) 64px 96px; }
+.line-row .line-total { grid-column: 2; }
+.line-row [data-line-del] { grid-column: 3; }
+@media (max-width: 480px) { .line-row { grid-template-columns: minmax(0,1fr) 56px 84px; } }

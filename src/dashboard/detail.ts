@@ -5,7 +5,7 @@
 //     the Worker allowed (the prospect's own site, the repo) become anchors.
 import { allowedLink, REPO_LINK } from '../dashboard-sanitize';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
-import { badge, COMM_TONE, esc, fmtDay, type TabId } from './view';
+import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, type TabId } from './view';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
 
@@ -26,8 +26,6 @@ export interface ItemInfo {
   source: string | null;
 }
 
-const PROSPECT_TONE: Record<string, string> = { New: 'plain', 'In review': 'info', Recommended: 'ok', 'Outreach drafted': 'warn', Contacted: 'info', 'Not a fit': 'plain', Dropped: 'plain' };
-const PROJECT_TONE: Record<string, string> = { Scoping: 'plain', Proposal: 'warn', 'Proposal sent': 'info', Active: 'ok', Delivered: 'ok', Paused: 'plain', Closed: 'plain' };
 const testB = (t: boolean) => (t ? '<span class="badge test">Test</span>' : '');
 const f = (v: string | null | undefined) => v ?? 'Not recorded';
 
@@ -48,7 +46,7 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
     if (!p) return null;
     return { key, kind: 'Prospect', title: p.name, tab: 'work', board: 'prospect', hasBody: p.hasBody, source: p.source,
       badges: badge(p.status, (PROSPECT_TONE[p.status] ?? 'plain') as never) + testB(p.test),
-      facts: [['Stage', p.status], ['Area', f(p.area)], ['Found', p.found ? fmtDay(p.found) : 'Not recorded'], ['By', f(p.by)], ['Confidence', f(p.confidence)], ['Note', f(p.note)], ['File', f(p.source)]],
+      facts: [['Stage', p.status], ['Area', f(p.area)], ['Website', f(p.website)], ['Contact', f(p.contact)], ['Next step', p.nextStep ? `${p.nextStep}${p.nextStepDue ? ` (due ${fmtDay(p.nextStepDue)})` : ''}` : 'Not recorded'], ['Found', p.found ? fmtDay(p.found) : 'Not recorded'], ['By', f(p.by)], ['Confidence', f(p.confidence)], ['Note', f(p.note)], ['File', f(p.source)]],
       note: p.source === 'Added in dashboard' ? 'Added by you in the dashboard. It stays through every sync.' : COPY.noteProspect };
   }
   if (kind === 'project') {

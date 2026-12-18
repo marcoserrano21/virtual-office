@@ -126,6 +126,11 @@ export interface Prospect {
   by: string | null;
   note: string | null;
   confidence: Confidence | null;
+  /** 3.3: optional website (https), contact person/route, and next step + due. */
+  website?: string | null;
+  contact?: string | null;
+  nextStep?: string | null;
+  nextStepDue?: string | null;
   /** A test or simulation row (shown with a Test label). */
   test: boolean;
   source: string | null;
@@ -247,6 +252,8 @@ export interface DashboardResponse {
   ops?: import('./ops.ts').OpsState;
   /** 3.2: minimal invoice facts for auto-scorecards and overdue notifications */
   invoices?: import('./ops.ts').InvoiceFact[];
+  /** 3.3: live bot roster slice for global search (name/title/status only). */
+  bots?: { key: string; name: string; title: string; status: string; updatedAt: number | null }[];
 }
 /** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
 export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }
@@ -277,6 +284,19 @@ export function cleanText(raw: unknown, max: number): string | null {
   return s;
 }
 
+/** A prospect website: https only, no credentials, no spaces. Null when absent or unsafe. */
+export function cleanWebsite(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s || s.length > 300 || /\s/.test(s)) return null;
+  const withScheme = /^https:\/\//i.test(s) ? s : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i.test(s) ? `https://${s}` : null;
+  if (!withScheme) return null;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.')) return null;
+    return u.toString();
+  } catch { return null; }
+}
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e9 ? Math.round(v * 100) / 100 : null);
 const date = (v: unknown): string | null => (typeof v === 'string' && DATE.test(v) ? v : null);
 function oneOf<T extends string>(list: readonly T[], v: unknown): T | null {
@@ -335,7 +355,7 @@ function prospect(r: Record<string, unknown>, at: string): Result<Prospect> {
   if (!status) return { ok: false, error: `${at}.status must be one of ${PROSPECT_STATUSES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
+    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), website: cleanWebsite(r.website), contact: cleanText(r.contact, 80), nextStep: cleanText(r.nextStep, 160), nextStepDue: date(r.nextStepDue), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
   };
 }
 

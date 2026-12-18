@@ -20,6 +20,8 @@
     <div class="site-head">
       <!--SITE_HEAD:invoicing-->
       <div class="hd-actions">
+        <a class="hd-btn hd-bell" href="/dashboard#alerts" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="lbl">Alerts</span></a>
+        <a class="hd-btn hd-search" href="/dashboard#search" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></a>
         <details class="menu" id="menu">
           <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
           <div class="menu-pop">
@@ -67,17 +69,23 @@
     <form id="inv-form" class="goal-box" novalidate>
       <h2 id="inv-edit-title">New invoice</h2>
       <p class="note" id="inv-edit-note">Numbers are assigned in order when you save, like INV-2026-0001.</p>
+      <label class="field"><span>Pick a client <span class="hint">from prospects, projects and jobs, or type below</span></span><select id="inv-client-pick"><option value="">Type a client instead</option></select></label>
       <label class="field"><span>Client</span><input name="client" type="text" maxlength="80" autocomplete="off" required /></label>
       <label class="field"><span>Project <span class="hint">optional</span></span><input name="projectTitle" type="text" maxlength="120" autocomplete="off" /></label>
-      <label class="field"><span>Description</span><textarea name="description" rows="3" maxlength="500" required placeholder="Discovery sprint, 50% on delivery…"></textarea></label>
+      <label class="field"><span>Description</span><textarea name="description" rows="2" maxlength="500" required placeholder="Discovery sprint, 50% on delivery…"></textarea></label>
+      <fieldset class="line-items"><legend>Line items</legend>
+        <div id="inv-lines"></div>
+        <div class="row-btns"><button type="button" class="btn btn-sm" id="inv-line-add">Add line</button><span class="note" id="inv-lines-total" aria-live="polite"></span></div>
+      </fieldset>
       <div class="form-grid">
-        <label class="field"><span>Amount in dollars</span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="1250.00" /></label>
+        <label class="field"><span>Total in dollars <span class="hint">from line items</span></span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required readonly placeholder="1250.00" /></label>
         <label class="field" id="inv-status-field"><span>Start as</span><select name="status"><option value="draft">Draft</option><option value="sent">Sent</option></select></label>
         <label class="field"><span>Issued</span><input name="issuedDate" type="date" required /></label>
         <label class="field"><span>Due</span><input name="dueDate" type="date" required /></label>
       </div>
       <label class="field"><span>Payment link <span class="hint">optional, https only, e.g. a Stripe invoice link</span></span><input name="paymentLink" type="url" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://invoice.stripe.com/…" /></label>
       <label class="field"><span>Notes <span class="hint">optional, only you see these</span></span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+      <section class="live-letter" aria-labelledby="inv-live-h"><h3 id="inv-live-h">Letter preview, updates as you type</h3><div id="inv-live" class="letter-sheet"></div></section>
       <p id="inv-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary" id="inv-save">Save invoice</button><button type="button" class="btn" data-close>Cancel</button></div>
     </form>
@@ -120,6 +128,19 @@
       <div class="letter-bar"><h2 id="letter-title">Invoice letter</h2><span class="letter-bar-acts"><button type="button" class="btn btn-sm btn-primary" id="letter-print">Print / Save PDF</button><button type="button" class="btn btn-sm" data-close>Close</button></span></div>
       <div id="letter-sheet" class="letter-sheet"></div>
     </div>
+  </dialog>
+  <dialog id="inv-job" class="inv-dialog" aria-labelledby="inv-job-title">
+    <form id="inv-job-form" class="goal-box" novalidate>
+      <h2 id="inv-job-title">Job for this invoice</h2>
+      <p class="note" id="inv-job-note"></p>
+      <div id="inv-job-linked"></div>
+      <label class="field"><span>Link an existing job</span><select id="inv-job-pick"><option value="">No, create a new job below</option></select></label>
+      <label class="field"><span>Sprint for the new job</span><select name="sprint"><option value="discovery">Discovery Sprint</option><option value="design">Design Sprint</option><option value="launch">Launch Sprint</option><option value="marketing">Marketing Strategy</option></select></label>
+      <label class="field"><span>Job total in dollars <span class="hint">the full sprint price, not just this invoice if it is a half</span></span><input name="price" type="text" inputmode="decimal" autocomplete="off" /></label>
+      <label class="field"><span>Start date</span><input name="startDate" type="date" /></label>
+      <p id="inv-job-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="submit" class="btn btn-primary" id="inv-job-go">Create and link job</button><button type="button" class="btn" data-close>Cancel</button></div>
+    </form>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span></div>
   <script type="module" src="/src/invoicing/main.ts"></script>

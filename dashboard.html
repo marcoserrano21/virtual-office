@@ -27,6 +27,7 @@
           <div class="menu-pop">
             <button id="refresh" type="button" class="menu-act">Refresh now</button>
             <button id="open-files" type="button" class="menu-act">Reference files</button>
+            <label id="test-toggle" class="switch menu-switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
             <p class="label" id="theme-l">Theme</p>
             <div class="seg" role="group" aria-labelledby="theme-l">
               <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
@@ -56,11 +57,9 @@
         <a role="tab" id="tab-messages" data-tab="messages" href="#messages" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg>Messages<span class="tab-n"></span></a>
         <a role="tab" id="tab-scorecards" data-tab="scorecards" href="#scorecards" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
       </div>
-      <label id="test-toggle" class="switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
     </div>
   </nav>
   <main class="wrap">
-    <label id="test-toggle-phone" class="switch switch-phone" hidden><input id="show-test-phone" type="checkbox" /> <span>Show test rows (<span id="test-n-phone">0</span>)</span></label>
     <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
   </main>
   <footer class="wrap"><p class="foot">This page shows what our team wrote down and synced, plus what you log here. It never sends a message. Times are Eastern (ET).</p></footer>
@@ -76,6 +75,7 @@
         <div id="drawer-info"></div>
         <section class="drawer-text" aria-labelledby="drawer-text-h"><h3 id="drawer-text-h" class="sr-only">Synced text</h3><div id="drawer-body" aria-live="polite"></div></section>
       </div>
+      <div id="drawer-foot" class="drawer-foot" hidden></div>
     </div>
   </dialog>
 
@@ -98,7 +98,7 @@
   <dialog id="palette" class="palette" aria-label="Search and commands">
     <div class="palette-box">
       <label for="palette-q" class="sr-only">Search items and commands</label>
-      <input id="palette-q" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search prospects, projects, messages, files" />
+      <input id="palette-q" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search prospects, jobs, invoices, bots, commands" />
       <ul id="palette-list" role="listbox" aria-label="Results"></ul>
       <p class="palette-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close</p>
     </div>
@@ -131,7 +131,7 @@
   <dialog id="frule" class="goal-dialog" aria-labelledby="frule-title">
     <form id="frule-form" class="goal-box" novalidate>
       <h2 id="frule-title">Follow-up rule</h2>
-      <p class="note">Anything you mark Sent shows in Follow-up due when it goes this many business days (Monday to Friday) without a Replied. Saved in the office. Every change is logged with its time.</p>
+      <p class="note">Anything you log as sent shows in Follow-up due when it goes this many business days (Monday to Friday) without a Replied. Saved in the office. Every change is logged with its time.</p>
       <label class="field"><span>Business days</span><input id="frule-days" name="days" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="frule-h frule-err" /><span class="hint" id="frule-h">A whole number, 1 to 30. The default is 5.</span></label>
       <p id="frule-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary">Save rule</button><button type="button" class="btn" data-close>Cancel</button></div>
@@ -177,8 +177,14 @@
       <label class="field"><span>Name</span><input name="name" type="text" maxlength="80" autocomplete="off" required /></label>
       <label class="field"><span>Area <span class="hint">optional</span></span><input name="area" type="text" maxlength="80" autocomplete="off" placeholder="Lake Nona, Kissimmee…" /></label>
       <div class="padd-grid">
-        <label class="field"><span>Stage</span><select name="status"><option>New</option><option>In review</option><option>Recommended</option><option>Outreach drafted</option><option>Contacted</option><option>Not a fit</option><option>Dropped</option></select></label>
+        <label class="field"><span>Stage</span><select name="status"><optgroup label="To review"><option>New</option><option>In review</option></optgroup><optgroup label="Recommended"><option>Recommended</option></optgroup><optgroup label="Reaching out"><option>Outreach drafted</option><option>Contacted</option></optgroup><optgroup label="Closed"><option>Not a fit</option><option>Dropped</option></optgroup></select></label>
         <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+      </div>
+      <label class="field"><span>Website <span class="hint">optional</span></span><input name="website" type="text" inputmode="url" maxlength="200" autocomplete="off" placeholder="example.com" /></label>
+      <label class="field"><span>Contact <span class="hint">optional, person or how to reach them</span></span><input name="contact" type="text" maxlength="80" autocomplete="off" placeholder="Alex at the front desk" /></label>
+      <div class="padd-grid">
+        <label class="field"><span>Next step <span class="hint">optional</span></span><input name="nextStep" type="text" maxlength="160" autocomplete="off" placeholder="Send Discovery intro" /></label>
+        <label class="field"><span>Next step due <span class="hint">optional</span></span><input name="nextStepDue" type="date" /></label>
       </div>
       <label class="field"><span>Found</span><input name="found" type="date" /></label>
       <label class="field"><span>Note <span class="hint">optional</span></span><textarea name="note" rows="3" maxlength="200" placeholder="How you found them, what they need…"></textarea></label>

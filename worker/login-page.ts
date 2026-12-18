@@ -56,6 +56,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;line-height:1.5}
 footer a{color:var(--accent);display:inline-flex;align-items:center;min-height:44px}
 .alt{margin-top:8px;background:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .alt:hover{background:transparent;color:var(--accent)}
+.pw-wrap{position:relative}.pw-wrap input{padding-right:76px}.pw-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;margin:0;min-height:36px;padding:6px 10px;background:transparent;color:var(--accent);font-size:13px}.pw-toggle:hover{background:transparent;text-decoration:underline}
 @media (forced-colors:active){.logo-mark{color:CanvasText}form,p.notice{border:1px solid CanvasText}input{border:1px solid CanvasText}button{border:1px solid ButtonText}}`;
 
 export function loginPage(opts: LoginOpts): string {
@@ -66,9 +67,9 @@ export function loginPage(opts: LoginOpts): string {
   const code = dash && opts.totp
     ? `<div class="field"><label for="code">Authenticator code</label><input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" required aria-describedby="code-h"><span class="hint" id="code-h">The 6 digits from your authenticator app, or one of your recovery codes.</span></div>`
     : '';
-  const heading = dash ? 'Unlock the dashboard' : esc(SITE_NAME);
-  const hook = dash ? 'Money, clients and drafts live here, so it asks once more.' : esc(HOOK);
-  const sub = dash ? 'Type your site password again. The dashboard stays unlocked for 8 hours on this device. The office stays signed in as before.' : esc(LOGIN_SUB);
+  const heading = dash ? 'Unlock the dashboard' : 'Virtual Office sign in';
+  const hook = dash ? 'Money, clients and drafts live here, so it asks once more.' : 'Your office, dashboard and invoicing in one place.';
+  const sub = dash ? 'Why again: the office sign-in only opens the office view. The dashboard and invoicing hold client names, drafts and money, so they need this extra unlock. Type the same site password. It stays unlocked for 8 hours on this device, and your office sign-in is untouched.' : esc(LOGIN_SUB);
   const action = dash ? '/dashboard/unlock' : '/login';
   const submit = dash ? 'Unlock' : 'Come on in';
   const foot = dash
@@ -76,7 +77,7 @@ export function loginPage(opts: LoginOpts): string {
   <form method="post" action="/logout/everywhere" class="plain"><button type="submit" class="alt">Log out everywhere</button></form>`
     : '<footer>Stays signed in for 7 days on this device.<br><a href="/demo/">Just looking? See the demo</a></footer>';
   // step-up only: copy #item into the form, so a deep link still opens its item after unlocking
-  const script = dash ? `<script nonce="${opts.nonce}">(function(){var h=location.hash.slice(1);var f=document.getElementById('h');if(f&&/^[a-z0-9:_-]{1,120}$/.test(h))f.value=h;})();</script>` : '';
+  const script = `<script nonce="${opts.nonce}">(function(){var t=document.getElementById('pw-toggle'),p=document.getElementById('pw');if(t&&p)t.addEventListener('click',function(){var show=p.type==='password';p.type=show?'text':'password';t.textContent=show?'Hide':'Show';t.setAttribute('aria-pressed',String(show));p.focus();});${dash ? "var h=location.hash.slice(1);var f=document.getElementById('h');if(f&&/^[a-z0-9:_-]{1,120}$/.test(h))f.value=h;" : ''}})();</script>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -89,7 +90,7 @@ export function loginPage(opts: LoginOpts): string {
 <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
 <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
-<title>${esc(SITE_NAME)} · ${dash ? 'unlock the dashboard' : 'sign in'}</title>
+<title>${dash ? 'Unlock the dashboard' : 'Virtual Office sign in'} · ${esc(WORDMARK)}</title>
 <style nonce="${opts.nonce}">${CSS}${dash ? '.plain{background:transparent;padding:0;border:0}' : ''}</style>
 </head>
 <body>
@@ -102,7 +103,7 @@ export function loginPage(opts: LoginOpts): string {
   ${notice}
   <form method="post" action="${action}" autocomplete="on">
     <div class="field"><label for="pw">Password</label>
-    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus></div>
+    <div class="pw-wrap"><input id="pw" name="password" type="password" autocomplete="current-password" required autofocus><button type="button" class="pw-toggle" id="pw-toggle" aria-pressed="false" aria-controls="pw">Show</button></div></div>
     ${code}
     ${next}${dash ? '<input type="hidden" name="h" id="h" value="">' : ''}
     <button type="submit">${submit}</button>

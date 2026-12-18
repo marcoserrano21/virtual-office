@@ -52,7 +52,7 @@ t('tap parser: keys, kinds and which taps a row takes', () => {
   assert.ok(parseTapInput({ key: 'project:a', kind: 'paid', amount: 500 }, NOW).ok);
   for (const bad of [{ key: 'file:a', kind: 'sent' }, { key: 'scorecard:2026-11-23', kind: 'sent' }, { key: 'comm:A', kind: 'sent' }, { key: 'comm:a', kind: 'delete' }, { key: 'comm:a', kind: 'paid', amount: 5 }, { key: 'prospect:a', kind: 'hours', hours: 1 }, [], null, 'x'])
     assert.equal(parseTapInput(bad, NOW).ok, false, JSON.stringify(bad));
-  assert.deepEqual(TAPS_FOR.comm, ['sent', 'replied', 'followup', 'done', 'snooze']);
+  assert.deepEqual(TAPS_FOR.comm, ['sent', 'replied', 'followup', 'done', 'snooze', 'approved', 'changes']);
 });
 t('tap parser: Hours in quarter hours, 0.25 to 80, this week or up to 8 weeks back, Monday weeks only', () => {
   const ok = parseTapInput({ key: 'project:a', kind: 'hours', hours: '2.75' }, NOW);

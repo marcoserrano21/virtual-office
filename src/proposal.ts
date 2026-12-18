@@ -127,7 +127,7 @@ export const BOOKING_URL = 'https://calendly.com/mhmjay15/30min';
 export const CALL_WINDOWS = 'Sundays and Mondays, plus Tuesdays through Saturdays after 8:00 PM ET, by appointment';
 export const ASYNC_WINDOWS = 'Async work runs Tuesdays through Saturdays, and I reply within 1 business day';
 
-export const PROPOSAL_STATUSES = ['draft', 'approved', 'sent'] as const;
+export const PROPOSAL_STATUSES = ['draft', 'changes-requested', 'approved', 'sent'] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 
 /**
@@ -135,7 +135,8 @@ export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
  * to draft for edits. Sent is terminal: what went out stays on record as sent.
  */
 export const PROPOSAL_TRANSITIONS: Record<ProposalStatus, readonly ProposalStatus[]> = {
-  draft: ['approved'],
+  draft: ['approved', 'changes-requested'],
+  'changes-requested': ['approved', 'draft'],
   approved: ['sent', 'draft'],
   sent: [],
 };

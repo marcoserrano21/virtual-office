@@ -7,8 +7,8 @@ import { initTheme } from '../theme';
 import {
   DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, centsToInput, displayStatus,
   etToday, filterInvoices, formatMoney, parseInvoiceEditInput, parseInvoiceInput,
-  parseMoneyToCents, parseStatusInput, type DisplayStatus, type Invoice,
-  type InvoicingResponse, type ReadyProject,
+  invoiceLines, lineTotalCents, parseMoneyToCents, parseStatusInput, type DisplayStatus, type Invoice,
+  type InvoicingResponse, type LineItem, type ReadyProject,
 } from '../invoicing-model';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -119,6 +119,7 @@ function summaryHtml(): string {
     ${stat('Overdue', s.overdueCents, s.overdueCount ? `${plural(s.overdueCount, 'invoice', 'invoices')} past due` : 'Nothing past due', s.overdueCount ? 'is-overdue' : '')}
     ${stat('Paid this month', s.paidMonthCents, plural(s.paidMonthCount, 'invoice', 'invoices'))}
     ${stat('Paid this year', s.paidYearCents, plural(s.paidYearCount, 'invoice', 'invoices'))}
+    ${stat('Collected, all time', s.collectedCents ?? 0, `${plural(s.collectedCount ?? 0, 'paid invoice', 'paid invoices')} · same total Scorecards counts`)}
   </ul>
   ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
   </section>`;
@@ -146,10 +147,11 @@ function actionsHtml(inv: Invoice): string {
   const name = `${inv.number} for ${inv.client}`;
   const btn = (act: string, label: string, cls = '') =>
     `<button type="button" class="btn btn-sm ${cls}" data-act="${act}" data-id="${inv.id}">${label}<span class="sr-only"> ${esc(name)}</span></button>`;
-  const primary = inv.status === 'draft' ? btn('send', 'Mark sent', 'btn-primary')
+  const primary = inv.status === 'draft' ? btn('send', 'Log as sent (doesn\'t send)', 'btn-primary')
     : inv.status === 'sent' ? btn('paid', 'Mark paid', 'btn-primary') : '';
   const menuItems = [
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="edit" data-id="${inv.id}">Edit</button>` : '',
+    inv.jobId ? `<a class="menu-act" href="/dashboard#job:${inv.jobId}">Open linked job</a>` : `<button type="button" class="menu-act" data-act="job" data-id="${inv.id}">Create or link job…</button>`,
     `<button type="button" class="menu-act" data-act="print" data-id="${inv.id}">Print letter</button>`,
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="void" data-id="${inv.id}">Void</button>` : '',
   ].join('');
@@ -164,13 +166,17 @@ function invoiceHtml(inv: Invoice): string {
       ? `<span>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? ` · ${esc(inv.payRef)}` : ''}</span>`
       : `<span>Due ${fmtDay(inv.dueDate)}</span>`,
   ].join('');
-  return `<li class="item inv-item${inv.status === 'void' ? ' is-void' : ''}">
+  const next = inv.status === 'draft' ? 'Next: send it yourself, then log it as sent here.'
+    : inv.status === 'sent' ? (s === 'overdue' ? 'Next: chase payment, then mark paid when it lands.' : 'Next: mark paid when the money lands.')
+    : inv.status === 'paid' ? 'Done. Counted in collected and Scorecards.' : 'Void. Kept on record.';
+  return `<li class="item inv-item${inv.status === 'void' ? ' is-void' : ''}" id="inv-${inv.id}" tabindex="-1">
     <div class="inv-main">
       <p class="inv-top"><span class="inv-number">${esc(inv.number)}</span><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
       ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
+      <p class="inv-next">${esc(next)}${inv.jobId ? ` Linked to job #${inv.jobId}.` : ''}</p>
     </div>
     <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents)}</p></div>
     ${actionsHtml(inv)}
@@ -235,6 +241,11 @@ function render() {
   const hadFocus = search !== null && document.activeElement === search;
   const caret = hadFocus ? search.selectionStart : null;
   panel.innerHTML = summaryHtml() + readyHtml() + listHtml();
+  const anchor = /^#inv-(\d+)$/.exec(location.hash);
+  if (anchor) {
+    const el = document.getElementById(`inv-${anchor[1]}`);
+    if (el) { el.classList.add('is-target'); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
+  }
   if (hadFocus) {
     const next = $('inv-search') as HTMLInputElement;
     next.focus();
@@ -257,6 +268,63 @@ for (const d of document.querySelectorAll<HTMLDialogElement>('dialog')) {
 const formOf = (id: string) => $(id) as HTMLFormElement;
 const field = (form: HTMLFormElement, name: string) =>
   form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+// ---------- 3.3: line items editor + live letter preview ----------
+let editLines: LineItem[] = [];
+function renderLines() {
+  const box = $('inv-lines');
+  box.innerHTML = editLines.map((l, i) => `<div class="line-row" data-line="${i}">
+    <label class="field grow"><span>Line ${i + 1} description</span><input data-line-desc type="text" maxlength="200" value="${esc(l.description)}" /></label>
+    <label class="field line-qty"><span>Qty</span><input data-line-qty type="text" inputmode="decimal" value="${l.qty}" /></label>
+    <label class="field line-rate"><span>Rate $</span><input data-line-rate type="text" inputmode="decimal" value="${centsToInput(l.rateCents)}" /></label>
+    <span class="line-total num">${formatMoney(Math.round(l.qty * l.rateCents))}</span>
+    <button type="button" class="btn btn-sm" data-line-del="${i}" ${editLines.length < 2 ? 'disabled' : ''} aria-label="Remove line ${i + 1}">Remove</button>
+  </div>`).join('');
+  const total = lineTotalCents(editLines);
+  $('inv-lines-total').textContent = `Total ${formatMoney(total)} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
+  const form = formOf('inv-form');
+  field(form, 'amount').value = centsToInput(total);
+  renderLiveLetter();
+}
+function readLinesFromDom() {
+  const rows = [...document.querySelectorAll<HTMLElement>('#inv-lines .line-row')];
+  editLines = rows.map((r) => {
+    const qty = Number((r.querySelector('[data-line-qty]') as HTMLInputElement).value);
+    const rate = parseMoneyToCents((r.querySelector('[data-line-rate]') as HTMLInputElement).value);
+    return {
+      description: (r.querySelector('[data-line-desc]') as HTMLInputElement).value,
+      qty: Number.isFinite(qty) && qty > 0 ? qty : 0,
+      rateCents: rate.ok ? rate.value : 0,
+    };
+  });
+}
+function renderLiveLetter() {
+  const form = formOf('inv-form');
+  const total = lineTotalCents(editLines);
+  const draft: Invoice = {
+    id: editing?.id ?? 0, number: editing?.number ?? 'INV-DRAFT',
+    client: field(form, 'client').value || 'Client name',
+    projectKey: form.dataset.projectKey || null,
+    projectTitle: field(form, 'projectTitle').value || null,
+    description: field(form, 'description').value || 'Description',
+    amountCents: total,
+    issuedDate: field(form, 'issuedDate').value || today(),
+    dueDate: field(form, 'dueDate').value || today(),
+    status: editing?.status ?? ((field(form, 'status').value as Invoice['status']) || 'draft'),
+    paidDate: editing?.paidDate ?? null, payMethod: editing?.payMethod ?? null, payRef: editing?.payRef ?? null,
+    paymentLink: field(form, 'paymentLink').value.trim() || null,
+    lineItems: editLines.length ? editLines : null, jobId: editing?.jobId ?? null,
+    notes: field(form, 'notes').value || null,
+    createdAt: editing?.createdAt ?? Date.now(), updatedAt: Date.now(),
+  };
+  $('inv-live').innerHTML = letterHtml(draft, today());
+}
+function fillClientPicker() {
+  const pick = $('inv-client-pick') as HTMLSelectElement;
+  const clients = data?.clients ?? [];
+  pick.innerHTML = '<option value="">Type a client instead</option>' + clients.map((c, i) =>
+    `<option value="${i}">${esc(c.name)} (${c.source}${c.projectTitle ? `: ${esc(c.projectTitle)}` : ''})</option>`).join('');
+}
 
 function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   editing = inv;
@@ -281,8 +349,11 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   field(form, 'notes').value = inv?.notes ?? '';
   field(form, 'paymentLink').value = inv?.paymentLink ?? '';
   if (!inv) createClientId = crypto.randomUUID().replace(/-/g, '');
-  // A ready project keeps its key even though the title field stays editable.
   form.dataset.projectKey = inv?.projectKey ?? ready?.projectKey ?? '';
+  fillClientPicker();
+  editLines = inv ? invoiceLines(inv).map((l) => ({ ...l }))
+    : [{ description: ready?.projectTitle ?? '', qty: 1, rateCents: ready?.amountCents ?? 0 }];
+  renderLines();
   openDialog('inv-edit');
   field(form, inv || ready?.client ? 'description' : 'client').focus();
 }
@@ -293,12 +364,14 @@ async function submitEdit(e: Event) {
   const err = $('inv-err');
   const amount = parseMoneyToCents(field(form, 'amount').value);
   if (!amount.ok) { err.textContent = amount.error; field(form, 'amount').focus(); return; }
+  readLinesFromDom();
   const body = {
     client: field(form, 'client').value,
     projectKey: form.dataset.projectKey || null,
     projectTitle: field(form, 'projectTitle').value || null,
     description: field(form, 'description').value,
-    amountCents: amount.value,
+    amountCents: lineTotalCents(editLines),
+    lineItems: editLines,
     issuedDate: field(form, 'issuedDate').value,
     dueDate: field(form, 'dueDate').value,
     notes: field(form, 'notes').value || null,
@@ -378,7 +451,7 @@ export function letterHtml(inv: Invoice, todayStr: string): string {
       <div><h3>Dates</h3><p>Issued ${fmtDay(inv.issuedDate)}</p><p>Due ${fmtDay(inv.dueDate)}</p>${inv.status === 'paid' ? `<p>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? `<br>Ref ${esc(inv.payRef)}` : ''}</p>` : ''}</div>
     </div>
     <table class="letter-items"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-    <tbody><tr><td>${esc(inv.description)}${inv.projectTitle ? `<span class="letter-sub">${esc(inv.projectTitle)}</span>` : ''}</td><td class="num">1</td><td class="num">${formatMoney(inv.amountCents)}</td><td class="num">${formatMoney(inv.amountCents)}</td></tr></tbody></table>
+    <tbody>${invoiceLines(inv).map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${formatMoney(l.rateCents)}</td><td class="num">${formatMoney(Math.round(l.qty * l.rateCents))}</td></tr>`).join('')}</tbody></table>
     <div class="letter-totals"><p><span>Subtotal</span><span>${formatMoney(inv.amountCents)}</span></p>
     <p class="letter-due"><span>Amount due</span><span>${due ? '$' + due : formatMoney(inv.amountCents)}</span></p></div>
     ${inv.paymentLink && inv.status !== 'paid' ? `<div class="letter-pay"><h3>Pay online</h3><p><a href="${esc(inv.paymentLink)}">${esc(inv.paymentLink)}</a></p></div>` : ''}
@@ -410,7 +483,7 @@ $('panel').addEventListener('click', (e) => {
   const readyJob = t.closest<HTMLElement>('[data-ready-job]');
   if (readyJob) {
     const [jobId, kind] = readyJob.dataset.readyJob!.split(':');
-    void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind }, `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Add a payment link, then mark it sent.`);
+    void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind }, `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Add a payment link, then log it as sent.`);
     return;
   }
   const readyBtn = t.closest<HTMLElement>('[data-ready]');
@@ -429,9 +502,10 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'void') openVoid(inv);
   else if (act === 'print') printInvoice(inv);
   else if (act === 'letter') openLetter(inv);
+  else if (act === 'job') openJobForInvoice(inv);
   else if (act === 'send') {
     const parsed = parseStatusInput({ status: 'sent' }, Date.now());
-    if (parsed.ok) void write(`/api/invoicing/${inv.id}/status`, 'POST', parsed.value, `${inv.number} marked sent.`);
+    if (parsed.ok) void write(`/api/invoicing/${inv.id}/status`, 'POST', parsed.value, `${inv.number} logged as sent.`);
   }
 });
 $('panel').addEventListener('input', (e) => {
@@ -448,6 +522,80 @@ $('print-list').addEventListener('click', () => { ($('menu') as HTMLDetailsEleme
 $('letter-print').addEventListener('click', () => { if (letterInvoice) printInvoice(letterInvoice); });
 $('refresh').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; void load(); });
 formOf('inv-form').addEventListener('submit', (e) => void submitEdit(e));
+formOf('inv-form').addEventListener('input', () => {
+  readLinesFromDom();
+  // Update totals in place; re-rendering rows here would drop focus mid-type.
+  document.querySelectorAll<HTMLElement>('#inv-lines .line-row').forEach((r, i) => {
+    const el = r.querySelector('.line-total');
+    if (el && editLines[i]) el.textContent = formatMoney(Math.round(editLines[i].qty * editLines[i].rateCents));
+  });
+  const total = lineTotalCents(editLines);
+  $('inv-lines-total').textContent = `Total ${formatMoney(total)} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
+  field(formOf('inv-form'), 'amount').value = centsToInput(total);
+  renderLiveLetter();
+});
+$('inv-line-add').addEventListener('click', () => { readLinesFromDom(); editLines.push({ description: '', qty: 1, rateCents: 0 }); renderLines(); });
+$('inv-lines').addEventListener('click', (e) => {
+  const del = (e.target as HTMLElement).closest<HTMLElement>('[data-line-del]');
+  if (!del) return;
+  readLinesFromDom();
+  editLines.splice(Number(del.dataset.lineDel), 1);
+  renderLines();
+});
+($('inv-client-pick') as HTMLSelectElement).addEventListener('change', (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  if (v === '') return;
+  const c = (data?.clients ?? [])[Number(v)];
+  if (!c) return;
+  const form = formOf('inv-form');
+  field(form, 'client').value = c.name;
+  if (c.projectTitle) field(form, 'projectTitle').value = c.projectTitle;
+  form.dataset.projectKey = c.projectKey ?? '';
+  renderLiveLetter();
+});
+
+// ---------- 3.3: create or link a job from an invoice ----------
+let jobInvoice: Invoice | null = null;
+function openJobForInvoice(inv: Invoice) {
+  jobInvoice = inv;
+  const form = formOf('inv-job-form');
+  form.reset();
+  $('inv-job-err').textContent = '';
+  $('inv-job-note').textContent = `${inv.number} for ${inv.client}, ${formatMoney(inv.amountCents)}. Link it to the job it belongs to, or create that job now. Nothing is sent.`;
+  const pick = $('inv-job-pick') as HTMLSelectElement;
+  pick.innerHTML = '<option value="">No, create a new job below</option>' + (data?.jobs ?? []).map((j) =>
+    `<option value="${j.id}">#${j.id} ${esc(j.client)} · ${esc(j.sprint)} · ${esc(j.status)}</option>`).join('');
+  field(form, 'price').value = centsToInput(inv.amountCents * 2);
+  field(form, 'startDate').value = today();
+  $('inv-job-go').textContent = 'Create and link job';
+  openDialog('inv-job');
+  pick.focus();
+}
+($('inv-job-pick') as HTMLSelectElement).addEventListener('change', (e) => {
+  $('inv-job-go').textContent = (e.target as HTMLSelectElement).value ? 'Link job' : 'Create and link job';
+});
+formOf('inv-job-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!jobInvoice) return;
+  const form = formOf('inv-job-form');
+  const err = $('inv-job-err');
+  const pick = ($('inv-job-pick') as HTMLSelectElement).value;
+  const go = $('inv-job-go') as HTMLButtonElement;
+  go.disabled = true;
+  let ok = false;
+  if (pick) {
+    ok = await write(`/api/invoicing/${jobInvoice.id}/link-job`, 'POST', { jobId: Number(pick) }, `${jobInvoice.number} linked to job #${pick}.`);
+  } else {
+    const price = parseMoneyToCents(field(form, 'price').value);
+    if (!price.ok) { err.textContent = price.error; go.disabled = false; return; }
+    ok = await write(`/api/invoicing/${jobInvoice.id}/job`, 'POST', {
+      client: jobInvoice.client, sprint: field(form, 'sprint').value,
+      priceCents: price.value, startDate: field(form, 'startDate').value || today(),
+    }, `Job created for ${jobInvoice.client} and linked to ${jobInvoice.number}.`);
+  }
+  go.disabled = false;
+  if (ok) ($('inv-job') as HTMLDialogElement).close();
+});
 formOf('paid-form').addEventListener('submit', (e) => void submitPaid(e));
 $('void-go').addEventListener('click', () => {
   if (!acting) return;

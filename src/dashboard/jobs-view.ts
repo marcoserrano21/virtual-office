@@ -62,7 +62,7 @@ function jobCard(full: JobFull): string {
 <div class="job-card-head"><button type="button" class="job-open" data-job-open="${id}" aria-haspopup="dialog" aria-label="Open workspace for ${esc(job.client)}"><span class="kname">${esc(job.client)}</span></button>${actMenu(`Actions for ${job.client}`, menu, true)}</div>
 <p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents)}${job.dueDate ? ` · Due ${esc(fmtDay(job.dueDate))}` : ''}</p>
 <div class="job-progress">${progressBar(p, `Progress for ${job.client}`)}<span class="job-pct">${p.percent}%</span></div>
-<p class="job-next">${p.next ? `<span class="job-next-l">Next</span> ${esc(p.next.title)}` : p.total ? 'All tasks done.' : 'No tasks yet. Open the workspace to add the checklist.'}</p>
+<p class="job-next">${esc(nextLine(full))}</p>
 ${p.blocked ? `<p class="job-blocked">${badge(`${p.blocked} blocked`, 'alert')}${p.blockedTitle ? ` ${esc(p.blockedTitle)}` : ''}</p>` : ''}
 <p class="job-card-foot">${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}${isOverdueDay(job.dueDate, etToday(Date.now())) && job.status !== 'Delivered' && job.status !== 'Closed' ? badge('Overdue', 'alert') : ''}<span class="job-count">${p.done}/${p.total} tasks</span></p>
 </li>`;
@@ -92,6 +92,8 @@ export interface InboxItem {
   valueCents: number;
   createdAt: number;
   primary: string;
+  /** 3.3: Approve / Request changes / Copy draft footer for approval rows. */
+  footer?: string;
   /** Secondary actions, rendered only inside the 3-dot menu popup. */
   menu: string;
   /** Card-tap target: same destination as the menu Open item, or null. */
@@ -99,7 +101,7 @@ export interface InboxItem {
   snoozedUntil: number | null;
 }
 const primaryBtn = (attrs: string, label: string, disabled = false) =>
-  `<button type="button" class="btn btn-sm btn-primary" ${attrs}${disabled ? ' disabled aria-disabled="true" title="Open it and review first, then Approve unlocks"' : ''}>${esc(label)}</button>`;
+  `<button type="button" class="btn btn-sm btn-primary" ${attrs}${disabled ? ' disabled aria-disabled="true" title="Open it and review first, then Approve unlocks"' : ''}>${esc(label).replace(/&#39;/g, "'")}</button>`;
 interface OpenAct { label: string; attrs?: string; href?: string }
 const openPrimary = (o: OpenAct) => o.href
   ? `<a class="btn btn-sm btn-primary" href="${esc(o.href)}" ${o.attrs ?? ''}>${esc(o.label)}</a>`
@@ -107,6 +109,11 @@ const openPrimary = (o: OpenAct) => o.href
 const openMenuItem = (o: OpenAct) => o.href
   ? `<a role="menuitem" class="menu-act" href="${esc(o.href)}" ${o.attrs ?? ''}>${esc(o.label)}</a>`
   : menuItem(o.attrs ?? '', o.label);
+const footBtn = (attrs: string, label: string, primary = false, disabled = false) =>
+  `<button type="button" class="btn btn-sm${primary ? ' btn-primary' : ''}" ${attrs}${disabled ? ' disabled aria-disabled="true" title="Open it and review first, then Approve unlocks"' : ''}>${esc(label).replace(/&#39;/g, "'")}</button>`;
+/** The approval footer: approve, request changes, copy the draft text. */
+export const approvalFooter = (approve: string, changes: string, copy: string, approveDisabled = false) =>
+  `<div class="approval-foot">${footBtn(approve, 'Approve', true, approveDisabled)}${footBtn(changes, 'Request changes')}${footBtn(copy, 'Copy draft')}</div>`;
 const dayMs = (d: string | null | undefined, now: number) => {
   if (!d) return now;
   const t = Date.parse(`${d}T12:00:00Z`);
@@ -139,6 +146,7 @@ export function inboxItems(
       primary: reviewed(key)
         ? primaryBtn(`data-approve="proposal:${d.id}"`, 'Approve')
         : openPrimary({ label: 'Open and review', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` }),
+      footer: approvalFooter(`data-approve="proposal:${d.id}"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`, !reviewed(key)),
       menu: '', open: { label: 'Open', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` },
     });
   }
@@ -147,7 +155,7 @@ export function inboxItems(
       key: `agreement:${a.id}`, kind: 'Agreement', title: a.client, sub: agreementInboxSub(a),
       valueCents: a.priceCents, createdAt: a.createdAt,
       primary: a.status === 'draft'
-        ? primaryBtn(`data-agreement-status="${a.id}:sent"`, 'Mark sent')
+        ? primaryBtn(`data-agreement-status="${a.id}:sent"`, 'Log as sent (doesn\'t send)')
         : primaryBtn(`data-agreement-accept="${a.id}" aria-haspopup="dialog"`, 'Record accepted'),
       menu: '', open: a.prospectKey ? { label: 'Open prospect', href: `#${a.prospectKey}`, attrs: `data-item="${esc(a.prospectKey)}"` } : null,
     });
@@ -158,6 +166,7 @@ export function inboxItems(
         key: `message:comm:${c.id}`, kind: 'Message', title: c.who ?? c.title, sub: `${c.title} · Needs your approval`,
         valueCents: 0, createdAt: dayMs(c.updated, now),
         primary: openPrimary({ label: 'Review', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` }),
+        footer: approvalFooter(`data-msg-approve="comm:${esc(c.id)}"`, `data-msg-changes="comm:${esc(c.id)}"`, `data-copy-draft="message:comm:${esc(c.id)}"`),
         menu: '', open: { label: 'Open', href: `#comm:${c.id}`, attrs: `data-item="comm:${esc(c.id)}"` },
       });
     } else if (c.status === 'Follow-up required' || c.status === 'Approved') {
@@ -187,7 +196,8 @@ export function inboxItems(
         key: `deliverable:${full.job.id}:${d.id}`, kind: 'Deliverable', title: d.title,
         sub: `${full.job.client} · ${d.type} · v${d.version} latest${older ? ` · ${older} older version${older === 1 ? '' : 's'} grouped` : ''} · by ${d.addedBy}`,
         valueCents: full.job.priceCents, createdAt: d.createdAt,
-        primary: primaryBtn(`data-approve="deliverable:${full.job.id}:${d.id}"`, 'Approve'),
+        primary: openPrimary({ label: 'Open', attrs: `data-job-open="${full.job.id}" aria-haspopup="dialog"` }),
+        footer: approvalFooter(`data-approve="deliverable:${full.job.id}:${d.id}"`, `data-request-changes="${full.job.id}:${d.id}"`, `data-copy-draft="deliverable:${full.job.id}:${d.id}"`),
         menu: menuItem(`data-request-changes="${full.job.id}:${d.id}"`, 'Request changes'),
         open: { label: 'Open', attrs: `data-job-open="${full.job.id}" aria-haspopup="dialog"` },
       });
@@ -201,6 +211,7 @@ export function inboxItems(
         primary: reviewed(key)
           ? primaryBtn(`data-approve="handoff:${h.id}"`, 'Approve')
           : openPrimary({ label: 'Open and review', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` }),
+        footer: approvalFooter(`data-approve="handoff:${h.id}"`, `data-request-handoff="${full.job.id}:${h.id}"`, `data-copy-draft="handoff:${h.id}"`, !reviewed(key)),
         menu: '', open: { label: 'Open', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` },
       });
     }
@@ -210,8 +221,9 @@ export function inboxItems(
       key: `invoice:${inv.id}`, kind: 'Invoice', title: `${inv.number} · ${inv.client}`,
       sub: `${inv.status} · due ${fmtDay(inv.dueDate)}`,
       valueCents: inv.amountCents, createdAt: inv.createdAt ?? now,
-      primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Mark sent') : openPrimary({ label: 'Open', href: '/invoicing' }),
-      menu: '', open: { label: 'Open', href: '/invoicing' },
+      primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Log as sent (doesn\'t send)') : openPrimary({ label: 'Open', href: `/invoicing#inv-${inv.id}` }),
+      footer: `<div class="approval-foot">${footBtn(`data-copy-draft="invoice:${inv.id}"`, 'Copy draft')}</div>`,
+      menu: '', open: { label: 'Open', href: `/invoicing#inv-${inv.id}` },
     });
   }
   for (const it of (res?.sync?.open ?? []).filter((x) => x.decision === null)) {
@@ -269,11 +281,11 @@ export function approvalInboxHtml(
   const all = inboxItems(s, res, showTest, now, conflicts);
   const live = all.filter((it) => !it.snoozedUntil);
   const snoozed = all.filter((it) => it.snoozedUntil);
-  // Max 2 visible actions per card: the primary + the 3-dot menu.
+  // Primary + 3-dot menu, plus the 3.3 approval footer on approval rows.
   const row = (r: InboxItem) => `<li class="item inbox-item"><p class="item-title">${inboxTitle(r)}</p>
 <p class="item-sub">${esc(r.kind)} · ${esc(r.sub)}</p>
 <p class="inbox-badges">${r.valueCents ? badge(moneyCents(r.valueCents), 'info') : ''}${badge(ageLabel(r.createdAt, now), ageTone(r.createdAt, now))}${r.snoozedUntil ? badge(`Snoozed until ${fmtTime(r.snoozedUntil)}`, 'plain') : ''}</p>
-<div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div></li>`;
+<div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div>${r.footer ?? ''}</li>`;
   const body = live.length
     ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
     : '<div class="empty"><p class="empty-title">All clear</p><p>Nothing is waiting on you: no proposals, agreements, messages, deliverables, draft invoices, handoffs or sync asks.</p></div>';
@@ -301,21 +313,45 @@ function phaseStatus(full: JobFull): string {
 }
 
 /** 3.2: the one next action, pinned at the top of the workspace scroll. */
-export function nextAction(full: JobFull): { label: string; detail: string; act: string } {
+export function nextAction(full: JobFull): { label: string; detail: string; due: string | null; act: string } {
+  const jobDue = full.job.dueDate ?? null;
   const blocked = full.tasks.find((t) => t.status === 'blocked');
-  if (blocked) return { label: 'Unblock', detail: blocked.title, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
+  if (blocked) return { label: 'Unblock', detail: blocked.title, due: blocked.due ?? jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
   const draft = [...full.deliverables].filter((d) => d.status === 'Draft').sort((a, b) => b.version - a.version)[0];
-  if (draft) return { label: 'Approve deliverable', detail: `${draft.type}: ${draft.title} v${draft.version}`, act: `<button type="button" class="btn btn-sm btn-primary" data-deliv-act="Approved" data-job-id="${full.job.id}" data-deliv-id="${draft.id}">Approve</button>` };
+  if (draft) return { label: 'Approve deliverable', detail: `${draft.type}: ${draft.title} v${draft.version}`, due: jobDue, act: `<button type="button" class="btn btn-sm btn-primary" data-deliv-act="Approved" data-job-id="${full.job.id}" data-deliv-id="${draft.id}">Approve</button>` };
   const handoff = full.handoffs.find((h) => h.status === 'Draft');
-  if (handoff) return { label: 'Review handoff', detail: handoff.summary || 'Draft handoff is ready', act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
+  if (handoff) return { label: 'Review handoff', detail: handoff.summary || 'Draft handoff is ready', due: jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
   const p = progressOf(full.tasks);
-  if (p.next) return { label: p.next.owner === 'Marco' ? 'Your next task' : 'Agent next task', detail: p.next.title, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
+  if (p.next) return { label: p.next.owner === 'Marco' ? 'Your next task' : 'Agent next task', detail: p.next.title, due: p.next.due ?? jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
   const inv = full.invoices.find((i) => /draft/i.test(i.status));
-  if (inv) return { label: 'Send invoice', detail: `${inv.number} · ${moneyCents(inv.amountCents)} draft`, act: '<a class="btn btn-sm btn-primary" href="/invoicing">Open invoicing</a>' };
+  if (inv) return { label: 'Log invoice as sent', detail: `${inv.number} · ${moneyCents(inv.amountCents)} draft`, due: jobDue, act: `<a class="btn btn-sm btn-primary" href="/invoicing#inv-${inv.id}">Open invoicing</a>` };
   if (full.job.status !== 'Closed' && full.job.status !== 'Delivered') {
-    return { label: 'Generate handoff', detail: 'Checklist is done. Wrap it up for the client.', act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
+    return { label: 'Generate handoff', detail: 'Checklist is done. Wrap it up for the client.', due: jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
   }
-  return { label: 'Nothing waiting', detail: 'This job needs nothing from you right now.', act: '' };
+  return { label: 'Nothing waiting', detail: 'This job needs nothing from you right now.', due: jobDue, act: '' };
+}
+/** One line: next action plus its due date, for cards, search and Today. */
+export const nextLine = (full: JobFull): string => {
+  const n = nextAction(full);
+  return `Next: ${n.label} - ${n.detail}${n.due ? ` · due ${fmtDay(n.due)}` : ' · no due date'}`;
+};
+/** 3.3: Today overdue jobs and tasks, deep-linking to the workspace. */
+export function overdueHtml(res: DashboardResponse | null | undefined, now: number): string {
+  const today = etToday(now);
+  const rows: string[] = [];
+  for (const full of jobsOf(res)) {
+    if (full.job.status === 'Closed' || full.job.status === 'Delivered') continue;
+    const n = nextAction(full);
+    if (isOverdueDay(full.job.dueDate, today)) {
+      rows.push(`<li class="item"><p class="item-title"><button type="button" class="inbox-open" data-job-open="${full.job.id}" aria-haspopup="dialog">${esc(full.job.client)} job overdue</button></p><p class="item-sub">${esc(nextLine(full))}</p><p class="inbox-badges">${badge(`Due ${fmtDay(full.job.dueDate)}`, 'alert')}</p></li>`);
+    }
+    for (const t of full.tasks.filter((x) => x.status !== 'done' && isOverdueDay(x.due, today))) {
+      rows.push(`<li class="item"><p class="item-title"><button type="button" class="inbox-open" data-job-open="${full.job.id}" aria-haspopup="dialog">${esc(t.title)}</button></p><p class="item-sub">${esc(full.job.client)} · ${esc(t.owner)} · ${esc(nextLine(full))}</p><p class="inbox-badges">${badge(`Due ${fmtDay(t.due)}`, 'alert')}${t.status === 'blocked' ? badge('Blocked', 'alert') : ''}</p></li>`);
+    }
+    void n;
+  }
+  if (!rows.length) return '';
+  return `<section class="card section" aria-labelledby="overdue-h"><div class="section-head"><h2 id="overdue-h">Overdue <span class="tab-n warn">${rows.length}</span></h2><span class="aside">Jobs and tasks past their due date.</span></div><ul class="list">${rows.join('')}</ul></section>`;
 }
 
 const fold = (label: string, body: string, open = false) =>
@@ -406,7 +442,7 @@ function deliverableRow(jobId: number, d: Deliverable): string {
     : d.url ? esc(d.url) : '';
   return `<li class="vault-row"><div class="vault-main"><p class="vault-title">${esc(d.title)} ${badge(d.status, DELIV_TONE[d.status])}</p>
 <p class="vault-sub">${esc(d.type)} · v${d.version} · by ${esc(d.addedBy)} · ${esc(fmtTime(d.createdAt))}${link ? ` · ${link}` : ''}</p>
-${d.content ? `<p class="vault-content">${esc(d.content)}</p>` : ''}</div>${items ? actMenu(`Actions for ${d.title}`, items) : ''}</li>`;
+${d.content ? `<p class="vault-content">${esc(d.content)}</p>` : ''}${d.status === 'Draft' ? approvalFooter(`data-deliv-act="Approved" data-job-id="${jobId}" data-deliv-id="${d.id}"`, `data-request-changes="${jobId}:${d.id}"`, `data-copy-draft="deliverable:${jobId}:${d.id}"`) : ''}</div>${items ? actMenu(`Actions for ${d.title}`, items) : ''}</li>`;
 }
 
 function vault(full: JobFull): string {
@@ -430,7 +466,7 @@ ${full.deliverables.length ? `<ul class="vault-list">${[...full.deliverables].so
 </form></section>`;
 }
 
-function handoffRow(h: Handoff): string {
+function handoffRow(jobId: number, h: Handoff): string {
   return `<li class="vault-row"><div class="vault-main">
 <p class="vault-title">Handoff ${badge(h.status, HANDOFF_TONE[h.status])}<span class="vault-sub"> ${esc(fmtTime(h.createdAt))}${h.override ? ' · generated with override' : ''}</span></p>
 ${h.summary ? `<p class="vault-content">${esc(h.summary)}</p>` : ''}
@@ -438,8 +474,8 @@ ${h.nextSteps ? `<p class="vault-sub">Next steps: ${esc(h.nextSteps)}</p>` : ''}
 ${h.missing.length ? `<p class="job-blocked">${badge('Missing at generation', 'warn')} ${h.missing.map(esc).join(', ')}</p>` : ''}
 <div class="row-btns act-row">
 <a class="btn btn-sm" href="/api/dashboard/handoff/${h.id}/download" download>Download</a>
-${h.status === 'Draft' ? primaryBtn(`data-handoff-act="Approved" data-handoff-id="${h.id}"`, 'Approve') : ''}
-${h.status === 'Approved' ? primaryBtn(`data-handoff-act="Sent" data-handoff-id="${h.id}"`, 'Mark sent') : ''}
+${h.status === 'Draft' ? approvalFooter(`data-handoff-act="Approved" data-handoff-id="${h.id}"`, `data-request-handoff="${jobId}:${h.id}"`, `data-copy-draft="handoff:${h.id}"`) : ''}
+${h.status === 'Approved' ? primaryBtn(`data-handoff-act="Sent" data-handoff-id="${h.id}"`, 'Log as sent (doesn\'t send)') : ''}
 </div></div></li>`;
 }
 
@@ -454,7 +490,7 @@ ${missing.length ? `<p class="job-blocked" data-handoff-missing>${badge('Missing
 <button type="submit" class="btn btn-sm btn-primary job-form-go">Generate handoff</button>
 <p class="form-err job-form-err" role="alert"></p>
 </form>
-${full.handoffs.length ? `<ul class="vault-list">${[...full.handoffs].sort((a, b) => b.createdAt - a.createdAt).map(handoffRow).join('')}</ul>` : '<p class="note">No handoff generated yet.</p>'}
+${full.handoffs.length ? `<ul class="vault-list">${[...full.handoffs].sort((a, b) => b.createdAt - a.createdAt).map((h) => handoffRow(full.job.id, h)).join('')}</ul>` : '<p class="note">No handoff generated yet.</p>'}
 </section>`;
 }
 
@@ -475,7 +511,7 @@ export function jobWorkspaceHtml(full: JobFull): string {
 <span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
 </header>
 <div class="drawer-scroll job-ws-scroll">
-<div class="job-next-pin" aria-label="Next action"><div class="job-next-pin-main"><p class="job-next-pin-label">Next: ${esc(next.label)}</p><p class="job-next-pin-detail">${esc(next.detail)}</p></div>${next.act}</div>
+<div class="job-next-pin" aria-label="Next action"><div class="job-next-pin-main"><p class="job-next-pin-label">Next: ${esc(next.label)}</p><p class="job-next-pin-detail">${esc(next.detail)}${next.due ? ` · due ${esc(fmtDay(next.due))}` : ' · no due date'}${next.due && isOverdueDay(next.due, etToday(Date.now())) ? ' ' + badge('Overdue', 'alert') : ''}</p></div>${next.act}</div>
 <div class="job-ws-top">
 <div class="job-progress grow">${progressBar(p, `Progress for ${job.client}`)}<span class="job-pct">${p.percent}% · ${p.done}/${p.total} tasks</span></div>
 ${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}

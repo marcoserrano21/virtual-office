@@ -21,7 +21,8 @@ import { ensureProposalSchema, createProposalDraft as storeProposal, listAllProp
 import { renderProposalHtml, type ProposalInput, type ProposalStatus } from '../src/proposal';
 import { ensureAgreementSchema, listAgreements, createAgreementForProposal, setAgreementStatus } from './agreement-store';
 import type { AgreementStatusInput } from '../src/agreement';
-import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, changeInvoiceStatus, invoiceCsv, readInvoices } from './invoice-store';
+import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, changeInvoiceStatus, invoiceCsv, readInvoices, invoiceById } from './invoice-store';
+import { placeholderBlockFields } from '../src/placeholder-lint';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from './ops-store';
 import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
 import { readyFromJobs, readyFromProjects, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
@@ -300,7 +301,7 @@ export class OfficeState extends DurableObject<Env> {
     const base = slugOf(input.name);
     let id = base, n = 2;
     while (taken.has(id)) id = `${base}-${n++}`;
-    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found }, input.clientId, prospectSig(input), now);
+    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found, website: input.website, contact: input.contact, nextStep: input.nextStep, nextStepDue: input.nextStepDue }, input.clientId, prospectSig(input), now);
     enqueueResearch(this.q, `prospect:${id}`, input.name, now);
     return { ...r, prospect };
   }
@@ -336,7 +337,9 @@ export class OfficeState extends DurableObject<Env> {
     const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
     // 2.2: board ops, deletes still listed in the files and the sync state (vitals stopped in 2.3)
     const approvalInvoices = listApprovalInvoices(this.q);
-    const extra = { ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
+    const botRows = new Map((this.sql.exec<{ bot_id: string; state: string; updated_at: number }>(`SELECT bot_id, state, updated_at FROM status WHERE ${OPERATIONAL}`, ...ACTIVE_IDS).toArray()).map((r) => [r.bot_id, r]));
+    const bots = ACTIVE_TEAM.map((m) => ({ key: m.key, name: m.shortName, title: m.title, status: botRows.get(m.botId)?.state ?? 'idle', updatedAt: botRows.get(m.botId)?.updated_at ?? null }));
+    const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
@@ -416,7 +419,7 @@ export class OfficeState extends DurableObject<Env> {
    * 'missing' when the item is not in the latest sync; 'conflict' when a client id is reused for
    * a different tap.
    */
-  async addTap(rules: Rule[], tap: TapInput, now: number): Promise<RateResult & { tap?: Tap; missing?: boolean; duplicate?: boolean; conflict?: boolean }> {
+  async addTap(rules: Rule[], tap: TapInput, now: number): Promise<RateResult & { tap?: Tap; missing?: boolean; duplicate?: boolean; conflict?: boolean; error?: string }> {
     const r = this.rate(rules, now);
     if (!r.ok) return r;
     if (tap.clientId) {
@@ -428,6 +431,11 @@ export class OfficeState extends DurableObject<Env> {
     }
     const title = this.itemTitle(tap.key);
     if (title === undefined) return { ...r, missing: true };
+    if (tap.kind === 'approved') {
+      const body = this.sql.exec<{ text: string }>(`SELECT text FROM dashboard_body WHERE key = ?`, tap.key).toArray()[0]?.text ?? '';
+      const block = placeholderBlockFields([title, body], 'This draft');
+      if (block) return { ...r, error: block };
+    }
     return { ...r, tap: insertTap(this.q, tap, title, now) };
   }
 
@@ -576,16 +584,49 @@ export class OfficeState extends DurableObject<Env> {
     const snap=this.mergedSnapshot(this.storedSnapshot());
     const live=snap?this.liveSnapshot(snap).snapshot:null;
     const projects=(live?.projects??[]).map((p)=>({id:p.id,title:p.title,client:p.client,value:p.value,stage:p.stage}));
-    return invoicingPayload(this.q, [...readyFromJobs(listJobs(this.q) as never), ...readyFromProjects(projects as never)], now);
+    const jobs=listJobs(this.q);
+    const payload=invoicingPayload(this.q, [...readyFromJobs(jobs as never), ...readyFromProjects(projects as never)], now);
+    const seen=new Set<string>(); const clients: {name:string;source:'prospect'|'project'|'job';projectKey:string|null;projectTitle:string|null;jobId:number|null}[]=[];
+    const add=(c:typeof clients[number])=>{const k=`${c.source}:${c.name.toLowerCase()}:${c.projectKey??c.jobId??''}`; if(c.name&&!seen.has(k)){seen.add(k);clients.push(c);}};
+    for(const j of jobs) add({name:j.job.client,source:'job',projectKey:null,projectTitle:null,jobId:j.job.id});
+    for(const p of live?.projects??[]) if(p.client) add({name:p.client,source:'project',projectKey:`project:${p.id}`,projectTitle:p.title,jobId:null});
+    for(const p of live?.prospects??[]) if(!p.test) add({name:p.name,source:'prospect',projectKey:null,projectTitle:null,jobId:null});
+    return {...payload, clients: clients.slice(0,300), jobs: jobs.map((j)=>({id:j.job.id,client:j.job.client,sprint:j.job.sprint,status:j.job.status,priceCents:j.job.priceCents}))};
+  }
+  /** 3.3: create a job from an invoice and link them, or link an existing job. */
+  async invoiceJobCreate(rules: Rule[], invoiceId: number, input: JobInput, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const inv=invoiceById(this.q,invoiceId); if(!inv) return {...r,missing:true as const};
+    if(inv.jobId) return {...r,error:`already linked to job #${inv.jobId}`};
+    const created=createJob(this.q,input,now);
+    if('error' in created) return {...r,error:created.error};
+    this.q(`INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)`, created.job.job.id, invoiceId, `linked:${invoiceId}`);
+    return {...r, job: created.job.job, invoice: invoiceById(this.q,invoiceId)};
+  }
+  async invoiceJobLink(rules: Rule[], invoiceId: number, jobId: number, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const inv=invoiceById(this.q,invoiceId); if(!inv) return {...r,missing:true as const};
+    if(inv.jobId) return {...r,error:`already linked to job #${inv.jobId}`};
+    if(!getJobFull(this.q,jobId)) return {...r,error:'no such job'};
+    this.q(`INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)`, jobId, invoiceId, `linked:${invoiceId}`);
+    return {...r, invoice: invoiceById(this.q,invoiceId)};
   }
   async invoiceCreate(rules: Rule[], input: InvoiceInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createInvoice(this.q,input,now)}; }
   async invoiceUpdate(rules: Rule[], id: number, edit: InvoiceEditInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...updateInvoice(this.q,id,edit,now)}; }
-  async invoiceStatus(rules: Rule[], id: number, input: StatusInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...changeInvoiceStatus(this.q,id,input,now)}; }
+  async invoiceStatus(rules: Rule[], id: number, input: StatusInput, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    if(input.status==='sent'){const inv=invoiceById(this.q,id); const block=inv?placeholderBlockFields([inv.client,inv.description,...(inv.lineItems??[]).map((l)=>l.description)],'This invoice'):null; if(block) return {...r,error:block};}
+    return {...r,...changeInvoiceStatus(this.q,id,input,now)};
+  }
   async invoiceExport(now: number) { return invoiceCsv(this.q, now); }
 
 
   async proposalCreate(rules: Rule[], input: ProposalInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...storeProposal(this.q,input,now)}; }
-  async proposalStatus(rules: Rule[], id: number, status: ProposalStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setProposalStatus(this.q,id,status,now)}; }
+  async proposalStatus(rules: Rule[], id: number, status: ProposalStatus, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    if(status==='approved'){const d=getProposalDraft(this.q,id); const block=d?placeholderBlockFields([d.clientName,d.company,d.projectName,d.coreProblem,d.problemDetail,d.successOutcome,d.primaryOutcome,d.operationalOutcome,d.measurementOutcome],'This proposal'):null; if(block) return {...r,error:block};}
+    return {...r,...setProposalStatus(this.q,id,status,now)};
+  }
   async proposalDelete(rules: Rule[], id: number, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...deleteProposalDraft(this.q,id)}; }
   async proposalDownload(id: number) { const d=getProposalDraft(this.q,id); return d?{draft:d,html:renderProposalHtml(d)}:null; }
   // 3.1 preview: agreements. Marco-only dashboard routes; acceptance is recorded
@@ -618,10 +659,18 @@ export class OfficeState extends DurableObject<Env> {
     return {...r,...updateTask(this.q,jobId,taskId,next,now)};
   }
   async jobDeliverableCreate(rules: Rule[], jobId: number, input: DeliverableInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...addDeliverable(this.q,jobId,input,'Marco',now)}; }
-  async jobDeliverableStatus(rules: Rule[], jobId: number, deliverableId: number, status: DeliverableStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setDeliverableStatus(this.q,jobId,deliverableId,status,now)}; }
+  async jobDeliverableStatus(rules: Rule[], jobId: number, deliverableId: number, status: DeliverableStatus, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    if(status==='Approved'){const d=getJobFull(this.q,jobId)?.deliverables.find((x)=>x.id===deliverableId); const block=d?placeholderBlockFields([d.title,d.content],'This deliverable'):null; if(block) return {...r,error:block};}
+    return {...r,...setDeliverableStatus(this.q,jobId,deliverableId,status,now)};
+  }
   async jobInvoiceCreate(rules: Rule[], jobId: number, kind: InvoiceKind, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJobInvoice(this.q,jobId,kind,now)}; }
   async jobHandoffCreate(rules: Rule[], jobId: number, input: HandoffInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createHandoff(this.q,jobId,input,now)}; }
-  async handoffStatus(rules: Rule[], id: number, status: HandoffStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setHandoffStatus(this.q,id,status,now)}; }
+  async handoffStatus(rules: Rule[], id: number, status: HandoffStatus, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    if(status==='Approved'){const h=getHandoff(this.q,id); const block=h?placeholderBlockFields([h.summary,h.nextSteps],'This handoff'):null; if(block) return {...r,error:block};}
+    return {...r,...setHandoffStatus(this.q,id,status,now)};
+  }
   async handoffDownload(id: number) {
     const handoff=getHandoff(this.q,id); if(!handoff) return null;
     const full=getJobFull(this.q,handoff.jobId); if(!full) return null;

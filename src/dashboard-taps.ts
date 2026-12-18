@@ -7,7 +7,7 @@
 // nothing is deleted. The page merges taps over the file rows at read time (applyTaps).
 import { validDay, type Communication, type Count, type DashboardSnapshot, type FunnelKey, type Project, type Prospect, type Result, type Scorecard } from './dashboard-model.ts';
 
-export const TAP_KINDS = ['sent', 'replied', 'followup', 'done', 'snooze', 'hours', 'paid'] as const;
+export const TAP_KINDS = ['sent', 'replied', 'followup', 'done', 'snooze', 'hours', 'paid', 'approved', 'changes'] as const;
 export type TapKind = (typeof TAP_KINDS)[number];
 /** The three status taps. Ranked by how far along they are (file statuses map onto the same scale). */
 export const STATE_TAPS = ['sent', 'followup', 'replied'] as const;
@@ -17,7 +17,7 @@ const RANK: Record<LogState, number> = { sent: 1, followup: 2, replied: 3 };
 
 /** Which taps each row kind takes. Proposals are projects (Scoping, Proposal, Proposal sent). */
 export const TAPS_FOR: Record<'comm' | 'prospect' | 'project', readonly TapKind[]> = {
-  comm: ['sent', 'replied', 'followup', 'done', 'snooze'],
+  comm: ['sent', 'replied', 'followup', 'done', 'snooze', 'approved', 'changes'],
   prospect: ['sent', 'replied', 'followup', 'done', 'snooze'],
   project: ['sent', 'replied', 'followup', 'done', 'snooze', 'hours', 'paid'],
 };
@@ -178,6 +178,8 @@ export interface ItemLog {
   fileWins: boolean;
   /** first live Sent tap after the latest Done, for the reminder */
   sentAt: number | null;
+  /** 3.3: Marco's latest approval decision on a message draft, if any. */
+  approval: { kind: 'approved' | 'changes'; at: number; id: number } | null;
   doneAfter: boolean;
   snoozedUntil: string | null;
   hours: { hours: number; week: string; at: number; id: number }[];
@@ -201,14 +203,16 @@ export function itemLog(key: string, taps: Tap[], file: { rank: number; updated:
   if (tapped && file && file.updated && file.updated > etDay(tapped.at) && file.rank > RANK[tapped.state]) fileWins = true;
   // the reminder clock: the latest Sent, unless something after it (Replied, Done) settled it
   let sentAt: number | null = null, doneAfter = false, snoozedUntil: string | null = null;
+  let approval: ItemLog['approval'] = null;
   for (const t of mine) {
+    if (t.kind === 'approved' || t.kind === 'changes') approval = { kind: t.kind, at: t.at, id: t.id };
     if (t.kind === 'sent') { sentAt = t.at; doneAfter = false; snoozedUntil = null; }
     else if (t.kind === 'followup') { doneAfter = false; snoozedUntil = null; }
     else if (t.kind === 'done' || t.kind === 'replied') doneAfter = true;
     else if (t.kind === 'snooze') snoozedUntil = (t.value as { until: string }).until;
   }
   return {
-    key, state: tapped && !fileWins ? tapped.state : null, tapped, fileWins, sentAt, doneAfter, snoozedUntil,
+    key, state: tapped && !fileWins ? tapped.state : null, tapped, fileWins, sentAt, approval, doneAfter, snoozedUntil,
     // older taps arrive summed (id 0): they count, but they are not in the list to undo
     hours: [...(older?.hours.filter((h) => h.key === key).map((h) => ({ hours: h.hours, week: h.week, at: 0, id: 0 })) ?? []),
       ...mine.filter((t) => t.kind === 'hours').map((t) => ({ ...(t.value as { hours: number; week: string }), at: t.at, id: t.id }))],
@@ -352,7 +356,15 @@ export function applyTaps(s: DashboardSnapshot, listed: Tap[], now: number, rule
     const stt = tappedStatus(r, l.state);
     return stt ? { ...apply(out, stt), logged: l.state, fileStatus: file } : { ...out, fileStatus: file };
   });
-  const communications = patch('comm', s.communications, (c, st) => ({ ...c, status: st as Communication['status'] }));
+  const communications = patch('comm', s.communications, (c, st) => ({ ...c, status: st as Communication['status'] })).map((c) => {
+    // 3.3: an approval decision wins over an awaiting/draft file status until
+    // the file is updated after the decision (a revised draft asks again).
+    const l = logs.get(`comm:${c.id}`);
+    if (!l?.approval || l.state) return c;
+    if (c.updated && c.updated > etDay(l.approval.at)) return c;
+    if (c.status !== "Awaiting Marco's approval" && c.status !== 'Draft prepared') return c;
+    return { ...c, status: (l.approval.kind === 'approved' ? 'Approved' : 'Draft prepared') as Communication['status'], fileStatus: c.status };
+  });
   const prospects = patch('prospect', s.prospects, (p, st) => ({ ...p, status: st as Prospect['status'] }));
   const projects = patch('project', s.projects, (p, st) => ({ ...p, stage: st as Project['stage'] }));
 

@@ -51,10 +51,12 @@ export interface OpsState {
   /** notification key -> when Marco marked it read */
   notifRead: Record<string, number>;
   sends: MessageSend[];
+  /** 3.3: Marco tapped Sync now; the agent box picks this up on its next check. */
+  syncRequestedAt: number | null;
   runner: RunnerStatus | null;
   botTokens: BotTokenReadiness | null;
 }
-export const emptyOps = (): OpsState => ({ snoozes: {}, reviewed: {}, notifRead: {}, sends: [], runner: null, botTokens: null });
+export const emptyOps = (): OpsState => ({ snoozes: {}, reviewed: {}, notifRead: {}, sends: [], syncRequestedAt: null, runner: null, botTokens: null });
 
 /** Minimal invoice facts the dashboard needs (scorecards, overdue, notifications). */
 export interface InvoiceFact {
@@ -94,19 +96,21 @@ export type OpsAction =
   | { action: 'unsnooze'; key: string }
   | { action: 'reviewed'; key: string }
   | { action: 'notif-read'; key: string }
-  | { action: 'notif-read-all'; keys: string[] };
+  | { action: 'notif-read-all'; keys: string[] }
+  | { action: 'sync-request' };
 
 export function parseOpsInput(raw: unknown): Result<OpsAction> {
   if (!isObj(raw)) return err('body must be a JSON object');
   for (const k of Object.keys(raw)) if (!['action', 'key', 'days', 'keys'].includes(k)) return err(`unknown field: ${k}`);
   const a = raw.action;
+  if (a === 'sync-request') return { ok: true, value: { action: a } };
   if (a === 'notif-read-all') {
     if (!Array.isArray(raw.keys) || raw.keys.length > 200 || !raw.keys.every((k) => typeof k === 'string' && k.length <= 120)) {
       return err('keys must be a list of at most 200 notification keys');
     }
     return { ok: true, value: { action: a, keys: raw.keys as string[] } };
   }
-  if (a !== 'snooze' && a !== 'unsnooze' && a !== 'reviewed' && a !== 'notif-read') return err('action must be snooze, unsnooze, reviewed, notif-read or notif-read-all');
+  if (a !== 'snooze' && a !== 'unsnooze' && a !== 'reviewed' && a !== 'notif-read') return err('action must be snooze, unsnooze, reviewed, notif-read, notif-read-all or sync-request');
   if (a === 'notif-read') {
     if (typeof raw.key !== 'string' || !raw.key || raw.key.length > 120) return err('key is required');
     return { ok: true, value: { action: a, key: raw.key } };
@@ -137,10 +141,25 @@ export const MESSAGE_TEMPLATES = [
 ] as const;
 export type TemplateId = (typeof MESSAGE_TEMPLATES)[number]['id'];
 
+/**
+ * 3.3 greeting fix: only a person's first name may greet. A business name
+ * ("Example River Florist"), a multi-word string, or anything with digits or
+ * business words falls back to "there", so a template never opens
+ * "Hi Example River Florist,". Pass contactName only when it is a person.
+ */
+const BUSINESS_WORDS = /\b(?:llc|inc|corp|company|studio|shop|store|bakery|florist|salon|clinic|dental|grooming|repair|cafe|restaurant|group|signal|labs?|works|co)\b/i;
+export function greetingName(name?: string | null): string {
+  const n = (name ?? '').trim().replace(/\s+/g, ' ');
+  if (!n || /\d/.test(n) || BUSINESS_WORDS.test(n)) return 'there';
+  const words = n.split(' ');
+  if (words.length > 2) return 'there';
+  const first = words[0].replace(/[^A-Za-z'-]/g, '');
+  return first.length >= 2 ? first : 'there';
+}
 export function renderTemplate(id: string, vars: { name?: string; project?: string }): string {
   const t = MESSAGE_TEMPLATES.find((x) => x.id === id) ?? MESSAGE_TEMPLATES[0];
   return t.body
-    .replaceAll('{name}', vars.name?.trim() || 'there')
+    .replaceAll('{name}', greetingName(vars.name))
     .replaceAll('{project}', vars.project?.trim() || 'your project');
 }
 

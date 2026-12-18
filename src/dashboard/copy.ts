@@ -46,7 +46,7 @@ export const COPY = {
 
   // Follow-up due
   followupDue: 'Follow up',
-  followupRule: (days: number) => `Anything you mark Sent shows here after <strong>${days} business ${days === 1 ? 'day' : 'days'}</strong> without a reply.`,
+  followupRule: (days: number) => `Anything you log as sent shows here after <strong>${days} business ${days === 1 ? 'day' : 'days'}</strong> without a reply.`,
   editRule: 'Change',
   followupNoneTitle: 'No follow-ups due',
   followupNoneBody: (days: number) => `When a message you sent goes ${days} business ${days === 1 ? 'day' : 'days'} without a reply, it lands here.`,
@@ -111,7 +111,7 @@ export const COPY = {
   noTextFrom: (src: string) => `The row came from ${src}, but its text didn't make the last sync.`,
   noTextFile: "There's no file behind this row yet.",
   from: (src: string, at: string) => `From <code>${src}</code>, synced ${at}.`,
-  noteComm: (sent: boolean) => (sent ? 'Marked Sent in the file.' : 'Draft from our team. It goes out only when you send it.'),
+  noteComm: (sent: boolean) => (sent ? 'Logged as sent in the file.' : 'Draft from our team. It goes out only when you send it.'),
   noteProspect: 'From the prospect brief.',
   noteProject: 'Scope, proposal and pricing, as our team wrote them.',
   noteScorecard: 'The Monday scorecard as written. Blank stays blank.',
