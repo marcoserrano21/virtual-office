@@ -11,7 +11,7 @@ import { badge, esc, fmtDay, fmtTime, CAPACITY, type Tone } from './view';
 import { COPY } from './copy';
 
 export const TAP_LABEL: Record<TapKind, string> = {
-  sent: 'Sent', replied: 'Replied', followup: 'Follow-up needed', done: 'Done', snooze: 'Snoozed 3 days', hours: 'Hours', paid: 'Paid',
+  sent: 'Sent', replied: 'Replied', followup: 'Follow-up needed', done: 'Done', snooze: 'Snoozed 3 days', hours: 'Hours', paid: 'Paid', approved: 'Approved', changes: 'Changes requested',
 };
 
 /** The taps a row offers in its Log sheet, from the scope: proposals Sent, Replied, Paid; projects Hours, Paid. */

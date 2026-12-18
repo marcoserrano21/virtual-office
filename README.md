@@ -12,10 +12,11 @@ Domain Expansion is your private ops console for Serrano Signal. It has two part
 - Lets you log Sent, Replied, Follow-up, Hours and Paid with one tap, and undo a tap.
 - Never sends a message to anyone. You always send things yourself.
 
-**Live:** 3.2.0, master merge `d0eb91c` (PR #27), deployed Dec 17, 2026 via GitHub Actions run 50161697183 (success): money-and-age approval inbox with snooze in the 3-dot menu and review-before-approve, pinned next action in the job drawer, auto-counted scorecards, message templates with reply-due tracking, in-app notifications (no push or email), invoicing Ready unified across jobs and projects with optional HTTPS payment links, agent runner heartbeat and token readiness on Today, and a public fictional ops tour at `/demo-ops`, on top of the 3.1.0 job workspace, deliverables vault, agreements, handoff package and Marketing Strategy workflow ($2,000 flat). Live verified after deploy: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/invoicing` 302 to login. What is live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
+**Live:** 3.2.0, master `0149c94`, deployed Dec 17, 2026. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
 
 Everything runs behind one password, except `/demo`, which is public and uses sample data.
 
+**Candidate (not live):** 3.3.0. Approval footers with placeholder lint, same Alerts/Search/Menu header slots on Office, Dashboard and Invoicing, solid drawer with skeleton loading and return-to-origin tab, one counts source, Log as sent (doesn't send) wording everywhere, Messages list-first with compose dialog, Sync now that honestly asks the agent box, jobs from closed prospects and from invoices with next action plus due everywhere, Today overdue, invoicing client picker, line items, live letter preview and collected total tied to Scorecards, alert deep links, global search over invoices, bots and commands, Add Prospect website/contact/next-step fields with board-exact stage groups, plain Virtual Office sign in with show/hide password. Screenshots: `~/workspace/your_files/virtual-office-preview-3-3/`.
 
 ## Quick start
 

@@ -788,7 +788,7 @@ export default {
       }
       return withHeaders(json({ error: 'method not allowed' }, 405), { Allow: 'POST, GET' });
     }
-    if (path === '/api/invoicing' || path === '/api/invoicing/export.csv' || /^\/api\/invoicing\/\d+(\/status)?$/.test(path)) {
+    if (path === '/api/invoicing' || path === '/api/invoicing/export.csv' || /^\/api\/invoicing\/\d+(\/(status|job|link-job))?$/.test(path)) {
       if (path === '/api/invoicing/export.csv') {
         if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
         return withHeaders(new Response(await office(env).invoiceExport(now), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="invoices.csv"' } }), { 'Cache-Control': 'private, no-store' });
@@ -801,7 +801,21 @@ export default {
         if ('conflict' in r) return json({ error: 'that clientId was already used for a different invoice' }, 409);
         return json({ ok: true, invoice: r.invoice, ...(r.duplicate ? { duplicate: true } : {}) });
       }
-      const m = path.match(/^\/api\/invoicing\/(\d+)(\/status)?$/);
+      const m = path.match(/^\/api\/invoicing\/(\d+)(\/(status|job|link-job))?$/);
+      if (m && m[3] === 'job' && req.method === 'POST') {
+        const p = parseJobInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).invoiceJobCreate(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such invoice' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, job: r.job, invoice: r.invoice });
+      }
+      if (m && m[3] === 'link-job' && req.method === 'POST') {
+        if (typeof body.jobId !== 'number' || !Number.isInteger(body.jobId)) return json({ error: 'jobId must be a whole number' }, 400);
+        const r = await office(env).invoiceJobLink(cardRules, Number(m[1]), body.jobId, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such invoice' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, invoice: r.invoice });
+      }
       if (m && !m[2] && req.method === 'PUT') {
         const p = parseInvoiceEditInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
         const r = await office(env).invoiceUpdate(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
@@ -809,7 +823,7 @@ export default {
         if ('locked' in r) return json({ error: `a ${r.locked} invoice cannot be edited` }, 409);
         return json({ ok: true, invoice: r.invoice });
       }
-      if (m && m[2] && req.method === 'POST') {
+      if (m && m[3] === 'status' && req.method === 'POST') {
         const p = parseStatusInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
         const r = await office(env).invoiceStatus(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
         if ('missing' in r) return json({ error: 'no such invoice' }, 404);
@@ -875,6 +889,7 @@ export default {
       const r = await office(env).addTap(tapRules, p.value, now);
       if (!r.ok) return limited(r);
       if (r.conflict) return json({ error: 'that clientId was already used for a different tap' }, 409);
+      if ('error' in r && r.error) return json({ error: r.error }, 409);
       if (r.missing) return json({ error: 'that item is not in the latest sync' }, 404);
       return json({ ok: true, tap: r.tap, ...(r.duplicate ? { duplicate: true } : {}) });
     }

@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { ageLabel, autoScorecards, inboxScore, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
 import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, nextAction } from '../src/dashboard/jobs-view.ts';
-import { digestText, notifications, tabCounts, today, work, scorecards, messages } from '../src/dashboard/view.ts';
+import { dashboardCounts, digestText, notifications, tabCounts, today, work, scorecards, messages } from '../src/dashboard/view.ts';
+import { findPlaceholders, placeholderBlock } from '../src/placeholder-lint.ts';
+import { greetingName } from '../src/ops.ts';
+import { invoiceLines, lineTotalCents, parseLineItems, summarize } from '../src/invoicing-model.ts';
 import { parseInvoiceInput, parsePaymentLink, readyFromJobs, unifyReady } from '../src/invoicing-model.ts';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from '../worker/ops-store.ts';
 import { ensureInvoiceSchema, createInvoice, readInvoices } from '../worker/invoice-store.ts';
@@ -60,8 +63,8 @@ t('deliverables dedupe to latest version with context', () => {
 });
 t('proposal and handoff Approve locked until opened/reviewed (Open is primary)', () => {
   const html = approvalInboxHtml(snap, res(), false, NOW);
-  assert.doesNotMatch(html, /data-approve="proposal:3"/);
-  assert.doesNotMatch(html, /data-approve="handoff:9"/);
+  assert.match(html, /data-approve="proposal:3" disabled/);
+  assert.match(html, /data-approve="handoff:9" disabled/);
   assert.match(html, /Open and review/);
   const reviewed = res({ ops: { ...res().ops, reviewed: { 'proposal:3': NOW, 'handoff:9': NOW } } });
   const html2 = approvalInboxHtml(snap, reviewed, false, NOW);
@@ -120,7 +123,7 @@ t('templates, reply due +3 business days, send validation', () => {
   assert.equal(parseSendInput({ key: 'comm:m1', channel: 'Pigeon' }, NOW).ok, false);
   assert.equal(parseSendInput({ key: 'comm:m1', channel: 'Email', sentDate: '2027-01-01' }, NOW).ok, false);
   const html = messages(snap, st);
-  assert.match(html, /Write and mark sent/);
+  assert.match(html, /Write message…/); assert.match(html, /Log as sent \(doesn't send\)/);
   assert.match(html, /Reply due 3 business days/);
 });
 t('notifications: approval, blocked 24h, follow-up, overdue; digest', () => {
@@ -202,19 +205,96 @@ t('invoice store: payment_link additive column round-trips', () => {
   const made = createInvoice(q, {
     client: 'A', projectKey: null, projectTitle: null, description: 'Work', amountCents: 500,
     issuedDate: '2026-12-17', dueDate: '2026-12-31', status: 'draft', notes: null,
-    paymentLink: 'https://pay.example.com/1', clientId: null,
+    paymentLink: 'https://pay.example.com/1', lineItems: null, clientId: null,
   }, NOW);
   assert.equal(made.invoice.paymentLink, 'https://pay.example.com/1');
   assert.equal(readInvoices(q)[0].paymentLink, 'https://pay.example.com/1');
 });
 t('runner card labels activations honestly', () => {
   const html = today(snap, st);
-  assert.match(html, /Stale sync/);
+  assert.match(html, /stale, numbers may be old/); assert.match(html, /data-sync-now>Sync now</);
   assert.match(html, /Not scheduled yet\. Needs a production token/);
   assert.match(html, /Per-bot tokens/);
   assert.match(html, /2 of 9 configured/);
   assert.match(html, /activate Stripe/);
   assert.doesNotMatch(html, /push notification|email notification/i);
+});
+
+t('3.3 placeholder lint blocks bracket/TBD/lorem, allows markdown links', () => {
+  assert.deepEqual(findPlaceholders('Hi [CLIENT NAME], due TBD. Lorem ipsum.').map((x) => x.match), ['[CLIENT NAME]', 'TBD', 'Lorem ipsum']);
+  assert.match(placeholderBlock('Fix {name} first'), /placeholder text/);
+  assert.equal(placeholderBlock('See [the site](https://example.com) for details.'), null);
+});
+t('3.3 greeting never uses a business name', () => {
+  assert.equal(greetingName('Example River Florist'), 'there');
+  assert.equal(greetingName('Acme LLC'), 'there');
+  assert.equal(greetingName('Alex Rivera'), 'Alex');
+  assert.match(renderTemplate('follow-up', { name: 'Example River Florist' }), /^Hi there,/);
+});
+t('3.3 approval footer on message/proposal/deliverable/handoff rows', () => {
+  const html = approvalInboxHtml(snap, res(), false, NOW, []);
+  assert.match(html, /data-msg-approve="comm:m1"[^>]*>Approve</);
+  assert.match(html, /data-msg-changes="comm:m1"[^>]*>Request changes</);
+  assert.match(html, /data-copy-draft="message:comm:m1"[^>]*>Copy draft</);
+  assert.match(html, /data-copy-draft="proposal:3"/);
+  assert.match(html, /data-copy-draft="deliverable:1:3"/);
+  assert.match(html, /data-copy-draft="handoff:9"/);
+  assert.doesNotMatch(html, />Mark sent</);
+});
+t('3.3 counts: one source, work includes open jobs, closed excluded from in-play', () => {
+  const c = dashboardCounts(snap, false, st);
+  assert.equal(c.today, tabCounts(snap, false, st).today.n);
+  assert.equal(c.prospectsInPlay, 1);
+  assert.equal(c.openJobs, 1);
+  assert.equal(c.work, c.prospectsInPlay + c.openProjects + c.openJobs);
+});
+t('3.3 messages list first with compose dialog', () => {
+  const html = messages(snap, st);
+  assert.ok(html.indexOf('Write message…') < html.indexOf('id="compose"'));
+  assert.match(html, /<dialog id="compose"/);
+  assert.doesNotMatch(html, /Hi Acme/);
+});
+t('3.3 notifications deep-link to item, job and invoice', () => {
+  const list = notifications(snap, { ...st, res: res({ invoices: [{ id: 8, number: 'INV-1', client: 'Beta', amountCents: 100, status: 'sent', issuedDate: '2026-12-01', dueDate: '2026-12-02', paidDate: null, createdAt: NOW }] }) });
+  assert.ok(list.some((x) => x.href === '#comm:m1'));
+  assert.ok(list.some((x) => x.jobId === 1));
+  assert.ok(list.some((x) => x.href === '/invoicing#inv-8'));
+});
+t('3.3 sync-request ops action persists and heartbeat hands it off once', () => {
+  assert.equal(parseOpsInput({ action: 'sync-request' }).ok, true);
+  const db = new DatabaseSync(':memory:');
+  const q = (sql, ...args) => db.prepare(sql).all(...args);
+  ensureOpsSchema(q);
+  applyOpsAction(q, { action: 'sync-request' }, NOW);
+  assert.equal(readOps(q, NOW).syncRequestedAt, NOW);
+  const beat = recordHeartbeat(q, { queueDepth: 0, researchPending: 0, agentTasks: 0, note: null }, NOW + 1000);
+  assert.equal(beat.syncRequestedAt, NOW);
+  assert.equal(readOps(q, NOW + 1000).syncRequestedAt, null);
+});
+t('3.3 line items validate, total, and collected summary', () => {
+  const lines = parseLineItems([{ description: 'Discovery', qty: 1, rateCents: 37500 }, { description: 'Hours', qty: 2.5, rateCents: 10000 }]);
+  assert.equal(lines.ok, true);
+  assert.equal(lineTotalCents(lines.value), 62500);
+  assert.equal(parseLineItems([{ description: 'x', qty: 0, rateCents: 1 }]).ok, false);
+  assert.deepEqual(invoiceLines({ description: 'Old', amountCents: 500, lineItems: null }), [{ description: 'Old', qty: 1, rateCents: 500 }]);
+  const sum = summarize([{ status: 'paid', amountCents: 700, paidDate: '2025-01-01', dueDate: '2025-01-02' }], '2026-12-17');
+  assert.equal(sum.collectedCents, 700);
+  assert.equal(sum.collectedCount, 1);
+});
+t('3.3 invoice store round-trips line items and job link', () => {
+  const db = new DatabaseSync(':memory:');
+  const q = (sql, ...args) => db.prepare(sql).all(...args);
+  ensureInvoiceSchema(q);
+  const made = createInvoice(q, {
+    client: 'A', projectKey: null, projectTitle: null, description: 'Work', amountCents: 62500,
+    issuedDate: '2026-12-17', dueDate: '2026-12-31', status: 'draft', notes: null, paymentLink: null,
+    lineItems: [{ description: 'Discovery', qty: 1, rateCents: 37500 }, { description: 'Hours', qty: 2.5, rateCents: 10000 }],
+    clientId: null,
+  }, NOW);
+  assert.equal(readInvoices(q)[0].lineItems.length, 2);
+  assert.equal(readInvoices(q)[0].jobId, null);
+  q('INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)', 7, made.invoice.id, `linked:${made.invoice.id}`);
+  assert.equal(readInvoices(q)[0].jobId, 7);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

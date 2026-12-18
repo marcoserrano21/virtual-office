@@ -94,7 +94,7 @@ export function initBoard(ctx: BoardCtx) {
     $('cmenu-actions').innerHTML = only ? '' : [
       act('log', 'Log'),
       ...(f ? [act('move', 'Move to…'), act('edit', 'Edit')] : []),
-      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal')] : []),
+      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal…')] : []),
       act('delete', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete', 'del-btn'),
     ].join('');
     ($('cmenu-actions') as HTMLElement).hidden = !!only;
@@ -237,6 +237,8 @@ export function initBoard(ctx: BoardCtx) {
       name, area: String(fd.get('area') ?? '').trim() || null, status: String(fd.get('status') ?? 'New'),
       confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
       found: String(fd.get('found') ?? '') || null, clientId: paddId, allowDuplicate: paddDupeOk,
+      website: String(fd.get('website') ?? '').trim() || null, contact: String(fd.get('contact') ?? '').trim() || null,
+      nextStep: String(fd.get('nextStep') ?? '').trim() || null, nextStepDue: String(fd.get('nextStepDue') ?? '') || null,
     });
     go.disabled = false;
     if (!r) return;

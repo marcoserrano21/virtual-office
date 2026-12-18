@@ -16,7 +16,8 @@ import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from 
 import { applyCards, rowOf, type BoardKind } from '../board';
 import { cardDrawer, checkFact, staleNote } from './board-view';
 import { failText, initBoard, newClientId, type Saved } from './board-ui';
-import { jobWorkspaceHtml, jobsOf } from './jobs-view';
+import { approvalFooter, jobWorkspaceHtml, jobsOf, nextLine } from './jobs-view';
+import { placeholderBlock, placeholderBlockFields } from '../placeholder-lint';
 import {
   MARKETING_ADDON_NOTE, MARKETING_OPTION_LABEL, MARKETING_PRICE_CENTS,
   agreementForProposal, agreementSectionHtml, agreementsOf, marketingDeliverables,
@@ -40,8 +41,12 @@ let openKey: string | null = null;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number } {
   const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'alerts') return { tab: 'today', item: null, alerts: true };
+  if (h === 'search') return { tab: null, item: null, search: true };
+  const jm = /^job:(\d+)$/.exec(h);
+  if (jm) return { tab: 'work', item: null, job: Number(jm[1]) };
   if (h === 'shelf') return { tab: null, item: null, files: true };
   const old = LEGACY_TABS[h];
   if (old) return { tab: old.tab, item: null, legacy: true, kind: old.kind, view: old.view };
@@ -88,11 +93,9 @@ function render(focusPanel = false) {
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
   const tc = s ? testCount(s) : 0;
-  for (const sfx of ['', '-phone']) {
-    $(`test-toggle${sfx}`).hidden = !tc;
-    $<HTMLInputElement>(`show-test${sfx}`).checked = st.showTest;
-    $(`test-n${sfx}`).textContent = String(tc);
-  }
+  $('test-toggle').hidden = !tc;
+  $<HTMLInputElement>('show-test').checked = st.showTest;
+  $('test-n').textContent = String(tc);
   const filesBody = document.getElementById('files-body');
   if (filesBody) filesBody.innerHTML = filesHtml(s, st.showTest);
   if (!data && !loadError) panel.innerHTML = `<div class="card empty"><p class="empty-title">${esc(COPY.loadingPanel)}</p></div>`;
@@ -124,9 +127,28 @@ function applyLegacy(parsed: ReturnType<typeof parseHash>) {
   if (parsed.kind) st.boardKind = parsed.kind;
   if (parsed.view) st.workView = parsed.view;
 }
+let originTab: TabId | null = null;
 function route(fromHashChange: boolean) {
   const parsed = parseHash();
   const { tab, item, legacy } = parsed;
+  if (parsed.alerts) {
+    if (openKey) closeDrawer(false);
+    st.tab = 'today'; render();
+    history.replaceState(null, '', '#today');
+    renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus();
+    return;
+  }
+  if (parsed.search) {
+    history.replaceState(null, '', `#${st.tab}`);
+    openPalette();
+    return;
+  }
+  if (parsed.job) {
+    st.tab = 'work'; render();
+    history.replaceState(null, '', '#work');
+    openJob(parsed.job);
+    return;
+  }
   if (parsed.files) {
     applyLegacy(parsed);
     history.replaceState(null, '', `#${st.tab}`);
@@ -144,7 +166,12 @@ function route(fromHashChange: boolean) {
   }
   if (item) {
     const info = itemInfo(eff(), item);
-    if (info?.tab && !openKey) { st.tab = info.tab; if (info.board) st.boardKind = info.board; render(); }
+    if (!openKey) {
+      // Remember where Marco was; closing returns there, not to the item's tab.
+      // A cold deep link has no origin, so it lands on the item's own tab.
+      originTab = opener.el ? st.tab : (info?.tab ?? st.tab);
+      if (!opener.el && info?.tab) { st.tab = info.tab; if (info.board) st.boardKind = info.board; render(); }
+    }
     void openItem(item);
   }
 }
@@ -175,6 +202,7 @@ async function openItem(key: string) {
   ($('drawer-menu') as HTMLElement).hidden = !/^(prospect|project|comm):/.test(key);
   $('drawer-title').textContent = info?.title ?? (data ? COPY.notInSync.split('.')[0] : COPY.loading);
   $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(key) : data ? `<p class="note">${esc(COPY.notInSync)}</p>` : '') + (info ? drawerLogHtml(key, info.title) : '');
+  renderDrawerFoot(key);
   if (!drawer.open) {
     if (!opener.el) opener = { key, el: document.activeElement as HTMLElement | null };
     drawer.showModal();
@@ -186,7 +214,8 @@ async function openItem(key: string) {
   if (!info.hasBody) { body.innerHTML = noteHtml(key) + noBodyHtml(info); return; }
   const cached = bodyCache.get(key);
   if (cached) { showBody(key, cached, info); return; }
-  body.innerHTML = `<p class="note">${esc(COPY.loadingText)}</p>`;
+  body.innerHTML = `<div class="skeleton" role="status" aria-label="${esc(COPY.loadingText)}"><span></span><span></span><span></span><span class="short"></span></div>`;
+  body.setAttribute('aria-busy', 'true');
   try {
     const r = await fetch(`/api/dashboard/item/${encodeURIComponent(key)}`, { credentials: 'same-origin', cache: 'no-store' });
     if (r.status === 401) return reauth(r);
@@ -209,13 +238,29 @@ function noteHtml(key: string): string {
 }
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
   if (openKey !== key) return;
+  $('drawer-body').removeAttribute('aria-busy');
   $('drawer-body').innerHTML = noteHtml(key) + (item === 'none' ? noBodyHtml(info) : `<p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p><div class="md">${renderBody(item.text, item.links)}</div>`);
+  renderDrawerFoot(key);
+}
+/** 3.3: sticky Approve / Request changes / Copy draft footer for message drafts. */
+function renderDrawerFoot(key: string) {
+  const foot = $('drawer-foot');
+  const c = key.startsWith('comm:') ? eff()?.communications.find((x) => `comm:${x.id}` === key) : null;
+  if (!c || (c.status !== "Awaiting Marco's approval" && c.status !== 'Draft prepared')) { foot.hidden = true; foot.innerHTML = ''; return; }
+  const cached = bodyCache.get(key);
+  const text = cached && cached !== 'none' ? cached.text : '';
+  const block = text ? placeholderBlock(text, 'This draft') : null;
+  foot.hidden = false;
+  foot.innerHTML = `${block ? `<p class="form-err" role="alert">${esc(block)}</p>` : ''}${approvalFooter(`data-msg-approve="${esc(key)}"`, `data-msg-changes="${esc(key)}"`, `data-copy-draft="message:${esc(key)}"`, !!block)}`;
 }
 function closeDrawer(updateHash = true) {
   if (!openKey) return;
   const key = openKey;
   openKey = null;
   if (drawer.open) drawer.close();
+  const backTab = originTab ?? st.tab;
+  originTab = null;
+  if (backTab !== st.tab) { st.tab = backTab; render(); }
   if (updateHash && parseHash().item) history.replaceState(null, '', `#${st.tab}`);
   // focus back to what opened it (the panel re-renders, so find it again by key)
   const back = (opener.key && document.querySelector<HTMLElement>(`#panel [data-item="${CSS.escape(opener.key)}"]`)) || (opener.el?.isConnected ? opener.el : null) || $('panel');
@@ -238,7 +283,7 @@ function proposalHtml(key: string): string {
       : d.status === 'approved' || d.status === 'sent'
         ? `<button type="button" class="btn btn-sm btn-primary" data-proposal-job="${d.id}" data-client="${esc(d.clientName)}" data-sprint="${esc(d.sprint)}" data-prospect-key="${esc(d.prospectKey)}" data-price-cents="${d.priceCents}">Create job</button>`
         : '';
-    return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · $${(d.priceCents/100).toLocaleString()} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'draft' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:approved">Approve</button>` : ''}${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Mark sent</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
+    return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status === 'changes-requested' ? 'Changes requested' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · $${(d.priceCents/100).toLocaleString()} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Log as sent (doesn't send)</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${d.status === 'draft' || d.status === 'changes-requested' ? approvalFooter(`data-proposal-status="${d.id}:approved"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`) : ''}${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
   }).join('');
   return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet. Generate one above.</p>'}</section>`;
 }
@@ -276,8 +321,9 @@ document.addEventListener('click', async (e) => {
     const [id, status] = stBtn.dataset.proposalStatus!.split(':');
     const r = await fetch(`/api/dashboard/proposal/${id}/status`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
     if (r.status === 401) { reauth(r); return; }
-    if (r.ok) { await load(); if (openKey) void openItem(openKey); showToast(status === 'approved' ? 'Proposal approved. Create the job from the prospect drawer.' : 'Proposal marked sent.'); announce(status === 'approved' ? 'Proposal approved.' : 'Proposal marked sent.'); }
-    else showToast('Not saved. Try again.');
+    const j = await r.json().catch(() => ({})) as { error?: string };
+    if (r.ok) { await load(); if (openKey) void openItem(openKey); const msg = status === 'approved' ? 'Proposal approved. Create the job from the prospect drawer.' : status === 'changes-requested' ? 'Changes requested. The draft stays here for a rewrite.' : 'Proposal logged as sent.'; showToast(msg); announce(msg); }
+    else showToast(j.error ?? 'Not saved. Try again.');
     return;
   }
   if (delBtn) {
@@ -399,7 +445,7 @@ document.addEventListener('click', async (e) => {
       const r = await postJson('/api/dashboard/agreement', { proposalId: Number(create.dataset.agreementCreate) });
       if (!r) return;
       if (!r.ok) { showToast(failText(r, 'Agreement not created')); return; }
-      await agreementDone('Agreement draft created. Send it to the client, then mark it sent.');
+      await agreementDone('Agreement draft created. Send it to the client, then log it as sent.');
     } finally { if (create.isConnected) create.disabled = false; }
     return;
   }
@@ -412,7 +458,7 @@ document.addEventListener('click', async (e) => {
       const r = await postJson(`/api/dashboard/agreement/${id}/status`, { status });
       if (!r) return;
       if (!r.ok) { showToast(failText(r, 'Not saved')); return; }
-      await agreementDone(status === 'sent' ? 'Agreement marked sent. Record the acceptance when the client agrees.' : 'Agreement voided.');
+      await agreementDone(status === 'sent' ? 'Agreement logged as sent. Record the acceptance when the client agrees.' : 'Agreement voided.');
     } finally { if (statusBtn.isConnected) statusBtn.disabled = false; }
   }
 });
@@ -547,6 +593,8 @@ document.addEventListener('click', async (e) => {
   const open = t.closest<HTMLElement>('[data-job-open]');
   if (open) { openJob(Number(open.dataset.jobOpen), open.dataset.jobFocus === 'handoff'); return; }
   if (t.closest('[data-job-new]')) { openNewJob(); return; }
+  const fromClosed = t.closest<HTMLElement>('[data-job-from]');
+  if (fromClosed) { openNewJob({ client: fromClosed.dataset.client, prospectKey: fromClosed.dataset.jobFrom }); return; }
   const fromProposal = t.closest<HTMLElement>('[data-proposal-job]');
   if (fromProposal) {
     if (fromProposal.getAttribute('aria-disabled') === 'true') return;
@@ -587,7 +635,7 @@ document.addEventListener('click', async (e) => {
   if (handoff) {
     const status = handoff.dataset.handoffAct!;
     await jobMutate(`/api/dashboard/handoff/${handoff.dataset.handoffId}/status`, { status },
-      status === 'Approved' ? 'Handoff approved.' : 'Handoff marked sent.');
+      status === 'Approved' ? 'Handoff approved.' : 'Handoff logged as sent.');
     return;
   }
   const changes = t.closest<HTMLElement>('[data-request-changes]');
@@ -608,7 +656,7 @@ document.addEventListener('click', async (e) => {
     const [kind, a, b] = approve.dataset.approve!.split(':');
     if (kind === 'proposal') await jobMutate(`/api/dashboard/proposal/${a}/status`, { status: 'approved' }, 'Proposal approved. Create the job from the prospect drawer.');
     else if (kind === 'deliverable') await jobMutate(`/api/dashboard/job/${a}/deliverable/${b}/status`, { status: 'Approved' }, 'Deliverable approved.');
-    else if (kind === 'invoice') await jobMutate(`/api/invoicing/${a}/status`, { status: 'sent' }, 'Invoice marked sent.');
+    else if (kind === 'invoice') await jobMutate(`/api/invoicing/${a}/status`, { status: 'sent' }, 'Invoice logged as sent.');
     else if (kind === 'handoff') await jobMutate(`/api/dashboard/handoff/${a}/status`, { status: 'Approved' }, 'Handoff approved.');
   }
 });
@@ -738,9 +786,12 @@ function jobNewPrice() {
     : `Total $${(cents / 100).toLocaleString()}, 50% upfront and 50% on delivery via Stripe Invoicing.`;
   return cents;
 }
-function openNewJob() {
+let newJobProspectKey: string | null = null;
+function openNewJob(prefill?: { client?: string; prospectKey?: string }) {
   const form = $<HTMLFormElement>('job-new-form');
   form.reset();
+  newJobProspectKey = prefill?.prospectKey ?? null;
+  if (prefill?.client) (form.elements.namedItem('client') as HTMLInputElement).value = prefill.client;
   (form.elements.namedItem('startDate') as HTMLInputElement).value = etToday(Date.now());
   $('job-new-err').textContent = '';
   jobNewPrice();
@@ -768,7 +819,7 @@ $('job-new-form').addEventListener('submit', async (e) => {
   const go = $<HTMLButtonElement>('job-new-go');
   go.disabled = true;
   try {
-    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate') }, err);
+    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate'), ...(newJobProspectKey ? { prospectKey: newJobProspectKey } : {}) }, err);
   } finally { go.disabled = false; }
 });
 
@@ -803,28 +854,65 @@ $('note-del').addEventListener('click', () => void saveNote(null));
 const pal = $<HTMLDialogElement>('palette');
 const palQ = $<HTMLInputElement>('palette-q');
 const palList = $<HTMLUListElement>('palette-list');
-interface Cmd { id: string; label: string; hint: string; hay: string; run: () => void }
+interface Cmd { id: string; label: string; hint: string; hay: string; live: number; run: () => void }
 let palItems: Cmd[] = [];
 let palIdx = 0;
 let palOpener: HTMLElement | null = null;
 function commands(): Cmd[] {
   const out: Cmd[] = [];
   const s = eff();
-  if (!s) return out;
   const vis = <T extends { test: boolean }>(xs: T[]) => (st.showTest ? xs : xs.filter((x) => !x.test));
-  const item = (key: string, label: string, hint: string, extra: string) => ({ id: key, label, hint, hay: `${label} ${hint} ${extra}`, run: () => { location.hash = key; } });
-  for (const p of vis(s.prospects)) out.push(item(`prospect:${p.id}`, p.name, `Prospect · ${p.status}`, `${p.area ?? ''} ${p.note ?? ''}`));
-  for (const c of vis(s.communications)) out.push(item(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`, `Message · ${statusText(c.status)}`, c.channel ?? ''));
-  for (const p of vis(s.projects)) out.push(item(`project:${p.id}`, p.title, `Project · ${p.stage}`, p.client ?? ''));
-  for (const c of s.scorecards) out.push(item(`scorecard:${c.week}`, `Scorecard, week of ${fmtDay(c.week)}`, 'Scorecard', c.week));
-  for (const f of vis(s.shelf ?? [])) out.push(item(`file:${f.id}`, f.title, `File · ${f.group}`, f.source ?? ''));
+  const item = (key: string, label: string, hint: string, extra: string, live = 0) =>
+    ({ id: key, label, hint, hay: `${label} ${hint} ${extra}`, live, run: () => { location.hash = key; } });
+  if (s) {
+    for (const c of vis(s.communications)) out.push(item(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`, `Message · ${statusText(c.status)}`, c.channel ?? '', c.status === "Awaiting Marco's approval" ? 3 : c.status === 'Follow-up required' ? 2 : 0));
+    for (const p of vis(s.prospects)) out.push(item(`prospect:${p.id}`, p.name, `Prospect · ${p.status}`, `${p.area ?? ''} ${p.note ?? ''} ${p.contact ?? ''}`, p.status === 'Recommended' ? 1 : 0));
+    for (const p of vis(s.projects)) out.push(item(`project:${p.id}`, p.title, `Project · ${p.stage}`, p.client ?? '', p.stage === 'Active' ? 1 : 0));
+    for (const c of s.scorecards) out.push(item(`scorecard:${c.week}`, `Scorecard, week of ${fmtDay(c.week)}`, 'Scorecard', c.week));
+    for (const f of vis(s.shelf ?? [])) out.push(item(`file:${f.id}`, f.title, `File · ${f.group}`, f.source ?? ''));
+  }
+  for (const full of jobsOf(data)) {
+    const blocked = full.tasks.some((t) => t.status === 'blocked') || full.job.status === 'Blocked';
+    out.push({ id: `job:${full.job.id}`, label: `${full.job.client} job`, hint: `Job · ${full.job.status} · ${nextLine(full)}`,
+      hay: `${full.job.client} job ${full.job.sprint} ${full.job.status}`, live: blocked ? 3 : full.job.status !== 'Closed' ? 1 : 0,
+      run: () => openJob(full.job.id) });
+  }
+  for (const inv of data?.invoices ?? []) {
+    const overdue = inv.status === 'sent' && inv.dueDate < etToday(Date.now());
+    out.push({ id: `invoice:${inv.id}`, label: `${inv.number} · ${inv.client}`, hint: `Invoice · ${inv.status} · $${(inv.amountCents / 100).toLocaleString()} · due ${fmtDay(inv.dueDate)}`,
+      hay: `${inv.number} ${inv.client} invoice ${inv.status}`, live: overdue ? 3 : inv.status === 'draft' ? 2 : 0,
+      run: () => { location.href = `/invoicing#inv-${inv.id}`; } });
+  }
+  for (const b of data?.bots ?? []) {
+    out.push({ id: `bot:${b.key}`, label: b.name, hint: `Bot · ${b.title} · ${b.status}`,
+      hay: `${b.name} ${b.title} bot ${b.status}`, live: b.status === 'waiting' || b.status === 'error' || b.status === 'blocked' ? 2 : b.status === 'working' ? 1 : 0,
+      run: () => { location.href = '/'; } });
+  }
+  const cmd = (id: string, label: string, hint: string, run: () => void) =>
+    out.push({ id: `cmd:${id}`, label, hint: `Command · ${hint}`, hay: `${label} ${hint} command`, live: 0, run });
+  cmd('today', 'Go to Today', 'approval inbox', () => { location.hash = 'today'; });
+  cmd('work', 'Go to Work', 'prospects, projects, jobs', () => { location.hash = 'work'; });
+  cmd('messages', 'Go to Messages', 'client messages', () => { location.hash = 'messages'; });
+  cmd('scorecards', 'Go to Scorecards', 'revenue and weeks', () => { location.hash = 'scorecards'; });
+  cmd('add-prospect', 'Add prospect…', 'new prospect', () => { location.hash = 'work'; document.querySelector<HTMLElement>('[data-add-prospect]')?.click(); });
+  cmd('new-job', 'New job…', 'start a job', () => openNewJob());
+  cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
+  cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
+  cmd('sync', 'Sync now', 'ask the agent box for fresh numbers', () => { location.hash = 'today'; setTimeout(() => document.querySelector<HTMLElement>('[data-sync-now]')?.click(), 50); });
+  cmd('files', 'Reference files', 'shelf', () => openFiles());
+  cmd('goal', 'Edit revenue goal…', 'stretch target', () => openGoal());
   return out;
 }
 function palRender() {
   const q = palQ.value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const all = commands();
-  palItems = all.filter((c) => words.every((w) => c.hay.toLowerCase().includes(w))).slice(0, 40);
+  const score = (c: Cmd) => {
+    const label = c.label.toLowerCase();
+    return (words.length && label.startsWith(words[0]) ? 4 : 0) + c.live;
+  };
+  palItems = all.filter((c) => words.every((w) => c.hay.toLowerCase().includes(w)))
+    .sort((a, b) => score(b) - score(a) || a.label.localeCompare(b.label)).slice(0, 40);
   palIdx = Math.min(palIdx, Math.max(0, palItems.length - 1));
   palList.innerHTML = palItems.length
     ? palItems.map((c, i) => `<li role="option" id="pal-${i}" aria-selected="${i === palIdx}" data-i="${i}"><span class="pal-label">${esc(c.label)}</span><span class="pal-hint">${esc(c.hint)}</span></li>`).join('')
@@ -943,12 +1031,20 @@ function fileStatus(key: string): string | null {
 }
 /** 2.2: the drawer's brief check, conflict compare and Move to / Edit / Delete. */
 function drawerCard(key: string): string {
-  // 3.0.2: a message drawer gets a visible Delete, same confirm as cards.
   if (key.startsWith('comm:')) return `<div class="card-acts"><div class="row-btns act-row drawer-primary"><button type="button" class="btn btn-sm btn-primary" data-log="${esc(key)}" aria-haspopup="dialog">Log</button></div></div>`;
   const f = eff() ? rowOf(eff()!, key) : null;
   if (!f) return '';
   const chk = f.kind === 'prospect' ? checkFact(f.row as never) : null;
-  return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}${f.kind === 'prospect' ? proposalHtml(key) : ''}`;
+  // 3.3: a closed prospect/project can start or open its job from here.
+  const row = f.row as { status?: string; stage?: string; name?: string; title?: string; client?: string | null };
+  const closed = f.kind === 'prospect' ? (row.status === 'Not a fit' || row.status === 'Dropped') : (row.stage === 'Closed' || row.stage === 'Delivered');
+  const linked = jobsOf(data).find((j) => j.job.prospectKey === key);
+  const jobHtml = linked
+    ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">${esc(nextLine(linked))}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-open="${linked.job.id}" aria-haspopup="dialog">Open job</button></div></section>`
+    : closed
+      ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">This ${f.kind} is closed. If it turned into paid work, start the job here so the checklist, invoices and handoff live together.</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-from="${esc(key)}" data-client="${esc(row.name ?? row.client ?? row.title ?? '')}" aria-haspopup="dialog">Create job…</button></div></section>`
+      : '';
+  return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}${jobHtml}${f.kind === 'prospect' ? proposalHtml(key) : ''}`;
 }
 function drawerLogHtml(key: string, name: string): string {
   const onBoard = key.startsWith('prospect:') || key.startsWith('project:');
@@ -959,6 +1055,7 @@ function refreshOpenViews() {
   if (openKey && drawer.open) {
     const info = itemInfo(eff(), openKey);
     $('drawer-info').innerHTML = (info ? infoHtml(info) + drawerCard(openKey) : '') + (info ? drawerLogHtml(openKey, info.title) : '');
+    renderDrawerFoot(openKey);
   }
   if (logKey && logDlg.open) { const l = logDlg.querySelector<HTMLElement>('[data-log-list]'); if (l) l.innerHTML = tapList(data?.taps ?? [], logKey); }
 }
@@ -1223,7 +1320,7 @@ panel.addEventListener('change', (e) => {
   if (t.id === 'week-select') { st.week = t.value; render(); $<HTMLSelectElement>('week-select').focus(); }
 });
 function setShowTest(v: boolean) { st.showTest = v; render(); }
-for (const id of ['show-test', 'show-test-phone']) $<HTMLInputElement>(id).addEventListener('change', (e) => setShowTest((e.target as HTMLInputElement).checked));
+$<HTMLInputElement>('show-test').addEventListener('change', (e) => setShowTest((e.target as HTMLInputElement).checked));
 const menu = $<HTMLDetailsElement>('menu');
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open && !document.querySelector('dialog[open]')) { menu.open = false; menu.querySelector('summary')?.focus(); } });
 document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target as Node)) menu.open = false; });
@@ -1234,6 +1331,96 @@ function openFiles() {
   if (!dlg.open) { dlg.showModal(); $('files-title').focus(); }
 }
 $('open-files').addEventListener('click', () => { menu.open = false; openFiles(); });
+
+// ---------- 3.3: approval footer actions, copy draft, sync now, compose ----------
+async function draftText(spec: string): Promise<string> {
+  const [kind, a, b] = spec.split(':');
+  if (kind === 'message') {
+    const key = `${a}:${b}`;
+    const cached = bodyCache.get(key);
+    if (cached && cached !== 'none') return cached.text;
+    const r = await fetch(`/api/dashboard/item/${encodeURIComponent(key)}`, { credentials: 'same-origin', cache: 'no-store' });
+    if (r.ok) { const item = await r.json() as ItemResponse; bodyCache.set(key, item); return item.text; }
+    const c = eff()?.communications.find((x) => `comm:${x.id}` === key);
+    return c ? `${c.who ?? ''}: ${c.title}` : '';
+  }
+  if (kind === 'proposal') {
+    const d = (data?.proposals ?? []).find((x) => x.id === Number(a));
+    return d ? [d.projectName, `Client: ${d.clientName}${d.company ? ` (${d.company})` : ''}`, `Problem: ${d.coreProblem}`, d.problemDetail, `Success: ${d.successOutcome}`, `Primary: ${d.primaryOutcome}`, `Operational: ${d.operationalOutcome}`, `Measurement: ${d.measurementOutcome}`, `Price: $${(d.priceCents / 100).toLocaleString()} · valid to ${d.validUntil}`].join('\n') : '';
+  }
+  if (kind === 'deliverable') {
+    const d = jobsOf(data).find((j) => j.job.id === Number(a))?.deliverables.find((x) => x.id === Number(b));
+    return d ? [d.title, d.content ?? '', d.url ?? ''].filter(Boolean).join('\n') : '';
+  }
+  if (kind === 'handoff') {
+    for (const j of jobsOf(data)) { const h = j.handoffs.find((x) => x.id === Number(a)); if (h) return [h.summary, h.nextSteps ? `Next steps: ${h.nextSteps}` : ''].filter(Boolean).join('\n'); }
+    return '';
+  }
+  if (kind === 'invoice') {
+    const inv = (data?.approvalInvoices ?? []).find((x) => x.id === Number(a)) ?? (data?.invoices ?? []).find((x) => x.id === Number(a));
+    return inv ? `${inv.number} · ${inv.client} · $${(inv.amountCents / 100).toLocaleString()} · due ${inv.dueDate}` : '';
+  }
+  return '';
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target as HTMLElement;
+  const copy = t.closest<HTMLElement>('[data-copy-draft]');
+  if (copy) {
+    const text = await draftText(copy.dataset.copyDraft!);
+    if (!text) { showToast('No draft text loaded yet. Open it first, then copy.'); return; }
+    try { await navigator.clipboard.writeText(text); showToast('Draft copied.'); announce('Draft copied.'); }
+    catch { showToast('Copy was blocked by the browser. Open the draft and copy it manually.'); }
+    return;
+  }
+  const approve = t.closest<HTMLElement>('[data-msg-approve]');
+  if (approve) {
+    const key = approve.dataset.msgApprove!;
+    const text = await draftText(`message:${key}`);
+    const block = placeholderBlock(text, 'This draft');
+    if (block) { showToast(block); announce(block); if (openKey === key) renderDrawerFoot(key); return; }
+    await postTap(key, 'approved');
+    return;
+  }
+  const changes = t.closest<HTMLElement>('[data-msg-changes]');
+  if (changes) { await postTap(changes.dataset.msgChanges!, 'changes'); return; }
+  const handoffChanges = t.closest<HTMLElement>('[data-request-handoff]');
+  if (handoffChanges) {
+    const [jobId, handoffId] = handoffChanges.dataset.requestHandoff!.split(':');
+    await jobMutate(`/api/dashboard/job/${jobId}/task`,
+      { title: 'Revise handoff draft', owner: 'Agent', note: `Marco requested changes on handoff #${handoffId}. Add a new handoff draft; the current one stays unapproved.` },
+      'Changes requested. A revision task is on the checklist for the agent.', 'Request not saved');
+    return;
+  }
+  const propStatus = t.closest<HTMLElement>('[data-proposal-status]');
+  if (propStatus && propStatus.closest('.inbox-item')) {
+    const [id, status] = propStatus.dataset.proposalStatus!.split(':');
+    const d = (data?.proposals ?? []).find((x) => x.id === Number(id));
+    if (status === 'approved' && d) {
+      const block = placeholderBlockFields([d.clientName, d.company, d.projectName, d.coreProblem, d.problemDetail, d.successOutcome], 'This proposal');
+      if (block) { showToast(block); announce(block); return; }
+    }
+    await jobMutate(`/api/dashboard/proposal/${id}/status`, { status },
+      status === 'approved' ? 'Proposal approved. Create the job from the prospect drawer.' : 'Changes requested. The draft stays in the prospect drawer for a rewrite.');
+    return;
+  }
+  if (t.closest('[data-sync-now]')) {
+    const btn = t.closest<HTMLButtonElement>('[data-sync-now]')!;
+    btn.disabled = true;
+    const r = await postJson('/api/dashboard/ops', { action: 'sync-request' });
+    if (r?.ok && data) data.ops = (r.body as { ops: typeof data.ops }).ops;
+    await load();
+    const msg = r?.ok
+      ? 'Sync requested and page refreshed. Source files live on the agent box: if nothing there picks it up, numbers stay as of the last sync.'
+      : 'Sync request did not save. Page refreshed with the last synced numbers.';
+    showToast(msg); announce(msg);
+    document.querySelector<HTMLElement>('[data-sync-now]')?.focus();
+    return;
+  }
+  if (t.closest('[data-compose-open]')) {
+    const dlg = document.getElementById('compose') as HTMLDialogElement | null;
+    if (dlg && !dlg.open) { dlg.showModal(); document.getElementById('compose-to')?.focus(); }
+  }
+});
 
 // ---------- 3.2: ops (snooze, reviewed, notifications, message sends) ----------
 async function opsPost(body: unknown, msg: string) {
@@ -1289,13 +1476,17 @@ function renderNotifs() {
   const s = eff();
   const list = s ? notifications(s, st) : [];
   $('notif-body').innerHTML = list.length
-    ? `<ul class="list notif-list">${list.map((n) => `<li class="item notif-item${n.read ? ' is-read' : ''}"><p class="item-title">${esc(n.title)} ${n.read ? '<span class="badge">Read</span>' : '<span class="badge tone-warn"><span class="dot" aria-hidden="true"></span>Unread</span>'}</p><p class="item-sub">${esc(n.kind)} · ${esc(n.sub)} · ${esc(fmtTime(n.at))}</p>${n.read ? '' : `<div class="item-meta"><button type="button" class="btn btn-sm" data-notif-read="${esc(n.key)}">Mark read</button></div>`}</li>`).join('')}</ul>`
+    ? `<ul class="list notif-list">${list.map((n) => `<li class="item notif-item${n.read ? ' is-read' : ''}"><p class="item-title">${esc(n.title)} ${n.read ? '<span class="badge">Read</span>' : '<span class="badge tone-warn"><span class="dot" aria-hidden="true"></span>Unread</span>'}</p><p class="item-sub">${esc(n.kind)} · ${esc(n.sub)} · ${esc(fmtTime(n.at))}</p><div class="item-meta">${n.jobId ? `<button type="button" class="btn btn-sm btn-primary" data-notif-job="${n.jobId}">Open</button>` : n.href ? `<a class="btn btn-sm btn-primary" href="${esc(n.href)}" data-notif-open>Open</a>` : ''}${n.read ? '' : `<button type="button" class="btn btn-sm" data-notif-read="${esc(n.key)}">Mark read</button>`}</div></li>`).join('')}</ul>`
     : '<div class="empty"><p class="empty-title">All clear</p><p>No approvals, blocked work, follow-ups or overdue invoices right now.</p></div>';
   return list;
 }
 $('open-notifs').addEventListener('click', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
 notifDlg.addEventListener('click', async (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-notif-read]');
+  const t = e.target as HTMLElement;
+  const job = t.closest<HTMLElement>('[data-notif-job]');
+  if (job) { notifDlg.close(); openJob(Number(job.dataset.notifJob)); return; }
+  if (t.closest('[data-notif-open]')) { notifDlg.close(); return; }
+  const b = t.closest<HTMLElement>('[data-notif-read]');
   if (!b) return;
   if (await opsPost({ action: 'notif-read', key: b.dataset.notifRead }, 'Marked read.')) renderNotifs();
 });
@@ -1313,7 +1504,7 @@ $('notif-digest').addEventListener('click', async () => {
   announce('Digest ready.');
 });
 
-// compose: template insert, copy, mark sent (records channel/date, reply due +3 business days)
+// compose: template insert, copy, log as sent (records channel/date, reply due +3 business days)
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
   if (t.id === 'compose-template' || t.id === 'compose-to') {
@@ -1329,7 +1520,7 @@ document.addEventListener('click', async (e) => {
   if ((e.target as HTMLElement).id !== 'compose-copy') return;
   const body = document.getElementById('compose-body') as HTMLTextAreaElement | null;
   if (!body) return;
-  try { await navigator.clipboard.writeText(body.value); showToast('Message copied. Send it your way, then mark it sent.'); }
+  try { await navigator.clipboard.writeText(body.value); showToast('Message copied. Send it your way, then log it as sent here.'); }
   catch { body.select(); showToast('Copy was blocked. The message is selected, copy it manually.'); }
 });
 document.addEventListener('submit', async (e) => {
@@ -1348,8 +1539,9 @@ document.addEventListener('submit', async (e) => {
   if (!r.ok) { err.textContent = failText(r, 'Not recorded'); return; }
   const send = (r.body as { send: { channel: string; sentDate: string; replyDue: string } }).send;
   err.textContent = '';
+  (document.getElementById('compose') as HTMLDialogElement | null)?.close();
   await load();
-  const msg = `Marked sent via ${send.channel} on ${fmtDay(send.sentDate)}. Reply due ${fmtDay(send.replyDue)} (+3 business days).`;
+  const msg = `Logged as sent via ${send.channel} on ${fmtDay(send.sentDate)}. Reply due ${fmtDay(send.replyDue)} (+3 business days).`;
   showToast(msg);
   announce(msg);
 });

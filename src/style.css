@@ -393,7 +393,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 
 /* profile card (preview): --fs and --sp scale only */
 .card {
-  position: absolute; right: 22px; bottom: 82px; width: 700px; max-width: calc(100vw - 44px); max-height: calc(100vh - 170px); z-index: 10;
+  position: absolute; right: 22px; bottom: 82px; width: 700px; max-width: calc(100vw - 44px); max-height: calc(100vh - 170px); z-index: 40;
   display: flex; flex-direction: column;
   background: var(--paper-2); color: var(--ink); border-radius: 18px; box-shadow: var(--shadow);
   padding: var(--s-5) var(--s-5) var(--s-3); animation: rise 180ms ease-out;

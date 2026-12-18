@@ -239,7 +239,7 @@ t('agreement section: only approved/sent proposals, one primary per state, terms
   assert.match(agreementSectionHtml(prop('approved'), null), /data-agreement-create="3"[^>]*>Create agreement</);
   const draft = agreementSectionHtml(prop('sent'), agr('draft'));
   assert.match(draft, /Agreement draft/);
-  assert.match(draft, /btn-primary" data-agreement-status="7:sent">Mark sent</);
+  assert.match(draft, /btn-primary" data-agreement-status="7:sent">Log as sent \(doesn't send\)</);
   assert.match(draft, /data-agreement-status="7:void">Void agreement</, 'void lives in the 3-dot menu');
   assert.match(draft, /<details class="agreement-terms"><summary>Terms summary<\/summary>/);
   assert.match(draft, /Scope text/);
@@ -256,7 +256,7 @@ t('approval inbox: agreements in the one money+age queue with state primary and 
   const html = approvalInboxHtml(exs, res, false);
   assert.match(html, /Approval inbox/);
   assert.match(html, /Sorted by money and age/);
-  assert.match(html, /data-agreement-status="7:sent">Mark sent</);
+  assert.match(html, /data-agreement-status="7:sent">Log as sent \(doesn't send\)</);
   assert.match(html, /data-agreement-accept="8" aria-haspopup="dialog">Record accepted</);
   assert.match(html, /href="#prospect:acme" data-item="prospect:acme">Open prospect</);
   assert.doesNotMatch(html, /Gamma/, 'an accepted agreement is not pending');

@@ -66,7 +66,7 @@ export function agreementTermsHtml(a: Agreement): string {
 
 function agreementNote(a: Agreement): string {
   switch (a.status) {
-    case 'draft': return 'Draft agreement. Nothing is sent until you mark it sent.';
+    case 'draft': return 'Draft agreement. Nothing is sent until you log it as sent.';
     case 'sent': return `Sent${a.sentAt ? ` ${fmtTime(a.sentAt)}` : ''}. Waiting on the client to accept outside the app.`;
     case 'accepted': return `Accepted${a.acceptedDate ? ` ${fmtDay(a.acceptedDate)}` : ''}${a.acceptedMethod ? ` via ${a.acceptedMethod}` : ''}, recorded by Marco. The client accepted outside the app.`;
     case 'void': return 'This agreement is void. Create a new one if the work is still going ahead.';
@@ -76,7 +76,7 @@ function agreementNote(a: Agreement): string {
 /** Primary action for a pending agreement, plus the 3-dot menu for the rest. */
 function agreementActs(a: Agreement): string {
   const primary = a.status === 'draft'
-    ? `<button type="button" class="btn btn-sm btn-primary" data-agreement-status="${a.id}:sent">Mark sent</button>`
+    ? `<button type="button" class="btn btn-sm btn-primary" data-agreement-status="${a.id}:sent">Log as sent (doesn't send)</button>`
     : a.status === 'sent'
       ? `<button type="button" class="btn btn-sm btn-primary" data-agreement-accept="${a.id}" aria-haspopup="dialog">Record accepted</button>`
       : a.status === 'void'
