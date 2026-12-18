@@ -12,11 +12,11 @@ Domain Expansion is your private ops console for Serrano Signal. It has two part
 - Lets you log Sent, Replied, Follow-up, Hours and Paid with one tap, and undo a tap.
 - Never sends a message to anyone. You always send things yourself.
 
-**Live:** 3.2.0, master `0149c94`, deployed Dec 17, 2026. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
+**Live:** 3.3.0, master `ffaebc8` (PR #28 merge), deployed Dec 18, 2026, GitHub Actions run 50237081186 success. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
 
 Everything runs behind one password, except `/demo`, which is public and uses sample data.
 
-**Candidate (not live):** 3.3.0. Approval footers with placeholder lint, same Alerts/Search/Menu header slots on Office, Dashboard and Invoicing, solid drawer with skeleton loading and return-to-origin tab, one counts source, Log as sent (doesn't send) wording everywhere, Messages list-first with compose dialog, Sync now that honestly asks the agent box, jobs from closed prospects and from invoices with next action plus due everywhere, Today overdue, invoicing client picker, line items, live letter preview and collected total tied to Scorecards, alert deep links, global search over invoices, bots and commands, Add Prospect website/contact/next-step fields with board-exact stage groups, plain Virtual Office sign in with show/hide password. Screenshots: `~/workspace/your_files/virtual-office-preview-3-3/`.
+**3.3.0 live:** Approval footers with placeholder lint, same Alerts/Search/Menu header slots on Office, Dashboard and Invoicing, solid drawer with skeleton loading and return-to-origin tab, one counts source, Log as sent (doesn't send) wording everywhere, Messages list-first with compose dialog, Sync now that honestly asks the agent box, jobs from closed prospects and from invoices with next action plus due everywhere, Today overdue, invoicing client picker, line items, live letter preview and collected total tied to Scorecards, alert deep links, global search over invoices, bots and commands, Add Prospect website/contact/next-step fields with board-exact stage groups, plain Virtual Office sign in with show/hide password. Screenshots: `~/workspace/your_files/virtual-office-preview-3-3/`.
 
 ## Quick start
 

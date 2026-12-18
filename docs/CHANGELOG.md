@@ -2,9 +2,9 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.3.0, Dec 17, 2026 (candidate, not live)
+## 3.3.0, Dec 18, 2026 (live)
 
-Built on live 3.2.0 (master `0149c94`). Not merged, not deployed. Fixture screenshots (fictional data) in `~/workspace/your_files/virtual-office-preview-3-3/`.
+Built on live 3.2.0 (master `0149c94`). Merged Dec 18, 2026 in PR #28 (`ffaebc8`), deployed same day via GitHub Actions run 50237081186 success. Live checks: login shows Virtual Office sign in, `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Fixture screenshots (fictional data) in `~/workspace/your_files/virtual-office-preview-3-3/`.
 
 - Approvals: Approve / Request changes / Copy draft footer in the message drawer and on approval inbox rows (proposal, message, deliverable, handoff; invoice rows get Copy draft). Placeholder lint for bracket leftovers, TBD/TODO/lorem blocks approve with a message, in the UI and again on the server for messages, proposals, deliverables, handoffs and logging an invoice as sent. Proposal drafts gain a real changes-requested status.
 - Header: same Alerts, Search and Menu slots on Office, Dashboard and Invoicing. Office and Invoicing alerts/search link to the dashboard alerts dialog and command palette (`#alerts`, `#search`); no dead buttons. Nav geometry pinned by the shared grid; phones use a two-row header (brand plus actions, nav centered below) so three slots plus the full nav never clip at 320px and the nav sits in the same place on every page.
