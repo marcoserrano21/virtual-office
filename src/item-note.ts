@@ -8,9 +8,11 @@ import type { Result } from './dashboard-model.ts';
 
 /** Items that can carry a note. Scorecards and shelf files cannot. */
 export const NOTE_KEY = /^(prospect|project|comm):[a-z0-9][a-z0-9-]{0,79}$/;
-export const NOTE_TEXT_MAX = 4000;
-/** Raw input cap before sanitizing; anything longer is refused, never silently cut. */
-export const NOTE_RAW_MAX = 16_000;
+export const NOTE_TEXT_MAX = 16_000;
+/** Raw input cap before sanitizing; kept above NOTE_TEXT_MAX so sanitizer expansion is refused, never silently cut. */
+export const NOTE_RAW_MAX = 32_000;
+/** JSON body byte limit for /api/dashboard/note so any valid NOTE_TEXT_MAX note fits with multibyte UTF-8 and JSON escaping. */
+export const NOTE_BODY_MAX_BYTES = 128 * 1024;
 
 export interface ItemNote {
   key: string;

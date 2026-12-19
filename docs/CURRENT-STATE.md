@@ -4,6 +4,14 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 19, 2026. **3.4.3 is live** (master `8b7da5f`, PR #32 merge, deployed Dec 19, 2026, GitHub Actions run 50491213422 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+## Candidate: 3.4.4 (preview, not deployed)
+
+Branch `preview/note-limit-3-4-4` from `bcd0844` (live 3.4.3). No merge, deploy or production data touched.
+
+- **Note-save size fix:** Raises shared `NOTE_TEXT_MAX` from 4,000 to 16,000 characters in `src/item-note.ts` (the UI counter and error already read it) and raises `NOTE_RAW_MAX` to 32,000 so notes over 16,000 characters after sanitizing are refused clearly instead of silently truncated.
+- **Route-only body cap:** Exports `NOTE_BODY_MAX_BYTES` (`128 * 1024`) from `src/item-note.ts` and passes it only to `pageJson` on `/api/dashboard/note` in `worker/index.ts`; global `MAX_BODY` (`2048`) and all other routes remain unchanged.
+- **Compatibility:** Existing `item_note` storage, schema, sanitizer rules, and short/legacy note formats stay unchanged with no UI or CSS changes.
+
 ## Live: 3.4.3
 
 Merged in PR #32 (`8b7da5f`) and deployed Dec 19, 2026, Actions run 50491213422 success.

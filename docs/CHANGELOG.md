@@ -3,6 +3,15 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.4, Dec 19, 2026 (preview candidate, not deployed)
+
+Branch `preview/note-limit-3-4-4` from `bcd0844` (live 3.4.3). Not merged or deployed.
+
+- Raised shared `NOTE_TEXT_MAX` from 4,000 to 16,000 characters in `src/item-note.ts` and raised `NOTE_RAW_MAX` to 32,000 so over-limit notes (including after sanitizer expansion) are rejected clearly instead of silently truncated.
+- Exported `NOTE_BODY_MAX_BYTES` (`128 * 1024`) from `src/item-note.ts` and applied it only to `/api/dashboard/note` in `worker/index.ts`, leaving global `MAX_BODY` (`2048`) and every other route unchanged.
+- Updated and expanded boundary tests in `scripts/test-note-research.mjs` covering exact 16,000 acceptance, 16,001 refusal, sanitizer expansion refusal, detailed 7-section notes between 4,000 and 16,000 characters, multibyte/JSON-escaped payload byte sizing under `NOTE_BODY_MAX_BYTES`, and preservation of short/legacy notes.
+- Zero schema, sanitizer, or UI/CSS changes.
+
 ## 3.4.3, Dec 19, 2026 (live)
 
 Merged Dec 19, 2026 in PR #32 (`8b7da5f`), deployed same day via GitHub Actions run 50491213422 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200.
