@@ -23,6 +23,7 @@ import {
   agreementForProposal, agreementSectionHtml, agreementsOf, marketingDeliverables,
 } from './agreement-view';
 import { etToday } from '../proposal';
+import type { CsvEntity } from '../csv-export';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
@@ -30,7 +31,7 @@ initTheme();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
-const st: ViewState = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {} };
+const st: ViewState = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {} };
 let data: DashboardResponse | null = null;
 let loadError = '';
 /** 3.0.2: when the page last checked the office (auto-sync every 60 s, on focus, on show). */
@@ -96,6 +97,12 @@ function render(focusPanel = false) {
   $('test-toggle').hidden = !tc;
   $<HTMLInputElement>('show-test').checked = st.showTest;
   $('test-n').textContent = String(tc);
+  const expNote = document.getElementById('export-note');
+  if (expNote) {
+    expNote.textContent = st.showTest
+      ? 'Includes test/MOCK rows (Show test rows is on). Omits payment links and secrets. Invoices use dashboard summary facts.'
+      : 'Excludes test/MOCK rows. Turn on Show test rows to include them. Omits payment links and secrets. Invoices use dashboard summary facts.';
+  }
   const filesBody = document.getElementById('files-body');
   if (filesBody) filesBody.innerHTML = filesHtml(s, st.showTest);
   if (!data && !loadError) panel.innerHTML = dashboardSkeletonHtml(st.tab);
@@ -1156,6 +1163,8 @@ function commands(): Cmd[] {
   cmd('work', 'Go to Work', 'prospects, projects, jobs', () => { location.hash = 'work'; });
   cmd('messages', 'Go to Messages', 'client messages', () => { location.hash = 'messages'; });
   cmd('scorecards', 'Go to Scorecards', 'revenue and weeks', () => { location.hash = 'scorecards'; });
+  cmd('insights', 'Go to Insights & strategy', 'funnel, audits and recommendations', () => { location.hash = 'scorecards'; });
+  cmd('export-all-csv', 'Export all CSVs', 'prospects, jobs, messages, invoices, scorecards', () => { void runExport('all'); });
   cmd('new-job', 'New job…', 'start a job', () => openNewJob());
   cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
   cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
@@ -1577,6 +1586,11 @@ panel.addEventListener('input', (e) => {
 panel.addEventListener('change', (e) => {
   const t = e.target as HTMLSelectElement;
   if (t.id === 'week-select') { st.week = t.value; render(); $<HTMLSelectElement>('week-select').focus(); }
+  else if (t.id === 'insights-show-test') {
+    st.insightsIncludeTest = (t as unknown as HTMLInputElement).checked;
+    render();
+    document.getElementById('insights-show-test')?.focus();
+  }
 });
 function setShowTest(v: boolean) { st.showTest = v; render(); }
 $<HTMLInputElement>('show-test').addEventListener('change', (e) => setShowTest((e.target as HTMLInputElement).checked));
@@ -1592,6 +1606,66 @@ function openFiles() {
   if (!dlg.open) { dlg.showModal(); $('files-title').focus(); }
 }
 $('open-files').addEventListener('click', () => { menu.open = false; openFiles(); });
+
+// ---------- 3.4: Export CSV submenu in #menu (injected to keep dashboard.html under 6,500 B gzip) ----------
+async function runExport(kind: CsvEntity | 'all') {
+  const s = eff();
+  if (!s) { showToast('No data loaded yet to export.'); return; }
+  const mod = await import('../csv-export');
+  const opts = { now: Date.now(), includeTest: st.showTest };
+  const input = {
+    prospects: s.prospects,
+    jobs: data?.jobs ?? [],
+    communications: s.communications,
+    sends: data?.ops?.sends ?? [],
+    invoices: data?.invoices ?? [],
+    proposals: data?.proposals ?? [],
+    agreements: data?.agreements ?? [],
+    taps: data?.taps ?? [],
+    legacyScorecards: s.scorecards,
+  };
+  if (kind === 'all') {
+    const files = mod.buildAllCsvs(input, opts);
+    mod.downloadAllCsvs(files);
+    const total = files.reduce((n, f) => n + f.rowCount, 0);
+    const msg = `Exported ${files.length} CSV files (${total} rows).`;
+    showToast(msg); announce(msg);
+    return;
+  }
+  const file = kind === 'prospects' ? mod.buildProspectsCsv(input.prospects, opts)
+    : kind === 'jobs' ? mod.buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects })
+    : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs })
+    : kind === 'invoices' ? mod.buildInvoicesCsv(input.invoices, opts)
+    : mod.buildScorecardsCsv(input, opts);
+  mod.downloadCsv(file);
+  const msg = `Exported ${file.filename} (${file.rowCount} rows).`;
+  showToast(msg); announce(msg);
+}
+{
+  const openFilesBtn = document.getElementById('open-files');
+  if (openFilesBtn && !document.getElementById('export-menu')) {
+    const exp = document.createElement('details');
+    exp.className = 'menu-export';
+    exp.id = 'export-menu';
+    exp.innerHTML = `<summary class="menu-act">Export CSV</summary><div class="menu-export-list">
+      <button type="button" class="menu-act" data-export-csv="prospects">Prospects CSV</button>
+      <button type="button" class="menu-act" data-export-csv="jobs">Jobs CSV</button>
+      <button type="button" class="menu-act" data-export-csv="messages">Messages CSV</button>
+      <button type="button" class="menu-act" data-export-csv="invoices">Invoices CSV</button>
+      <button type="button" class="menu-act" data-export-csv="scorecards">Scorecards CSV</button>
+      <button type="button" class="menu-act" data-export-csv="all">Export all CSVs</button>
+      <p class="menu-note" id="export-note">Excludes test/MOCK rows. Turn on Show test rows to include them. Omits payment links and secrets. Invoices use dashboard summary facts.</p>
+    </div>`;
+    openFilesBtn.after(exp);
+    exp.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-export-csv]');
+      if (!btn) return;
+      menu.open = false;
+      exp.open = false;
+      void runExport(btn.dataset.exportCsv as CsvEntity | 'all');
+    });
+  }
+}
 
 // ---------- 3.3: approval footer actions, copy draft, sync now, compose ----------
 async function draftText(spec: string): Promise<string> {

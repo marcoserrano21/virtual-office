@@ -10,6 +10,8 @@ import {
   invoiceLines, lineTotalCents, parseMoneyToCents, parseStatusInput, type DisplayStatus, type Invoice,
   type InvoicingResponse, type LineItem, type ReadyProject,
 } from '../invoicing-model';
+import type { DashboardResponse } from '../dashboard-model';
+import type { CsvEntity } from '../csv-export';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme();
@@ -586,6 +588,58 @@ document.addEventListener('keydown', (e) => {
 $('print-list').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; print(); });
 $('letter-print').addEventListener('click', () => { if (letterInvoice) printInvoice(letterInvoice); });
 $('refresh').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; void load(); });
+const invExportMenu = document.getElementById('inv-export-menu') as HTMLDetailsElement | null;
+if (invExportMenu) {
+  invExportMenu.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-inv-export]');
+    if (!btn) return;
+    ($('menu') as HTMLDetailsElement).open = false;
+    invExportMenu.open = false;
+    void runInvoicingExport(btn.dataset.invExport as CsvEntity | 'all');
+  });
+}
+async function runInvoicingExport(kind: CsvEntity | 'all') {
+  const opts = { now: Date.now(), includeTest: false };
+  if (kind === 'invoices') {
+    if (!data) { toast('No invoices loaded yet to export.'); return; }
+    const mod = await import('../csv-export');
+    const file = mod.buildInvoicesCsv(data.invoices, opts);
+    mod.downloadCsv(file);
+    toast(`Exported ${file.filename} (${file.rowCount} rows).`);
+    return;
+  }
+  try {
+    const [mod, dash] = await Promise.all([import('../csv-export'), api<DashboardResponse>('/api/dashboard')]);
+    const snap = dash.snapshot;
+    if (!snap) { toast('No dashboard snapshot available yet to export.'); return; }
+    const input = {
+      prospects: snap.prospects,
+      jobs: dash.jobs ?? [],
+      communications: snap.communications,
+      sends: dash.ops?.sends ?? [],
+      invoices: data?.invoices ?? dash.invoices ?? [],
+      proposals: dash.proposals ?? [],
+      agreements: dash.agreements ?? [],
+      taps: dash.taps ?? [],
+      legacyScorecards: snap.scorecards,
+    };
+    if (kind === 'all') {
+      const files = mod.buildAllCsvs(input, opts);
+      mod.downloadAllCsvs(files);
+      const total = files.reduce((n, f) => n + f.rowCount, 0);
+      toast(`Exported ${files.length} CSV files (${total} rows).`);
+      return;
+    }
+    const file = kind === 'prospects' ? mod.buildProspectsCsv(input.prospects, opts)
+      : kind === 'jobs' ? mod.buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects })
+      : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs })
+      : mod.buildScorecardsCsv(input, opts);
+    mod.downloadCsv(file);
+    toast(`Exported ${file.filename} (${file.rowCount} rows).`);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'Could not export dashboard CSV.');
+  }
+}
 formOf('inv-form').addEventListener('submit', (e) => void submitEdit(e));
 formOf('inv-form').addEventListener('input', () => {
   readLinesFromDom();

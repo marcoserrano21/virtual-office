@@ -357,3 +357,12 @@ dialog::backdrop { background: var(--scrim); }
   .line-row .line-total { grid-column: 1; text-align: left; }
   .line-row [data-line-del] { grid-column: 2; justify-self: end; }
 }
+
+/* 3.4: safe Export CSV submenu (flat, token-only, 44px targets) */
+.menu-export { display: grid; gap: var(--s-1); }
+.menu-export > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; }
+.menu-export > summary::-webkit-details-marker { display: none; }
+.menu-export > summary::after { content: '▸'; font-size: 12px; color: var(--muted); }
+.menu-export[open] > summary::after { content: '▾'; }
+.menu-export-list { display: grid; gap: 2px; padding: var(--s-1) 0 var(--s-2) var(--s-3); border-left: 2px solid var(--line); }
+.menu-export-list .menu-act { min-height: 44px; padding: var(--s-2) var(--s-3); font-size: var(--t-sm); text-align: left; }

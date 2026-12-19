@@ -26,7 +26,19 @@
           <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
           <div class="menu-pop">
             <button id="refresh" type="button" class="menu-act">Refresh now</button>
-            <a id="export-csv" class="menu-act" href="/api/invoicing/export.csv" download>Export CSV</a>
+            <a id="export-csv" class="menu-act" href="/api/invoicing/export.csv" download>Invoices CSV (server, full)</a>
+            <details class="menu-export" id="inv-export-menu">
+              <summary class="menu-act">Export CSV (safe)</summary>
+              <div class="menu-export-list">
+                <button type="button" class="menu-act" data-inv-export="invoices">Invoices CSV (no links)</button>
+                <button type="button" class="menu-act" data-inv-export="prospects">Prospects CSV</button>
+                <button type="button" class="menu-act" data-inv-export="jobs">Jobs CSV</button>
+                <button type="button" class="menu-act" data-inv-export="messages">Messages CSV</button>
+                <button type="button" class="menu-act" data-inv-export="scorecards">Scorecards CSV</button>
+                <button type="button" class="menu-act" data-inv-export="all">Export all CSVs</button>
+                <p class="menu-note">Excludes test/MOCK rows and omits payment links and secrets.</p>
+              </div>
+            </details>
             <button type="button" class="menu-act" id="print-list">Print list</button>
             <p class="label" id="theme-l">Theme</p>
             <div class="seg" role="group" aria-labelledby="theme-l">

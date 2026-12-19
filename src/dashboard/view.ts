@@ -16,6 +16,7 @@ import { approvalInboxHtml, inboxCount, inboxItems, jobsOf, jobsSectionHtml, mon
 import { MESSAGE_TEMPLATES, SEND_CHANNELS, ageLabel, autoScorecards, outstandingCents, paidTotalCents, renderTemplate, type AutoWeek } from '../ops';
 import type { InvoiceFact } from '../ops';
 import { COPY } from './copy';
+import { insightsSectionHtml } from './insights-view';
 
 export const TABS = [
   { id: 'today', label: COPY.tabs.today },
@@ -27,7 +28,7 @@ export type TabId = (typeof TABS)[number]['id'];
 export type WorkView = 'board' | 'list';
 /** Old links keep working: each 2.x tab maps to where its content lives now. */
 export const LEGACY_TABS: Record<string, { tab: TabId; kind?: BoardKind; view?: WorkView }> = {
-  overview: { tab: 'today' }, analytics: { tab: 'scorecards' }, communications: { tab: 'messages' },
+  overview: { tab: 'today' }, analytics: { tab: 'scorecards' }, insights: { tab: 'scorecards' }, communications: { tab: 'messages' },
   pipeline: { tab: 'work', view: 'board' }, prospects: { tab: 'work', kind: 'prospect', view: 'list' }, projects: { tab: 'work', kind: 'project', view: 'list' },
 };
 
@@ -54,6 +55,8 @@ export interface ViewState {
   /** 3.0: Work shows a board or a list; each board column shows 5 cards a page (key: "<kind>:<column>"). */
   workView?: WorkView;
   colPage?: Record<string, number>;
+  /** 3.4: Insights & strategy separate test/mock toggle (default off). */
+  insightsIncludeTest?: boolean;
 }
 
 /** Marco's weekly capacity: 24 planned hours, 30 max. Shown only next to hours a scorecard recorded.
@@ -502,7 +505,7 @@ ${autoBody}</section>`;
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${goalCard}${auto}<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}${quietNote}</section>${legacy}</div>`;
+  return `<div class="stack">${insightsSectionHtml(s, st)}${goalCard}${auto}<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}${quietNote}</section>${legacy}</div>`;
 }
 
 // ---------- prospects ----------
