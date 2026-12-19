@@ -29,7 +29,8 @@
           <div class="menu-pop">
             <button id="refresh" type="button" class="menu-act">Refresh now</button>
             <button id="open-files" type="button" class="menu-act">Reference files</button>
-            <label id="test-toggle" class="switch menu-switch" hidden><input id="show-test" type="checkbox" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
+            <label id="test-toggle" class="switch menu-switch" hidden><input id="show-test" type="checkbox" aria-describedby="test-note" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
+            <p id="test-note" class="menu-note" hidden></p>
             <p class="label" id="theme-l">Theme</p>
             <div class="seg" role="group" aria-labelledby="theme-l">
               <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>

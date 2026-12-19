@@ -6,14 +6,14 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { ageLabel, autoScorecards, inboxScore, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
 import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, jobsSectionHtml, nextAction } from '../src/dashboard/jobs-view.ts';
-import { dashboardCounts, digestText, notifications, tabCounts, today, work, scorecards, scorecardVerdict, startGuideHtml, messages, projects, noData, composeRecipientsHtml, dashboardSkeletonHtml, rankPaletteCommands } from '../src/dashboard/view.ts';
+import { collectedRevenueDollars, dashboardCounts, digestText, kpis, notifications, runnerCard, tabCounts, testBreakdownNote, testCount, testRowBreakdown, today, work, scorecards, scorecardVerdict, startGuideHtml, messages, projects, noData, composeRecipientsHtml, dashboardSkeletonHtml, rankPaletteCommands } from '../src/dashboard/view.ts';
 import { dedupeSyncedText, infoHtml, itemInfo } from '../src/dashboard/detail.ts';
 import { followupSection } from '../src/dashboard/taps-view.ts';
-import { boardHtml } from '../src/dashboard/board-view.ts';
+import { boardHtml, staleNote } from '../src/dashboard/board-view.ts';
 import { findPlaceholders, placeholderBlock } from '../src/placeholder-lint.ts';
 import { greetingName } from '../src/ops.ts';
 import { invoiceLines, lineTotalCents, parseLineItems, summarize } from '../src/invoicing-model.ts';
-import { parseInvoiceInput, parsePaymentLink, readyFromJobs, unifyReady } from '../src/invoicing-model.ts';
+import { filterReady, parseInvoiceInput, parsePaymentLink, readyFromJobs, unifyReady, voidedReadyFromJobs } from '../src/invoicing-model.ts';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from '../worker/ops-store.ts';
 import { ensureInvoiceSchema, createInvoice, readInvoices } from '../worker/invoice-store.ts';
 
@@ -431,6 +431,121 @@ t('3.3 invoice store round-trips line items and job link', () => {
   assert.equal(readInvoices(q)[0].jobId, null);
   q('INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)', 7, made.invoice.id, `linked:${made.invoice.id}`);
   assert.equal(readInvoices(q)[0].jobId, 7);
+});
+
+t('3.4.1 testCount excludes void invoices and legacy read-only scorecards', () => {
+  const sampleProspects = Array.from({ length: 5 }, (_, i) => ({
+    id: `sample-${i + 1}`, name: `Sample ${i + 1}`, area: null, status: 'New', found: '2026-12-15',
+    by: null, note: null, confidence: null, test: true, source: null, hasBody: false,
+  }));
+  const legacyScorecard = {
+    week: '2026-12-07',
+    funnel: {
+      prospects: { week: 1, total: 1 }, qualified: { week: 0, total: 0 }, approved: { week: 0, total: 0 },
+      sent: { week: 0, total: 0 }, discovery: { week: 0, total: 0 }, proposals: { week: 0, total: 0 },
+      clients: { week: 0, total: 0 }, delivered: { week: 0, total: 0 }, revenue: { week: 1200, total: 1200 },
+    },
+    hours: { used: null, planned: null, max: null }, blocker: null, next: null, source: null, hasBody: false, test: true,
+  };
+  const s = {
+    ...snap,
+    prospects: [...snap.prospects, ...sampleProspects],
+    scorecards: [legacyScorecard],
+    invoices: [{ id: 99, number: 'INV-VOID-1', client: 'Void Co', amountCents: 75000, status: 'void' }],
+  };
+  const b = testRowBreakdown(s);
+  assert.deepEqual(b, { prospects: 5, messages: 0, projects: 0, files: 0, total: 5 });
+  assert.equal(testCount(s), 5);
+  const note5 = testBreakdownNote(s);
+  assert.match(note5, /Covers 5 sample\/test prospects\./);
+  assert.match(note5, /Void invoices stay in Invoicing/);
+  assert.match(note5, /legacy scorecards stay read-only in Scorecards/);
+
+  const mixed = {
+    ...s,
+    communications: [{ ...snap.communications[0], id: 't-msg', test: true }],
+    projects: [{ id: 't-proj', title: 'Test proj', client: 'X', stage: 'Scoping', value: null, updated: null, test: true, source: null, hasBody: false }],
+    shelf: [{ id: 't-file', title: 'Test file', group: 'Pitch and pricing', updated: null, test: true, source: null, hasBody: false }],
+  };
+  assert.deepEqual(testRowBreakdown(mixed), { prospects: 5, messages: 1, projects: 1, files: 1, total: 8 });
+  assert.equal(testCount(mixed), 8);
+  assert.match(testBreakdownNote(mixed), /5 sample\/test prospects, 1 message, 1 project, 1 reference file/);
+});
+
+t('3.4.1 Today and Scorecards revenue reads $0 when invoices exist but are only void/draft', () => {
+  const voidOnly = [
+    { id: 1, number: 'INV-2026-0001', client: 'Alpha', amountCents: 75000, status: 'void', issuedDate: '2026-12-10', dueDate: '2026-12-24', paidDate: null, createdAt: NOW - DAY },
+  ];
+  const voidAndDraft = [
+    ...voidOnly,
+    { id: 2, number: 'INV-2026-0002', client: 'Beta', amountCents: 50000, status: 'draft', issuedDate: '2026-12-11', dueDate: '2026-12-25', paidDate: null, createdAt: NOW - DAY },
+  ];
+  const legacySc = {
+    week: '2026-12-07',
+    funnel: {
+      prospects: { week: 1, total: 1 }, qualified: { week: 0, total: 0 }, approved: { week: 0, total: 0 },
+      sent: { week: 0, total: 0 }, discovery: { week: 0, total: 0 }, proposals: { week: 0, total: 0 },
+      clients: { week: 0, total: 0 }, delivered: { week: 0, total: 0 }, revenue: { week: 2500, total: 2500 },
+    },
+    hours: { used: null, planned: null, max: null }, blocker: null, next: null, source: null, hasBody: false,
+  };
+  for (const invoices of [voidOnly, voidAndDraft]) {
+    for (const scs of [[], [legacySc]]) {
+      const s = { ...snap, scorecards: scs };
+      assert.equal(collectedRevenueDollars(s, invoices), 0);
+      const r = res({ invoices, approvalInvoices: [], proposals: [] });
+      const viewSt = { ...st, res: r };
+      const kpiHtml = kpis(s, viewSt);
+      assert.match(kpiHtml, /stat-value">\$0</);
+      assert.match(kpiHtml, /paid invoices only \(void excluded\)/);
+      assert.doesNotMatch(kpiHtml, /Unknown|\$750|\$500|\$2,500/);
+      const todayHtml = today(s, viewSt);
+      assert.match(todayHtml, /paid invoices only \(void excluded\)/);
+      assert.doesNotMatch(todayHtml, /\$2,500/);
+      const scHtml = scorecards(s, viewSt);
+      assert.match(scHtml, /<p class="big">\$0 /);
+      assert.match(scHtml, /Collected total \$0\.00 from paid invoices \(void and draft excluded\)/);
+      assert.doesNotMatch(scHtml, /<p class="big">\$2,500/);
+    }
+  }
+  const auto = autoScorecards({
+    prospects: [], proposals: [], agreements: [], jobs: [],
+    invoices: voidAndDraft, taps: [], sends: [],
+  }, NOW);
+  assert.ok(auto.every((w) => w.paidCents === 0));
+});
+
+t('3.4.1 Ready to invoice stays empty for void deposit and void final job halves', () => {
+  const voidDepositJob = job({ status: 'Active' });
+  voidDepositJob.invoices = [{ kind: 'deposit', status: 'void' }];
+  assert.deepEqual(readyFromJobs([voidDepositJob]), []);
+  assert.deepEqual(unifyReady(filterReady(readyFromJobs([voidDepositJob]), [{ projectKey: 'job:1:deposit', status: 'void' }])), []);
+  assert.deepEqual(voidedReadyFromJobs([voidDepositJob]).map((r) => r.invoiceKind), ['deposit']);
+
+  const voidBothDelivered = job({ status: 'Delivered' });
+  voidBothDelivered.invoices = [{ kind: 'deposit', status: 'void' }, { kind: 'final', status: 'void' }];
+  assert.deepEqual(readyFromJobs([voidBothDelivered]), []);
+  assert.deepEqual(unifyReady(filterReady(readyFromJobs([voidBothDelivered]), [])), []);
+  assert.deepEqual(voidedReadyFromJobs([voidBothDelivered]).map((r) => r.invoiceKind), ['deposit', 'final']);
+});
+
+t('3.4.1 stale sync UI plainly states agent box source/token missing and Marco action needed', () => {
+  const staleHtml = runnerCard(st);
+  assert.match(staleHtml, /sync source\/token missing on agent box/i);
+  assert.match(staleHtml, /Marco action needed/);
+  assert.match(staleHtml, /Numbers as of last sync/);
+  assert.match(staleHtml, /Stale · numbers as of last sync/);
+
+  const staleLine = staleNote(res());
+  assert.match(staleLine, /sync source\/token missing on agent box/i);
+  assert.match(staleLine, /Marco action needed/);
+  assert.match(staleLine, /numbers as of last sync/i);
+  assert.match(staleLine, /Data is stale\. Last sync was .*Run the dashboard sync/);
+
+  const freshRes = res({ receivedAt: NOW - 3_600_000, sync: { postAt: NOW - 3_600_000, checkAt: NOW - 3_600_000, open: [] } });
+  const freshHtml = runnerCard({ ...st, res: freshRes });
+  assert.doesNotMatch(freshHtml, /stale|Marco action needed|missing on agent box/i);
+  assert.equal(staleNote(freshRes), '');
 });
 
 console.log(`\n${n - fails}/${n} passed`);

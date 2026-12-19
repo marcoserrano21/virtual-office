@@ -15,6 +15,7 @@ import { boardHtml, prospectsHtml } from './board-view';
 import { approvalInboxHtml, inboxCount, inboxItems, jobsOf, jobsSectionHtml, moneyCents, overdueCount, overdueHtml, sprintLabel } from './jobs-view';
 import { MESSAGE_TEMPLATES, SEND_CHANNELS, ageLabel, autoScorecards, outstandingCents, paidTotalCents, renderTemplate, type AutoWeek } from '../ops';
 import type { InvoiceFact } from '../ops';
+import { isStale } from '../sync-guard';
 import { COPY } from './copy';
 import { insightsSectionHtml } from './insights-view';
 
@@ -232,13 +233,17 @@ const money0 = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDig
 /** "Our target: $5,000 by Jun 30, 2027." */
 export const goalLine = (g: Goal) => COPY.goalLine(money0(g.amount), fmtDay(g.date));
 
+export function collectedRevenueDollars(s: DashboardSnapshot, invFacts: readonly InvoiceFact[] | undefined): number | null {
+  if (invFacts && invFacts.length > 0) return paidTotalCents(invFacts) / 100;
+  return summarize(s).revenue;
+}
+
 /** The KPI strip: revenue vs the stretch goal, prospects, waiting on Marco, open work, hours (only when recorded). */
 export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
-  const sum = summarize(s);
   const latest: Scorecard | null = s.scorecards[0] ?? null;
   const invFacts = st.res?.invoices ?? [];
-  const rev = invFacts.length ? paidTotalCents(invFacts) / 100 : sum.revenue;
+  const rev = collectedRevenueDollars(s, invFacts);
   const pct = rev === null ? null : Math.min(100, Math.round((rev / goal.amount) * 100));
   const counts = dashboardCounts(s, st.showTest, st);
   const drafts = counts.draftMessages;
@@ -246,6 +251,11 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const meter = rev === null ? ''
     : `<span class="meter" role="meter" aria-label="Revenue collected toward the stretch goal" aria-valuemin="0" aria-valuemax="${goal.amount}" aria-valuenow="${Math.min(rev, goal.amount)}" aria-valuetext="${esc(fmtMoney(rev))} of ${esc(money0(goal.amount))}"><span data-w="${pct}"></span></span>`;
   const revKey = latest?.hasBody ? `scorecard:${latest.week}` : undefined;
+  const revNote = rev === null
+    ? COPY.revenueUnknown(!!latest)
+    : invFacts.length
+      ? `of ${money0(goal.amount)} · paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}`
+      : `of ${money0(goal.amount)}`;
   const h = latest?.hours;
   const hours = h && h.used !== null
     ? stat(COPY.hoursWeek, `${h.used} h`, `${CAP}${latest?.hoursTapped ? ', logged by you' : ''}`, 'scorecards', '', latest?.hasBody ? `scorecard:${latest.week}` : undefined)
@@ -253,7 +263,7 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   return `<section class="section" aria-labelledby="kpi-h">
 ${sectionHead('kpi-h', COPY.thisWeek, `<span class="aside">${esc(latest ? COPY.weekOf(fmtDay(latest.week)) : COPY.noScorecard)}</span>`)}
 <ul class="stats kpis">
-${stat(COPY.revenue, rev === null ? 'Unknown' : fmtMoney(rev), rev === null ? COPY.revenueUnknown(!!latest) : invFacts.length ? `of ${money0(goal.amount)} · counted from paid invoices` : `of ${money0(goal.amount)}`, 'scorecards', meter, revKey, rev === null)}
+${stat(COPY.revenue, rev === null ? 'Unknown' : fmtMoney(rev), revNote, 'scorecards', meter, revKey, rev === null)}
 ${stat(COPY.inPlay, String(counts.prospectsInPlay), COPY.inPlayNote, 'work')}
 ${stat(COPY.openWork, String(openProjects + drafts + counts.openJobs), `${COPY.openWorkNote(openProjects, drafts)}, ${counts.openJobs} ${counts.openJobs === 1 ? 'job' : 'jobs'}`, 'work')}
 ${hours}
@@ -270,18 +280,25 @@ export function runnerCard(st: ViewState): string {
   const runner = res?.ops?.runner ?? null;
   const tok = res?.ops?.botTokens ?? null;
   const syncAt = Math.max(res?.sync?.postAt ?? 0, res?.sync?.checkAt ?? 0, res?.receivedAt ?? 0) || null;
-  const stale = syncAt !== null && now - syncAt > 48 * 3_600_000;
+  const stale = syncAt !== null && (now - syncAt > 48 * 3_600_000 || isStale(syncAt, now));
   const requested = res?.ops?.syncRequestedAt ?? null;
   const oneLiner = `Sync ${syncAt ? ageLabel(syncAt, now) : 'never'} · Runner ${runner?.lastRunAt ? `checked in ${ageLabel(runner.lastRunAt, now)}` : 'not scheduled'} · Queue ${runner ? runner.queueDepth : 'unknown'}${stale ? ' · stale, numbers may be old' : ''}`;
+  const syncNote = stale
+    ? requested
+      ? `Sync requested ${esc(ageLabel(requested, now))}, still waiting. Sync source/token missing on agent box — Marco action needed on that box. Numbers as of last sync (${esc(fmtTime(syncAt!))}).`
+      : `Sync is stale: sync source/token missing on agent box — Marco action needed on that box. Numbers as of last sync (${esc(fmtTime(syncAt!))}).`
+    : requested
+      ? `Sync requested ${esc(ageLabel(requested, now))}. The source files live on the agent box, so this page cannot pull them itself. The request waits there until the runner or a sync picks it up. Numbers stay as of the last sync until then.`
+      : 'Sync copies briefs from your agent box into this page. Runner is an optional background script that checks research and agent queues (not scheduled yet). If nothing on that box picks the request up, numbers stay as of the last sync.';
   const row = (label: string, value: string, tone: Tone = 'plain') =>
     `<li class="runner-row"><span>${esc(label)}</span>${badge(value, tone)}</li>`;
   return `<section class="card card-pad section runner" aria-labelledby="runner-h">
 <div class="section-head"><h2 id="runner-h">Sync and runner</h2><button type="button" class="btn btn-sm btn-primary" data-sync-now>Sync now</button></div>
 <p class="runner-one">${esc(oneLiner)}</p>
-<p class="note" data-sync-note>${requested ? `Sync requested ${esc(ageLabel(requested, now))}. The source files live on the agent box, so this page cannot pull them itself. The request waits there until the runner or a sync picks it up. Numbers stay as of the last sync until then.` : 'Sync copies briefs from your agent box into this page. Runner is an optional background script that checks research and agent queues (not scheduled yet). If nothing on that box picks the request up, numbers stay as of the last sync.'}</p>
+<p class="note" data-sync-note>${syncNote}</p>
 <details class="runner-check"><summary>Details and activation checklist</summary>
 <ul class="runner-list">
-${row('Dashboard sync', syncAt ? `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}` : 'Never synced', stale ? 'alert' : syncAt ? 'ok' : 'warn')}
+${row('Dashboard sync', syncAt ? (stale ? `Stale · numbers as of last sync (${fmtTime(syncAt)})` : `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}`) : 'Never synced', stale ? 'alert' : syncAt ? 'ok' : 'warn')}
 ${row('Runner last run', runner?.lastRunAt ? `${ageLabel(runner.lastRunAt, now)} · ${fmtTime(runner.lastRunAt)}` : 'Never checked in', runner?.lastRunAt ? 'ok' : 'warn')}
 ${row('Queue depth', runner ? `${runner.queueDepth} (${runner.researchPending} research, ${runner.agentTasks} agent tasks)` : 'Unknown until first heartbeat', runner && runner.queueDepth ? 'warn' : 'plain')}
 ${row('Runner schedule', 'Not scheduled yet. Needs a production token and a cron you install.', 'warn')}
@@ -441,7 +458,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
   const now = st.now ?? Date.now();
   const invFacts = st.res?.invoices ?? [];
-  const rev = invFacts.length ? paidTotalCents(invFacts) / 100 : summarize(s).revenue;
+  const rev = collectedRevenueDollars(s, invFacts);
   const weeks = autoScorecards({
     prospects: s.prospects,
     proposals: st.res?.proposals ?? [],
@@ -457,7 +474,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
 <div class="verdict-box"><div class="guide-copy"><p class="verdict-line">${esc(v.verdict)}</p><p class="note">${esc(v.detail)}</p></div>${v.actionHtml}</div>
 <p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
 <p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
-<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices. That is the same collected total Invoicing shows, so the two pages cannot disagree.</p>
+<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices (void and draft excluded). That is the same collected total Invoicing shows, so the two pages cannot disagree.</p>
 <p class="note">Counted automatically from jobs, invoices, proposals and your logs. No manual scorecard entry: if a number is wrong, fix the record it came from.</p>
 </section>`;
   const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `<span class="stat-note">${esc(note)}</span>` : ''}</div></li>`;
@@ -630,8 +647,40 @@ export function rankPaletteCommands<T extends { id: string; label: string; hint:
   return filtered.sort((a, b) => score(b) - score(a) || a.label.localeCompare(b.label)).slice(0, 40);
 }
 
+export interface TestRowBreakdown {
+  prospects: number;
+  messages: number;
+  projects: number;
+  files: number;
+  total: number;
+}
+
+/** Counts only sample/test rows across prospects, messages, projects and reference files.
+ *  Explicitly excludes void invoices and legacy read-only scorecards. */
+export function testRowBreakdown(s: DashboardSnapshot): TestRowBreakdown {
+  const isTest = (x: { test?: boolean }) => x.test === true;
+  const prospects = s.prospects.filter(isTest).length;
+  const messages = s.communications.filter(isTest).length;
+  const projects = s.projects.filter(isTest).length;
+  const files = (s.shelf ?? []).filter(isTest).length;
+  return { prospects, messages, projects, files, total: prospects + messages + projects + files };
+}
+
 export function testCount(s: DashboardSnapshot): number {
-  return [...s.prospects, ...s.communications, ...s.projects, ...(s.shelf ?? [])].filter((x) => x.test).length;
+  return testRowBreakdown(s).total;
+}
+
+export function testBreakdownNote(s: DashboardSnapshot): string {
+  const b = testRowBreakdown(s);
+  const parts: string[] = [];
+  if (b.prospects) parts.push(`${b.prospects} sample/test ${b.prospects === 1 ? 'prospect' : 'prospects'}`);
+  if (b.messages) parts.push(`${b.messages} ${b.messages === 1 ? 'message' : 'messages'}`);
+  if (b.projects) parts.push(`${b.projects} ${b.projects === 1 ? 'project' : 'projects'}`);
+  if (b.files) parts.push(`${b.files} reference ${b.files === 1 ? 'file' : 'files'}`);
+  const covers = parts.length
+    ? `Covers ${parts.join(', ')}.`
+    : 'Covers sample/test prospects, messages, projects and reference files.';
+  return `${covers} Void invoices stay in Invoicing and legacy scorecards stay read-only in Scorecards (not counted here).`;
 }
 
 // ---------- work: prospects and projects, as a board or a list ----------
