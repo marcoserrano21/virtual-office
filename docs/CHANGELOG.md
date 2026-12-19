@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.1, Dec 19, 2026 (candidate)
+
+Spacing fix from Marco screenshot: Dashboard tab tray no longer touches nav border line (12px breathing space top/bottom, measured 13px gap to line), shared Office/Dashboard/Invoicing header tray and bottom bars padded so buttons never touch edges/corners/lines, select/date arrow padding 40px, menu pop padding. Mobile 320/390 and desktop verified, no overflow.
+
 ## 3.4.0, Dec 19, 2026 (live)
 
 Merged Dec 19, 2026 in PR #29 (`2bf72ac`), deployed same day via GitHub Actions run 50448278928 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200.
