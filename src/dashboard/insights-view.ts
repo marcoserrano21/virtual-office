@@ -162,7 +162,7 @@ function agingFollowupsCard(report: InsightsReport): string {
     : '<p class="note">No overdue follow-ups right now.</p>';
   return `<section class="card card-pad ins-card" aria-labelledby="ins-age-h">
     <div class="ins-card-head"><h3 id="ins-age-h">Stage aging &amp; follow-ups</h3><span class="note">${fu.overdueCount} overdue · ${fu.dueTodayCount} due today</span></div>
-    <p class="note">${esc(sa.basisNote)}${sa.overallAvgDays !== null ? ` Overall avg ${sa.overallAvgDays}d, median ${sa.overallMedianDays}d.` : ''}${sa.missingDateCount ? ` ${sa.missingDateCount} missing found date.` : ''}</p>
+    <p class="note">${esc(sa.basisNote.replace(/\.+$/, ''))}${sa.overallAvgDays !== null ? ` · avg ${sa.overallAvgDays}d, median ${sa.overallMedianDays}d` : ''}${sa.missingDateCount ? ` · ${sa.missingDateCount} missing found date` : ''}.</p>
     ${stageRows ? `<div class="table-wrap"><table class="ins-table"><caption class="sr-only">Active prospect aging by stage</caption>
       <thead><tr><th scope="col">Stage</th><th scope="col" class="num">Count</th><th scope="col" class="num">Avg</th><th scope="col" class="num">Med</th><th scope="col" class="num">Oldest</th></tr></thead>
       <tbody>${stageRows}</tbody>
@@ -231,7 +231,7 @@ function auditsCard(report: InsightsReport): string {
   const row = (a: AuditCheck) => `<li class="ins-audit">
     <div class="ins-audit-body">
       <div class="ins-rec-tags">${badge(AUDIT_LABEL[a.status], AUDIT_TONE[a.status])} <span class="ins-audit-title">${esc(a.title)}</span></div>
-      <p class="note">${esc(a.detail)}${a.samples.length ? ` Examples: ${esc(a.samples.join(', '))}.` : ''}</p>
+      <p class="note">${esc(a.detail.replace(/\.+$/, ''))}${a.samples.length ? ` (examples: ${esc(a.samples.join(', '))})` : ''}.</p>
     </div>
     ${a.status !== 'pass' ? deepLink(a.href, a.actionLabel) : ''}
   </li>`;
@@ -265,7 +265,7 @@ export function insightsSectionHtml(s: DashboardSnapshot, st: ViewState): string
     <div class="ins-head">
       <div class="ins-title-wrap">
         <h2 id="insights-h">Insights &amp; strategy</h2>
-        <p class="note">Computed from your current records. No invented benchmarks.</p>
+        <p class="note">Computed from your current records with no invented benchmarks.</p>
       </div>
       <label class="switch ins-toggle"><input id="insights-show-test" type="checkbox"${report.includeTest ? ' checked' : ''} /><span>Include test/mock data${esc(toggleNote)}</span></label>
     </div>

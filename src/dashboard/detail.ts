@@ -5,7 +5,9 @@
 //     the Worker allowed (the prospect's own site, the repo) become anchors.
 import { allowedLink, REPO_LINK } from '../dashboard-sanitize';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
-import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, type TabId } from './view';
+import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, fmtTime, type TabId } from './view';
+import { NOTE_TEXT_MAX, type ItemNote } from '../item-note';
+import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote } from '../prospect-note';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
 import { dualTime, overlapLabel } from '../intl';
@@ -229,4 +231,40 @@ export function dedupeSyncedText(text: string, note?: string | (string | null | 
 
 export function noBodyHtml(info: ItemInfo | null): string {
   return `<div class="empty"><p class="empty-title">${esc(COPY.noTextTitle)}</p><p>${esc(info?.source ? COPY.noTextFrom(info.source) : COPY.noTextFile)}</p></div>`;
+}
+
+/** 3.4.3: structured 7-section prospect notes (read/edit). Guidance placeholders only; never saved or sent. */
+export function prospectNoteHtml(key: string, note?: ItemNote | null, editing = false): string {
+  const parsed = parseProspectNote(note?.text);
+  if (editing) {
+    const count = (serializeProspectNote(parsed) ?? '').length;
+    const legacyField = parsed.legacy
+      ? `<label class="field"><span>Existing note <span class="hint">preserved from earlier note</span></span><textarea name="legacy" rows="3">${esc(parsed.legacy)}</textarea></label>`
+      : '';
+    const fields = PROSPECT_NOTE_SECTIONS.map((s) =>
+      `<label class="field"><span>${esc(s.label)}</span><textarea name="${s.key}" rows="${s.key === 'script' ? 5 : 2}" placeholder="${esc(s.placeholder)}">${esc(parsed[s.key])}</textarea></label>`).join('');
+    return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}"><form class="pnote-form" data-pnote-form="${esc(key)}" novalidate>
+<div class="row-btns act-row"><strong>Edit prospect notes</strong></div>
+<p class="note">Saved here across syncs with emails, phones and secret lines stripped.</p>
+${legacyField}${fields}
+<p class="note" data-pnote-count>${count} / ${NOTE_TEXT_MAX} characters</p>
+<p class="form-err" data-pnote-err role="alert"></p>
+<div class="row-btns act-row"><button type="submit" class="btn btn-sm btn-primary">Save notes</button><button type="button" class="btn btn-sm" data-copy-script-form${parsed.script ? '' : ' disabled aria-disabled="true"'}>Copy script</button>${note ? '<button type="button" class="btn btn-sm btn-quiet" data-pnote-clear>Clear notes</button>' : ''}<button type="button" class="btn btn-sm" data-pnote-cancel>Cancel</button></div>
+</form></section>`;
+  }
+  const legacyBlock = parsed.legacy
+    ? `<div class="pnote-sect"><h4 class="pnote-h">Existing note</h4><div class="md">${renderBody(parsed.legacy, [])}</div></div>`
+    : '';
+  const blocks = PROSPECT_NOTE_SECTIONS.map((s) => {
+    const val = parsed[s.key];
+    if (s.key === 'script') {
+      return `<div class="pnote-sect${val ? '' : ' is-empty'}"><div class="pnote-sect-head"><h4 class="pnote-h">${esc(s.label)}</h4><button type="button" class="btn btn-sm" data-copy-script="${esc(key)}"${val ? '' : ' disabled aria-disabled="true" title="Add an exact send script first"'}>Copy script</button></div>${val ? `<div class="pnote-script">${esc(val)}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
+    }
+    return `<div class="pnote-sect${val ? '' : ' is-empty'}"><h4 class="pnote-h">${esc(s.label)}</h4>${val ? `<div class="md">${renderBody(val, [])}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
+  }).join('');
+  return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}">
+<div class="row-btns act-row"><strong>Prospect notes</strong><span class="spacer"></span>${note ? `<span class="note">Updated ${esc(fmtTime(note.updatedAt))}</span>` : ''}<button type="button" class="btn btn-sm" data-pnote-edit="${esc(key)}">Edit notes</button></div>
+<p class="note">Saved here across syncs—guidance placeholders are never saved or sent.</p>
+${legacyBlock}${blocks}
+</section>`;
 }

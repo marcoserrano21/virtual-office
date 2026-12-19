@@ -285,11 +285,11 @@ export function runnerCard(st: ViewState): string {
   const oneLiner = `Sync ${syncAt ? ageLabel(syncAt, now) : 'never'} · Runner ${runner?.lastRunAt ? `checked in ${ageLabel(runner.lastRunAt, now)}` : 'not scheduled'} · Queue ${runner ? runner.queueDepth : 'unknown'}${stale ? ' · stale, numbers may be old' : ''}`;
   const syncNote = stale
     ? requested
-      ? `Sync requested ${esc(ageLabel(requested, now))}, still waiting. Sync source/token missing on agent box — Marco action needed on that box. Numbers as of last sync (${esc(fmtTime(syncAt!))}).`
-      : `Sync is stale: sync source/token missing on agent box — Marco action needed on that box. Numbers as of last sync (${esc(fmtTime(syncAt!))}).`
+      ? `Sync requested ${esc(ageLabel(requested, now))}, still waiting (sync source/token missing on agent box — Marco action needed — Numbers as of last sync ${esc(fmtTime(syncAt!))}).`
+      : `Sync is stale (sync source/token missing on agent box — Marco action needed — Numbers as of last sync ${esc(fmtTime(syncAt!))}).`
     : requested
-      ? `Sync requested ${esc(ageLabel(requested, now))}. The source files live on the agent box, so this page cannot pull them itself. The request waits there until the runner or a sync picks it up. Numbers stay as of the last sync until then.`
-      : 'Sync copies briefs from your agent box into this page. Runner is an optional background script that checks research and agent queues (not scheduled yet). If nothing on that box picks the request up, numbers stay as of the last sync.';
+      ? `Sync requested ${esc(ageLabel(requested, now))}—numbers update once the agent box picks it up.`
+      : 'Sync pulls briefs from your agent box; runner is optional and not scheduled yet.';
   const row = (label: string, value: string, tone: Tone = 'plain') =>
     `<li class="runner-row"><span>${esc(label)}</span>${badge(value, tone)}</li>`;
   return `<section class="card card-pad section runner" aria-labelledby="runner-h">
@@ -337,13 +337,13 @@ export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number 
     step = `Start with your approval inbox: ${inbox} ${inbox === 1 ? 'item is' : 'items are'} waiting for your review, highest value and oldest first.`;
     cta = '<a class="btn btn-sm btn-primary" href="#inbox-h" data-scroll-to="inbox-h">Review inbox</a>';
   } else if (fu > 0) {
-    step = `Your inbox is clear. ${fu} ${fu === 1 ? 'follow-up is' : 'follow-ups are'} due next.`;
+    step = `Inbox clear—${fu} ${fu === 1 ? 'follow-up is' : 'follow-ups are'} due next.`;
     cta = '<a class="btn btn-sm btn-primary" href="#fu-h" data-scroll-to="fu-h">Open follow-ups</a>';
   } else if (totalProspects === 0 && totalJobs === 0 && counts.openProjects === 0) {
-    step = 'Start here: add your first prospect, or sync briefs from your agent box. Nothing here ever emails a client automatically.';
+    step = 'Add your first prospect or sync briefs—nothing here ever emails a client automatically.';
     cta = '<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button>';
   } else {
-    step = 'You are caught up for today. Check your pipeline in Work, log a client message, or review Scorecards.';
+    step = 'You are caught up for today—check Work, log a message, or review Scorecards.';
     cta = '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>';
   }
 
@@ -405,7 +405,7 @@ export function scorecardVerdict(cur: AutoWeek, invFacts: readonly InvoiceFact[]
   if (cur.paidCents > 0) {
     return {
       verdict: `${moneyCents(cur.paidCents)} collected this week`,
-      detail: 'Momentum is real. Keep active work moving and log your next outreach.',
+      detail: 'Keep active work moving and log your next outreach.',
       actionLabel: 'Open Work',
       actionHtml: '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>',
     };
@@ -425,7 +425,7 @@ export function scorecardVerdict(cur: AutoWeek, invFacts: readonly InvoiceFact[]
   if (cur.sent > 0) {
     return {
       verdict: `${cur.sent} ${cur.sent === 1 ? 'message' : 'messages'} sent this week`,
-      detail: 'Replies usually take a few business days. Check Today for follow-ups due.',
+      detail: 'Check Today for follow-ups due after a few business days.',
       actionLabel: 'Check Today',
       actionHtml: '<a class="btn btn-sm btn-primary" href="#today" data-tab-link="today">Check Today</a>',
     };
@@ -474,8 +474,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
 <div class="verdict-box"><div class="guide-copy"><p class="verdict-line">${esc(v.verdict)}</p><p class="note">${esc(v.detail)}</p></div>${v.actionHtml}</div>
 <p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
 <p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
-<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices (void and draft excluded). That is the same collected total Invoicing shows, so the two pages cannot disagree.</p>
-<p class="note">Counted automatically from jobs, invoices, proposals and your logs. No manual scorecard entry: if a number is wrong, fix the record it came from.</p>
+<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices (void and draft excluded); auto-counted from your records (No manual scorecard entry).</p>
 </section>`;
   const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `<span class="stat-note">${esc(note)}</span>` : ''}</div></li>`;
   const metrics = [
@@ -518,7 +517,7 @@ ${autoBody}</section>`;
     : '';
   const legacy = s.scorecards.length
     ? `<details class="legacy-sc"><summary>Legacy manual scorecards (${s.scorecards.length}), read-only</summary>
-<p class="note">Old hand-written weeks, kept for history. They no longer drive the numbers above and cannot be edited here.</p>
+<p class="note">Read-only archive of older manual weeks; does not affect the totals above.</p>
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
@@ -575,7 +574,7 @@ export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, st
   return `<dialog id="compose" class="goal-dialog" aria-labelledby="compose-h">
 <form id="compose-form" class="goal-box" novalidate>
 <h2 id="compose-h">Write or log a message</h2>
-<p class="note">You send it yourself. Logging it here only records that you did.</p>
+<p class="note">Logging here records that you sent it—you always send messages yourself.</p>
 <div class="compose-grid">
 <label class="field"><span>Stage filter <span class="hint">optional</span></span><select id="compose-stage"><option value="">All stages (prospects + jobs)</option>${uniqStages.map((x) => `<option value="${esc(x)}"${stageFilter === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
 <label class="field"><span>To</span><select name="key" id="compose-to">${opts}</select></label>
@@ -595,13 +594,11 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const base = visible(s.communications, st.showTest);
   const order = (c: Communication) => COMM_STATUSES.indexOf(c.status);
   const rows = base.filter((c) => !st.commStatus || c.status === st.commStatus).sort((a, b) => order(a) - order(b) || (b.updated ?? '').localeCompare(a.updated ?? ''));
-  const gone = (st.res?.deleted ?? []).filter((d) => d.key.startsWith('comm:'));
   const sends = st.res?.ops?.sends ?? [];
   const sendFor = (c: Communication) => sends.find((x) => x.key === `comm:${c.id}`);
   return `<div class="stack">
 <div class="toolbar messages-bar">${filterChips('cstatus', COMM_STATUSES, countBy(base, (c) => c.status), st.commStatus)}<button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div>
 ${table('Client messages', C_COLS, rows.map((c) => commRow(c, sendFor(c))), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody, cta: '<button type="button" class="btn btn-sm" data-cstatus="">Show all messages</button>' } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody, cta: '<button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write or log a message</button>' })}
-${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}
 ${composeDialogHtml(s, st)}
 </div>`;
 }
@@ -678,9 +675,9 @@ export function testBreakdownNote(s: DashboardSnapshot): string {
   if (b.projects) parts.push(`${b.projects} ${b.projects === 1 ? 'project' : 'projects'}`);
   if (b.files) parts.push(`${b.files} reference ${b.files === 1 ? 'file' : 'files'}`);
   const covers = parts.length
-    ? `Covers ${parts.join(', ')}.`
-    : 'Covers sample/test prospects, messages, projects and reference files.';
-  return `${covers} Void invoices stay in Invoicing and legacy scorecards stay read-only in Scorecards (not counted here).`;
+    ? `Covers ${parts.join(', ')}`
+    : 'Covers sample/test prospects, messages, projects and reference files';
+  return `${covers} (Void invoices stay in Invoicing and legacy scorecards stay read-only in Scorecards).`;
 }
 
 // ---------- work: prospects and projects, as a board or a list ----------

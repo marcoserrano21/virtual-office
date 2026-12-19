@@ -105,7 +105,7 @@
             <dt><kbd>?</kbd></dt><dd>This list</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
           </dl>
-          <p class="note">Drag to turn the office all the way around. Right-drag or Shift-drag to slide, scroll to zoom. On a phone, one finger turns, two fingers pinch to zoom or drag to slide. Tap a bot for its card.</p>
+          <p class="note">Drag to orbit, Shift-drag (or two fingers) to pan, scroll/pinch to zoom, and tap a bot for its card.</p>
         </div>
 
         <div id="panel-about" class="panel about" role="dialog" aria-label="About this site" hidden></div>
@@ -118,7 +118,7 @@
       <div id="demo-banner" class="demo-banner" role="note" hidden></div>
       <section id="roster" class="roster sr-only" role="dialog" aria-labelledby="roster-h" inert>
         <div class="roster-head"><h2 id="roster-h">All bots</h2><button id="roster-close" class="roster-x" type="button" aria-label="Close the bot list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-        <details class="status-guide"><summary>What statuses mean</summary><dl class="status-legend"><dt>Working</dt><dd>Checked in on an active task within 24 hours. Past 2 hours shows as stale.</dd><dt>Waiting</dt><dd>Needs your approval, reply or decision.</dd><dt>Blocked</dt><dd>Waiting on another bot, not on you.</dd><dt>Error</dt><dd>Hit a problem and stopped until a newer status clears it.</dd><dt>Idle</dt><dd>Between tasks or already finished today.</dd><dt>No update</dt><dd>Never checked in, working with no update in 24+ hr, or quiet 7+ days.</dd><dt>Scenery</dt><dd>Background character in the 3D office; does not push live status.</dd></dl></details>
+        <details class="status-guide"><summary>What statuses mean</summary><dl class="status-legend"><dt>Working</dt><dd>Active within 24 hours (past 2 hours shows as stale).</dd><dt>Waiting</dt><dd>Needs your approval, reply or decision.</dd><dt>Blocked</dt><dd>Waiting on another bot, not on you.</dd><dt>Error</dt><dd>Hit a problem and stopped until a newer status clears it.</dd><dt>Idle</dt><dd>Between tasks or already finished today.</dd><dt>No update</dt><dd>Never checked in, working with no update in 24+ hr, or quiet 7+ days.</dd><dt>Scenery</dt><dd>Background character in the 3D office; does not push live status.</dd></dl></details>
         <ul id="roster-list"></ul>
       </section>
       <section id="card" class="card" hidden aria-live="polite"></section>
@@ -139,7 +139,7 @@
       <div class="sim-wrap">
         <div id="sim-label" class="sim-label" hidden>Preview only · Fake activity</div>
         <button id="sim-btn" class="btn" type="button" title="Preview fake bot activity in your browser only — never changes real status or runs bots" aria-describedby="sim-desc">Simulate work</button>
-        <span id="sim-desc" class="sr-only">Runs a local preview of fake bot activity in your browser only. Real bot status is never changed.</span>
+        <span id="sim-desc" class="sr-only">Local browser preview of fake bot activity only—real bot status is never changed.</span>
       </div>
       <p id="built" class="built"></p>
     </footer>

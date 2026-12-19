@@ -12,7 +12,9 @@ import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type Goal
 import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testBreakdownNote, testCount, type TabId, type ViewState, type WorkView } from './view';
 import { renderTemplate, replyDueFor } from '../ops';
 import { COPY } from './copy';
-import { dedupeSyncedText, infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
+import { dedupeSyncedText, infoHtml, itemInfo, noBodyHtml, prospectNoteHtml, renderBody } from './detail';
+import { NOTE_TEXT_MAX } from '../item-note';
+import { PROSPECT_NOTE_SECTIONS, extractSendScript, serializeProspectNote } from '../prospect-note';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
 import { applyCards, rowOf, type BoardKind } from '../board';
@@ -107,9 +109,14 @@ function render(focusPanel = false) {
   const expNote = document.getElementById('export-note');
   if (expNote) {
     expNote.textContent = st.showTest
-      ? 'Includes test/MOCK rows (Show test rows is on). Omits payment links and secrets. Invoices use dashboard summary facts.'
-      : 'Excludes test/MOCK rows. Turn on Show test rows to include them. Omits payment links and secrets. Invoices use dashboard summary facts.';
+      ? 'Includes test/MOCK rows; omits payment links and secrets.'
+      : 'Excludes test/MOCK rows, payment links and secrets.';
   }
+  const delCount = data?.deleted?.length ?? 0;
+  const delMenu = document.getElementById('deleted-menu');
+  const delN = document.getElementById('deleted-n');
+  if (delMenu) delMenu.hidden = !delCount;
+  if (delN) delN.textContent = String(delCount);
   const filesBody = document.getElementById('files-body');
   if (filesBody) filesBody.innerHTML = filesHtml(s, st.showTest);
   if (!data && !loadError) panel.innerHTML = dashboardSkeletonHtml(st.tab);
@@ -293,6 +300,7 @@ const pushCurrentDrawer = (next: DrawerEntry) => {
 async function openItem(key: string, fromBack = false) {
   if (!fromBack) pushCurrentDrawer({ kind: 'item', key, title: '' });
   closeOverlays('drawer');
+  if (openKey !== key) editingProspectNoteKey = null;
   openKey = key;
   const info = itemInfo(eff(), key);
   renderDrawerCrumb();
@@ -332,7 +340,8 @@ function noteHtml(key: string): string {
   const note = data?.notes?.[key];
   const job = data?.research?.[key];
   const badge = job && job.status !== 'done' ? `<p class="note"><span class="badge ${job.status === 'failed' ? 'bad' : 'warn'}">${job.status === 'pending' ? 'Research queued' : job.status === 'researching' ? 'Researching…' : 'Research failed'}</span>${job.error ? ` ${esc(job.error)}` : ' Our team is researching this one.'}</p>` : '';
-  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet. Add what you know.</p>'}</section>`;
+  if (key.startsWith('prospect:')) return `${badge}${prospectNoteHtml(key, note, editingProspectNoteKey === key)}`;
+  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet.</p>'}</section>`;
 }
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
   if (openKey !== key) return;
@@ -378,6 +387,7 @@ function closeDrawer(updateHash = true) {
   if (!openKey) return;
   const key = openKey;
   openKey = null;
+  editingProspectNoteKey = null;
   if (!drawerSwitching) drawerStack.length = 0;
   if (drawer.open) drawer.close();
   const backTab = originTab ?? st.tab;
@@ -407,7 +417,7 @@ function proposalHtml(key: string): string {
         : '';
     return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status === 'changes-requested' ? 'Changes requested' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · ${formatCurrencyMinor(d.priceCents,currencyOr((d as any).currency))} ${currencyOr((d as any).currency)} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Log as sent (doesn't send)</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${d.status === 'draft' || d.status === 'changes-requested' ? approvalFooter(`data-proposal-status="${d.id}:approved"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`) : ''}${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
   }).join('');
-  return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet. Generate one above.</p>'}</section>`;
+  return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet.</p>'}</section>`;
 }
 let proposalKey = '';
 function fillProposalFormFor(key: string) {
@@ -451,7 +461,7 @@ function updateProposalPrice() {
   ($('proposal-founding-confirm-row') as HTMLElement).hidden = !founding;
   const price = sprint === 'discovery' ? (founding ? 500 : 750) : sprint === 'design' ? 2500 : 1500;
   const days = sprint === 'discovery' ? '7 to 10 days' : sprint === 'design' ? '14 to 21 days' : '14 days';
-  const cur=currencyOr((form.elements.namedItem('currency') as HTMLSelectElement|null)?.value); const tz=(form.elements.namedItem('timezone') as HTMLInputElement|null)?.value||'America/New_York'; $('proposal-price').textContent = `Total ${formatCurrencyMinor(price*100,cur)} ${cur}, ${days}, 50% upfront and 50% on delivery. Call window example: 8:00 PM Marco time is ${convertWallTime(etToday(Date.now()),20,0,marcoTz(),tz)} client. ${overlapLabel(Date.now(),marcoTz(),tz)}`;
+  const cur=currencyOr((form.elements.namedItem('currency') as HTMLSelectElement|null)?.value); const tz=(form.elements.namedItem('timezone') as HTMLInputElement|null)?.value||'America/New_York'; $('proposal-price').textContent = `Total ${formatCurrencyMinor(price*100,cur)} ${cur} (${days}, 50/50) · 8:00 PM yours = ${convertWallTime(etToday(Date.now()),20,0,marcoTz(),tz)} client (${overlapLabel(Date.now(),marcoTz(),tz)}).`;
 }
 document.addEventListener('generate-proposal', (e) => openProposal((e as CustomEvent<string>).detail));
 document.addEventListener('click', async (e) => {
@@ -533,7 +543,6 @@ agreementDlg.setAttribute('aria-labelledby', 'agreement-accept-title');
 agreementDlg.innerHTML = `<form id="agreement-accept-form" class="goal-box" novalidate>
 <h2 id="agreement-accept-title">Record accepted</h2>
 <p class="note" id="agreement-accept-who"></p>
-<p class="note">The client accepted outside the app. This only records it here: no signature is created or forged in the app.</p>
 <label class="field"><span>Date accepted</span><input name="acceptedDate" id="agreement-accept-date" type="date" required /></label>
 <label class="field"><span>How they accepted</span><input name="method" id="agreement-accept-method" type="text" maxlength="80" list="agreement-accept-methods" placeholder="Email, signed copy, in person…" autocomplete="off" required /></label>
 <datalist id="agreement-accept-methods"><option value="Email"></option><option value="Signed copy"></option><option value="In person"></option><option value="Message"></option></datalist>
@@ -547,7 +556,7 @@ function openRecordAccepted(id: number, opener: HTMLElement) {
   const a = agreementsOf(data).find((x) => x.id === id);
   acceptAgreementId = id;
   acceptOpener = opener;
-  $('agreement-accept-who').textContent = a ? `${a.client} agreement. Mark it accepted once they have agreed to the terms you sent.` : 'Mark this agreement accepted once the client has agreed to the terms you sent.';
+  $('agreement-accept-who').textContent = `${a ? `${a.client}: records` : 'Records'} client acceptance made outside the app without creating a signature.`;
   $<HTMLInputElement>('agreement-accept-date').value = etToday(Date.now());
   $<HTMLInputElement>('agreement-accept-method').value = '';
   $('agreement-accept-err').textContent = '';
@@ -647,7 +656,7 @@ overrideDlg.setAttribute('aria-labelledby', 'agreement-override-title');
 overrideDlg.setAttribute('aria-describedby', 'agreement-override-body');
 overrideDlg.innerHTML = `<div class="goal-box">
 <h2 id="agreement-override-title">Agreement not accepted. Create job anyway?</h2>
-<p class="note" id="agreement-override-body">No accepted agreement is on record for this work. Creating the job without one logs this override under your name, so it stays on the record.</p>
+<p class="note" id="agreement-override-body">Creating this job without an accepted agreement logs an override under your name.</p>
 <div class="goal-actions"><button type="button" class="btn btn-primary" id="agreement-override-go">Create job anyway</button><button type="button" class="btn" data-close id="agreement-override-cancel">Cancel</button></div>
 </div>`;
 document.body.append(overrideDlg);
@@ -1028,7 +1037,7 @@ function setupJargonAndProposalUi() {
     h.textContent = text;
     field.after(h);
   };
-  attachAfter('#padd-form select[name="status"]', 'Stage = where they are in your pipeline. Confidence = fit rating from low to high (not a promise they buy).');
+  attachAfter('#padd-form select[name="status"]', 'Stage tracks pipeline position; Confidence rates fit from low to high.');
   attachAfter('#cedit-form select[name="confidence"]', 'Confidence rates fit based on the brief (low to high), not a guarantee.');
   attachAfter('#proposal-founding', 'Founding slot: $500 rate reserved for the first 3 clients only.');
   attachAfter('#job-new-founding', 'Founding slot: $500 rate reserved for the first 3 clients only.');
@@ -1097,6 +1106,19 @@ $('job-new-form').addEventListener('submit', async (e) => {
 
 // ---------- Marco's note ----------
 let noteKey = '';
+let editingProspectNoteKey: string | null = null;
+function rerenderProspectNotes(key: string) {
+  const el = document.querySelector<HTMLElement>(`#drawer-body [data-pnote-root="${CSS.escape(key)}"]`);
+  if (el) el.outerHTML = prospectNoteHtml(key, data?.notes?.[key], editingProspectNoteKey === key);
+}
+function readProspectNoteForm(form: HTMLFormElement): string | null {
+  const fd = new FormData(form);
+  const fields: Record<string, string> = {};
+  const legacy = fd.get('legacy');
+  if (typeof legacy === 'string') fields.legacy = legacy;
+  for (const s of PROSPECT_NOTE_SECTIONS) fields[s.key] = String(fd.get(s.key) ?? '');
+  return serializeProspectNote(fields);
+}
 function openNote(key: string) {
   noteKey = key;
   ($('note-text') as HTMLTextAreaElement).value = data?.notes?.[noteKey]?.text ?? '';
@@ -1106,8 +1128,98 @@ function openNote(key: string) {
   ($('note-text') as HTMLTextAreaElement).focus();
 }
 document.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-note-edit]');
-  if (b) openNote(b.dataset.noteEdit!);
+  const t = e.target as HTMLElement;
+  const b = t.closest<HTMLElement>('[data-note-edit]');
+  if (b) { openNote(b.dataset.noteEdit!); return; }
+  const pe = t.closest<HTMLElement>('[data-pnote-edit]');
+  if (pe) {
+    editingProspectNoteKey = pe.dataset.pnoteEdit!;
+    rerenderProspectNotes(editingProspectNoteKey);
+    document.querySelector<HTMLTextAreaElement>(`#drawer-body [data-pnote-form="${CSS.escape(editingProspectNoteKey)}"] textarea`)?.focus();
+    return;
+  }
+  if (t.closest('[data-pnote-cancel]')) {
+    const k = editingProspectNoteKey;
+    editingProspectNoteKey = null;
+    if (k) rerenderProspectNotes(k);
+    return;
+  }
+  const pc = t.closest<HTMLButtonElement>('[data-pnote-clear]');
+  if (pc) {
+    const form = pc.closest<HTMLFormElement>('[data-pnote-form]');
+    const k = form?.dataset.pnoteForm;
+    if (!k) return;
+    pc.disabled = true;
+    void fetch('/api/dashboard/note', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: k, text: null }) })
+      .then(async (r) => {
+        if (r.status === 401) { reauth(r); return; }
+        const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
+        if (!r.ok || !j.ok) { const err = form?.querySelector<HTMLElement>('[data-pnote-err]'); if (err) err.textContent = j.error ?? 'Not cleared. Try again.'; pc.disabled = false; return; }
+        if (data?.notes) delete data.notes[k];
+        editingProspectNoteKey = null;
+        rerenderProspectNotes(k);
+        showToast('Notes cleared.'); announce('Notes cleared.');
+      })
+      .catch(() => { const err = form?.querySelector<HTMLElement>('[data-pnote-err]'); if (err) err.textContent = 'Not cleared. Try again.'; pc.disabled = false; });
+    return;
+  }
+  const cs = t.closest<HTMLElement>('[data-copy-script]');
+  if (cs) {
+    const script = extractSendScript(data?.notes?.[cs.dataset.copyScript!]?.text);
+    if (!script) { showToast('Add an exact send script first.'); return; }
+    void navigator.clipboard.writeText(script)
+      .then(() => { showToast('Send script copied.'); announce('Send script copied.'); })
+      .catch(() => { showToast('Copy was blocked by the browser. Select the script and copy manually.'); });
+    return;
+  }
+  const csf = t.closest<HTMLElement>('[data-copy-script-form]');
+  if (csf) {
+    const form = csf.closest<HTMLFormElement>('[data-pnote-form]');
+    const ta = form?.elements.namedItem('script') as HTMLTextAreaElement | null;
+    const script = (ta?.value ?? '').trim();
+    if (!script) { showToast('Add an exact send script first.'); return; }
+    void navigator.clipboard.writeText(script)
+      .then(() => { showToast('Send script copied.'); announce('Send script copied.'); })
+      .catch(() => { ta?.select(); showToast('Copy was blocked by the browser. Select the script and copy manually.'); });
+  }
+});
+document.addEventListener('input', (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pnote-form]');
+  if (!form) return;
+  const serialized = readProspectNoteForm(form);
+  const len = (serialized ?? '').length;
+  const countEl = form.querySelector<HTMLElement>('[data-pnote-count]');
+  if (countEl) countEl.textContent = `${len} / ${NOTE_TEXT_MAX} characters`;
+  const copyBtn = form.querySelector<HTMLButtonElement>('[data-copy-script-form]');
+  const scriptVal = ((form.elements.namedItem('script') as HTMLTextAreaElement | null)?.value ?? '').trim();
+  if (copyBtn) { copyBtn.disabled = !scriptVal; copyBtn.setAttribute('aria-disabled', String(!scriptVal)); }
+});
+document.addEventListener('submit', async (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pnote-form]');
+  if (!form) return;
+  e.preventDefault();
+  const k = form.dataset.pnoteForm!;
+  const err = form.querySelector<HTMLElement>('[data-pnote-err]')!;
+  const text = readProspectNoteForm(form);
+  if (text && text.length > NOTE_TEXT_MAX) { err.textContent = `note is too long (max ${NOTE_TEXT_MAX} characters)`; return; }
+  err.textContent = '';
+  const go = form.querySelector<HTMLButtonElement>('button[type=submit]');
+  if (go) go.disabled = true;
+  try {
+    const r = await fetch('/api/dashboard/note', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: k, text }) });
+    if (r.status === 401) { reauth(r); return; }
+    const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; note?: { key: string; text: string; updatedAt: number } | null };
+    if (!r.ok || !j.ok) { err.textContent = j.error ?? 'Not saved. Try again.'; return; }
+    if (data) { data.notes ??= {}; if (j.note) data.notes[k] = j.note; else delete data.notes[k]; }
+    editingProspectNoteKey = null;
+    rerenderProspectNotes(k);
+    const msg = text ? 'Notes saved.' : 'Notes cleared.';
+    showToast(msg); announce(msg);
+  } catch {
+    err.textContent = 'Not saved. Try again.';
+  } finally {
+    if (go?.isConnected) go.disabled = false;
+  }
 });
 async function saveNote(text: string | null) {
   const r = await fetch('/api/dashboard/note', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: noteKey, text }) });
@@ -1312,7 +1424,7 @@ function drawerCard(key: string): string {
   const jobHtml = linked
     ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">${esc(nextLine(linked))}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-open="${linked.job.id}" aria-haspopup="dialog">Open job</button></div></section>`
     : closed
-      ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">${row.status === 'Won' ? 'This prospect is Won.' : `This ${f.kind} is closed.`} Start the job here so the checklist, invoices and handoff live together.</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-from="${esc(key)}" data-client="${esc(row.name ?? row.client ?? row.title ?? '')}" aria-haspopup="dialog">Create job…</button></div></section>`
+      ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">Start a job here to keep checklist, deliverables, invoices and handoff together.</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-from="${esc(key)}" data-client="${esc(row.name ?? row.client ?? row.title ?? '')}" aria-haspopup="dialog">Create job…</button></div></section>`
       : '';
   const sends = (data?.ops?.sends ?? []).filter((x) => x.key === key);
   const sendsHtml = sends.length
@@ -1661,9 +1773,17 @@ async function runExport(kind: CsvEntity | 'all') {
       <button type="button" class="menu-act" data-export-csv="invoices">Invoices CSV</button>
       <button type="button" class="menu-act" data-export-csv="scorecards">Scorecards CSV</button>
       <button type="button" class="menu-act" data-export-csv="all">Export all CSVs</button>
-      <p class="menu-note" id="export-note">Excludes test/MOCK rows. Turn on Show test rows to include them. Omits payment links and secrets. Invoices use dashboard summary facts.</p>
+      <p class="menu-note" id="export-note">Excludes test/MOCK rows, payment links and secrets.</p>
     </div>`;
     openFilesBtn.after(exp);
+    if (!document.getElementById('deleted-menu')) {
+      const del = document.createElement('details');
+      del.className = 'menu-export';
+      del.id = 'deleted-menu';
+      del.hidden = true;
+      del.innerHTML = `<summary class="menu-act">Deleted items (<span id="deleted-n">0</span>)</summary><div class="menu-export-list"><p class="menu-note">${esc(COPY.deletedMenuNote)}</p></div>`;
+      exp.after(del);
+    }
     exp.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-export-csv]');
       if (!btn) return;

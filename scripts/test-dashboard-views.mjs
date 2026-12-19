@@ -247,7 +247,7 @@ t('agreement section: only approved/sent proposals, one primary per state, terms
   assert.match(sent, /btn-primary" data-agreement-accept="7" aria-haspopup="dialog">Record accepted</);
   const accepted = agreementSectionHtml(prop('sent'), agr('accepted'));
   assert.match(accepted, /Agreement accepted/);
-  assert.match(accepted, /recorded by Marco\. The client accepted outside the app\./);
+  assert.match(accepted, /recorded by Marco \(client accepted outside the app\)\./);
   assert.doesNotMatch(accepted, /data-agreement-(accept|status|create)/, 'accepted is final, no actions');
   assert.match(agreementSectionHtml(prop('sent'), agr('void')), /Create new agreement/);
 });

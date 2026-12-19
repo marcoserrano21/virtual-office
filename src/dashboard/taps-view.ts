@@ -67,8 +67,8 @@ export function drawerLog(key: string, fileStatus: string | null, log: ItemLog |
   let both = '';
   if (log?.tapped && fileStatus) {
     both = log.fileWins
-      ? `<p class="note">The file moved on after your tap, so the file wins: it says <strong>${esc(statusText(fileStatus))}</strong>. You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}.</p>`
-      : `<p class="note">You logged <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> on ${esc(fmtTime(log.tapped.at))}. The file says <strong>${esc(statusText(fileStatus))}</strong>. Your tap wins until the file moves further along.</p>`;
+      ? `<p class="note">File moved ahead to <strong>${esc(statusText(fileStatus))}</strong>, so the file wins over your <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> log (${esc(fmtTime(log.tapped.at))}).</p>`
+      : `<p class="note">Your <strong>${esc(STATE_LABEL[log.tapped.state])}</strong> log (${esc(fmtTime(log.tapped.at))}) overrides the file's <strong>${esc(statusText(fileStatus))}</strong> until the file advances.</p>`;
   }
   const hrs = log?.hours.reduce((a, h) => a + h.hours, 0) ?? 0;
   const paid = log?.paid.reduce((a, p) => a + p.amount, 0) ?? 0;
@@ -98,7 +98,7 @@ export function logSheet(key: string, name: string, offered: TapKind[], now: num
   const del = /^(prospect|project|comm):/.test(key) ? `<button type="button" class="btn tap-del" data-close data-card-del="${esc(key)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete…</button>` : '';
   return `${buttons + del ? `<div class="tap-grid" role="group" aria-label="Log a status">${buttons}${del}</div>` : ''}${hours}${paid}
 <p id="log-err" class="form-err" role="alert"></p>
-<p class="note">Sent, Replied and Follow-up save with the time, and you can undo them. Nothing is sent to anyone.${del ? ' Delete is permanent.' : ''}</p>
+<p class="note">Nothing is sent to anyone; logs are undoable${del ? ' and Delete is permanent' : ''}.</p>
 <details class="goal-log"><summary>This item's log</summary>${'<div data-log-list></div>'}</details>`;
 }
 

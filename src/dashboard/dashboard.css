@@ -1226,3 +1226,18 @@ td.act-col .row-acts { width: 100%; }
 .menu-switch { min-height: 44px; padding: var(--s-1) 0; }
 #test-note { margin-top: calc(-1 * var(--s-2)); line-height: 1.45; }
 @media (max-width: 719px) { .menu-pop { max-width: calc(100vw - 24px); box-sizing: border-box; } }
+
+/* 3.4.3 structured prospect notes: clean tonal surfaces, no highlighted borders */
+.prospect-notes { padding: var(--s-3) 0; gap: var(--s-3); min-width: 0; }
+.pnote-sect { display: grid; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-sm); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.pnote-sect.is-empty { background: transparent; padding: var(--s-2) var(--s-3); }
+.pnote-sect-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
+.pnote-h { margin: 0; font-size: var(--t-sm); font-weight: 700; color: var(--ink-2); }
+.pnote-guide { margin: 0; font-size: var(--t-sm); color: var(--muted); line-height: 1.45; }
+.pnote-script { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-sm); line-height: 1.55; color: var(--ink); }
+.pnote-form { display: grid; gap: var(--s-3); min-width: 0; }
+.pnote-form textarea { min-height: 68px; padding: var(--s-3); }
+.pnote-form textarea[name="script"] { min-height: 120px; }
+@media (max-width: 719px) { .prospect-notes .btn-sm { min-height: 44px; } }
+@media (prefers-contrast: more) { .pnote-sect { border: 1.5px solid var(--ink); } }
+@media (forced-colors: active) { .pnote-sect { border: 1px solid CanvasText; } }

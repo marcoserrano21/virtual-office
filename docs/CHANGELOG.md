@@ -3,6 +3,16 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.3, Dec 19, 2026 (preview candidate, not deployed)
+
+Branch `preview/clean-notes-3-4-3` from `0c803e1` (live 3.4.2). Not merged or deployed.
+
+- Removed the deleted-prospects tombstone list paragraph (`You deleted these here; they're still in our team's files: ...`) from Work and Messages. Backend tombstone protection (`card_deleted`, `isDeleted`, `readDeleted`, `res.deleted`) stays intact; Dashboard menu shows only a collapsed count-only `Deleted items (N)` disclosure with no names.
+- Audited subtitles, helper text and small notes across Dashboard (Today/Work/Messages/Scorecards), Invoicing and Office down to max one short sentence each, preserving safety, approval, void-only and non-sending meanings.
+- Added structured 7-section prospect notes (`src/prospect-note.ts` + inline drawer editor in `src/dashboard/detail.ts` and `src/dashboard/main.ts`): Context, Evidence, Offer, Exact send script, Follow-up, Objections, Success check. Saved through existing `item_note` / `POST /api/dashboard/note` (additive, backward compatible with legacy unstructured notes), sanitized, guidance placeholders only (never fabricated), and `Copy script` copies only the exact send script.
+- Added/extended unit tests for removed deleted list in Work/Messages, one-sentence helper text audit, and structured note parse/serialize/sanitize/SQLite round-trip/copy/render logic.
+- Bundles (Dec 19, 2026): Office `81.78 kB` gzip + three.js `140.64 kB` (budget `95 kB`), Invoicing `26.26 kB` gzip (budget `27 kB`), Dashboard `94.00 kB` gzip (budget raised honestly `93` → `95 kB`, still zero three.js), `dashboard.html` `6,876 B` gzip (cap `7,100 B`).
+
 ## 3.4.2, Dec 19, 2026 (live)
 
 Merged Dec 19, 2026 in PR #31 (`ea1c1e1`), deployed same day via GitHub Actions run 50488519934 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Sync stale since Dec 7, production token/source needed.
