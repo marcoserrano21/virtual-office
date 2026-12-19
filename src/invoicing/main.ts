@@ -4,15 +4,19 @@
 // Worker validates with, so the page never promises something the API will refuse.
 import './invoicing.css';
 import { initTheme } from '../theme';
+import { initRemote, marcoTz } from '../remote';
+import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from '../intl';
 import {
   DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, centsToInput, displayStatus,
   etToday, filterInvoices, formatMoney, parseInvoiceEditInput, parseInvoiceInput,
   invoiceLines, lineTotalCents, parseMoneyToCents, parseStatusInput, type DisplayStatus, type Invoice,
   type InvoicingResponse, type LineItem, type ReadyProject,
 } from '../invoicing-model';
+import type { DashboardResponse } from '../dashboard-model';
+import type { CsvEntity } from '../csv-export';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-initTheme();
+initTheme(); initRemote();
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -121,12 +125,24 @@ function summaryHtml(): string {
     ${stat('Paid this year', s.paidYearCents, plural(s.paidYearCount, 'invoice', 'invoices'))}
     ${stat('Collected, all time', s.collectedCents ?? 0, `${plural(s.collectedCount ?? 0, 'paid invoice', 'paid invoices')} · same total Scorecards counts`)}
   </ul>
-  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
+  ${(s.byCurrency?.length?`<p class="note">By currency (never mixed): ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
+  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet (USD summary): ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
+  </section>`;
+}
+
+function workflowGuideHtml(): string {
+  return `<section class="workflow-guide" aria-label="Invoice steps">
+    <ol class="wf-steps">
+      <li><span class="wf-n">1. Draft</span><span class="wf-t">Prepare line items, dates and preview the letter.</span></li>
+      <li><span class="wf-n">2. Sent</span><span class="wf-t">Send it yourself, then click Log as sent here.</span></li>
+      <li><span class="wf-n">3. Paid</span><span class="wf-t">Mark paid when it lands to update collected totals and Scorecards.</span></li>
+    </ol>
   </section>`;
 }
 
 function readyHtml(): string {
   const ready = data!.ready;
+  const voided = data!.voidedReady ?? [];
   const body = ready.length
     ? `<ul class="list">${ready.map((r) => `<li class="item ready-item">
         <p class="item-title">${esc(r.projectTitle)} <span class="badge">${r.source === 'job' ? 'Job' : 'Project'}</span></p>
@@ -136,10 +152,20 @@ function readyHtml(): string {
           ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
           : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p></div>`;
+    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>Create an invoice</button></div></div>`;
+  const voidedBox = voided.length
+    ? `<details class="void-reissue"><summary>Voided job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
+        <ul class="list">${voided.map((r) => `<li class="item ready-item">
+          <p class="item-title">${esc(r.projectTitle)} <span class="badge">Voided</span></p>
+          <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span> (50% half)` : ''}</p>
+          <p class="item-meta">Suppressed because a void invoice exists for this job half.</p>
+          <button type="button" class="btn btn-sm" data-reissue-job="${r.jobId}:${r.invoiceKind}">Re-issue ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>
+        </li>`).join('')}</ul></details>`
+    : '';
   return `<section class="section" aria-labelledby="ready-h">
     <div class="section-head"><h2 id="ready-h">Ready to invoice</h2><span class="aside">Jobs and projects together, biggest first</span></div>
     <div class="card">${body}</div>
+    ${voidedBox}
   </section>`;
 }
 
@@ -149,8 +175,11 @@ function actionsHtml(inv: Invoice): string {
     `<button type="button" class="btn btn-sm ${cls}" data-act="${act}" data-id="${inv.id}">${label}<span class="sr-only"> ${esc(name)}</span></button>`;
   const primary = inv.status === 'draft' ? btn('send', 'Log as sent (doesn\'t send)', 'btn-primary')
     : inv.status === 'sent' ? btn('paid', 'Mark paid', 'btn-primary') : '';
+  const canReissue = inv.status === 'void' && inv.jobId && inv.jobKind
+    && (data?.voidedReady ?? []).some((r) => r.jobId === inv.jobId && r.invoiceKind === inv.jobKind);
   const menuItems = [
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="edit" data-id="${inv.id}">Edit</button>` : '',
+    canReissue ? `<button type="button" class="menu-act" data-reissue-job="${inv.jobId}:${inv.jobKind}">Re-issue ${inv.jobKind} invoice</button>` : '',
     inv.jobId ? `<a class="menu-act" href="/dashboard#job:${inv.jobId}">Open linked job</a>` : `<button type="button" class="menu-act" data-act="job" data-id="${inv.id}">Create or link job…</button>`,
     `<button type="button" class="menu-act" data-act="print" data-id="${inv.id}">Print letter</button>`,
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="void" data-id="${inv.id}">Void</button>` : '',
@@ -166,19 +195,19 @@ function invoiceHtml(inv: Invoice): string {
       ? `<span>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? ` · ${esc(inv.payRef)}` : ''}</span>`
       : `<span>Due ${fmtDay(inv.dueDate)}</span>`,
   ].join('');
-  const next = inv.status === 'draft' ? 'Next: send it yourself, then log it as sent here.'
-    : inv.status === 'sent' ? (s === 'overdue' ? 'Next: chase payment, then mark paid when it lands.' : 'Next: mark paid when the money lands.')
-    : inv.status === 'paid' ? 'Done. Counted in collected and Scorecards.' : 'Void. Kept on record.';
+  const next = inv.status === 'draft' ? 'Step 1 of 3 (Draft): Review the letter, send it yourself, then log it as sent here.'
+    : inv.status === 'sent' ? (s === 'overdue' ? 'Step 2 of 3 (Overdue): Follow up on payment, then mark paid when the money lands.' : 'Step 2 of 3 (Sent): Waiting on payment. Mark paid when the money lands.')
+    : inv.status === 'paid' ? 'Step 3 of 3 (Paid): Done. Counted in collected revenue and Scorecards.' : 'Void: Kept on record and excluded from totals.';
   return `<li class="item inv-item${inv.status === 'void' ? ' is-void' : ''}" id="inv-${inv.id}" tabindex="-1">
     <div class="inv-main">
-      <p class="inv-top"><span class="inv-number">${esc(inv.number)}</span><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
+      <p class="inv-top"><button type="button" class="inv-preview-link" data-act="letter" data-id="${inv.id}" title="Preview printable invoice letter">${esc(inv.number)}</button><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
       ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
       <p class="inv-next">${esc(next)}${inv.jobId ? ` Linked to job #${inv.jobId}.` : ''}</p>
     </div>
-    <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents)}</p></div>
+    <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p><p class="item-meta">${esc(inv.country??'')} · ${esc(inv.timezone??'')}</p></div>
     ${actionsHtml(inv)}
   </li>`;
 }
@@ -197,9 +226,9 @@ function listHtml(): string {
       : sort === 'amount' ? b.amountCents - a.amountCents || b.id - a.id
         : b.createdAt - a.createdAt || b.id - a.id);
   const body = !all.length
-    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p>Create the first one, or start from a delivered project above.</p></div>`
+    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p>Create your first draft here, or pick a ready job or delivered project above.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>New invoice</button></div></div>`
     : !shown.length
-      ? `<div class="empty"><p class="empty-title">Nothing matches</p><p>Try a different search or status.</p></div>`
+      ? `<div class="empty"><p class="empty-title">Nothing matches</p><p>Try a different search or status filter.</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
       : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>`;
   return `<section class="section" aria-labelledby="list-h">
     <div class="section-head"><h2 id="list-h">Invoices</h2><span class="count" aria-live="polite">${shown.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
@@ -221,6 +250,16 @@ function listHtml(): string {
   </section>`;
 }
 
+function loadingSkeletonHtml(): string {
+  const stat = '<li class="card stat"><div class="skeleton"><span class="short"></span><span></span><span class="short"></span></div></li>';
+  const row = '<li class="item sk-inv-row"><div class="skeleton"><span></span><span class="short"></span></div><div class="skeleton sk-amt"><span></span></div></li>';
+  return `<div class="stack" role="status" aria-busy="true" aria-label="Loading invoices"><span class="sr-only">Loading invoices…</span>
+    <ul class="stats">${stat}${stat}${stat}${stat}${stat}</ul>
+    <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}</ul></div></section>
+    <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
+  </div>`;
+}
+
 function render() {
   const fresh = $('fresh');
   fresh.textContent = loadError ? loadError : data ? `Updated ${fmtTime(data.now)}` : 'Loading…';
@@ -232,7 +271,7 @@ function render() {
          <p>${esc(loadError)}</p>
          ${locked ? '<a class="btn btn-primary" href="/dashboard/unlock">Unlock the dashboard</a>' : '<button type="button" class="btn" id="retry">Try again</button>'}
         </div>`
-      : `<div class="card empty"><p class="empty-title">Loading invoices…</p></div>`;
+      : loadingSkeletonHtml();
     $('retry')?.addEventListener('click', () => void load());
     return;
   }
@@ -240,7 +279,11 @@ function render() {
   const search = document.getElementById('inv-search') as HTMLInputElement | null;
   const hadFocus = search !== null && document.activeElement === search;
   const caret = hadFocus ? search.selectionStart : null;
-  panel.innerHTML = summaryHtml() + readyHtml() + listHtml();
+  panel.innerHTML = summaryHtml() + workflowGuideHtml() + readyHtml() + listHtml();
+  if (location.hash === '#new') {
+    history.replaceState(null, '', '/invoicing');
+    openEdit(null);
+  }
   const anchor = /^#inv-(\d+)$/.exec(location.hash);
   if (anchor) {
     const el = document.getElementById(`inv-${anchor[1]}`);
@@ -276,21 +319,21 @@ function renderLines() {
   box.innerHTML = editLines.map((l, i) => `<div class="line-row" data-line="${i}">
     <label class="field grow"><span>Line ${i + 1} description</span><input data-line-desc type="text" maxlength="200" value="${esc(l.description)}" /></label>
     <label class="field line-qty"><span>Qty</span><input data-line-qty type="text" inputmode="decimal" value="${l.qty}" /></label>
-    <label class="field line-rate"><span>Rate $</span><input data-line-rate type="text" inputmode="decimal" value="${centsToInput(l.rateCents)}" /></label>
-    <span class="line-total num">${formatMoney(Math.round(l.qty * l.rateCents))}</span>
+    <label class="field line-rate"><span>Rate $</span><input data-line-rate type="text" inputmode="decimal" value="${centsToInput(l.rateCents,currencyOr((document.getElementById('inv-form') as HTMLFormElement|null)?.elements.namedItem('currency') ? ((document.getElementById('inv-form') as HTMLFormElement).elements.namedItem('currency') as HTMLSelectElement).value : 'USD'))}" /></label>
+    <span class="line-total num">${formatMoney(Math.round(l.qty * l.rateCents),currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))}</span>
     <button type="button" class="btn btn-sm" data-line-del="${i}" ${editLines.length < 2 ? 'disabled' : ''} aria-label="Remove line ${i + 1}">Remove</button>
   </div>`).join('');
   const total = lineTotalCents(editLines);
-  $('inv-lines-total').textContent = `Total ${formatMoney(total)} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
+  $('inv-lines-total').textContent = `Total ${formatMoney(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
   const form = formOf('inv-form');
-  field(form, 'amount').value = centsToInput(total);
+  field(form, 'amount').value = centsToInput(total,currencyOr((field(form,'currency') as HTMLSelectElement).value));
   renderLiveLetter();
 }
 function readLinesFromDom() {
   const rows = [...document.querySelectorAll<HTMLElement>('#inv-lines .line-row')];
   editLines = rows.map((r) => {
     const qty = Number((r.querySelector('[data-line-qty]') as HTMLInputElement).value);
-    const rate = parseMoneyToCents((r.querySelector('[data-line-rate]') as HTMLInputElement).value);
+    const cur=currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value); const parsed=parseCurrencyToMinor((r.querySelector('[data-line-rate]') as HTMLInputElement).value,cur); const rate=parsed===null?{ok:false as const,value:0}:{ok:true as const,value:parsed};
     return {
       description: (r.querySelector('[data-line-desc]') as HTMLInputElement).value,
       qty: Number.isFinite(qty) && qty > 0 ? qty : 0,
@@ -314,7 +357,7 @@ function renderLiveLetter() {
     paidDate: editing?.paidDate ?? null, payMethod: editing?.payMethod ?? null, payRef: editing?.payRef ?? null,
     paymentLink: field(form, 'paymentLink').value.trim() || null,
     lineItems: editLines.length ? editLines : null, jobId: editing?.jobId ?? null,
-    notes: field(form, 'notes').value || null,
+    notes: field(form, 'notes').value || null, currency:currencyOr((field(form,'currency') as HTMLSelectElement).value), country:field(form,'country').value||null, timezone:field(form,'timezone').value||'America/New_York', language:field(form,'language').value||'en', phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
     createdAt: editing?.createdAt ?? Date.now(), updatedAt: Date.now(),
   };
   $('inv-live').innerHTML = letterHtml(draft, today());
@@ -341,13 +384,12 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   field(form, 'client').value = inv?.client ?? ready?.client ?? '';
   field(form, 'projectTitle').value = inv?.projectTitle ?? ready?.projectTitle ?? '';
   field(form, 'description').value = inv?.description ?? (ready ? ready.projectTitle : '');
-  field(form, 'amount').value = inv ? centsToInput(inv.amountCents)
-    : ready?.amountCents != null ? centsToInput(ready.amountCents) : '';
+  field(form, 'amount').value = inv ? centsToInput(inv.amountCents,currencyOr(inv.currency)) : ready?.amountCents != null ? centsToInput(ready.amountCents) : '';
   field(form, 'status').value = 'draft';
   field(form, 'issuedDate').value = inv?.issuedDate ?? t;
   field(form, 'dueDate').value = inv?.dueDate ?? addDays(t, 14);
   field(form, 'notes').value = inv?.notes ?? '';
-  field(form, 'paymentLink').value = inv?.paymentLink ?? '';
+  field(form, 'paymentLink').value = inv?.paymentLink ?? ''; for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote','taxNote','paymentNote']) { const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((inv as any)?.[k]??(k==='currency'?'USD':k==='timezone'?'America/New_York':k==='language'?'en':'')); }
   if (!inv) createClientId = crypto.randomUUID().replace(/-/g, '');
   form.dataset.projectKey = inv?.projectKey ?? ready?.projectKey ?? '';
   fillClientPicker();
@@ -362,8 +404,7 @@ async function submitEdit(e: Event) {
   e.preventDefault();
   const form = formOf('inv-form');
   const err = $('inv-err');
-  const amount = parseMoneyToCents(field(form, 'amount').value);
-  if (!amount.ok) { err.textContent = amount.error; field(form, 'amount').focus(); return; }
+  const amountMinor=parseCurrencyToMinor(field(form,'amount').value,currencyOr((field(form,'currency') as HTMLSelectElement).value)); if(amountMinor===null){err.textContent='Amount must match the selected currency decimals.';field(form,'amount').focus();return;}
   readLinesFromDom();
   const body = {
     client: field(form, 'client').value,
@@ -375,7 +416,7 @@ async function submitEdit(e: Event) {
     issuedDate: field(form, 'issuedDate').value,
     dueDate: field(form, 'dueDate').value,
     notes: field(form, 'notes').value || null,
-    paymentLink: field(form, 'paymentLink').value.trim() || null,
+    paymentLink: field(form, 'paymentLink').value.trim() || null, currency:(field(form,'currency') as HTMLSelectElement).value, country:field(form,'country').value||null, timezone:field(form,'timezone').value||undefined, language:field(form,'language').value||undefined, phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
   };
   // Validate with the shared model first, so the message matches the API's exactly.
   const parsed = editing
@@ -398,7 +439,7 @@ function openPaid(inv: Invoice) {
   form.reset();
   $('paid-err').textContent = '';
   $('inv-paid-title').textContent = `Mark ${inv.number} paid`;
-  $('paid-note').textContent = `${formatMoney(inv.amountCents)} from ${inv.client}. Paid is final: it cannot be edited or voided after this.`;
+  $('paid-note').textContent = `${formatMoney(inv.amountCents,currencyOr(inv.currency))} from ${inv.client}. Paid is final: it cannot be edited or voided after this.`;
   field(form, 'paidDate').value = today();
   openDialog('inv-paid');
   field(form, 'paidDate').focus();
@@ -428,7 +469,9 @@ function openVoid(inv: Invoice) {
   $('inv-void-title').textContent = `Void ${inv.number}?`;
   $('inv-void-body').textContent =
     `${formatMoney(inv.amountCents)} for ${inv.client} stops counting as ${inv.status === 'draft' ? 'a draft' : 'outstanding'}. ` +
-    'The invoice and its number stay on record, and a project behind it becomes ready to invoice again. This cannot be undone.';
+    (inv.jobId && inv.jobKind
+      ? 'The invoice and its number stay on record, and this job half stays suppressed from Ready to invoice unless you explicitly choose Re-issue. This cannot be undone.'
+      : 'The invoice and its number stay on record, and a project behind it becomes ready to invoice again. This cannot be undone.');
   openDialog('inv-void');
   $('void-cancel').focus();
 }
@@ -447,15 +490,15 @@ export function letterHtml(inv: Invoice, todayStr: string): string {
       <div class="letter-meta"><p class="letter-word">INVOICE</p><p class="letter-num">${esc(inv.number)}</p><span class="letter-stamp stamp-${s}">${stamp}</span></div>
     </div>
     <div class="letter-grid">
-      <div><h3>Billed to</h3><p class="letter-client">${esc(inv.client)}</p>${inv.projectTitle ? `<p>${esc(inv.projectTitle)}</p>` : ''}</div>
+      <div><h3>Billed to</h3><p class="letter-client">${esc(inv.client)}</p>${inv.projectTitle ? `<p>${esc(inv.projectTitle)}</p>` : ''}${inv.addressCountry||inv.country?`<p>${esc(inv.addressCountry??inv.country??'')}</p>`:''}${inv.phoneCode?`<p>Phone code ${esc(inv.phoneCode)}</p>`:''}</div>
       <div><h3>Dates</h3><p>Issued ${fmtDay(inv.issuedDate)}</p><p>Due ${fmtDay(inv.dueDate)}</p>${inv.status === 'paid' ? `<p>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? `<br>Ref ${esc(inv.payRef)}` : ''}</p>` : ''}</div>
     </div>
     <table class="letter-items"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-    <tbody>${invoiceLines(inv).map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${formatMoney(l.rateCents)}</td><td class="num">${formatMoney(Math.round(l.qty * l.rateCents))}</td></tr>`).join('')}</tbody></table>
-    <div class="letter-totals"><p><span>Subtotal</span><span>${formatMoney(inv.amountCents)}</span></p>
-    <p class="letter-due"><span>Amount due</span><span>${due ? '$' + due : formatMoney(inv.amountCents)}</span></p></div>
+    <tbody>${invoiceLines(inv).map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${formatMoney(l.rateCents,currencyOr(inv.currency))}</td><td class="num">${formatMoney(Math.round(l.qty * l.rateCents),currencyOr(inv.currency))}</td></tr>`).join('')}</tbody></table>
+    <div class="letter-totals"><p><span>Subtotal (${currencyOr(inv.currency)})</span><span>${formatMoney(inv.amountCents,currencyOr(inv.currency))}</span></p>
+    <p class="letter-due"><span>Amount due</span><span>${due ? formatMoney(0,currencyOr(inv.currency)) : formatMoney(inv.amountCents,currencyOr(inv.currency))}</span></p></div>
     ${inv.paymentLink && inv.status !== 'paid' ? `<div class="letter-pay"><h3>Pay online</h3><p><a href="${esc(inv.paymentLink)}">${esc(inv.paymentLink)}</a></p></div>` : ''}
-    <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery via Stripe Invoicing, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p></div>
+    <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p>${inv.taxNote?`<p><strong>Tax note:</strong> ${esc(inv.taxNote)}</p>`:''}${inv.paymentNote?`<p><strong>Payment:</strong> ${esc(inv.paymentNote)}</p>`:''}<p>Client timezone: ${esc(inv.timezone??'America/New_York')} · Marco: ${esc(dualTime(Date.now(),marcoTz(),inv.timezone??'America/New_York',inv.language??'en'))}</p></div>
     <p class="letter-thanks">Thank you for working with Serrano Signal.</p>
     <p class="letter-foot">Serrano Signal · Marco Serrano · Orlando, FL · hello@serranosignal.com</p>
   </div>`;
@@ -478,12 +521,20 @@ function printInvoice(inv: Invoice) {
 
 $('panel').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
+  if (t.closest('[data-open-new-invoice]')) { openEdit(null); return; }
+  if (t.closest('[data-clear-inv-filters]')) { query = ''; statusFilter = ''; render(); return; }
   const chip = t.closest<HTMLElement>('[data-filter]');
   if (chip) { statusFilter = chip.dataset.filter as DisplayStatus | ''; render(); return; }
   const readyJob = t.closest<HTMLElement>('[data-ready-job]');
   if (readyJob) {
     const [jobId, kind] = readyJob.dataset.readyJob!.split(':');
     void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind }, `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Add a payment link, then log it as sent.`);
+    return;
+  }
+  const reissueJob = t.closest<HTMLElement>('[data-reissue-job]');
+  if (reissueJob) {
+    const [jobId, kind] = reissueJob.dataset.reissueJob!.split(':');
+    void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind, reissue: true }, `Re-issued ${kind} invoice created as a draft. Add a payment link, then log it as sent.`);
     return;
   }
   const readyBtn = t.closest<HTMLElement>('[data-ready]');
@@ -518,20 +569,90 @@ $('panel').addEventListener('change', (e) => {
 });
 
 $('new-invoice').addEventListener('click', () => openEdit(null));
+$('inv-bbar-new')?.addEventListener('click', () => openEdit(null));
+$('inv-jump-preview')?.addEventListener('click', () => {
+  const el = document.getElementById('inv-live-h');
+  el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey) && !e.altKey) {
+    e.preventDefault();
+    location.href = '/dashboard#search';
+    return;
+  }
+  const tag = (e.target as HTMLElement).tagName;
+  if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && !document.querySelector('dialog[open]')) {
+    const s = document.getElementById('inv-search') as HTMLInputElement | null;
+    if (s) { e.preventDefault(); s.focus(); }
+  }
+});
 $('print-list').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; print(); });
 $('letter-print').addEventListener('click', () => { if (letterInvoice) printInvoice(letterInvoice); });
 $('refresh').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; void load(); });
+const invExportMenu = document.getElementById('inv-export-menu') as HTMLDetailsElement | null;
+if (invExportMenu) {
+  invExportMenu.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-inv-export]');
+    if (!btn) return;
+    ($('menu') as HTMLDetailsElement).open = false;
+    invExportMenu.open = false;
+    void runInvoicingExport(btn.dataset.invExport as CsvEntity | 'all');
+  });
+}
+async function runInvoicingExport(kind: CsvEntity | 'all') {
+  const opts = { now: Date.now(), includeTest: false };
+  if (kind === 'invoices') {
+    if (!data) { toast('No invoices loaded yet to export.'); return; }
+    const mod = await import('../csv-export');
+    const file = mod.buildInvoicesCsv(data.invoices, opts);
+    mod.downloadCsv(file);
+    toast(`Exported ${file.filename} (${file.rowCount} rows).`);
+    return;
+  }
+  try {
+    const [mod, dash] = await Promise.all([import('../csv-export'), api<DashboardResponse>('/api/dashboard')]);
+    const snap = dash.snapshot;
+    if (!snap) { toast('No dashboard snapshot available yet to export.'); return; }
+    const input = {
+      prospects: snap.prospects,
+      jobs: dash.jobs ?? [],
+      communications: snap.communications,
+      sends: dash.ops?.sends ?? [],
+      invoices: data?.invoices ?? dash.invoices ?? [],
+      proposals: dash.proposals ?? [],
+      agreements: dash.agreements ?? [],
+      taps: dash.taps ?? [],
+      legacyScorecards: snap.scorecards,
+    };
+    if (kind === 'all') {
+      const files = mod.buildAllCsvs(input, opts);
+      mod.downloadAllCsvs(files);
+      const total = files.reduce((n, f) => n + f.rowCount, 0);
+      toast(`Exported ${files.length} CSV files (${total} rows).`);
+      return;
+    }
+    const file = kind === 'prospects' ? mod.buildProspectsCsv(input.prospects, opts)
+      : kind === 'jobs' ? mod.buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects })
+      : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs })
+      : mod.buildScorecardsCsv(input, opts);
+    mod.downloadCsv(file);
+    toast(`Exported ${file.filename} (${file.rowCount} rows).`);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'Could not export dashboard CSV.');
+  }
+}
 formOf('inv-form').addEventListener('submit', (e) => void submitEdit(e));
+formOf('inv-form').addEventListener('change', (e)=>{ if((e.target as HTMLElement).getAttribute('name')==='currency'){readLinesFromDom();renderLines();} });
 formOf('inv-form').addEventListener('input', () => {
   readLinesFromDom();
   // Update totals in place; re-rendering rows here would drop focus mid-type.
   document.querySelectorAll<HTMLElement>('#inv-lines .line-row').forEach((r, i) => {
     const el = r.querySelector('.line-total');
-    if (el && editLines[i]) el.textContent = formatMoney(Math.round(editLines[i].qty * editLines[i].rateCents));
+    if (el && editLines[i]) el.textContent = formatMoney(Math.round(editLines[i].qty * editLines[i].rateCents),currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value));
   });
   const total = lineTotalCents(editLines);
-  $('inv-lines-total').textContent = `Total ${formatMoney(total)} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
-  field(formOf('inv-form'), 'amount').value = centsToInput(total);
+  $('inv-lines-total').textContent = `Total ${formatMoney(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
+  field(formOf('inv-form'), 'amount').value = centsToInput(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value));
   renderLiveLetter();
 });
 $('inv-line-add').addEventListener('click', () => { readLinesFromDom(); editLines.push({ description: '', qty: 1, rateCents: 0 }); renderLines(); });

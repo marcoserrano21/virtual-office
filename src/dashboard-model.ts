@@ -11,6 +11,7 @@
 // Full description: docs/CURRENT-STATE.md (Dashboard).
 
 import { sanitizeBody, cleanAllowed, BODY_MAX_CHARS } from './dashboard-sanitize.ts';
+import { cleanIntl, type Currency } from './intl.ts';
 
 /** 2.0: version 2 adds detail bodies and the shelf. Version 1 snapshots are still accepted. */
 export const DASHBOARD_VERSION = 2;
@@ -30,7 +31,7 @@ export const COMM_STATUSES = ['Draft prepared', "Awaiting Marco's approval", 'Ap
 export const statusText = (s: string) => (s === 'Follow-up required' ? 'Follow-up needed' : s === "Awaiting Marco's approval" ? 'Needs your approval' : s); // 2.3 (spec 2.5): second person on screen
 export type CommStatus = (typeof COMM_STATUSES)[number];
 
-export const PROSPECT_STATUSES = ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted', 'Not a fit', 'Dropped'] as const;
+export const PROSPECT_STATUSES = ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted', 'Replied', 'Proposal', 'Won', 'Not a fit', 'Dropped'] as const;
 export type ProspectStatus = (typeof PROSPECT_STATUSES)[number];
 
 export const PROJECT_STAGES = ['Scoping', 'Proposal', 'Proposal sent', 'Active', 'Delivered', 'Paused', 'Closed'] as const;
@@ -129,6 +130,8 @@ export interface Prospect {
   /** 3.3: optional website (https), contact person/route, and next step + due. */
   website?: string | null;
   contact?: string | null;
+  country?: string | null; timezone?: string; currency?: Currency; language?: string;
+  phoneCode?: string | null; addressCountry?: string | null; asyncNote?: string | null;
   nextStep?: string | null;
   nextStepDue?: string | null;
   /** A test or simulation row (shown with a Test label). */
@@ -252,8 +255,8 @@ export interface DashboardResponse {
   ops?: import('./ops.ts').OpsState;
   /** 3.2: minimal invoice facts for auto-scorecards and overdue notifications */
   invoices?: import('./ops.ts').InvoiceFact[];
-  /** 3.3: live bot roster slice for global search (name/title/status only). */
-  bots?: { key: string; name: string; title: string; status: string; updatedAt: number | null }[];
+  /** 3.3: live bot roster slice for global search (name/title/status only). 3.4: freshness-classified status + lastSeen. */
+  bots?: { key: string; name: string; title: string; status: string; updatedAt: number | null; lastSeen?: string | null }[];
 }
 /** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
 export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }
@@ -355,7 +358,7 @@ function prospect(r: Record<string, unknown>, at: string): Result<Prospect> {
   if (!status) return { ok: false, error: `${at}.status must be one of ${PROSPECT_STATUSES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), website: cleanWebsite(r.website), contact: cleanText(r.contact, 80), nextStep: cleanText(r.nextStep, 160), nextStepDue: date(r.nextStepDue), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
+    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), website: cleanWebsite(r.website), contact: cleanText(r.contact, 80), nextStep: cleanText(r.nextStep, 160), nextStepDue: date(r.nextStepDue), ...cleanIntl(r), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
   };
 }
 

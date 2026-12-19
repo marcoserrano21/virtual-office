@@ -41,6 +41,16 @@ t('chips go by what the status means, not the raw state', () => {
   assert.deepEqual(kinds, ['working', 'stale', 'waiting', 'blocked', 'error', 'done', 'history', 'idle', 'quiet', 'none']);
   assert.deepEqual(kinds.map(filterOfKind), ['working', 'working', 'waiting', 'blocked', 'error', 'idle', 'idle', 'idle', 'none', 'none']);
 });
+t('a working bot stale past 24h demotes out of Working into No update in chips and summary', () => {
+  const demotedKind = kind({ state: 'working', updatedAt: at(25 * HOUR) });
+  assert.equal(demotedKind, 'quiet');
+  assert.equal(filterOfKind(demotedKind), 'none');
+  const freshKind = kind({ state: 'working', updatedAt: at(10 * MIN) });
+  const staleKind = kind({ state: 'working', updatedAt: at(3 * HOUR) });
+  const list = [freshKind, staleKind, demotedKind];
+  assert.deepEqual(filterCounts(list, true), { working: 2, waiting: 0, blocked: 0, error: 0, idle: 0, none: 1 });
+  assert.equal(summaryLine(3, list, 'ok', false), '3 bots · 2 working · 1 no recent update');
+});
 t('a working bot quiet for 7+ days is under No update, not Working', () => {
   assert.equal(filterOfKind(kind({ state: 'working', updatedAt: at(8 * DAY) })), 'none');
   assert.equal(filterOfKind(kind({ state: 'blocked', updatedAt: at(8 * DAY) })), 'none');

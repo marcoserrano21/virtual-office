@@ -9,6 +9,7 @@ import {
   type PayMethod, type ReadyProject, type StatusInput,
 } from '../src/invoicing-model';
 import type { Q } from './tap-store';
+import { currencyOr, timeZoneOr } from '../src/intl';
 
 export const INVOICE_ACTOR = 'Marco';
 
@@ -41,6 +42,7 @@ export function ensureInvoiceSchema(q: Q): void {
   if (!invCols.includes('payment_link')) q(`ALTER TABLE invoice ADD COLUMN payment_link TEXT`);
   // 3.3 additive: billed line items as JSON. Older code ignores them.
   if (!invCols.includes('line_items')) q(`ALTER TABLE invoice ADD COLUMN line_items TEXT`);
+  for(const col of ['currency','country','timezone','language','phone_code','address_country','tax_note','payment_note']) if(!invCols.includes(col)) q(`ALTER TABLE invoice ADD COLUMN ${col} TEXT`);
   // Link table shared with job-store (same shape); created here too so the
   // invoicing payload can read job links whichever schema ran first.
   q(`CREATE TABLE IF NOT EXISTS job_invoice (
@@ -60,14 +62,16 @@ export function ensureInvoiceSchema(q: Q): void {
 }
 
 const COLS = `invoice.id, number, client, project_key, project_title, description, amount_cents,
-  issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, line_items, notes,
-  invoice.created_at, invoice.updated_at, (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id) AS job_id`;
+  issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, line_items, notes, currency, country, timezone, language, phone_code, address_country, tax_note, payment_note,
+  invoice.created_at, invoice.updated_at,
+  (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id) AS job_id,
+  (SELECT kind FROM job_invoice WHERE invoice_id = invoice.id) AS job_kind`;
 
 type Row = {
   id: number; number: string; client: string; project_key: string | null; project_title: string | null;
   description: string; amount_cents: number; issued_date: string; due_date: string; status: string;
   paid_date: string | null; pay_method: string | null; pay_ref: string | null; payment_link: string | null; line_items: string | null; notes: string | null;
-  created_at: number; updated_at: number; job_id: number | null;
+  created_at: number; updated_at: number; job_id: number | null; job_kind: string | null; currency:string|null; country:string|null; timezone:string|null; language:string|null; phone_code:string|null; address_country:string|null; tax_note:string|null; payment_note:string|null;
 };
 const parseLines = (raw: string | null) => {
   try { const v = JSON.parse(raw ?? ''); return Array.isArray(v) && v.length ? v : null; } catch { return null; }
@@ -79,7 +83,8 @@ const toInvoice = (r: Row): Invoice => ({
   issuedDate: r.issued_date, dueDate: r.due_date, status: r.status as Invoice['status'],
   paidDate: r.paid_date, payMethod: r.pay_method as PayMethod | null, payRef: r.pay_ref, paymentLink: r.payment_link ?? null,
   lineItems: parseLines(r.line_items), jobId: r.job_id === null || r.job_id === undefined ? null : Number(r.job_id),
-  notes: r.notes, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  jobKind: r.job_kind === 'deposit' || r.job_kind === 'final' ? r.job_kind : null,
+  notes: r.notes, currency:currencyOr(r.currency), country:r.country??'United States', timezone:timeZoneOr(r.timezone), language:r.language??'en', phoneCode:r.phone_code??'+1', addressCountry:r.address_country??r.country??'United States', taxNote:r.tax_note??null, paymentNote:r.payment_note??null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
 });
 
 /** Every invoice, newest first (the page re-sorts; the CSV re-sorts oldest first). */
@@ -142,12 +147,12 @@ export function createInvoice(q: Q, input: InvoiceInput, now: number): CreateRes
   const number = invoiceNumber(year, seq);
   const id = Number(q(
     `INSERT INTO invoice (number, year, seq, client, project_key, project_title, description,
-       amount_cents, issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, line_items, notes,
+       amount_cents, issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, line_items, notes, currency, country, timezone, language, phone_code, address_country, tax_note, payment_note,
        created_at, updated_at, client_id, input)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     number, year, seq, input.client, input.projectKey, input.projectTitle, input.description,
     input.amountCents, input.issuedDate, input.dueDate, input.status, input.paymentLink,
-    input.lineItems ? JSON.stringify(input.lineItems) : null, input.notes,
+    input.lineItems ? JSON.stringify(input.lineItems) : null, input.notes, input.currency??'USD', input.country??'United States', input.timezone??'America/New_York', input.language??'en', input.phoneCode??'+1', input.addressCountry??'United States', input.taxNote??null, input.paymentNote??null,
     now, now, input.clientId, invoiceSig(input),
   )[0].id);
   const invoice = invoiceById(q, id)!;
@@ -168,10 +173,10 @@ export function updateInvoice(q: Q, id: number, edit: InvoiceEditInput, now: num
   const changed = changedFields(before, edit);
   if (!changed.length) return { invoice: before, unchanged: true };
   q(`UPDATE invoice SET client = ?, project_key = ?, project_title = ?, description = ?,
-       amount_cents = ?, issued_date = ?, due_date = ?, payment_link = ?, line_items = ?, notes = ?, updated_at = ?
+       amount_cents = ?, issued_date = ?, due_date = ?, payment_link = ?, line_items = ?, notes = ?, currency=?, country=?, timezone=?, language=?, phone_code=?, address_country=?, tax_note=?, payment_note=?, updated_at = ?
      WHERE id = ?`,
     edit.client, edit.projectKey, edit.projectTitle, edit.description, edit.amountCents,
-    edit.issuedDate, edit.dueDate, edit.paymentLink, edit.lineItems ? JSON.stringify(edit.lineItems) : null, edit.notes, now, id);
+    edit.issuedDate, edit.dueDate, edit.paymentLink, edit.lineItems ? JSON.stringify(edit.lineItems) : null, edit.notes, edit.currency??'USD', edit.country??'United States', edit.timezone??'America/New_York', edit.language??'en', edit.phoneCode??'+1', edit.addressCountry??'United States', edit.taxNote??null, edit.paymentNote??null, now, id);
   const invoice = invoiceById(q, id)!;
   audit(q, id, 'updated', now, { changed, before, after: invoice });
   return { invoice };

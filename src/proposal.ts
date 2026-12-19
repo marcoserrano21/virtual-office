@@ -15,6 +15,7 @@
 // - renderProposalHtml keeps the 3-sprint comparison table and only the selected
 //   sprint's detail section, escapes every piece of user text, and throws if a bracket
 //   placeholder survives into the output.
+import { cleanIntl, convertWallTime, currencyOr, formatCurrencyMinor, type Currency } from './intl.ts';
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const err = (error: string): Result<never> => ({ ok: false, error });
 
@@ -174,6 +175,7 @@ export interface ProposalInput {
   date: string;
   /** The page's own id for this create, so a retry returns the first draft (like taps). */
   clientId: string | null;
+  country?:string|null; timezone?:string; currency?:Currency; language?:string; phoneCode?:string|null; addressCountry?:string|null; asyncNote?:string|null;
 }
 
 export interface ProposalDraft extends ProposalInput {
@@ -238,7 +240,7 @@ export const paymentSplit = (priceCents: number): { upfrontCents: number; delive
 });
 
 /** 250000 -> "$2,500". Whole dollars stay whole; odd cents still show exactly. */
-export function formatProposalPrice(cents: number): string {
+export function formatProposalPrice(cents: number, currency: Currency='USD'): string { if(currency!=='USD') return formatCurrencyMinor(cents,currency);
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(Math.round(cents));
   const dollars = Math.floor(abs / 100).toLocaleString('en-US');
@@ -321,7 +323,7 @@ function metricsField(raw: unknown): Result<ProposalMetric[]> {
 const FIELDS = [
   'prospectKey', 'clientName', 'company', 'projectName', 'coreProblem', 'problemDetail',
   'sprint', 'founding', 'foundingConfirmed', 'successOutcome', 'primaryOutcome',
-  'operationalOutcome', 'measurementOutcome', 'metrics', 'date', 'clientId',
+  'operationalOutcome', 'measurementOutcome', 'metrics', 'date', 'clientId','country','timezone','currency','language','phoneCode','addressCountry','asyncNote',
 ] as const;
 
 /**
@@ -376,7 +378,7 @@ export function parseProposalInput(raw: unknown, now: number = Date.now()): Resu
       successOutcome: text.successOutcome!, primaryOutcome: text.primaryOutcome!,
       operationalOutcome: text.operationalOutcome!, measurementOutcome: text.measurementOutcome!,
       metrics: metrics.value, date,
-      clientId: typeof raw.clientId === 'string' ? raw.clientId : null,
+      clientId: typeof raw.clientId === 'string' ? raw.clientId : null, ...cleanIntl(raw),
     },
   };
 }
@@ -398,7 +400,7 @@ export function createProposalDraft(input: ProposalInput): ProposalDraft {
 export const proposalSig = (i: ProposalInput): string => JSON.stringify([
   i.prospectKey, i.clientName, i.company, i.projectName, i.coreProblem, i.problemDetail,
   i.sprint, i.founding, i.foundingConfirmed, i.successOutcome, i.primaryOutcome,
-  i.operationalOutcome, i.measurementOutcome, i.metrics, i.date,
+  i.operationalOutcome, i.measurementOutcome, i.metrics, i.date, i.country,i.timezone,i.currency,i.language,i.phoneCode,i.addressCountry,i.asyncNote,
 ]);
 
 // ---------- rendering ----------
@@ -572,11 +574,11 @@ ${NOT_DO.map((item) => `<li>${e(item)}</li>`).join('\n')}
 <li><strong>Clear feedback:</strong> one designated decision-maker on your side leaves consolidated feedback directly in Figma or Notion within 48 hours. Every sprint includes one consolidated revision round: one grouped set of feedback, and I make those changes.</li>
 <li><strong>Handoff:</strong> a 30-minute readout or handoff call, and every file transfers cleanly to your team.</li>
 </ul>
-<p><strong>Live calls:</strong> ${CALL_WINDOWS}, through my scheduling link. ${ASYNC_WINDOWS} (Tuesday through Saturday).</p>
+<p><strong>Live calls:</strong> ${CALL_WINDOWS}, through my scheduling link. In your timezone (${e(draft.timezone??'America/New_York')}), 8:00 PM ET on ${e(formatDay(draft.date))} is ${e(convertWallTime(draft.date,20,0,'America/New_York',draft.timezone??'America/New_York',draft.language??'en'))}. ${ASYNC_WINDOWS} (Tuesday through Saturday).</p>${draft.asyncNote?`<p><strong>Async handoff:</strong> ${e(draft.asyncNote)}</p>`:''}
 <p><strong>Tools &amp; security:</strong> all accounts stay in your name, and I default to clean free or low-cost modern tools whenever possible so you avoid unnecessary software lock-in. I request only minimum required access and never share passwords over email or chat.</p>
 
 <h2>5. Investment &amp; payment</h2>
-<p class="total">Selected sprint total: ${formatProposalPrice(price)}</p>
+<p class="total">Selected sprint total: ${formatProposalPrice(price,currencyOr(draft.currency))} ${currencyOr(draft.currency)}</p>
 <p>${e(sprint.name)}: 50% (${formatProposalPrice(split.upfrontCents)}) upfront to reserve your sprint slot, 50% (${formatProposalPrice(split.deliveryCents)}) on delivery. Every sprint is paid 50% upfront and 50% on delivery, and invoices are sent and paid through Stripe Invoicing. Invoices are due within 7 days.</p>
 <p><strong>Upgrade credit:</strong> if you book a Design Sprint (${formatProposalPrice(SPRINTS.design.priceCents)}) within ${UPGRADE_CREDIT_DAYS} days of completing a Discovery Sprint, a ${formatProposalPrice(UPGRADE_CREDIT_CENTS)} credit is applied directly toward your Design Sprint total. The credit applies to the Design Sprint only.</p>
 <p><strong>Fixed scope:</strong> prices are fixed per sprint so there is zero hourly guesswork. Any out-of-scope additions or extra revision rounds are quoted clearly in writing before work begins. Third-party services (hosting, domains, analytics tools, licensed fonts, stock assets) are paid directly by you.</p>

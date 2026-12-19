@@ -73,7 +73,8 @@ export function drawerLog(key: string, fileStatus: string | null, log: ItemLog |
   const hrs = log?.hours.reduce((a, h) => a + h.hours, 0) ?? 0;
   const paid = log?.paid.reduce((a, p) => a + p.amount, 0) ?? 0;
   const sums = hrs || paid ? `<p class="note">${hrs ? `${Math.round(hrs * 100) / 100} h logged` : ''}${hrs && paid ? ' · ' : ''}${paid ? `$${paid.toLocaleString('en-US')} paid` : ''}</p>` : '';
-  return `<section class="drawer-log" aria-labelledby="drawer-log-h"><div class="section-head"><h3 id="drawer-log-h">Your log</h3>${withButton ? logButton(key, name) : ''}</div>${both}${sums}${tapList(taps, key)}</section>`;
+  const mineCount = taps.filter((t) => t.key === key).length;
+  return `<section class="drawer-log" aria-labelledby="drawer-log-h"><details class="drawer-fold"${log?.fileWins ? ' open' : ''}><summary><span id="drawer-log-h">Activity log (${mineCount})</span></summary><div class="drawer-fold-body">${withButton ? `<div class="row-btns act-row">${logButton(key, name)}</div>` : ''}${both}${sums}${tapList(taps, key)}</div></details></section>`;
 }
 
 /** The Log sheet's body for one item. */
@@ -113,9 +114,9 @@ export function followupSection(due: FollowupDue[], rule: FollowupRule, showTest
   const list = due.filter((d) => showTest || !d.test);
   const ruleLine = `<p class="note pad">${COPY.followupRule(rule.days)} <button type="button" class="linkish" data-frule-edit>${esc(COPY.editRule)}</button></p>`;
   const items = list.length
-    ? `<ul class="list">${list.map((d) => `<li class="item fu-item"><p class="item-title"><a class="row-link" href="#${esc(d.key)}" data-item="${esc(d.key)}">${esc(d.who ?? d.title)}</a>${d.test ? ' <span class="badge test">Test</span>' : ''}</p><p class="item-sub">${esc(d.who && d.who !== d.title ? `${d.title} · ` : '')}${d.reason === 'marked' ? esc(COPY.followupMarked) : esc(COPY.followupSent(fmtDay(d.sentDay)))}${d.daysOverdue > 0 ? esc(COPY.followupOver(d.daysOverdue)) : ''}</p>
+    ? `<ul class="list">${list.map((d) => `<li class="item fu-item"><p class="item-title"><a class="row-link" href="#${esc(d.key)}" data-item="${esc(d.key)}">${esc(d.who ?? d.title)}</a>${d.test ? ' <span class="badge test">Test</span>' : ''}</p><p class="item-sub">${esc(d.who && d.who !== d.title ? `${d.title} · ` : '')}${d.reason === 'marked' ? esc(COPY.followupMarked) : `${esc(COPY.followupSent(fmtDay(d.sentDay)))} · auto date ${esc(fmtDay(d.dueDay))} (+${rule.days} business ${rule.days === 1 ? 'day' : 'days'} after outreach)`}${d.daysOverdue > 0 ? esc(COPY.followupOver(d.daysOverdue)) : ''}</p>
 <div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm btn-primary" data-tap="replied" data-key="${esc(d.key)}">Replied</button><details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(`More actions for ${d.who ?? d.title}`)}" aria-haspopup="menu" title="More actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop down" role="menu"><button type="button" role="menuitem" class="menu-act" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" role="menuitem" class="menu-act" data-tap="done" data-key="${esc(d.key)}">Done</button></div></details></div></li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">${esc(COPY.followupNoneTitle)}</p><p>${esc(COPY.followupNoneBody(rule.days))}</p></div>`;
+    : `<div class="empty"><p class="empty-title">${esc(COPY.followupNoneTitle)}</p><p>${esc(COPY.followupNoneBody(rule.days))}</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-compose-open aria-haspopup="dialog">Log a message</button></div></div>`;
   void now;
   return `<section class="card section fu" aria-labelledby="fu-h">
 <div class="section-head"><h2 id="fu-h" tabindex="-1">${esc(COPY.followupDue)}${list.length ? ` <span class="sr-only">:</span><span class="tab-n">${list.length}</span>` : ''}</h2></div>

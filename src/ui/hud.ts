@@ -26,6 +26,8 @@ export interface HudHooks {
   motion(reduce: boolean): void;
   /** Redraw the 3D view: the scene renders on demand, so the area a panel uncovers must be repainted. */
   redraw?(): void;
+  /** 3.4: single-panel rule: opening a HUD panel (like search) closes an open bot card. */
+  onOpenPanel?(): void;
 }
 
 type PanelName = 'search' | 'menu' | 'roster' | 'settings' | 'help' | 'about';
@@ -162,6 +164,7 @@ export class Hud {
   }
 
   show(p: PanelName, btn?: HTMLElement) {
+    this.hooks.onOpenPanel?.();
     if (this.open) this.close(false, true);
     this.open = p;
     this.opener = btn ?? document.querySelector<HTMLElement>(`.site-head [data-panel=${p}], .toolbar [data-panel=${p}]`);
@@ -368,7 +371,8 @@ export class Hud {
       const m = a.member;
       const archival = !!m.scenery;
       const st = a.isLead ? 'The human in charge' : stateLabel(a);
-      const upd = a.isLead || archival ? '' : `, ${relTime(a.eff.updatedAt, now)}`;
+      const f = freshOf(a, now);
+      const upd = a.isLead || archival ? '' : f.kind === 'stale' && validTs(a.eff.updatedAt) ? `, last seen ${agoLabel(f.ageMs)}` : `, ${relTime(a.eff.updatedAt, now)}`;
       const line = !archival && a.eff.line ? `. ${a.eff.line}` : '';
       return `<li><button type="button" data-bot="${esc(m.botId)}">
         <span class="dot s-${a.isLead ? 'lead' : dotOf(a, now)}" aria-hidden="true"></span>
@@ -418,7 +422,7 @@ export class Hud {
       <p class="note">${esc(BUILT_WITH.perf)}.</p>
       <p class="links">${demo ? '<a href="/demo-ops">Sample ops tour (fictional data)</a>' : ''}<a href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer">Changelog</a>
       <a href="${BUILT_WITH.caseStudyUrl}" target="_blank" rel="noopener noreferrer">Case study</a></p>
-      <p class="note small">The app is private for Marco. The code repo is public.</p>`;
+      <p class="note small">The app is private for Marco. The code repo is public. Simulate work is a local browser preview only and never changes live bot status.</p>`;
   }
 
   private renderBuilt() {

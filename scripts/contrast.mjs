@@ -179,6 +179,41 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
   const ok = /@media \(prefers-contrast: more\)\s*\{\s*html\[data-theme\], :root \{ --c-unk: var\(--ink\)/.test(dcss);
   if (!ok) fail++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} dash hc     unknown hatch is ink`);
+  // 3.4: primary button hover keeps --ink background + --bg text (prevents white-on-white bug)
+  const hoverOk = /\.btn-primary:hover[^{]*\{[^}]*background:\s*var\(--ink\)[^}]*color:\s*var\(--bg\)/.test(dcss);
+  if (!hoverOk) fail++;
+  console.log(`${hoverOk ? 'ok  ' : 'FAIL'} dash        primary button hover keeps ink/bg contrast`);
+  const icss = readFileSync(join(root, 'src/invoicing/invoicing.css'), 'utf8');
+  const invHoverOk = /\.btn-primary:hover[^{]*\{[^}]*background:\s*var\(--ink\)[^}]*color:\s*var\(--bg\)/.test(icss);
+  if (!invHoverOk) fail++;
+  console.log(`${invHoverOk ? 'ok  ' : 'FAIL'} invoicing   primary button hover keeps ink/bg contrast`);
+  // 3.4 polish: check light and dark text/field pairs for invoicing.css
+  const blockIn = (src, selector) => {
+    const i = src.indexOf(selector + ' {');
+    if (i < 0) throw new Error('missing invoicing block ' + selector);
+    const vars = {};
+    for (const m of src.slice(i, src.indexOf('}', i)).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();
+    return vars;
+  };
+  const invLight = { ...tok, ...blockIn(icss, ':root') };
+  const invDark = { ...invLight, ...blockIn(icss, 'html[data-theme="dark"]') };
+  const resolveInv = (vars) => Object.fromEntries(Object.entries(vars).map(([k, val]) => [k, val.replace(/^var\(--([a-z0-9-]+)\)$/, (_, n) => vars[n] ?? val)]));
+  const IPAIRS = [
+    ['body text', 'ink', 'bg', 4.5], ['card text', 'ink', 'surface', 4.5], ['secondary', 'ink-2', 'surface', 4.5],
+    ['muted on base', 'muted', 'bg', 4.5], ['muted on card', 'muted', 'surface', 4.5], ['primary button', 'bg', 'ink', 4.5],
+    ['accent on base', 'accent-ink', 'bg', 4.5], ['alert on card', 'alert-ink', 'surface', 4.5],
+    ['field border', 'control-line', 'surface', 3], ['info dot', 'info-dot', 'surface', 3],
+    ['ok dot', 'ok-dot', 'surface', 3], ['alert dot', 'alert-dot', 'surface', 3],
+  ];
+  for (const [theme, raw] of [['inv light', invLight], ['inv dark', invDark]]) {
+    const vars = resolveInv(raw);
+    for (const [label, fgK, bgK, min] of IPAIRS) {
+      const r = ratio(parse(vars[fgK], vars), parse(vars[bgK], vars));
+      const ok = r >= min;
+      if (!ok) fail++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${theme.padEnd(10)} ${label.padEnd(19)} ${r.toFixed(2)}:1${min === 3 ? ' (non-text, 3:1)' : ''}`);
+    }
+  }
 }
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }

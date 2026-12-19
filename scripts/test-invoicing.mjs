@@ -133,7 +133,7 @@ t('summary: outstanding includes overdue, paid by paidDate month/year, void nowh
   assert.deepEqual(summarize(list, TODAY), {
     outstandingCents: 30000, outstandingCount: 2, overdueCents: 20000, overdueCount: 1,
     paidMonthCents: 30000, paidMonthCount: 1, paidYearCents: 70000, paidYearCount: 2,
-    draftCents: 60000, draftCount: 1, collectedCents: 120000, collectedCount: 3,
+    draftCents: 60000, draftCount: 1, collectedCents: 120000, collectedCount: 3, byCurrency: [{currency:'USD',outstandingMinor:30000,collectedMinor:120000,draftMinor:60000,count:6}],
   });
 });
 

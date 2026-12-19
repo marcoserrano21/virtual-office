@@ -12,9 +12,11 @@ import { followupSection, logButton, orphansSection, statusBadge } from './taps-
 import { menuBtn } from './board-view';
 import type { Board, BoardKind } from '../board';
 import { boardHtml, prospectsHtml } from './board-view';
-import { approvalInboxHtml, inboxCount, inboxItems, jobsOf, jobsSectionHtml, moneyCents, overdueHtml } from './jobs-view';
-import { MESSAGE_TEMPLATES, SEND_CHANNELS, ageLabel, autoScorecards, outstandingCents, paidTotalCents, renderTemplate } from '../ops';
+import { approvalInboxHtml, inboxCount, inboxItems, jobsOf, jobsSectionHtml, moneyCents, overdueCount, overdueHtml, sprintLabel } from './jobs-view';
+import { MESSAGE_TEMPLATES, SEND_CHANNELS, ageLabel, autoScorecards, outstandingCents, paidTotalCents, renderTemplate, type AutoWeek } from '../ops';
+import type { InvoiceFact } from '../ops';
 import { COPY } from './copy';
+import { insightsSectionHtml } from './insights-view';
 
 export const TABS = [
   { id: 'today', label: COPY.tabs.today },
@@ -26,7 +28,7 @@ export type TabId = (typeof TABS)[number]['id'];
 export type WorkView = 'board' | 'list';
 /** Old links keep working: each 2.x tab maps to where its content lives now. */
 export const LEGACY_TABS: Record<string, { tab: TabId; kind?: BoardKind; view?: WorkView }> = {
-  overview: { tab: 'today' }, analytics: { tab: 'scorecards' }, communications: { tab: 'messages' },
+  overview: { tab: 'today' }, analytics: { tab: 'scorecards' }, insights: { tab: 'scorecards' }, communications: { tab: 'messages' },
   pipeline: { tab: 'work', view: 'board' }, prospects: { tab: 'work', kind: 'prospect', view: 'list' }, projects: { tab: 'work', kind: 'project', view: 'list' },
 };
 
@@ -53,6 +55,8 @@ export interface ViewState {
   /** 3.0: Work shows a board or a list; each board column shows 5 cards a page (key: "<kind>:<column>"). */
   workView?: WorkView;
   colPage?: Record<string, number>;
+  /** 3.4: Insights & strategy separate test/mock toggle (default off). */
+  insightsIncludeTest?: boolean;
 }
 
 /** Marco's weekly capacity: 24 planned hours, 30 max. Shown only next to hours a scorecard recorded.
@@ -94,7 +98,7 @@ export const COMM_TONE: Record<string, Tone> = {
   'Draft prepared': 'plain', "Awaiting Marco's approval": 'warn', Approved: 'ok', Sent: 'info', 'Follow-up required': 'alert',
 };
 export const PROSPECT_TONE: Record<string, Tone> = {
-  New: 'plain', 'In review': 'info', Recommended: 'ok', 'Outreach drafted': 'warn', Contacted: 'info', 'Not a fit': 'plain', Dropped: 'plain',
+  New: 'plain', 'In review': 'info', Recommended: 'ok', 'Outreach drafted': 'warn', Contacted: 'info', Replied: 'ok', Proposal: 'warn', Won: 'ok', 'Not a fit': 'plain', Dropped: 'plain',
 };
 export const PROJECT_TONE: Record<string, Tone> = {
   Scoping: 'plain', Proposal: 'warn', 'Proposal sent': 'info', Active: 'ok', Delivered: 'ok', Paused: 'plain', Closed: 'plain',
@@ -111,14 +115,14 @@ const LOG_COL: Col = { label: 'Log', act: true };
 /** The row title cell. On phones it also carries the status badge (the status column hides). */
 const titleCell = (title: string, badges: string, status = '', key = '') => `<td class="primary"><span class="v">${key ? itemLink(key, title) : title}</span><span class="title-badges">${status ? `<span class="status-copy">${status}</span>` : ''}${badges}</span></td>`;
 
-function table(caption: string, cols: Col[], rows: string[], empty: { title: string; body: string }): string {
-  if (!rows.length) return emptyBox(empty.title, empty.body);
+function table(caption: string, cols: Col[], rows: string[], empty: { title: string; body: string; cta?: string }): string {
+  if (!rows.length) return emptyBox(empty.title, empty.body, empty.cta ?? '');
   return `<div class="table-wrap"><table class="rows linked"><caption class="sr-only">${esc(caption)}</caption>
 <thead><tr>${cols.map((c) => `<th scope="col"${c.num ? ' class="num"' : c.act ? ' class="act-col"' : ''}>${c.act ? `<span class="sr-only">${esc(c.label)}</span>` : esc(c.label)}</th>`).join('')}</tr></thead>
 <tbody>${rows.join('')}</tbody></table></div>`;
 }
-function emptyBox(title: string, body: string): string {
-  return `<div class="card empty"><p class="empty-title">${esc(title)}</p><p>${esc(body)}</p></div>`;
+function emptyBox(title: string, body: string, cta = ''): string {
+  return `<div class="card empty"><p class="empty-title">${esc(title)}</p><p>${esc(body)}</p>${cta ? `<div class="empty-cta">${cta}</div>` : ''}</div>`;
 }
 function sectionHead(id: string, title: string, aside = ''): string {
   return `<div class="section-head"><h2 id="${id}">${title}</h2>${aside}</div>`;
@@ -143,10 +147,31 @@ export function exampleBanner(s: DashboardSnapshot | null): string {
   return `<div class="banner example" role="note">${esc(COPY.example)}</div>`;
 }
 
+/** 3.4: content-shaped loading skeleton per tab instead of blank Loading text. */
+export function dashboardSkeletonHtml(tab: TabId = 'today'): string {
+  const row = '<li class="item"><div class="skeleton"><span></span><span class="short"></span></div></li>';
+  const stat = '<li><div class="card stat"><div class="skeleton"><span class="short"></span><span></span></div></div></li>';
+  const wrap = (inner: string) => `<div class="stack" role="status" aria-busy="true" aria-label="${esc(COPY.loadingPanel)}"><span class="sr-only">${esc(COPY.loadingPanel)}</span>${inner}</div>`;
+  if (tab === 'work') {
+    const col = `<div class="card card-pad"><div class="skeleton sk-h"><span class="short"></span></div><div class="skeleton sk-row"><span></span><span class="short"></span></div><div class="skeleton sk-row"><span></span><span class="short"></span></div></div>`;
+    return wrap(`<div class="skeleton sk-bar"><span class="short"></span></div><div class="board">${col}${col}</div>`);
+  }
+  if (tab === 'messages') {
+    return wrap(`<div class="skeleton sk-bar"><span class="short"></span></div><section class="card"><ul class="list">${row}${row}${row}${row}</ul></section>`);
+  }
+  if (tab === 'scorecards') {
+    return wrap(`<section class="card card-pad section"><div class="skeleton sk-h"><span class="short"></span></div><div class="skeleton"><span></span><span class="short"></span></div></section><ul class="stats kpis">${stat}${stat}${stat}</ul>`);
+  }
+  return wrap(`<section class="card card-pad section"><div class="skeleton"><span></span><span class="short"></span></div></section>
+<section class="card hero section"><div class="section-head"><div class="skeleton sk-h"><span class="short"></span></div></div><ul class="list">${row}${row}${row}</ul></section>
+<ul class="stats kpis">${stat}${stat}${stat}${stat}</ul>`);
+}
+
 export function noData(): string {
   return `<section class="card empty-state" aria-labelledby="empty-h">
 <h2 id="empty-h">${esc(COPY.noDataTitle)}</h2>
 <p>${esc(COPY.noDataBody)}</p>
+<div class="row-btns act-row"><button type="button" class="btn btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button></div>
 <p class="note">${COPY.noDataCmd}</p>
 </section>`;
 }
@@ -253,7 +278,7 @@ export function runnerCard(st: ViewState): string {
   return `<section class="card card-pad section runner" aria-labelledby="runner-h">
 <div class="section-head"><h2 id="runner-h">Sync and runner</h2><button type="button" class="btn btn-sm btn-primary" data-sync-now>Sync now</button></div>
 <p class="runner-one">${esc(oneLiner)}</p>
-<p class="note" data-sync-note>${requested ? `Sync requested ${esc(ageLabel(requested, now))}. The source files live on the agent box, so this page cannot pull them itself. The request waits there until the runner or a sync picks it up. Numbers stay as of the last sync until then.` : 'Sync now asks the agent box for fresh numbers and refreshes this page. The source files live on that box, so if nothing there picks the request up, numbers stay as of the last sync and this card says so.'}</p>
+<p class="note" data-sync-note>${requested ? `Sync requested ${esc(ageLabel(requested, now))}. The source files live on the agent box, so this page cannot pull them itself. The request waits there until the runner or a sync picks it up. Numbers stay as of the last sync until then.` : 'Sync copies briefs from your agent box into this page. Runner is an optional background script that checks research and agent queues (not scheduled yet). If nothing on that box picks the request up, numbers stay as of the last sync.'}</p>
 <details class="runner-check"><summary>Details and activation checklist</summary>
 <ul class="runner-list">
 ${row('Dashboard sync', syncAt ? `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}` : 'Never synced', stale ? 'alert' : syncAt ? 'ok' : 'warn')}
@@ -273,10 +298,50 @@ ${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} con
 </section>`;
 }
 
+/**
+ * 3.4 polish: plain-English guided next step for Today, plus a single-column quick guide
+ * explaining pipeline/ops jargon. Uses <div role="region"> with <p> title (no <h2 id>) and
+ * second-person copy so Today heading order and copy guards stay intact.
+ */
+export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number = Date.now()): string {
+  const overdue = overdueCount(st.res, now);
+  const inbox = inboxCount(s, st.res, st.showTest, now, st.board?.conflicts ?? []);
+  const fu = (st.due ?? []).filter((d) => st.showTest || !d.test).length;
+  const counts = dashboardCounts(s, st.showTest, st);
+  const totalJobs = jobsOf(st.res).length;
+  const totalProspects = visible(s.prospects, st.showTest).length;
+
+  let step: string;
+  let cta: string;
+  if (overdue > 0) {
+    step = `Start with overdue work: ${overdue} ${overdue === 1 ? 'item is' : 'items are'} past due.`;
+    cta = '<a class="btn btn-sm btn-primary" href="#overdue-h" data-scroll-to="overdue-h">Jump to overdue</a>';
+  } else if (inbox > 0) {
+    step = `Start with your approval inbox: ${inbox} ${inbox === 1 ? 'item is' : 'items are'} waiting for your review, highest value and oldest first.`;
+    cta = '<a class="btn btn-sm btn-primary" href="#inbox-h" data-scroll-to="inbox-h">Review inbox</a>';
+  } else if (fu > 0) {
+    step = `Your inbox is clear. ${fu} ${fu === 1 ? 'follow-up is' : 'follow-ups are'} due next.`;
+    cta = '<a class="btn btn-sm btn-primary" href="#fu-h" data-scroll-to="fu-h">Open follow-ups</a>';
+  } else if (totalProspects === 0 && totalJobs === 0 && counts.openProjects === 0) {
+    step = 'Start here: add your first prospect, or sync briefs from your agent box. Nothing here ever emails a client automatically.';
+    cta = '<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button>';
+  } else {
+    step = 'You are caught up for today. Check your pipeline in Work, log a client message, or review Scorecards.';
+    cta = '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>';
+  }
+
+  const terms = COPY.glossary.map(([term, def]) => `<dt>${esc(term)}</dt><dd>${esc(def)}</dd>`).join('');
+  return `<div class="card start-guide" role="region" aria-label="${esc(COPY.guideAria)}">
+<div class="guide-head"><div class="guide-copy"><p class="guide-kicker">${esc(COPY.guideAria)}</p><p class="guide-title">${esc(step)}</p></div>${cta}</div>
+<details class="guide-fold"><summary>${esc(COPY.guideSummary)}</summary><dl class="glossary">${terms}</dl></details>
+</div>`;
+}
+
 export function today(s: DashboardSnapshot, st: ViewState): string {
   const now = st.now ?? Date.now();
+  const guide = startGuideHtml(s, st, now);
   const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, now);
-  return `<div class="stack">${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${overdueHtml(st.res, now)}${runnerCard(st)}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  return `<div class="stack">${guide}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${overdueHtml(st.res, now)}${runnerCard(st)}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -302,17 +367,81 @@ export function funnel(c: Scorecard): string {
 /** 2.1: a week whose numbers include your taps says so in the history */
 const weekLogged = (c: Scorecard) => (c.hoursTapped || FUNNEL.some((f) => c.funnel[f.key].weekTapped) ? '<span class="tap-mark">Logged by you</span>' : '');
 
+export interface ScorecardVerdict {
+  verdict: string;
+  detail: string;
+  actionLabel: string;
+  actionHtml: string;
+}
+
+/** 3.4 polish: one plain-English verdict + one recommended action for Scorecards. */
+export function scorecardVerdict(cur: AutoWeek, invFacts: readonly InvoiceFact[], prospectsCount: number): ScorecardVerdict {
+  const out = outstandingCents(invFacts);
+  if (out > 0) {
+    return {
+      verdict: `${moneyCents(out)} is waiting to be paid`,
+      detail: 'Follow up on sent invoices and mark them paid once the money lands.',
+      actionLabel: 'Open Invoicing',
+      actionHtml: '<a class="btn btn-sm btn-primary" href="/invoicing">Open Invoicing</a>',
+    };
+  }
+  if (cur.paidCents > 0) {
+    return {
+      verdict: `${moneyCents(cur.paidCents)} collected this week`,
+      detail: 'Momentum is real. Keep active work moving and log your next outreach.',
+      actionLabel: 'Open Work',
+      actionHtml: '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>',
+    };
+  }
+  if (cur.proposals > 0 || cur.jobsStarted > 0) {
+    const bits = [
+      cur.proposals ? `${cur.proposals} ${cur.proposals === 1 ? 'proposal' : 'proposals'}` : '',
+      cur.jobsStarted ? `${cur.jobsStarted} ${cur.jobsStarted === 1 ? 'job' : 'jobs'} started` : '',
+    ].filter(Boolean).join(' and ');
+    return {
+      verdict: `Work is moving: ${bits} this week`,
+      detail: 'Review open steps in Work so drafts and approvals do not stall.',
+      actionLabel: 'Review Work',
+      actionHtml: '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Review Work</a>',
+    };
+  }
+  if (cur.sent > 0) {
+    return {
+      verdict: `${cur.sent} ${cur.sent === 1 ? 'message' : 'messages'} sent this week`,
+      detail: 'Replies usually take a few business days. Check Today for follow-ups due.',
+      actionLabel: 'Check Today',
+      actionHtml: '<a class="btn btn-sm btn-primary" href="#today" data-tab-link="today">Check Today</a>',
+    };
+  }
+  if (cur.prospects > 0) {
+    return {
+      verdict: `${cur.prospects} ${cur.prospects === 1 ? 'prospect' : 'prospects'} added this week, no sends logged yet`,
+      detail: 'Next step: log an outreach message to start a real conversation.',
+      actionLabel: 'Log a message',
+      actionHtml: '<button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Log a message</button>',
+    };
+  }
+  if (prospectsCount === 0) {
+    return {
+      verdict: 'Quiet week — no prospects added yet',
+      detail: 'Start small by adding one business you want to help, then track every step here.',
+      actionLabel: 'Add your first prospect',
+      actionHtml: '<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button>',
+    };
+  }
+  return {
+    verdict: 'Quiet week — no activity logged yet',
+    detail: 'Pick one prospect in Work or log a message you sent to get this week moving.',
+    actionLabel: 'Open Work',
+    actionHtml: '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>',
+  };
+}
+
 export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
   const now = st.now ?? Date.now();
   const invFacts = st.res?.invoices ?? [];
   const rev = invFacts.length ? paidTotalCents(invFacts) / 100 : summarize(s).revenue;
-  const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">${esc(COPY.revenue)}</h2>
-<p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
-<p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
-<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices. That is the same collected total Invoicing shows, so the two pages cannot disagree.</p>
-<p class="note">Counted automatically from jobs, invoices, proposals and your logs. No manual scorecard entry: if a number is wrong, fix the record it came from.</p>
-</section>`;
   const weeks = autoScorecards({
     prospects: s.prospects,
     proposals: st.res?.proposals ?? [],
@@ -323,28 +452,60 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
     sends: st.res?.ops?.sends ?? [],
   }, now);
   const cur = weeks[0];
+  const v = scorecardVerdict(cur, invFacts, visible(s.prospects, st.showTest).length);
+  const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">${esc(COPY.revenue)}</h2>
+<div class="verdict-box"><div class="guide-copy"><p class="verdict-line">${esc(v.verdict)}</p><p class="note">${esc(v.detail)}</p></div>${v.actionHtml}</div>
+<p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
+<p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
+<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices. That is the same collected total Invoicing shows, so the two pages cannot disagree.</p>
+<p class="note">Counted automatically from jobs, invoices, proposals and your logs. No manual scorecard entry: if a number is wrong, fix the record it came from.</p>
+</section>`;
   const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `<span class="stat-note">${esc(note)}</span>` : ''}</div></li>`;
+  const metrics = [
+    { label: 'Prospects found', n: cur.prospects, value: String(cur.prospects), note: '' },
+    { label: 'Messages sent', n: cur.sent, value: String(cur.sent), note: '' },
+    { label: 'Proposals', n: cur.proposals, value: String(cur.proposals), note: `${cur.proposalsApproved} approved` },
+    { label: 'Agreements accepted', n: cur.agreementsAccepted, value: String(cur.agreementsAccepted), note: '' },
+    { label: 'Jobs started', n: cur.jobsStarted, value: String(cur.jobsStarted), note: '' },
+    { label: 'Deliverables approved', n: cur.deliverablesApproved, value: String(cur.deliverablesApproved), note: '' },
+    { label: 'Paid this week', n: cur.paidCents, value: moneyCents(cur.paidCents), note: '' },
+    { label: 'Hours logged', n: cur.hours, value: `${cur.hours} h`, note: '' },
+  ];
+  const activeMetrics = metrics.filter((m) => m.n > 0);
+  const zeroMetrics = metrics.filter((m) => m.n === 0);
+  const autoBody = activeMetrics.length
+    ? `<ul class="stats kpis">${activeMetrics.map((m) => stat(m.label, m.value, m.note)).join('')}</ul>${zeroMetrics.length ? `<details class="zero-fold"><summary>Show ${zeroMetrics.length} ${zeroMetrics.length === 1 ? 'metric' : 'metrics'} at zero</summary><p class="note">${esc(zeroMetrics.map((m) => `${m.label}: ${m.value}`).join(' · '))}</p></details>` : ''}`
+    : emptyBox(
+      `Nothing logged for the week of ${fmtDay(cur.week)} yet`,
+      'Numbers update automatically as you add prospects, log messages, send proposals, start jobs, or mark invoices paid.',
+      '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>',
+    );
   const auto = `<section class="section" aria-labelledby="auto-sc-h">
 ${sectionHead('auto-sc-h', 'This week, counted for you', `<span class="aside">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span>`)}
-<ul class="stats kpis">
-${stat('Prospects found', String(cur.prospects))}
-${stat('Messages sent', String(cur.sent))}
-${stat('Proposals', String(cur.proposals), `${cur.proposalsApproved} approved`)}
-${stat('Agreements accepted', String(cur.agreementsAccepted))}
-${stat('Jobs started', String(cur.jobsStarted))}
-${stat('Deliverables approved', String(cur.deliverablesApproved))}
-${stat('Paid this week', moneyCents(cur.paidCents))}
-${stat('Hours logged', `${cur.hours} h`)}
-</ul></section>`;
+${autoBody}</section>`;
+  const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.proposals || w.jobsStarted || w.paidCents || w.hours);
+  const quietWeeks = weeks.length - activeWeeks.length;
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
-  const history = table('Auto scorecard history', cols, weeks.map((w) => `<tr>${titleCell(esc(`Week of ${fmtDay(w.week)}`), '', '', '')}${cell(cols[1], esc(String(w.prospects)))}${cell(cols[2], esc(String(w.sent)))}${cell(cols[3], esc(String(w.proposals)))}${cell(cols[4], esc(String(w.jobsStarted)))}${cell(cols[5], esc(moneyCents(w.paidCents)))}${cell(cols[6], esc(String(w.hours)))}</tr>`), { title: '', body: '' });
+  const history = table(
+    'Auto scorecard history',
+    cols,
+    activeWeeks.map((w) => `<tr>${titleCell(esc(`Week of ${fmtDay(w.week)}`), '', '', '')}${cell(cols[1], esc(String(w.prospects)))}${cell(cols[2], esc(String(w.sent)))}${cell(cols[3], esc(String(w.proposals)))}${cell(cols[4], esc(String(w.jobsStarted)))}${cell(cols[5], esc(moneyCents(w.paidCents)))}${cell(cols[6], esc(String(w.hours)))}</tr>`),
+    {
+      title: 'No recorded activity in the last 8 weeks',
+      body: 'Weekly rows appear automatically as soon as you add prospects, log sends, start jobs or mark invoices paid.',
+      cta: '<a class="btn btn-sm" href="#work" data-tab-link="work">Go to Work</a>',
+    },
+  );
+  const quietNote = activeWeeks.length && quietWeeks > 0
+    ? `<p class="note">Hidden: ${quietWeeks} quiet ${quietWeeks === 1 ? 'week' : 'weeks'} with no recorded activity.</p>`
+    : '';
   const legacy = s.scorecards.length
     ? `<details class="legacy-sc"><summary>Legacy manual scorecards (${s.scorecards.length}), read-only</summary>
 <p class="note">Old hand-written weeks, kept for history. They no longer drive the numbers above and cannot be edited here.</p>
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${goalCard}${auto}<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}</section>${legacy}</div>`;
+  return `<div class="stack">${insightsSectionHtml(s, st)}${goalCard}${auto}<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}${quietNote}</section>${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -360,6 +521,58 @@ export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(
 
 // ---------- messages ----------
 
+/** 3.4: To-list options for Write/Log message: all prospects + all jobs + existing drafts/messages, with optional stage filter. */
+export function composeRecipientsHtml(s: DashboardSnapshot | null, res: DashboardResponse | null | undefined, showTest: boolean, stageFilter = ''): string {
+  const prospects = s ? visible(s.prospects, showTest).filter((p) => !stageFilter || p.status === stageFilter) : [];
+  const jobs = jobsOf(res).filter((j) => !stageFilter || j.job.status === stageFilter);
+  const comms = s ? visible(s.communications, showTest).filter((c) => !stageFilter || c.status === stageFilter) : [];
+  const contactFor = (who: string | null) => who && s
+    ? s.prospects.find((x) => x.name.toLowerCase() === who.toLowerCase())?.contact ?? ''
+    : '';
+  const groups: string[] = [];
+  if (prospects.length) {
+    groups.push(`<optgroup label="Prospects">${prospects.map((p) =>
+      `<option value="prospect:${esc(p.id)}" data-name="${esc(p.contact ?? '')}" data-project="${esc(p.name)}">${esc(p.name)} · ${esc(p.status)}</option>`).join('')}</optgroup>`);
+  }
+  if (jobs.length) {
+    groups.push(`<optgroup label="Jobs">${jobs.map((j) =>
+      `<option value="job:${j.job.id}" data-name="" data-project="${esc(`${sprintLabel(j.job.sprint)} for ${j.job.client}`)}">${esc(j.job.client)} · ${esc(sprintLabel(j.job.sprint))} (${esc(j.job.status)})</option>`).join('')}</optgroup>`);
+  }
+  if (comms.length) {
+    groups.push(`<optgroup label="Messages">${comms.map((c) =>
+      `<option value="comm:${esc(c.id)}" data-name="${esc(contactFor(c.who))}" data-project="">${esc(c.who ?? c.title)} · ${esc(c.title)}</option>`).join('')}</optgroup>`);
+  }
+  return groups.join('') || '<option value="">No matching recipients</option>';
+}
+
+export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, stageFilter = ''): string {
+  const stages = [...PROSPECT_STATUSES, 'Active', 'Blocked', 'QA', 'Delivered', 'Closed'];
+  const uniqStages = [...new Set(stages)];
+  const opts = composeRecipientsHtml(s, st.res, st.showTest, stageFilter);
+  const firstProspect = s ? visible(s.prospects, st.showTest)[0] : null;
+  const firstComm = s ? visible(s.communications, st.showTest)[0] : null;
+  const contactFor = (who: string | null) => who && s
+    ? s.prospects.find((x) => x.name.toLowerCase() === who.toLowerCase())?.contact ?? ''
+    : '';
+  const initName = firstProspect ? (firstProspect.contact || undefined) : firstComm ? (contactFor(firstComm.who) || undefined) : undefined;
+  return `<dialog id="compose" class="goal-dialog" aria-labelledby="compose-h">
+<form id="compose-form" class="goal-box" novalidate>
+<h2 id="compose-h">Write or log a message</h2>
+<p class="note">You send it yourself. Logging it here only records that you did.</p>
+<div class="compose-grid">
+<label class="field"><span>Stage filter <span class="hint">optional</span></span><select id="compose-stage"><option value="">All stages (prospects + jobs)</option>${uniqStages.map((x) => `<option value="${esc(x)}"${stageFilter === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+<label class="field"><span>To</span><select name="key" id="compose-to">${opts}</select></label>
+<label class="field"><span>Template</span><select name="template" id="compose-template">${MESSAGE_TEMPLATES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label>
+<label class="field"><span>Channel</span><select name="channel" id="compose-channel">${SEND_CHANNELS.map((c) => `<option>${c}</option>`).join('')}</select></label>
+<label class="field"><span>Sent date</span><input name="sentDate" id="compose-date" type="date" /></label>
+</div>
+<label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(renderTemplate('follow-up', { name: initName }))}</textarea></label>
+<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after outreach (+3 business days after sent date).</p>
+<p class="form-err" id="compose-err" role="alert"></p>
+<div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>`;
+}
+
 const C_COLS: Col[] = [{ label: 'To' }, { label: 'Message' }, { label: 'Channel' }, { label: 'Status', status: true }, { label: 'Updated', num: true }, { label: 'By' }, LOG_COL];
 export function messages(s: DashboardSnapshot, st: ViewState): string {
   const base = visible(s.communications, st.showTest);
@@ -368,36 +581,16 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const gone = (st.res?.deleted ?? []).filter((d) => d.key.startsWith('comm:'));
   const sends = st.res?.ops?.sends ?? [];
   const sendFor = (c: Communication) => sends.find((x) => x.key === `comm:${c.id}`);
-  // Greeting name only from a known contact person, never the business name.
-  const contactFor = (who: string | null) => who
-    ? s.prospects.find((x) => x.name.toLowerCase() === who.toLowerCase())?.contact ?? ''
-    : '';
-  const first = rows[0] ?? base[0];
-  const compose = `<dialog id="compose" class="goal-dialog" aria-labelledby="compose-h">
-<form id="compose-form" class="goal-box" novalidate>
-<h2 id="compose-h">Write a message</h2>
-<p class="note">You send it yourself. Logging it here only records that you did.</p>
-<div class="compose-grid">
-<label class="field"><span>To</span><select name="key" id="compose-to">${base.map((c) => `<option value="comm:${esc(c.id)}" data-name="${esc(contactFor(c.who))}" data-project="">${esc(c.who ?? c.title)} · ${esc(c.title)}</option>`).join('') || '<option value="">No messages yet</option>'}</select></label>
-<label class="field"><span>Template</span><select name="template" id="compose-template">${MESSAGE_TEMPLATES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label>
-<label class="field"><span>Channel</span><select name="channel" id="compose-channel">${SEND_CHANNELS.map((c) => `<option>${c}</option>`).join('')}</select></label>
-<label class="field"><span>Sent date</span><input name="sentDate" id="compose-date" type="date" /></label>
-</div>
-<label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(renderTemplate('follow-up', { name: first ? contactFor(first.who) || undefined : undefined }))}</textarea></label>
-<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after you send.</p>
-<p class="form-err" id="compose-err" role="alert"></p>
-<div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button><button type="button" class="btn" data-close>Cancel</button></div>
-</form></dialog>`;
   return `<div class="stack">
 <div class="toolbar messages-bar">${filterChips('cstatus', COMM_STATUSES, countBy(base, (c) => c.status), st.commStatus)}<button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div>
-${table('Client messages', C_COLS, rows.map((c) => commRow(c, sendFor(c))), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody })}
+${table('Client messages', C_COLS, rows.map((c) => commRow(c, sendFor(c))), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody, cta: '<button type="button" class="btn btn-sm" data-cstatus="">Show all messages</button>' } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody, cta: '<button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write or log a message</button>' })}
 ${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}
-${compose}
+${composeDialogHtml(s, st)}
 </div>`;
 }
 function commRow(c: Communication, send?: { channel: string; sentDate: string; replyDue: string }): string {
   const b = statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus);
-  const sentNote = send ? `<span class="sent-note">Sent via ${esc(send.channel)} ${esc(fmtDay(send.sentDate))} · reply due ${esc(fmtDay(send.replyDue))} (+3 business days)</span>` : '';
+  const sentNote = send ? `<span class="sent-note">Sent via ${esc(send.channel)} ${esc(fmtDay(send.sentDate))} · follow-up ${esc(fmtDay(send.replyDue))} (+3 business days after outreach)</span>` : '';
   return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c) + sentNote, b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span>`)}</tr>`;
 }
 
@@ -411,7 +604,30 @@ export function projects(s: DashboardSnapshot, st: ViewState): string {
   return `<div class="stack">${table('Projects and proposals', J_COLS, rows.map((p) => {
     const b = statusBadge(p.stage, PROJECT_TONE[p.stage], p.logged, p.fileStatus);
     return `<tr>${titleCell(esc(p.title), testBadge(p), b, `project:${p.id}`)}${cell(J_COLS[1], p.client ? esc(p.client) : dash)}${cell(J_COLS[2], b)}${cell(J_COLS[3], esc(fmtMoney(p.value)))}${cell(J_COLS[4], esc(fmtDay(p.updated)))}${cell(LOG_COL, `<span class="row-acts">${logButton(`project:${p.id}`, p.title)}${menuBtn(`project:${p.id}`, p.title)}</span>`)}</tr>`;
-  }), { title: COPY.noProjectsTitle, body: COPY.noProjectsBody })}</div>`;
+  }), { title: COPY.noProjectsTitle, body: COPY.noProjectsBody, cta: '<button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button>' })}</div>`;
+}
+
+/**
+ * 3.4 polish: keyboard-first search & command ranking.
+ * Leading `>` filters to commands only. Empty query surfaces the 4 core action commands
+ * (`quick: true`) and urgent live items first.
+ */
+export function rankPaletteCommands<T extends { id: string; label: string; hint: string; hay: string; live: number; quick?: boolean }>(all: readonly T[], rawQuery: string): T[] {
+  const trimmed = rawQuery.trim();
+  const cmdOnly = trimmed.startsWith('>');
+  const q = (cmdOnly ? trimmed.slice(1) : trimmed).trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const pool = cmdOnly ? all.filter((c) => c.id.startsWith('cmd:')) : all;
+  const filtered = pool.filter((c) => words.every((w) => c.hay.toLowerCase().includes(w)));
+  const score = (c: T) => {
+    if (!words.length) {
+      if (cmdOnly) return (c.quick ? 10 : 0) + c.live;
+      return (c.quick ? 10 : 0) + (c.live >= 2 ? c.live + 4 : c.live);
+    }
+    const label = c.label.toLowerCase();
+    return (label.startsWith(words[0]) ? 8 : 0) + (c.id.startsWith('cmd:') ? 2 : 0) + (c.quick ? 1 : 0) + c.live;
+  };
+  return filtered.sort((a, b) => score(b) - score(a) || a.label.localeCompare(b.label)).slice(0, 40);
 }
 
 export function testCount(s: DashboardSnapshot): number {

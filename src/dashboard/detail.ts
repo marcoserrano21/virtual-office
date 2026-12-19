@@ -8,6 +8,8 @@ import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, type TabId } from './view';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
+import { dualTime, overlapLabel } from '../intl';
+import { marcoTz } from '../remote';
 
 export interface ItemInfo {
   key: string;
@@ -19,6 +21,8 @@ export interface ItemInfo {
   /** which Work board a prospect or project belongs to */
   board?: BoardKind;
   facts: [string, string][];
+  /** 3.4 polish: secondary/unrecorded fields folded under "More details". */
+  extraFacts?: [string, string][];
   /** badges html (status, Test) */
   badges: string;
   note: string;
@@ -44,9 +48,32 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
   if (kind === 'prospect') {
     const p = s.prospects.find((x) => x.id === id);
     if (!p) return null;
+    const nextStepVal = p.nextStep ? `${p.nextStep}${p.nextStepDue ? ` (due ${fmtDay(p.nextStepDue)})` : ''}` : null;
+    const coreCandidates: [string, string | null | undefined][] = [
+      ['Area', p.area],
+      ['Contact', p.contact],
+      ['Website', p.website],
+      ['Next step', nextStepVal],
+      ['Confidence', p.confidence],
+      ['Note', p.note],
+      ['Country / timezone', `${p.country??'Not recorded'} · ${p.timezone??'America/New_York'} · ${p.currency??'USD'} · ${p.language??'en'}`],
+      ['Times now', dualTime(Date.now(),marcoTz(),p.timezone??'America/New_York',p.language??'en')],
+      ['Working overlap', overlapLabel(Date.now(),marcoTz(),p.timezone??'America/New_York')],
+      ['Async handoff', p.asyncNote],
+    ];
+    const facts: [string, string][] = [];
+    const extraFacts: [string, string][] = [];
+    for (const [k, v] of coreCandidates) {
+      if (v) facts.push([k, v]);
+      else extraFacts.push([k, 'Not recorded']);
+    }
+    extraFacts.push(['Found', p.found ? fmtDay(p.found) : 'Not recorded']);
+    extraFacts.push(['By', f(p.by)]);
+    extraFacts.push(['File', f(p.source)]);
     return { key, kind: 'Prospect', title: p.name, tab: 'work', board: 'prospect', hasBody: p.hasBody, source: p.source,
-      badges: badge(p.status, (PROSPECT_TONE[p.status] ?? 'plain') as never) + testB(p.test),
-      facts: [['Stage', p.status], ['Area', f(p.area)], ['Website', f(p.website)], ['Contact', f(p.contact)], ['Next step', p.nextStep ? `${p.nextStep}${p.nextStepDue ? ` (due ${fmtDay(p.nextStepDue)})` : ''}` : 'Not recorded'], ['Found', p.found ? fmtDay(p.found) : 'Not recorded'], ['By', f(p.by)], ['Confidence', f(p.confidence)], ['Note', f(p.note)], ['File', f(p.source)]],
+      badges: `<span title="Stage: where this prospect sits in your pipeline">${badge(p.status, (PROSPECT_TONE[p.status] ?? 'plain') as never)}</span>` + testB(p.test),
+      facts,
+      extraFacts,
       note: p.source === 'Added in dashboard' ? 'Added by you in the dashboard. It stays through every sync.' : COPY.noteProspect };
   }
   if (kind === 'project') {
@@ -137,9 +164,67 @@ export function renderBody(text: string, links: string[] = []): string {
   return out.join('\n');
 }
 
+const FACT_TITLES: Record<string, string> = {
+  Stage: 'Where this prospect or project sits in your pipeline',
+  Confidence: 'How strong a fit this prospect looks based on the brief (low to high)',
+};
+const factsDl = (rows: [string, string][]) =>
+  `<dl class="facts">${rows.map(([k, v]) => `<dt${FACT_TITLES[k] ? ` title="${esc(FACT_TITLES[k])}"` : ''}>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+
 /** The drawer's facts and note. */
 export function infoHtml(info: ItemInfo): string {
-  return `<div class="drawer-badges">${info.badges}</div><dl class="facts">${info.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="note">${esc(info.note)}</p>`;
+  const main = info.facts.length ? factsDl(info.facts) : '';
+  const extra = info.extraFacts?.length
+    ? `<details class="drawer-fold"><summary>More details</summary><div class="drawer-fold-body">${factsDl(info.extraFacts)}</div></details>`
+    : '';
+  return `<div class="drawer-badges">${info.badges}</div>${main}${extra}<p class="note">${esc(info.note)}</p>`;
+}
+
+/**
+ * 3.4: dedupe synced text in the prospect drawer so the prospect's Note / Why line
+ * is never repeated verbatim twice (either duplicating the Note fact or repeating a
+ * line inside the synced text itself). Preserves headings, tables and distinct details.
+ */
+const normDedupe = (s: string) => s
+  .replace(/^[-*+]\s+/, '')
+  .replace(/^\*{0,2}(?:why(?:\s+them|\s+this\s+one|\s+it\s+fits)?|note|summary)\s*:?\*{0,2}\s*/i, '')
+  .replace(/[*`]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase();
+
+export function dedupeSyncedText(text: string, note?: string | (string | null | undefined)[] | null): string {
+  const list = Array.isArray(note) ? note : note ? [note] : [];
+  const noteKeys = new Set(list.map((s) => (s ? normDedupe(s) : '')).filter((k) => k.length >= 12));
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const raw of text.split('\n')) {
+    const t = raw.trim();
+    if (!t) { kept.push(''); continue; }
+    if (/^#{1,6}\s/.test(t) || /^\|.*\|$/.test(t) || /^(-{3,}|\*{3,})$/.test(t)) {
+      kept.push(raw);
+      continue;
+    }
+    const k = normDedupe(t);
+    if (k.length >= 12) {
+      if (noteKeys.has(k)) continue;
+      if (seen.has(k)) continue;
+      seen.add(k);
+    }
+    kept.push(raw);
+  }
+  // Drop any "## Why ..." / "## Note" heading left with no body lines after deduplication.
+  const out: string[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    const t = kept[i].trim();
+    if (/^#{1,6}\s+(?:why\b|note\b|summary\b)/i.test(t)) {
+      let j = i + 1;
+      while (j < kept.length && !kept[j].trim()) j++;
+      if (j >= kept.length || /^#{1,6}\s/.test(kept[j].trim())) continue;
+    }
+    out.push(kept[i]);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function noBodyHtml(info: ItemInfo | null): string {

@@ -20,8 +20,20 @@ export const COPY = {
 
   example: 'Example data. Every name and number is fictional until the first real sync replaces it.',
   noDataTitle: 'Nothing synced yet',
-  noDataBody: 'Your next step: run the sync on the box. Our team\u2019s scorecards, prospect briefs, drafts and proposals land here as soon as it posts.',
+  noDataBody: 'Add your first prospect right here, or run the sync on your agent box so briefs, drafts and proposals land here automatically. Nothing here ever sends a message.',
   noDataCmd: 'Check the counts with <code>node scripts/sync-dashboard.mjs</code>, then add <code>--post --remote</code> to send it.',
+
+  // First-timer onboarding & plain-English glossary (single column)
+  guideAria: 'Where to start',
+  guideSummary: 'New here? Quick guide and terms',
+  glossary: [
+    ['Stage', 'Where a prospect or project sits in your pipeline, from New through Won, Delivered or Closed.'],
+    ['Confidence', 'How strong a fit a prospect looks based on the brief (low to high). Not a guarantee they will buy.'],
+    ['Founding slot', 'One of the first 3 clients eligible for the $500 Founding Discovery Sprint instead of $750.'],
+    ['Step-up unlock', 'An extra password check (8 hours) that protects client names, drafts and invoicing beyond the office sign-in.'],
+    ['Sync', 'Copies briefs, drafts and scorecards from your agent box into this dashboard. Source files live on that box.'],
+    ['Runner', 'An optional background script that checks research and agent queues. It is not scheduled yet and never approves or sends.'],
+  ] as const,
 
   // Today
   needsYou: 'Your next steps',
@@ -78,13 +90,13 @@ export const COPY = {
   noProspects: 'No prospects yet',
   countOf: (n: number, all: number) => `${n} of ${all} prospects`,
   noProjectsTitle: 'No projects or proposals yet',
-  noProjectsBody: 'Scopes and proposals land here after the next sync.',
+  noProjectsBody: 'Scopes, proposals and active sprints show up here after you start a job or run a sync.',
 
   // Messages
   noMessagesTitle: 'No client messages yet',
-  noMessagesBody: 'Drafts and sent messages land here after the next sync.',
+  noMessagesBody: 'Drafts from your team and outreach you log yourself show up here. Nothing ever sends automatically.',
   noStatusTitle: 'Nothing with that status',
-  noStatusBody: 'Pick another status.',
+  noStatusBody: 'Pick another status or show all messages.',
 
   // Scorecards
   scorecardsNoneTitle: 'No weekly scorecards yet',

@@ -2,10 +2,14 @@
 // single source, templates/reply-due, notifications, auto-scorecards, payment
 // links, unified Ready, ops store (node:sqlite, same SQL as the Durable Object).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { ageLabel, autoScorecards, inboxScore, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
-import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, nextAction } from '../src/dashboard/jobs-view.ts';
-import { dashboardCounts, digestText, notifications, tabCounts, today, work, scorecards, messages } from '../src/dashboard/view.ts';
+import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, jobsSectionHtml, nextAction } from '../src/dashboard/jobs-view.ts';
+import { dashboardCounts, digestText, notifications, tabCounts, today, work, scorecards, scorecardVerdict, startGuideHtml, messages, projects, noData, composeRecipientsHtml, dashboardSkeletonHtml, rankPaletteCommands } from '../src/dashboard/view.ts';
+import { dedupeSyncedText, infoHtml, itemInfo } from '../src/dashboard/detail.ts';
+import { followupSection } from '../src/dashboard/taps-view.ts';
+import { boardHtml } from '../src/dashboard/board-view.ts';
 import { findPlaceholders, placeholderBlock } from '../src/placeholder-lint.ts';
 import { greetingName } from '../src/ops.ts';
 import { invoiceLines, lineTotalCents, parseLineItems, summarize } from '../src/invoicing-model.ts';
@@ -247,6 +251,138 @@ t('3.3 counts: one source, work includes open jobs, closed excluded from in-play
   assert.equal(c.prospectsInPlay, 1);
   assert.equal(c.openJobs, 1);
   assert.equal(c.work, c.prospectsInPlay + c.openProjects + c.openJobs);
+});
+
+t('3.4 compose To list includes prospects + jobs + stage filter, and parseSendInput accepts job:<id>', () => {
+  assert.equal(parseSendInput({ key: 'job:1', channel: 'Email', sentDate: '2026-12-17' }, NOW).ok, true);
+  assert.equal(parseSendInput({ key: 'prospect:acme', channel: 'DM', sentDate: '2026-12-17' }, NOW).ok, true);
+  const all = composeRecipientsHtml(snap, res(), false, '');
+  assert.match(all, /value="prospect:acme"/);
+  assert.match(all, /value="job:1"/);
+  assert.match(all, /value="comm:m1"/);
+  const filtered = composeRecipientsHtml(snap, res(), false, 'Recommended');
+  assert.match(filtered, /value="prospect:acme"/);
+  assert.doesNotMatch(filtered, /value="job:1"/);
+  const jobFiltered = composeRecipientsHtml(snap, res(), false, 'Active');
+  assert.match(jobFiltered, /value="job:1"/);
+  assert.doesNotMatch(jobFiltered, /value="prospect:acme"/);
+});
+
+t('3.4 dedupe synced text avoids repeating prospect note/why verbatim twice', () => {
+  const body = '# Brief\n\n## Why them\n\n- Orders come in by phone only and customers drop off.\n\n## Details\n\n- Busy around holidays.\n- Busy around holidays.';
+  const cleaned = dedupeSyncedText(body, 'Orders come in by phone only and customers drop off.');
+  assert.doesNotMatch(cleaned, /Orders come in by phone only/);
+  assert.doesNotMatch(cleaned, /## Why them/, 'orphaned Why heading removed');
+  assert.equal((cleaned.match(/Busy around holidays/g) ?? []).length, 1, 'duplicate line deduped');
+  assert.equal(dedupeSyncedText('Orders come in by phone only and customers drop off.', 'Orders come in by phone only and customers drop off.'), '');
+});
+
+t('3.4 dashboard loading skeleton renders structured placeholder instead of blank text', () => {
+  const sk = dashboardSkeletonHtml();
+  assert.match(sk, /role="status"/);
+  assert.match(sk, /aria-busy="true"/);
+  assert.match(sk, /class="skeleton"/);
+  for (const tab of ['today', 'work', 'messages', 'scorecards']) {
+    const tsk = dashboardSkeletonHtml(tab);
+    assert.match(tsk, /aria-busy="true"/, tab);
+    assert.match(tsk, /class="skeleton\b/, tab);
+  }
+  assert.match(dashboardSkeletonHtml('work'), /class="board"/);
+  assert.match(dashboardSkeletonHtml('messages'), /class="list"/);
+  assert.match(dashboardSkeletonHtml('scorecards'), /class="stats kpis"/);
+});
+
+t('3.4 polish: Today start guide teaches next step + single-column glossary without Marco or extra h2', () => {
+  const emptySnap = { ...snap, prospects: [], communications: [], projects: [] };
+  const emptyRes = res({ proposals: [], agreements: [], jobs: [], approvalInvoices: [], invoices: [] });
+  const guideEmpty = startGuideHtml(emptySnap, { ...st, res: emptyRes, due: [] }, NOW);
+  assert.match(guideEmpty, /Add your first prospect/);
+  assert.match(guideEmpty, /data-add-prospect/);
+  for (const term of ['Stage', 'Confidence', 'Founding slot', 'Step-up unlock', 'Sync', 'Runner']) {
+    assert.match(guideEmpty, new RegExp(`<dt>${term}</dt>`), term);
+  }
+  assert.doesNotMatch(guideEmpty, /<h2\b/);
+  assert.doesNotMatch(guideEmpty.replace(/<[^>]+>/g, ' '), /Marco/);
+  const guideInbox = startGuideHtml(snap, st, NOW);
+  assert.match(guideInbox, /Review inbox/);
+  const fuOnly = startGuideHtml(emptySnap, { ...st, res: emptyRes, due: [{ key: 'comm:m1', title: 'Hi', who: 'Beta', sentDay: '2026-12-10', dueDay: '2026-12-15', daysOverdue: 1, reason: 'rule', test: false }] }, NOW);
+  assert.match(fuOnly, /Open follow-ups/);
+  const caughtUp = startGuideHtml({ ...snap, communications: [] }, { ...st, res: emptyRes, due: [] }, NOW);
+  assert.match(caughtUp, /caught up for today/i);
+  const overdueJob = job({ dueDate: '2026-12-01', status: 'Active' });
+  const guideOverdue = startGuideHtml(snap, { ...st, res: res({ jobs: [overdueJob] }), due: [] }, NOW);
+  assert.match(guideOverdue, /Jump to overdue/);
+});
+
+t('3.4 polish: every empty state teaches and offers one clear CTA', () => {
+  const emptySnap = { ...snap, prospects: [], communications: [], projects: [] };
+  const emptyRes = res({ proposals: [], agreements: [], jobs: [], approvalInvoices: [], invoices: [] });
+  assert.match(noData(), /Add your first prospect/);
+  assert.match(approvalInboxHtml(emptySnap, emptyRes, false, NOW), /Go to Work/);
+  assert.match(followupSection([], { days: 5 }, false, NOW), /Log a message/);
+  assert.match(jobsSectionHtml(emptyRes), /Start a job/);
+  assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'prospect', '', false), /Add prospect/);
+  assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'project', '', false), /New job/);
+  assert.match(messages(emptySnap, { ...st, res: emptyRes }), /Write or log a message/);
+  assert.match(messages(snap, { ...st, commStatus: 'Approved' }), /Show all messages/);
+  assert.match(projects(emptySnap, { ...st, res: emptyRes }), /New job/);
+});
+
+t('3.4 polish: prospect drawer hides repeated Stage & unrecorded wall behind More details, dedupes array of notes', () => {
+  const p = { id: 'p1', name: 'Harbor Co', area: 'Orlando', status: 'Recommended', found: '2026-12-10', by: 'Kurapika', confidence: 'high', note: 'Slow booking page.', website: null, contact: null, nextStep: null, nextStepDue: null, test: false, source: 'brief.md', hasBody: true };
+  const info = itemInfo({ ...snap, prospects: [p] }, 'prospect:p1');
+  assert.ok(!info.facts.some(([k]) => k === 'Stage'), 'Stage badge already shown in header');
+  assert.ok(info.facts.some(([k]) => k === 'Area'));
+  assert.ok(info.extraFacts.some(([k]) => k === 'Website'));
+  const html = infoHtml(info);
+  assert.match(html, /More details/);
+  assert.match(html, /title="How strong a fit/);
+  const cleaned = dedupeSyncedText('Slow booking page.\nExtra custom note line.\nReal unique insight.', ['Slow booking page.', 'Extra custom note line.']);
+  assert.equal(cleaned, 'Real unique insight.');
+});
+
+t('3.4 polish: scorecards verdict + single CTA, hides zero walls on quiet weeks', () => {
+  const emptySnap = { ...snap, prospects: [], communications: [], projects: [] };
+  const emptyRes = res({ proposals: [], agreements: [], jobs: [], approvalInvoices: [], invoices: [] });
+  const v = scorecardVerdict({ week: '2026-12-14', prospects: 0, sent: 0, proposals: 0, proposalsApproved: 0, agreementsAccepted: 0, jobsStarted: 0, deliverablesApproved: 0, paidCents: 0, hours: 0 }, [], 0);
+  assert.match(v.verdict, /Quiet week/);
+  assert.equal(v.actionLabel, 'Add your first prospect');
+  const html = scorecards(emptySnap, { ...st, res: emptyRes, taps: [] });
+  assert.match(html, /verdict-line/);
+  assert.match(html, /Nothing logged for the week of/);
+  assert.match(html, /No recorded activity in the last 8 weeks/);
+  assert.doesNotMatch(html, /class="stat-label">Hours logged</);
+});
+
+t('3.4 polish: keyboard-first command palette ranking and quick commands wiring', () => {
+  const list = [
+    { id: 'prospect:a', label: 'Acme', hint: 'Prospect', hay: 'Acme Prospect', live: 1 },
+    { id: 'cmd:add-prospect', label: 'Add prospect…', hint: 'Command', hay: 'Add prospect command', live: 0, quick: true },
+    { id: 'cmd:new-invoice', label: 'New invoice…', hint: 'Command', hay: 'New invoice command', live: 0, quick: true },
+    { id: 'cmd:today', label: 'Go to Today', hint: 'Command', hay: 'Go to Today command', live: 0 },
+  ];
+  assert.equal(rankPaletteCommands(list, '')[0].id, 'cmd:add-prospect');
+  assert.ok(rankPaletteCommands(list, '>').every((x) => x.id.startsWith('cmd:')));
+  assert.equal(rankPaletteCommands(list, '>inv')[0].id, 'cmd:new-invoice');
+  const mainSrc = readFileSync(new URL('../src/dashboard/main.ts', import.meta.url), 'utf8');
+  for (const id of ['add-prospect', 'generate-proposal', 'new-invoice', 'log-message']) {
+    assert.match(mainSrc, new RegExp(`cmd\\('${id}'`), id);
+  }
+});
+
+t('3.4 polish: copy and markup guards across demo-ops, invoicing, office and login', () => {
+  const demoOps = readFileSync(new URL('../demo-ops.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(demoOps, />Mark sent</);
+  assert.match(demoOps, /Log as sent \(doesn't send\)/);
+  const invHtml = readFileSync(new URL('../invoicing.html', import.meta.url), 'utf8');
+  assert.match(invHtml, /id="inv-bbar"/);
+  assert.match(invHtml, /id="inv-jump-preview"/);
+  const officeHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(officeHtml, /class="status-guide"/);
+  assert.match(officeHtml, /id="sim-desc"/);
+  const loginSrc = readFileSync(new URL('../worker/login-page.ts', import.meta.url), 'utf8');
+  assert.match(loginSrc, /prefers-reduced-motion:reduce/);
+  assert.match(loginSrc, /\.pw-toggle\{[^}]*min-height:44px/);
 });
 t('3.3 messages list first with compose dialog', () => {
   const html = messages(snap, st);

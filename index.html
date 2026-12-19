@@ -14,6 +14,7 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+  <link rel="manifest" href="/manifest.webmanifest" />
 </head>
 <body>
   <a class="skip" href="#roster-toggle">Skip to the bot list</a>
@@ -44,12 +45,12 @@
         </div>
         <div id="panel-filters" class="filters" role="group" aria-label="Filter bots by status">
           <button type="button" class="fchip clear" data-filter="" hidden>Clear filter</button>
-          <button type="button" class="fchip" data-filter="working" aria-pressed="false"><span class="dot s-working"></span>Working <span class="n"></span></button>
-          <button type="button" class="fchip" data-filter="waiting" aria-pressed="false"><span class="dot s-waiting"></span>Waiting <span class="n"></span></button>
-          <button type="button" class="fchip" data-filter="blocked" aria-pressed="false"><span class="dot s-blocked"></span>Blocked <span class="n"></span></button>
-          <button type="button" class="fchip" data-filter="error" aria-pressed="false"><span class="dot s-error"></span>Error <span class="n"></span></button>
-          <button type="button" class="fchip" data-filter="idle" aria-pressed="false"><span class="dot s-idle"></span>Idle <span class="n"></span></button>
-          <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, or nothing in 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="working" aria-pressed="false" title="Active task checked in within the last 24 hours (2+ hr shows stale)"><span class="dot s-working"></span>Working <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="waiting" aria-pressed="false" title="Needs your approval, answer or decision"><span class="dot s-waiting"></span>Waiting <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="blocked" aria-pressed="false" title="Stuck on another bot, not waiting on you"><span class="dot s-blocked"></span>Blocked <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="error" aria-pressed="false" title="Hit an error and stopped until a newer status arrives"><span class="dot s-error"></span>Error <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="idle" aria-pressed="false" title="Between tasks or finished today"><span class="dot s-idle"></span>Idle <span class="n"></span></button>
+          <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, working with no update for 24+ hr, or quiet 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
         </div>
         <button id="filters-toggle" class="filters-toggle" type="button" aria-expanded="true" aria-controls="panel-filters" aria-label="Hide status filters" title="Hide status filters">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
@@ -117,13 +118,14 @@
       <div id="demo-banner" class="demo-banner" role="note" hidden></div>
       <section id="roster" class="roster sr-only" role="dialog" aria-labelledby="roster-h" inert>
         <div class="roster-head"><h2 id="roster-h">All bots</h2><button id="roster-close" class="roster-x" type="button" aria-label="Close the bot list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <details class="status-guide"><summary>What statuses mean</summary><dl class="status-legend"><dt>Working</dt><dd>Checked in on an active task within 24 hours. Past 2 hours shows as stale.</dd><dt>Waiting</dt><dd>Needs your approval, reply or decision.</dd><dt>Blocked</dt><dd>Waiting on another bot, not on you.</dd><dt>Error</dt><dd>Hit a problem and stopped until a newer status clears it.</dd><dt>Idle</dt><dd>Between tasks or already finished today.</dd><dt>No update</dt><dd>Never checked in, working with no update in 24+ hr, or quiet 7+ days.</dd><dt>Scenery</dt><dd>Background character in the 3D office; does not push live status.</dd></dl></details>
         <ul id="roster-list"></ul>
       </section>
       <section id="card" class="card" hidden aria-live="polite"></section>
       <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
       </button>
-      <div id="loading" class="loading">Setting up the office…</div>
+      <div id="loading" class="loading" role="status" aria-live="polite">Setting up the office…</div>
     </main>
 
     <aside id="feed" class="feed" aria-label="Latest activity">
@@ -135,8 +137,9 @@
 
     <footer class="hud-bottom">
       <div class="sim-wrap">
-        <div id="sim-label" class="sim-label" hidden>Simulation</div>
-        <button id="sim-btn" class="btn" type="button">Simulate work</button>
+        <div id="sim-label" class="sim-label" hidden>Preview only · Fake activity</div>
+        <button id="sim-btn" class="btn" type="button" title="Preview fake bot activity in your browser only — never changes real status or runs bots" aria-describedby="sim-desc">Simulate work</button>
+        <span id="sim-desc" class="sr-only">Runs a local preview of fake bot activity in your browser only. Real bot status is never changed.</span>
       </div>
       <p id="built" class="built"></p>
     </footer>

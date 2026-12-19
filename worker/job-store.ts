@@ -22,6 +22,7 @@ import {
 } from './agreement-store';
 import type { Invoice } from '../src/invoicing-model';
 import type { Q } from './tap-store';
+import { currencyOr, timeZoneOr } from '../src/intl';
 
 export function ensureJobSchema(q: Q): void {
   ensureInvoiceSchema(q);
@@ -46,6 +47,7 @@ export function ensureJobSchema(q: Q): void {
   if (!jobCols.includes('ga4_measurement_id')) q(`ALTER TABLE job ADD COLUMN ga4_measurement_id TEXT`);
   if (!jobCols.includes('ga4_connected')) q(`ALTER TABLE job ADD COLUMN ga4_connected INTEGER NOT NULL DEFAULT 0`);
   if (!jobCols.includes('ga4_events')) q(`ALTER TABLE job ADD COLUMN ga4_events TEXT`);
+  for(const col of ['country','timezone','currency','language','phone_code','address_country','async_note']) if(!jobCols.includes(col)) q(`ALTER TABLE job ADD COLUMN ${col} TEXT`);
   q(`CREATE INDEX IF NOT EXISTS job_status ON job (status, created_at DESC, id DESC)`);
   q(`CREATE INDEX IF NOT EXISTS job_proposal ON job (proposal_id) WHERE proposal_id IS NOT NULL`);
   q(`CREATE TABLE IF NOT EXISTS job_task (
@@ -110,12 +112,12 @@ export function ensureJobSchema(q: Q): void {
 // ---------- row shapes ----------
 
 const JOB_COLS = `id, client, prospect_key, proposal_id, sprint, price_cents, status,
-  start_date, due_date, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events`;
+  start_date, due_date, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note`;
 type JobRow = {
   id: number; client: string; prospect_key: string | null; proposal_id: number | null;
   sprint: string; price_cents: number; status: string; start_date: string; due_date: string;
   created_at: number; updated_at: number;
-  phase: string | null; ga4_measurement_id: string | null; ga4_connected: number; ga4_events: string | null;
+  phase: string | null; ga4_measurement_id: string | null; ga4_connected: number; ga4_events: string | null; country:string|null; timezone:string|null; currency:string|null; language:string|null; phone_code:string|null; address_country:string|null; async_note:string|null;
 };
 const parseGa4Events = (raw: string | null) => {
   try { const v = JSON.parse(raw ?? ''); if (Array.isArray(v) && v.length === 3) return v; } catch { /* default */ }
@@ -128,7 +130,7 @@ const toJob = (r: JobRow): Job => ({
   proposalId: r.proposal_id === null ? null : Number(r.proposal_id),
   sprint: r.sprint as JobSprint, priceCents: Number(r.price_cents), status: r.status as JobStatus,
   startDate: r.start_date, dueDate: r.due_date,
-  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), country:r.country??'United States', timezone:timeZoneOr(r.timezone), currency:currencyOr(r.currency), language:r.language??'en', phoneCode:r.phone_code??'+1', addressCountry:r.address_country??r.country??'United States', asyncNote:r.async_note??null,
 });
 
 const TASK_COLS = `id, job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at`;
@@ -329,10 +331,10 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
   const dueDate = input.dueDate ?? sprintDueDate(sprint, input.startDate);
   const id = Number(q(
     `INSERT INTO job (client, prospect_key, proposal_id, sprint, price_cents, status,
-       start_date, due_date, created_at, updated_at, phase, ga4_events)
-     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?) RETURNING id`,
+       start_date, due_date, created_at, updated_at, phase, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note)
+     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     client, prospectKey, input.proposalId, sprint, priceCents,
-    input.startDate, dueDate, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()),
+    input.startDate, dueDate, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()), input.country, input.timezone, input.currency, input.language, input.phoneCode, input.addressCountry, input.asyncNote,
   )[0].id);
   seedTasks(sprint, input.startDate).forEach((t, i) => {
     q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
@@ -374,7 +376,7 @@ export function setJobStatus(
       const sort = Number(q(`SELECT COALESCE(MAX(sort), -1) + 1 AS next FROM job_task WHERE job_id = ?`, id)[0].next);
       const due = addDays(etToday(now), FOLLOWUP_DAYS);
       q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
-         VALUES (?, ?, 'Marco', 'todo', ?, NULL, ?, ?, ?, NULL)`,
+         VALUES (?, ?, 'Marco', 'todo', ?, 'Auto-scheduled: +7 days after delivery', ?, ?, ?, NULL)`,
         id, FOLLOWUP_TASK_TITLE, due, sort, now, now);
       logEvent(q, id, before.prospectKey, 'task.created',
         `Follow-up task added: ${FOLLOWUP_TASK_TITLE} (due ${due})`, actor, now);
@@ -554,27 +556,37 @@ export function setDeliverableStatus(
 export type JobInvoiceResult =
   | { invoice: Invoice; duplicate?: boolean; job: JobFull }
   | { missing: true }
-  | { error: string };
+  | { error: string; voidExists?: true };
 
 /**
  * Create the job's deposit or final invoice (50/50 split, odd cent on final) as a
  * draft in the existing invoice store, due in 7 days per v5.1. One live invoice
- * per kind: a repeat returns the existing one (duplicate), and only a voided
- * invoice frees the slot for a reissue. Nothing is sent; Marco sends from invoicing.
+ * per kind: a repeat returns the existing one (duplicate). If a void invoice exists
+ * for this job+kind, it is suppressed unless Marco explicitly chooses Re-issue
+ * (`reissue: true`); void invoice rows always stay in `invoice` (void-only by design).
+ * Nothing is sent; Marco sends from invoicing.
  */
 export function createJobInvoice(
-  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco',
+  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco', reissue = false,
 ): JobInvoiceResult {
   const job = getJob(q, jobId);
   if (!job) return { missing: true };
   const linked = (q(
     `SELECT invoice_id FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind,
   ) as { invoice_id: number }[])[0];
+  let reissued = false;
   if (linked) {
     const existing = invoiceById(q, Number(linked.invoice_id));
     if (existing && existing.status !== 'void') {
       return { invoice: existing, duplicate: true, job: getJobFull(q, jobId)! };
     }
+    if (existing && existing.status === 'void' && !reissue) {
+      return {
+        error: `a void ${kind} invoice (${existing.number}) already exists for this job; use Re-issue to create a replacement`,
+        voidExists: true,
+      };
+    }
+    reissued = !!existing && existing.status === 'void';
     q(`DELETE FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind);
   }
   const split = splitCents(job.priceCents);
@@ -593,14 +605,14 @@ export function createJobInvoice(
     dueDate: addDays(issuedDate, 7),
     status: 'draft',
     paymentLink: null, lineItems: null,
-    notes: `Job #${job.id} ${kind} invoice. Add a Stripe payment link in Invoicing once Stripe is active.`,
+    notes: `Job #${job.id} ${kind} invoice. Add a payment link in Invoicing when ready.`, currency:job.currency??'USD', country:job.country??null, timezone:job.timezone??'America/New_York', language:job.language??'en', phoneCode:job.phoneCode??null, addressCountry:job.addressCountry??null, taxNote:null, paymentNote:null,
     clientId: null,
   }, now);
   if (!('invoice' in created)) return { error: 'invoice create conflicted; try again' };
   q(`INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)`,
     jobId, created.invoice.id, kind);
   logEvent(q, jobId, job.prospectKey, 'invoice.created',
-    `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice drafted: ${created.invoice.number}`,
+    `${reissued ? 'Re-issued ' : ''}${kind === 'deposit' ? 'Deposit' : 'Final'} invoice drafted: ${created.invoice.number}`,
     actor, now);
   return { invoice: created.invoice, job: getJobFull(q, jobId)! };
 }
@@ -660,4 +672,82 @@ export function setHandoffStatus(
   logEvent(q, before.jobId, job?.prospectKey ?? null, 'handoff.status',
     `Handoff ${before.status} to ${status}`, actor, now);
   return { handoff: getHandoff(q, handoffId)!, job: getJobFull(q, before.jobId)! };
+}
+
+// ---------- 3.4: cascade deletes (invoices always stay, void-only by design) ----------
+
+export interface JobDeleteCounts { tasks: number; deliverables: number; handoffs: number; events: number; invoicesKept: number }
+export type DeleteJobResult = { deleted: true; client: string; counts: JobDeleteCounts } | { missing: true };
+
+/**
+ * Permanently delete a job and its child tasks, deliverables, handoffs, and events.
+ * Unlinks job_invoice rows while keeping every invoice record untouched (void-only by design).
+ */
+export function deleteJobCascade(q: Q, jobId: number): DeleteJobResult {
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  const count = (sql: string) => Number(q(sql, jobId)[0]?.n ?? 0);
+  const counts: JobDeleteCounts = {
+    tasks: count(`SELECT COUNT(*) AS n FROM job_task WHERE job_id = ?`),
+    deliverables: count(`SELECT COUNT(*) AS n FROM deliverable WHERE job_id = ?`),
+    handoffs: count(`SELECT COUNT(*) AS n FROM handoff WHERE job_id = ?`),
+    events: count(`SELECT COUNT(*) AS n FROM client_event WHERE job_id = ?`),
+    invoicesKept: count(`SELECT COUNT(*) AS n FROM job_invoice WHERE job_id = ?`),
+  };
+  q(`DELETE FROM job_task WHERE job_id = ?`, jobId);
+  q(`DELETE FROM deliverable WHERE job_id = ?`, jobId);
+  q(`DELETE FROM handoff WHERE job_id = ?`, jobId);
+  q(`DELETE FROM client_event WHERE job_id = ?`, jobId);
+  q(`DELETE FROM job_invoice WHERE job_id = ?`, jobId);
+  q(`DELETE FROM job WHERE id = ?`, jobId);
+  return { deleted: true, client: job.client, counts };
+}
+
+export interface ProspectCascadeCounts {
+  proposals: number; agreements: number; jobs: number;
+  tasks: number; deliverables: number; handoffs: number; invoicesKept: number;
+}
+
+/**
+ * Cascade-delete every child record owned by a prospect: proposals (including sent),
+ * agreements, jobs (and their tasks, deliverables, handoffs, events). Invoices stay
+ * untouched (void-only by design); only job_invoice links are cleared.
+ */
+export function deleteProspectCascade(q: Q, prospectKey: string): ProspectCascadeCounts {
+  const propIds = (q(`SELECT id FROM proposal_draft WHERE prospect_key = ?`, prospectKey) as { id: number }[])
+    .map((r) => Number(r.id));
+  const jobIdSet = new Set<number>(
+    (q(`SELECT id FROM job WHERE prospect_key = ?`, prospectKey) as { id: number }[]).map((r) => Number(r.id)),
+  );
+  for (const pid of propIds) {
+    for (const r of q(`SELECT id FROM job WHERE proposal_id = ?`, pid) as { id: number }[]) {
+      jobIdSet.add(Number(r.id));
+    }
+  }
+  const counts: ProspectCascadeCounts = {
+    proposals: propIds.length, agreements: 0, jobs: 0, tasks: 0, deliverables: 0, handoffs: 0, invoicesKept: 0,
+  };
+  for (const jid of jobIdSet) {
+    const r = deleteJobCascade(q, jid);
+    if ('deleted' in r) {
+      counts.jobs++;
+      counts.tasks += r.counts.tasks;
+      counts.deliverables += r.counts.deliverables;
+      counts.handoffs += r.counts.handoffs;
+      counts.invoicesKept += r.counts.invoicesKept;
+    }
+  }
+  const agrIdSet = new Set<number>(
+    (q(`SELECT id FROM agreement WHERE prospect_key = ?`, prospectKey) as { id: number }[]).map((r) => Number(r.id)),
+  );
+  for (const pid of propIds) {
+    for (const r of q(`SELECT id FROM agreement WHERE proposal_id = ?`, pid) as { id: number }[]) {
+      agrIdSet.add(Number(r.id));
+    }
+  }
+  counts.agreements = agrIdSet.size;
+  for (const aid of agrIdSet) q(`DELETE FROM agreement WHERE id = ?`, aid);
+  for (const pid of propIds) q(`DELETE FROM proposal_draft WHERE id = ?`, pid);
+  q(`DELETE FROM client_event WHERE prospect_key = ?`, prospectKey);
+  return counts;
 }

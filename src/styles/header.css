@@ -18,11 +18,11 @@ html[data-theme="dark"] .logo-mark { color: var(--c-dk-accent); }
 @media (max-width: 719px) { .hd-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .views { justify-self: center; display: inline-flex; padding: var(--s-1); border-radius: var(--r-pill); background: var(--tray, var(--surface-2)); }
 .views a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); color: var(--ink); font: 500 var(--t-md)/1 var(--font); text-decoration: none; }
-@media (max-width: 719px) { .site-head{--hd-gutter:12px} .logo-mark{width:32px} .views{max-width:100%;overflow-x:auto;scrollbar-width:none} .views::-webkit-scrollbar{display:none} .views a{min-height:40px;padding:0 10px;font-size:var(--t-sm);white-space:nowrap} .hd-btn{min-width:40px;min-height:40px} }
-@media (max-width: 399px) { .views a { padding: 0 8px; } }
+@media (max-width: 719px) { .site-head{--hd-gutter:12px} .logo-mark{width:28px} .views{max-width:100%;overflow-x:auto;scrollbar-width:none} .views::-webkit-scrollbar{display:none} .views a{min-height:44px;padding:0 12px;font-size:var(--t-sm);white-space:nowrap} .hd-btn{min-width:44px;min-height:44px} }
+@media (max-width: 399px) { .views a { padding: 0 10px; } }
 @media (max-width: 359px) {
   .site-head { --hd-gutter: 8px; column-gap: var(--s-1); }
-  .logo-mark { width: 32px; }
+  .logo-mark { width: 28px; }
   .views a { padding: 0 var(--s-2); font-size: var(--t-sm); }
 }
 .views [aria-current] { background: var(--ink); color: var(--on-ink, var(--bg)); }
@@ -57,15 +57,15 @@ header.top { position: sticky; top: 0; z-index: 30; background: var(--bg, var(--
 .views { box-sizing: border-box; }
 .views a { box-sizing: border-box; justify-content: center; }
 @media (max-width: 719px) {
-  .views a { padding: 0 8px; }
+  .views a { padding: 0 10px; }
   .hd-bell { position: relative; }
   .hd-bell .tab-n { position: absolute; top: 2px; right: 0; margin: 0; min-width: 18px; padding: 0 4px; }
 }
 @media (max-width: 399px) {
   .site-head { --hd-gutter: 8px; }
-  .logo-mark { width: 24px; }
-  .hd-brand { min-width: 32px; }
-  .views a { padding: 0 6px; font-size: 13px; }
+  .logo-mark { width: 26px; }
+  .hd-brand { min-width: 44px; min-height: 44px; justify-content: center; }
+  .views a { padding: 0 8px; font-size: 13px; }
 }
 
 /* 3.3: same three slots (Alerts, Search, Menu) on Office, Dashboard and
@@ -84,7 +84,8 @@ a.hd-btn { text-decoration: none; }
     grid-template-columns: minmax(0,1fr) auto;
     grid-template-areas: "brand actions" "nav nav";
     height: auto; min-height: calc(var(--hd-h) + env(safe-area-inset-top));
-    padding-bottom: var(--s-2); row-gap: var(--s-1);
+    padding-top: max(var(--s-2), env(safe-area-inset-top));
+    padding-bottom: var(--s-2); row-gap: var(--s-2);
   }
   .hd-brand { grid-area: brand; }
   .hd-actions { grid-area: actions; }

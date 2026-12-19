@@ -56,19 +56,20 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
       const foot = n > PAGE_SIZE ? `<div class="kcol-foot"><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg - 1}" aria-label="${esc(COPY.prevPage(c.label))}"${pg ? '' : ' disabled'}>${arrow('M15 6l-6 6 6 6')}</button><span class="kcol-range">${esc(COPY.pageOf(pg * PAGE_SIZE + 1, pg * PAGE_SIZE + shown.length, n))}</span><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg + 1}" aria-label="${esc(COPY.nextPage(c.label))}"${pg < last ? '' : ' disabled'}>${arrow('M9 6l6 6-6 6')}</button></div>` : '';
       return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${n}</span></h2>${n ? `<ul class="kcards">${shown.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : `<p class="kempty">${esc(COPY.colEmpty)}</p>`}${foot}</section>`;
     }).join('')}</div>`
-    : `<div class="card empty"><p class="empty-title">${esc(COPY.boardEmpty)}</p>${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : ''}</div>`;
+    : `<div class="card empty"><p class="empty-title">${esc(kind === 'prospect' ? COPY.boardEmpty : COPY.noProjectsTitle)}</p><p>${esc(kind === 'prospect' ? 'Start by adding one business you want to pitch, or sync briefs from your agent box.' : COPY.noProjectsBody)}</p><div class="empty-cta">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : `<button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button>`}</div></div>`;
   const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
   return `<div class="stack board-wrap">${stages}${body}${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}</div>`;
 }
 
-/** The drawer's board block: flags, the conflict compare, and one action row: Move, Log, Edit, Delete. */
+/** The drawer's board block: conflict compare only (primary actions live in the sticky drawer footer, brief check in info). */
 export function cardDrawer(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
   const key = `${kind}:${r.id}`;
   const label = (f: string) => (f === 'status' ? 'Stage' : f[0].toUpperCase() + f.slice(1));
   const v = (x: unknown) => (x === null || x === undefined || x === '' ? 'Not set' : String(x));
   const cmp = st?.conflicts.length ? `<div class="conflict" role="group" aria-label="${esc(COPY.needsCall)}"><p class="conflict-h">${badge(COPY.needsCall, 'warn')} ${esc(COPY.conflictLead)}</p><dl class="cmp"><dt></dt><dd><strong>${esc(COPY.dashSays)}</strong></dd><dd><strong>${esc(COPY.briefSays)}</strong></dd>${st.conflicts.map((c) => `<dt>${esc(label(c.field))}</dt><dd>${esc(v(c.mine))}</dd><dd>${esc(v(c.file))}</dd>`).join('')}</dl><div class="row-btns"><button type="button" class="btn" data-resolve="mine" data-key="${esc(key)}">${esc(COPY.keepMine)}</button><button type="button" class="btn" data-resolve="file" data-key="${esc(key)}">${esc(COPY.keepBrief)}</button></div></div>` : '';
-  const chips = `${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}`;
-  return `<div class="card-acts">${chips ? `<div class="drawer-badges">${chips}</div>` : ''}${cmp}<div class="row-btns act-row drawer-primary">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary drawer-gen" data-proposal-new="${esc(key)}">Generate Proposal…</button>` : ''}<button type="button" class="btn btn-sm${kind === 'prospect' ? '' : ' btn-primary'}" data-log="${esc(key)}" aria-haspopup="dialog">Log</button></div></div>`;
+  const conflictOnly = conflictChip(st);
+  if (!cmp && !conflictOnly) return '';
+  return `<div class="card-acts">${conflictOnly ? `<div class="drawer-badges">${conflictOnly}</div>` : ''}${cmp}</div>`;
 }
 
 // ---------- prospects (Frieren: cards on phones, a 2-column grid at 768, a lean table at 1280) ----------
@@ -87,7 +88,7 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
   const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length
     ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span></span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h2 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h2><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
-    : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div>`;
+    : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><div class="empty-cta"><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><p>Add a business you want to pitch, or sync briefs from your team.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div></div>`;
   return `<div class="stack">${head}<p class="count" aria-live="polite">${esc(COPY.countOf(rows.length, all.length))}</p>${list}</div>`;
 }
 
