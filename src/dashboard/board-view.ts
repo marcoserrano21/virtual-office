@@ -57,8 +57,8 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
       return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${n}</span></h2>${n ? `<ul class="kcards">${shown.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : `<p class="kempty">${esc(COPY.colEmpty)}</p>`}${foot}</section>`;
     }).join('')}</div>`
     : `<div class="card empty"><p class="empty-title">${esc(kind === 'prospect' ? COPY.boardEmpty : COPY.noProjectsTitle)}</p><p>${esc(kind === 'prospect' ? 'Start by adding one business you want to pitch, or sync briefs from your agent box.' : COPY.noProjectsBody)}</p><div class="empty-cta">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : `<button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button>`}</div></div>`;
-  const gone = (deleted ?? []).filter((d) => d.key.startsWith(`${kind}:`));
-  return `<div class="stack board-wrap">${stages}${body}${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}</div>`;
+  void deleted;
+  return `<div class="stack board-wrap">${stages}${body}</div>`;
 }
 
 /** The drawer's board block: conflict compare only (primary actions live in the sticky drawer footer, brief check in info). */

@@ -20,9 +20,7 @@ export { MARKETING_PRICE_CENTS };
 
 export const MARKETING_OPTION_LABEL = 'Marketing Strategy — $2,000 add-on sprint, 14-21 days, 50/50';
 export const MARKETING_ADDON_NOTE =
-  'Marketing Strategy add-on available: $2,000, 14-21 days, 50% upfront and 50% on delivery. ' +
-  'It is an add-on sprint, not one of the three v5.1 proposal sprints, so it is not a proposal option here. ' +
-  'Agree it with the client, then create it from New job.';
+  'Marketing Strategy add-on ($2,000, 14-21 days, 50/50) is not one of the three v5.1 proposal sprints—create it from New job once agreed.';
 export const marketingDeliverables = (): string[] => requiredDeliverables('marketing');
 
 export const agreementsOf = (res: DashboardResponse | null | undefined): Agreement[] =>
@@ -66,10 +64,10 @@ export function agreementTermsHtml(a: Agreement): string {
 
 function agreementNote(a: Agreement): string {
   switch (a.status) {
-    case 'draft': return 'Draft agreement. Nothing is sent until you log it as sent.';
-    case 'sent': return `Sent${a.sentAt ? ` ${fmtTime(a.sentAt)}` : ''}. Waiting on the client to accept outside the app.`;
-    case 'accepted': return `Accepted${a.acceptedDate ? ` ${fmtDay(a.acceptedDate)}` : ''}${a.acceptedMethod ? ` via ${a.acceptedMethod}` : ''}, recorded by Marco. The client accepted outside the app.`;
-    case 'void': return 'This agreement is void. Create a new one if the work is still going ahead.';
+    case 'draft': return 'Draft agreement—nothing is sent until you log it as sent.';
+    case 'sent': return `Sent${a.sentAt ? ` ${fmtTime(a.sentAt)}` : ''}, waiting on client acceptance outside the app.`;
+    case 'accepted': return `Accepted${a.acceptedDate ? ` ${fmtDay(a.acceptedDate)}` : ''}${a.acceptedMethod ? ` via ${a.acceptedMethod}` : ''}, recorded by Marco (client accepted outside the app).`;
+    case 'void': return 'Void agreement—create a new one if the work is still going ahead.';
   }
 }
 
@@ -116,14 +114,14 @@ export function agreementCardHtml(full: JobFull): string {
   const head = (extra: string) => `<h3 id="job-agreement-h">Agreement ${extra}</h3>`;
   if (a === undefined) {
     return `<section class="job-sect" aria-labelledby="job-agreement-h">${head('')}
-<p class="note">Agreement status is not in this data yet. Refresh once the office has it.</p></section>`;
+<p class="note">Agreement status is not in this data yet—refresh once loaded.</p></section>`;
   }
   if (!a) {
     const create = full.job.proposalId !== null
       ? `<div class="row-btns act-row agreement-acts"><button type="button" class="btn btn-sm btn-primary" data-agreement-create="${full.job.proposalId}">Create agreement</button></div>`
       : '';
     return `<section class="job-sect" aria-labelledby="job-agreement-h">${head(badge('No agreement on record', 'warn'))}
-<p class="note">No agreement is on record for this job. ${full.job.proposalId !== null ? 'Create one from the proposal, send it, and record the client acceptance.' : 'This job was started by hand, so there is no proposal to create one from.'}</p>
+<p class="note">No agreement on record—${full.job.proposalId !== null ? 'create one from the proposal, send it, and record acceptance.' : 'manual jobs have no linked proposal.'}</p>
 ${create}</section>`;
   }
   return `<section class="job-sect" aria-labelledby="job-agreement-h">${head(agreementBadge(a))}

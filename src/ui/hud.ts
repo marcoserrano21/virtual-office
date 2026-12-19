@@ -418,15 +418,14 @@ export class Hud {
         <dt>Version</dt><dd>${esc(__APP_VERSION__)}${demo ? ' (demo)' : ''}</dd>
         <dt>Last deploy</dt><dd>${esc(deployed)}</dd>
       </dl>
-      <p class="note">${esc(BUILT_WITH.stack)}. ${esc(BUILT_WITH.budget)}.</p>
-      <p class="note">${esc(BUILT_WITH.perf)}.</p>
+      <p class="note">${esc(BUILT_WITH.stack)} · ${esc(BUILT_WITH.budget)} · ${esc(BUILT_WITH.perf)}.</p>
       <p class="links">${demo ? '<a href="/demo-ops">Sample ops tour (fictional data)</a>' : ''}<a href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer">Changelog</a>
       <a href="${BUILT_WITH.caseStudyUrl}" target="_blank" rel="noopener noreferrer">Case study</a></p>
-      <p class="note small">The app is private for Marco. The code repo is public. Simulate work is a local browser preview only and never changes live bot status.</p>`;
+      <p class="note small">Private app for Marco (public code repo); Simulate work is a local preview only and never changes live status.</p>`;
   }
 
   private renderBuilt() {
-    $('built').innerHTML = `How it's built: ${esc(BUILT_WITH.stack)}. ${esc(BUILT_WITH.budget)}. ${esc(BUILT_WITH.perf)}. <a href="${BUILT_WITH.caseStudyUrl}" target="_blank" rel="noopener noreferrer">Case study</a>`;
+    $('built').innerHTML = `Built with ${esc(BUILT_WITH.stack)} (${esc(BUILT_WITH.budget)}, ${esc(BUILT_WITH.perf)}) · <a href="${BUILT_WITH.caseStudyUrl}" target="_blank" rel="noopener noreferrer">Case study</a>`;
   }
 
   lightNote(text: string) { $('light-note').textContent = text; }

@@ -80,7 +80,7 @@ export function jobsSectionHtml(res: DashboardResponse | null | undefined): stri
   const sorted = [...open, ...closed];
   const body = sorted.length
     ? `<ul class="job-grid">${sorted.map(jobCard).join('')}</ul>`
-    : `<div class="card empty"><p class="empty-title">No jobs yet</p><p>When a proposal is approved, create the job from the proposal in the prospect drawer, or start one by hand. The job holds the checklist, deliverables, invoices and handoff in one place.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">Start a job</button></div></div>`;
+    : `<div class="card empty"><p class="empty-title">No jobs yet</p><p>Create a job from an approved proposal or start one here to track tasks, deliverables, invoices and handoff.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">Start a job</button></div></div>`;
   return `<section class="section jobs" aria-labelledby="jobs-h">
 <div class="section-head"><h2 id="jobs-h">Jobs${jobs.length ? ` <span class="tab-n">${open.length} open</span>` : ''}</h2><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button></div>
 ${body}
@@ -298,7 +298,7 @@ export function approvalInboxHtml(
     ? `<details class="inbox-snoozed"><summary>Snoozed (${snoozed.length})</summary><ul class="list inbox-list">${snoozed.map(row).join('')}</ul></details>`
     : '';
   return `<section class="card hero section inbox" aria-labelledby="inbox-h">
-<div class="section-head"><h2 id="inbox-h">Approval inbox${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">Sorted by money and age. No bulk approve, on purpose.</span></div>
+<div class="section-head"><h2 id="inbox-h">Approval inbox${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">Sorted by money and age · No bulk approve, on purpose.</span></div>
 ${body}${snoozedHtml}
 </section>`;
 }
@@ -314,7 +314,7 @@ function phaseStatus(full: JobFull): string {
 <ol class="phase-track" aria-label="Job phases. Activate a phase to move the job there.">${phases.map((ph, i) => `<li><button type="button" class="phase-step${i === phaseIdx ? ' is-current' : i < phaseIdx ? ' is-done' : ''}" data-job-phase="${esc(ph)}" data-job-id="${job.id}" aria-pressed="${i === phaseIdx}"${i === phaseIdx ? ' aria-current="step"' : ''}>${esc(ph)}</button></li>`).join('')}</ol>
 <div class="field"><span class="field-label">Status</span><div class="status-btns" role="group" aria-label="Job status">${JOB_STATUSES.map((v) => `<button type="button" class="btn btn-sm${v === job.status ? ' btn-primary' : ''}" data-job-act="status:${v}" data-job-id="${job.id}" aria-pressed="${v === job.status}"${v !== job.status && !canTransitionJob(job.status, v) ? ' disabled' : ''}>${v}</button>`).join('')}</div></div>
 <div class="row-btns act-row"><button type="button" class="btn btn-sm" data-compose-open="job:${job.id}" aria-haspopup="dialog">Log message</button><button type="button" class="btn btn-sm btn-quiet del-btn" data-job-del="${job.id}">Delete job</button></div>
-<p class="note">Phase is where the work is. Status is whether it can move. Changes log to the timeline. The board stage does not auto-move with phase, so outreach history stays honest.</p>
+<p class="note">Phase and status changes log to the timeline without moving the prospect board stage.</p>
 </section>`;
 }
 
@@ -380,7 +380,7 @@ function expectations(full: JobFull): string {
   const today = etToday(Date.now());
   const col = (title: string, rows: string[]) => `<div class="expect-col"><h4>${title}</h4><ul>${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
   return `<section class="job-sect" aria-labelledby="job-expect-h"><h3 id="job-expect-h">Timeline and expectations</h3>
-<p class="note"><strong>${esc(ex.rangeLabel)}</strong>${ex.estimate ? ' - estimate, confirm at kickoff.' : ' - v5.1 timeline.'} Start ${esc(fmtDay(job.startDate))}, due ${esc(fmtDay(job.dueDate))}${isOverdueDay(job.dueDate, today) && job.status !== 'Delivered' && job.status !== 'Closed' ? ' ' + badge('Overdue', 'alert') : ''}. Task dues seed from start.</p>
+<p class="note"><strong>${esc(ex.rangeLabel)}</strong>${ex.estimate ? ' (estimate)' : ' (v5.1)'} · ${esc(fmtDay(job.startDate))} to ${esc(fmtDay(job.dueDate))}${isOverdueDay(job.dueDate, today) && job.status !== 'Delivered' && job.status !== 'Closed' ? ' ' + badge('Overdue', 'alert') : ''}.</p>
 <div class="expect-grid">${col('Client gets', ex.clientGets)}${col('Marco approves', ex.marcoApproves)}${col('Agent does', ex.agentDoes)}</div>
 <h4 class="task-group">Deliverable due dates</h4>
 <ul class="timeline">${ex.deliverables.map((d) => { const due = addDays(job.startDate, d.dueOffsetDays); const have = full.deliverables.some((x) => x.type === d.type && x.status !== 'Draft'); return `<li class="timeline-row"><span class="timeline-what">${esc(d.type)}${have ? ' ' + badge('In vault', 'ok') : ''}</span><span class="timeline-meta">Due ${esc(fmtDay(due))}${!have && isOverdueDay(due, today) ? ' ' + badge('Overdue', 'alert') : ''}</span></li>`; }).join('')}</ul>
@@ -392,7 +392,7 @@ function ga4Card(full: JobFull): string {
   const g = job.ga4;
   const done = g.events.filter((e) => e.done).length;
   return `<section class="job-sect" aria-labelledby="job-ga4-h"><h3 id="job-ga4-h">GA4 ${badge(g.connected ? 'Connected (confirmed)' : 'Not connected', g.connected ? 'ok' : 'warn')}</h3>
-<p class="note">Measurement ID only, no secrets, no live GA4 data shown or faked. Mark connected only after confirming in <a href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer">Google Analytics</a>.</p>
+<p class="note">Stores measurement ID only (no live GA4 data)—mark connected after verifying in <a href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer">Google Analytics</a>.</p>
 <form class="job-form job-form-stack" data-job-form="ga4" data-job-id="${job.id}" novalidate>
 <div class="job-form-grid">
 <label class="field"><span>Measurement ID</span><input name="measurementId" type="text" maxlength="24" placeholder="G-XXXXXXXXXX" value="${esc(g.measurementId ?? '')}" autocomplete="off" /></label>
@@ -480,7 +480,7 @@ ${full.deliverables.length ? `<ul class="vault-list">${[...full.deliverables].so
 </div>
 <label class="field"><span>Link <span class="hint">optional, https</span></span><input name="url" type="url" inputmode="url" placeholder="https://…" /></label>
 <label class="field"><span>Or paste the text <span class="hint">optional</span></span><textarea name="content" rows="3" maxlength="10000" placeholder="Findings, copy, notes…"></textarea></label>
-<p class="note">Links and text only for now. No file uploads in v1, so put files somewhere linkable and paste the link.</p>
+<p class="note">Links and text only in v1—host files elsewhere and paste an https link.</p>
 <button type="submit" class="btn btn-sm btn-primary job-form-go">Add deliverable</button>
 <p class="form-err job-form-err" role="alert"></p>
 </form></section>`;
@@ -502,7 +502,7 @@ ${h.status === 'Approved' ? primaryBtn(`data-handoff-act="Sent" data-handoff-id=
 function handoffs(full: JobFull): string {
   const missing = missingDeliverables(full.job.sprint, full.deliverables);
   return `<section class="job-sect" id="job-handoff" aria-labelledby="job-handoff-h"><h3 id="job-handoff-h">Handoff</h3>
-${missing.length ? `<p class="job-blocked" data-handoff-missing>${badge('Missing deliverables', 'warn')} ${missing.map(esc).join(', ')}. Add them above, or override below on purpose.</p>` : '<p class="note">All deliverables are in. Generate the handoff when you are ready.</p>'}
+${missing.length ? `<p class="job-blocked" data-handoff-missing>${badge('Missing deliverables', 'warn')} ${missing.map(esc).join(', ')}—add them above or tick override below.</p>` : '<p class="note">All deliverables are in and ready for handoff.</p>'}
 <form class="job-form job-form-stack" data-job-form="handoff" data-job-id="${full.job.id}" novalidate>
 <label class="field"><span>Summary</span><textarea name="summary" rows="3" maxlength="2000" placeholder="What was done, in plain words. Blank uses a plain default."></textarea></label>
 <label class="field"><span>Next steps</span><textarea name="nextSteps" rows="2" maxlength="2000" placeholder="What happens next, and who owns it"></textarea></label>
@@ -517,7 +517,7 @@ ${full.handoffs.length ? `<ul class="vault-list">${[...full.handoffs].sort((a, b
 function timeline(full: JobFull): string {
   const events = [...full.events].sort((a, b) => b.at - a.at);
   return `<section class="job-sect" aria-labelledby="job-timeline-h"><h3 id="job-timeline-h">Client timeline</h3>
-${events.length ? `<ul class="timeline">${events.map((e) => `<li class="timeline-row"><span class="timeline-what">${esc(e.label)}</span><span class="timeline-meta">${esc(e.actor)} · ${esc(fmtTime(e.at))}</span></li>`).join('')}</ul>` : '<p class="note">Nothing on the timeline yet. Job, invoice, deliverable and handoff changes land here.</p>'}
+${events.length ? `<ul class="timeline">${events.map((e) => `<li class="timeline-row"><span class="timeline-what">${esc(e.label)}</span><span class="timeline-meta">${esc(e.actor)} · ${esc(fmtTime(e.at))}</span></li>`).join('')}</ul>` : '<p class="note">Job, invoice, deliverable and handoff changes will appear here.</p>'}
 </section>`;
 }
 

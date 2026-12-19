@@ -457,7 +457,7 @@ t('3.4.1 testCount excludes void invoices and legacy read-only scorecards', () =
   assert.deepEqual(b, { prospects: 5, messages: 0, projects: 0, files: 0, total: 5 });
   assert.equal(testCount(s), 5);
   const note5 = testBreakdownNote(s);
-  assert.match(note5, /Covers 5 sample\/test prospects\./);
+  assert.match(note5, /Covers 5 sample\/test prospects \(/);
   assert.match(note5, /Void invoices stay in Invoicing/);
   assert.match(note5, /legacy scorecards stay read-only in Scorecards/);
 
@@ -546,6 +546,71 @@ t('3.4.1 stale sync UI plainly states agent box source/token missing and Marco a
   const freshHtml = runnerCard({ ...st, res: freshRes });
   assert.doesNotMatch(freshHtml, /stale|Marco action needed|missing on agent box/i);
   assert.equal(staleNote(freshRes), '');
+});
+
+t('3.4.3 Work and Messages never render deleted-item tombstone lists or names', () => {
+  const withDeleted = res({
+    deleted: [
+      { key: 'prospect:ghost-biz', title: 'Ghost Biz LLC', at: NOW },
+      { key: 'project:ghost-proj', title: 'Ghost Redesign', at: NOW },
+      { key: 'comm:ghost-msg', title: 'Ghost Outreach', at: NOW },
+    ],
+  });
+  const workBoard = work(snap, { ...st, tab: 'work', workView: 'board', boardKind: 'prospect', res: withDeleted, board: { snapshot: snap, cards: new Map(), conflicts: [] } });
+  const workList = work(snap, { ...st, tab: 'work', workView: 'list', boardKind: 'prospect', res: withDeleted, board: { snapshot: snap, cards: new Map(), conflicts: [] } });
+  const msgHtml = messages(snap, { ...st, tab: 'messages', res: withDeleted });
+  for (const html of [workBoard, workList, msgHtml]) {
+    assert.doesNotMatch(html, /You deleted these here/);
+    assert.doesNotMatch(html, /still in our team's files/);
+    assert.doesNotMatch(html, /Ghost Biz LLC|Ghost Redesign|Ghost Outreach/);
+  }
+});
+
+t('3.4.3 helper text one-sentence audit preserves safety, approval and legal meanings', () => {
+  const sentenceCount = (raw) => {
+    const clean = raw
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+      .replace(/\$?\d+\.\d+/g, (m) => m.replace('.', '_'))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[.!?]+$/g, '')
+      .trim();
+    if (!clean) return 0;
+    return clean.split(/[.!?]+(?:\s+|$)/).filter(Boolean).length;
+  };
+  const extractHelperTexts = (html) => {
+    const out = [];
+    for (const m of html.matchAll(/<(?:p|span)[^>]*class="[^"]*\b(?:note|aside|menu-note|foot)\b[^"]*"[^>]*>([\s\S]*?)<\/(?:p|span)>/g)) {
+      const txt = m[1].replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (txt) out.push(txt);
+    }
+    return out;
+  };
+  const dashHtml = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+  const invHtml = readFileSync(new URL('../invoicing.html', import.meta.url), 'utf8');
+  const officeHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const surfaces = [
+    ['dashboard.html', dashHtml],
+    ['invoicing.html', invHtml],
+    ['index.html', officeHtml],
+    ['today', today(snap, st)],
+    ['work', work(snap, { ...st, tab: 'work', workView: 'board', boardKind: 'prospect', board: { snapshot: snap, cards: new Map(), conflicts: [] } })],
+    ['messages', messages(snap, st)],
+    ['scorecards', scorecards(snap, st)],
+    ['jobWorkspace', jobWorkspaceHtml(job())],
+  ];
+  for (const [label, html] of surfaces) {
+    for (const txt of extractHelperTexts(html)) {
+      assert.ok(sentenceCount(txt) <= 1, `${label} has multi-sentence helper (${sentenceCount(txt)}): "${txt}"`);
+    }
+  }
+  assert.match(dashHtml, /nothing here ever sends a message/i);
+  assert.match(dashHtml, /nothing is pushed or emailed/i);
+  assert.match(invHtml, /void-only/i);
+  assert.match(officeHtml, /real bot status is never changed/i);
+  assert.match(approvalInboxHtml(snap, res(), false, NOW), /No bulk approve/i);
+  assert.match(messages({ ...snap, communications: [] }, st), /nothing ever sends automatically/i);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

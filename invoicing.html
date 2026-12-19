@@ -52,7 +52,7 @@
             <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
             <form method="post" action="/logout"><button type="submit" class="menu-act">Sign out on this device</button></form>
             <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
-            <p class="menu-note">Unlocks last 8 hours. Log out everywhere signs out every phone and computer at once.</p>
+            <p class="menu-note">Unlocks last 8 hours; log out everywhere signs out all devices.</p>
           </div>
         </details>
       </div>
@@ -63,7 +63,7 @@
     <div class="page-head">
       <div>
         <h1>Invoicing</h1>
-        <p class="note">What clients owe, what landed, and what is ready to bill. Marco and client times show in their own timezones. Totals group by currency, never mixed.</p>
+        <p class="note">Track balances and billable work in local timezones with currency totals never mixed.</p>
         <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
       </div>
       <div class="page-acts">
@@ -73,7 +73,7 @@
     <p id="announce" class="sr-only" aria-live="polite"></p>
     <div id="panel" class="stack"></div>
   </main>
-  <footer class="wrap"><p class="foot">Invoices live in the office, not in git. Every change is logged with its time. Voiding keeps the number; nothing here deletes.</p></footer>
+  <footer class="wrap"><p class="foot">Invoices are logged in the office and void-only (numbers stay on record, nothing sends itself).</p></footer>
 
   <!-- One invoice, laid out for paper. Filled by main.ts when a row's Print is tapped. -->
   <section id="print-sheet" aria-hidden="true"></section>

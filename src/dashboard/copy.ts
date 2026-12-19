@@ -20,7 +20,7 @@ export const COPY = {
 
   example: 'Example data. Every name and number is fictional until the first real sync replaces it.',
   noDataTitle: 'Nothing synced yet',
-  noDataBody: 'Add your first prospect right here, or run the sync on your agent box so briefs, drafts and proposals land here automatically. Nothing here ever sends a message.',
+  noDataBody: 'Add a prospect here or sync from your agent box—nothing here ever sends a message.',
   noDataCmd: 'Check the counts with <code>node scripts/sync-dashboard.mjs</code>, then add <code>--post --remote</code> to send it.',
 
   // First-timer onboarding & plain-English glossary (single column)
@@ -40,7 +40,7 @@ export const COPY = {
   allMessages: 'All messages',
   caughtUpTitle: "You're caught up",
   caughtUpBody: 'Nothing needs your call right now.',
-  conflicts: (n: number) => `Our team updated ${n === 1 ? 'a brief' : `${n} briefs`} after you edited ${n === 1 ? 'it' : 'them'}. Pick which version wins.`,
+  conflicts: (n: number) => `Our team updated ${n === 1 ? 'a brief' : `${n} briefs`} after your edit; pick which version wins.`,
   openConflicts: (n: number) => `Review ${n === 1 ? 'the card' : `${n} cards`}`,
   thisWeek: 'This week',
   weekOf: (d: string) => `Week of ${d}`,
@@ -67,20 +67,20 @@ export const COPY = {
   followupOver: (n: number) => ` · ${n} business ${n === 1 ? 'day' : 'days'} overdue`,
 
   orphansTitle: 'Logged, not in the files',
-  orphansBody: "You logged these, but they dropped out of the latest sync. Your entries are safe.",
+  orphansBody: 'Your logged entries stay safe even though these items dropped out of the latest sync.',
 
   // Work
   board: 'Board', list: 'List', prospects: 'Prospects', projects: 'Projects',
-  boardEmpty: 'Nothing in the pipeline yet. Add a prospect yourself, or it fills in after the next sync.',
+  boardEmpty: 'Nothing in the pipeline yet—add a prospect or sync your briefs.',
   addProspect: 'Add prospect',
-  addProspectNote: 'Yours saves right here and stays through every sync. Our team adds theirs from outreach briefs.',
+  addProspectNote: 'Saved here across every sync, alongside synced outreach briefs.',
   duplicateProspect: (n: string) => `${n} is already in prospects. Add anyway only if this is a different business.`,
   colEmpty: 'Nothing here',
   pageOf: (from: number, to: number, n: number) => `${from}\u2013${to} of ${n}`,
   prevPage: (col: string) => `Previous page in ${col}`,
   nextPage: (col: string) => `Next page in ${col}`,
   pageSaid: (col: string, p: number, n: number) => `${col}, page ${p} of ${n}.`,
-  deletedHere: (names: string) => `You deleted these here; they're still in our team's files: ${names}.`,
+  deletedMenuNote: 'Hidden here so syncs cannot restore them.',
   confidence: (c: string) => `${c[0].toUpperCase()}${c.slice(1)} confidence`,
   noDetails: 'No details yet',
   searchProspects: 'Search',
@@ -94,14 +94,14 @@ export const COPY = {
 
   // Messages
   noMessagesTitle: 'No client messages yet',
-  noMessagesBody: 'Drafts from your team and outreach you log yourself show up here. Nothing ever sends automatically.',
+  noMessagesBody: 'Team drafts and logged outreach appear here—nothing ever sends automatically.',
   noStatusTitle: 'Nothing with that status',
   noStatusBody: 'Pick another status or show all messages.',
 
   // Scorecards
   scorecardsNoneTitle: 'No weekly scorecards yet',
   scorecardsNoneBody: 'They come from the Monday scorecard, one file per week.',
-  funnelNote: 'Bars show the running total. A hatched bar or a question mark means the scorecard left it blank.',
+  funnelNote: 'Bars show the running total, with hatched bars or ? marking blanks.',
   funnelTapped: ' Rows marked Logged by you use your entries for the weeks you logged.',
   funnelSynthetic: " There's no scorecard file for this week yet, so only your entries count.",
   theWeek: 'The week',
@@ -111,8 +111,8 @@ export const COPY = {
 
   // Reference files (was the Shelf tab)
   filesTitle: 'Reference files',
-  filesNote: 'The payment notes are plans our team wrote. No invoice or payment runs through this page.',
-  filesNone: 'No reference files yet. The pitch package, scorecard format, scopes and payment plans land here after the next sync.',
+  filesNote: 'Reference plans only: No invoice or payment runs through this page.',
+  filesNone: 'No reference files yet—synced pitch, scope and payment docs appear here.',
 
   // drawer
   notInSync: "This link points to something that isn't in the latest sync. It was removed on the box or deleted here.",
@@ -123,10 +123,10 @@ export const COPY = {
   noTextFrom: (src: string) => `The row came from ${src}, but its text didn't make the last sync.`,
   noTextFile: "There's no file behind this row yet.",
   from: (src: string, at: string) => `From <code>${src}</code>, synced ${at}.`,
-  noteComm: (sent: boolean) => (sent ? 'Logged as sent in the file.' : 'Draft from our team. It goes out only when you send it.'),
+  noteComm: (sent: boolean) => (sent ? 'Logged as sent in the file.' : 'Team draft that goes out only when you send it.'),
   noteProspect: 'From the prospect brief.',
   noteProject: 'Scope, proposal and pricing, as our team wrote them.',
-  noteScorecard: 'The Monday scorecard as written. Blank stays blank.',
+  noteScorecard: 'Monday scorecard as written, leaving blanks empty.',
   noteFile: 'Reference file from the box.',
 
   // brief check
@@ -134,7 +134,7 @@ export const COPY = {
   briefUnverified: 'Unverified claim',
   briefUnchecked: "Couldn't check",
   needsCall: 'Needs your call',
-  conflictLead: 'Our team changed the brief after you edited it. Pick which version wins.',
+  conflictLead: 'Our team updated the brief after your edit—pick which version wins.',
   dashSays: 'Your version', briefSays: 'The brief',
   keepMine: 'Keep mine', keepBrief: 'Keep the brief',
 

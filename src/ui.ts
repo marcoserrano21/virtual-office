@@ -401,14 +401,14 @@ export class Card {
     const blocked = known && timeOk && !scenery && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;
     const staleNote = !scenery && known && f.kind === 'stale'
-      ? '<p class="ask info">Marked Working, but no check-in for 2+ hours. May have wrapped up or paused.</p>'
+      ? '<p class="ask info">Marked Working with no check-in for 2+ hours.</p>'
       : !scenery && known && f.kind === 'quiet'
-        ? '<p class="ask info">No recent update. Working bots move out of Working after 24 hours without a check-in.</p>'
+        ? '<p class="ask info">No recent update (Working bots move here after 24 hours without a check-in).</p>'
         : scenery
-          ? '<p class="ask info">Background character for the 3D office. Does not push live status updates.</p>'
+          ? '<p class="ask info">Background character for the 3D office that does not push live status.</p>'
           : '';
     q('[data-ask]').innerHTML = waiting
-      ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}. Open the chat to approve or reply.</p>`
+      ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}—open chat to approve or reply.</p>`
       : blocked ? `<p class="ask blocked"><span class="qmark" aria-hidden="true">⊘</span>Blocked${blockedOn ? ` on ${esc(blockedOn)}` : ' on another bot'}, not on you.</p>` : staleNote;
     const sp = q('[data-speech]');
     sp.classList.toggle('empty', !a.eff.line);

@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { NOTE_KEY, NOTE_TEXT_MAX, isNoteKey, parseNoteKey, parseNoteInput } from '../src/item-note.ts';
 import { RESEARCH_STATUSES, canTransition, transition, parseResearchEnqueue, parseResearchComplete, parseResearchFail, cleanResearchError } from '../src/research.ts';
 import { ensureNoteSchema, getNote, upsertNote, deleteNote, listNotes, notesMap } from '../worker/note-store.ts';
+import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote, extractSendScript, hasProspectNoteContent } from '../src/prospect-note.ts';
+import { prospectNoteHtml } from '../src/dashboard/detail.ts';
 import { ensureResearchSchema, enqueueResearch, getResearchJob, readResearchQueue, claimResearch, claimNextResearch, completeResearch, failResearch, latestResearch, latestResearchByKeys, deleteResearchForItem } from '../worker/research-store.ts';
 
 let n = 0, fails = 0;
@@ -202,6 +204,97 @@ t('research store: latest by item keys picks the newest job per item', () => {
   assert.equal(deleteResearchForItem(q, 'prospect:acme'), 2, 'permanent delete removes every job for the item');
   assert.equal(latestResearch(q, 'prospect:acme'), null);
   assert.equal(deleteResearchForItem(q, 'prospect:acme'), 0);
+});
+
+// ---------- 3.4.3: structured prospect notes ----------
+
+t('3.4.3 prospect notes: exact 7 sections, empty yields null, placeholders never saved', () => {
+  assert.deepEqual(
+    PROSPECT_NOTE_SECTIONS.map((s) => s.label),
+    ['Context', 'Evidence', 'Offer', 'Exact send script', 'Follow-up', 'Objections', 'Success check'],
+  );
+  for (const empty of [null, undefined, '', '   \n\n ']) {
+    const parsed = parseProspectNote(empty);
+    assert.equal(hasProspectNoteContent(parsed), false);
+    assert.equal(serializeProspectNote(parsed), null);
+    assert.equal(extractSendScript(empty), '');
+  }
+});
+
+t('3.4.3 prospect notes: full 7-section serialize -> sanitize -> SQLite -> parse round-trip', () => {
+  const { q } = open();
+  ensureNoteSchema(q);
+  const input = {
+    context: 'Local florist in Lake Nona found on search.',
+    evidence: 'Site shows phone-only orders; email sam@florist.example.com and token abc should strip.',
+    offer: 'Discovery Sprint ($750, 7 to 10 days).',
+    script: 'Hi Alex,\n\nI saw orders are phone-only on your site.\nWould a quick 15-minute call next week help?',
+    followup: 'Check back in 3 business days.',
+    objections: 'Already busy -> focus on reducing missed calls.',
+    success: 'Booked 15-minute call or clear yes/no.',
+  };
+  const serialized = serializeProspectNote(input);
+  assert.ok(serialized);
+  const validated = parseNoteInput({ key: 'prospect:florist', text: serialized });
+  assert.equal(validated.ok, true, validated.error);
+  upsertNote(q, 'prospect:florist', validated.value.text, NOW);
+  const stored = getNote(q, 'prospect:florist');
+  const parsed = parseProspectNote(stored.text);
+  assert.equal(parsed.legacy, '');
+  assert.equal(parsed.context, input.context);
+  assert.match(parsed.evidence, /\[line removed: private detail\]/);
+  assert.doesNotMatch(parsed.evidence, /sam@|token abc/);
+  assert.equal(parsed.offer, input.offer);
+  assert.equal(parsed.script, input.script);
+  assert.equal(extractSendScript(stored.text), input.script);
+  assert.equal(parsed.followup, input.followup);
+  assert.equal(parsed.objections, input.objections);
+  assert.equal(parsed.success, input.success);
+});
+
+t('3.4.3 prospect notes: legacy unstructured text is preserved when adding structured sections', () => {
+  const legacyOnly = 'Met owner at Orlando meetup.\nSeemed interested in a landing page.';
+  const parsedLegacy = parseProspectNote(legacyOnly);
+  assert.equal(parsedLegacy.legacy, legacyOnly);
+  assert.equal(parsedLegacy.script, '');
+  assert.equal(serializeProspectNote(parsedLegacy), legacyOnly);
+
+  const combined = serializeProspectNote({ ...parsedLegacy, script: 'Hi there,\nFollowing up from the meetup.' });
+  const reparsed = parseProspectNote(combined);
+  assert.equal(reparsed.legacy, legacyOnly);
+  assert.equal(reparsed.script, 'Hi there,\nFollowing up from the meetup.');
+  assert.equal(extractSendScript(combined), 'Hi there,\nFollowing up from the meetup.');
+});
+
+t('3.4.3 prospectNoteHtml: guidance only when empty, copy button gated, XSS escaped, no inline style', () => {
+  const emptyHtml = prospectNoteHtml('prospect:sample-co', null, false);
+  for (const s of PROSPECT_NOTE_SECTIONS) {
+    assert.ok(emptyHtml.includes(s.label), s.label);
+    assert.ok(emptyHtml.includes(s.placeholder), `guidance shown for ${s.label}`);
+  }
+  assert.match(emptyHtml, /data-copy-script="prospect:sample-co" disabled/);
+  assert.doesNotMatch(emptyHtml, /style="/);
+  assert.doesNotMatch(emptyHtml, /Existing note/);
+
+  const filledNote = {
+    key: 'prospect:sample-co',
+    text: 'Earlier unstructured note.\n\n## Exact send script\nHi <script>alert(1)</script>\nSecond line.',
+    updatedAt: NOW,
+  };
+  const readHtml = prospectNoteHtml('prospect:sample-co', filledNote, false);
+  assert.match(readHtml, /Existing note/);
+  assert.match(readHtml, /Earlier unstructured note\./);
+  assert.match(readHtml, /data-copy-script="prospect:sample-co"(?! disabled)/);
+  assert.doesNotMatch(readHtml, /<script>/);
+  assert.match(readHtml, /&lt;script&gt;/);
+  assert.doesNotMatch(readHtml, /style="/);
+
+  const editHtml = prospectNoteHtml('prospect:sample-co', filledNote, true);
+  assert.match(editHtml, /<textarea name="legacy"/);
+  for (const s of PROSPECT_NOTE_SECTIONS) {
+    assert.match(editHtml, new RegExp(`<textarea name="${s.key}"[^>]*placeholder="`), s.key);
+  }
+  assert.doesNotMatch(editHtml, /style="/);
 });
 
 console.log(`\nnote+research: ${n - fails}/${n} passed`);

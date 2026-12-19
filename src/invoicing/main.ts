@@ -126,7 +126,7 @@ function summaryHtml(): string {
     ${stat('Collected, all time', s.collectedCents ?? 0, `${plural(s.collectedCount ?? 0, 'paid invoice', 'paid invoices')} · same total Scorecards counts`)}
   </ul>
   ${(s.byCurrency?.length?`<p class="note">By currency (never mixed): ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
-  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet (USD summary): ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
+  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')} (excluded from outstanding).</p>` : ''}
   </section>`;
 }
 
@@ -195,9 +195,9 @@ function invoiceHtml(inv: Invoice): string {
       ? `<span>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? ` · ${esc(inv.payRef)}` : ''}</span>`
       : `<span>Due ${fmtDay(inv.dueDate)}</span>`,
   ].join('');
-  const next = inv.status === 'draft' ? 'Step 1 of 3 (Draft): Review the letter, send it yourself, then log it as sent here.'
-    : inv.status === 'sent' ? (s === 'overdue' ? 'Step 2 of 3 (Overdue): Follow up on payment, then mark paid when the money lands.' : 'Step 2 of 3 (Sent): Waiting on payment. Mark paid when the money lands.')
-    : inv.status === 'paid' ? 'Step 3 of 3 (Paid): Done. Counted in collected revenue and Scorecards.' : 'Void: Kept on record and excluded from totals.';
+  const next = inv.status === 'draft' ? 'Step 1 of 3 (Draft): preview the letter, send it yourself, then log it as sent'
+    : inv.status === 'sent' ? (s === 'overdue' ? 'Step 2 of 3 (Overdue): follow up on payment, then mark paid when received' : 'Step 2 of 3 (Sent): waiting on payment to mark paid')
+    : inv.status === 'paid' ? 'Step 3 of 3 (Paid): counted in collected revenue and Scorecards' : 'Void: kept on record and excluded from totals';
   return `<li class="item inv-item${inv.status === 'void' ? ' is-void' : ''}" id="inv-${inv.id}" tabindex="-1">
     <div class="inv-main">
       <p class="inv-top"><button type="button" class="inv-preview-link" data-act="letter" data-id="${inv.id}" title="Preview printable invoice letter">${esc(inv.number)}</button><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
@@ -205,7 +205,7 @@ function invoiceHtml(inv: Invoice): string {
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
       ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
-      <p class="inv-next">${esc(next)}${inv.jobId ? ` Linked to job #${inv.jobId}.` : ''}</p>
+      <p class="inv-next">${esc(next)}${inv.jobId ? ` (job #${inv.jobId})` : ''}.</p>
     </div>
     <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p><p class="item-meta">${esc(inv.country??'')} · ${esc(inv.timezone??'')}</p></div>
     ${actionsHtml(inv)}
@@ -376,7 +376,7 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   $('inv-err').textContent = '';
   $('inv-edit-title').textContent = inv ? `Edit ${inv.number}` : 'New invoice';
   $('inv-edit-note').textContent = inv
-    ? 'The number and status stay as they are. Paid and void invoices cannot be edited.'
+    ? 'Number and status stay fixed; paid and void invoices cannot be edited.'
     : 'Numbers are assigned in order when you save, like INV-2026-0001.';
   $('inv-save').textContent = inv ? 'Save changes' : 'Save invoice';
   $('inv-status-field').hidden = inv !== null;
@@ -439,7 +439,7 @@ function openPaid(inv: Invoice) {
   form.reset();
   $('paid-err').textContent = '';
   $('inv-paid-title').textContent = `Mark ${inv.number} paid`;
-  $('paid-note').textContent = `${formatMoney(inv.amountCents,currencyOr(inv.currency))} from ${inv.client}. Paid is final: it cannot be edited or voided after this.`;
+  $('paid-note').textContent = `${formatMoney(inv.amountCents,currencyOr(inv.currency))} from ${inv.client}—marking paid is final and cannot be edited or voided.`;
   field(form, 'paidDate').value = today();
   openDialog('inv-paid');
   field(form, 'paidDate').focus();
@@ -468,10 +468,9 @@ function openVoid(inv: Invoice) {
   $('void-err').textContent = '';
   $('inv-void-title').textContent = `Void ${inv.number}?`;
   $('inv-void-body').textContent =
-    `${formatMoney(inv.amountCents)} for ${inv.client} stops counting as ${inv.status === 'draft' ? 'a draft' : 'outstanding'}. ` +
-    (inv.jobId && inv.jobKind
-      ? 'The invoice and its number stay on record, and this job half stays suppressed from Ready to invoice unless you explicitly choose Re-issue. This cannot be undone.'
-      : 'The invoice and its number stay on record, and a project behind it becomes ready to invoice again. This cannot be undone.');
+    inv.jobId && inv.jobKind
+      ? `Voids ${formatMoney(inv.amountCents)} for ${inv.client} permanently while keeping the number on record and hiding this job half from Ready unless re-issued.`
+      : `Voids ${formatMoney(inv.amountCents)} for ${inv.client} permanently while keeping the number on record.`;
   openDialog('inv-void');
   $('void-cancel').focus();
 }
@@ -682,7 +681,7 @@ function openJobForInvoice(inv: Invoice) {
   const form = formOf('inv-job-form');
   form.reset();
   $('inv-job-err').textContent = '';
-  $('inv-job-note').textContent = `${inv.number} for ${inv.client}, ${formatMoney(inv.amountCents)}. Link it to the job it belongs to, or create that job now. Nothing is sent.`;
+  $('inv-job-note').textContent = `Link ${inv.number} (${formatMoney(inv.amountCents)} for ${inv.client}) to an existing job or create one below—nothing is sent.`;
   const pick = $('inv-job-pick') as HTMLSelectElement;
   pick.innerHTML = '<option value="">No, create a new job below</option>' + (data?.jobs ?? []).map((j) =>
     `<option value="${j.id}">#${j.id} ${esc(j.client)} · ${esc(j.sprint)} · ${esc(j.status)}</option>`).join('');

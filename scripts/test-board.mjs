@@ -320,5 +320,23 @@ await t('a conflict shows "Needs your call" with Dashboard says / The brief says
   assert.match(html, /Keep mine/); assert.match(html, /Keep the brief/);
 });
 
+await t('3.4.3 deleted-prospects tombstone list is never rendered in Work boards', () => {
+  const s = snap([P('a', 'New')], [J('x', 'Scoping')]);
+  const b = applyCards(s, []);
+  const deleted = [
+    { key: 'prospect:old-co', title: 'Old Secret Prospect Co', at: 1 },
+    { key: 'project:old-proj', title: 'Old Secret Project', at: 2 },
+    { key: 'comm:old-msg', title: 'Old Secret Message', at: 3 },
+  ];
+  for (const kind of ['prospect', 'project']) {
+    const html = boardHtml(b, kind, '', false, deleted);
+    assert.doesNotMatch(html, /You deleted these here/);
+    assert.doesNotMatch(html, /still in our team's files/);
+    assert.doesNotMatch(html, /Old Secret Prospect Co/);
+    assert.doesNotMatch(html, /Old Secret Project/);
+    assert.doesNotMatch(html, /Old Secret Message/);
+  }
+});
+
 console.log(`\n${n - fails}/${n} board, card store, guard, vitals and access checks passed`);
 if (fails) process.exit(1);
