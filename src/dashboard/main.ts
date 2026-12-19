@@ -9,7 +9,7 @@ import { initTheme } from '../theme';
 import { initRemote, marcoTz } from '../remote';
 import { convertWallTime, currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
-import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
+import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testBreakdownNote, testCount, type TabId, type ViewState, type WorkView } from './view';
 import { renderTemplate, replyDueFor } from '../ops';
 import { COPY } from './copy';
 import { dedupeSyncedText, infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
@@ -91,7 +91,7 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   const stale = data ? staleNote(data) : '';
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale + (lastChecked ? COPY.autoSync(fmtTime(lastChecked)) : '') : COPY.loading;
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale + (!stale && lastChecked ? COPY.autoSync(fmtTime(lastChecked)) : '') : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError || !!stale);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -99,6 +99,11 @@ function render(focusPanel = false) {
   $('test-toggle').hidden = !tc;
   $<HTMLInputElement>('show-test').checked = st.showTest;
   $('test-n').textContent = String(tc);
+  const testNote = document.getElementById('test-note');
+  if (testNote) {
+    testNote.hidden = !tc;
+    testNote.textContent = s && tc ? testBreakdownNote(s) : '';
+  }
   const expNote = document.getElementById('export-note');
   if (expNote) {
     expNote.textContent = st.showTest
@@ -1735,8 +1740,8 @@ document.addEventListener('click', async (e) => {
     if (r?.ok && data) data.ops = (r.body as { ops: typeof data.ops }).ops;
     await load();
     const msg = r?.ok
-      ? 'Sync requested and page refreshed. Source files live on the agent box: if nothing there picks it up, numbers stay as of the last sync.'
-      : 'Sync request did not save. Page refreshed with the last synced numbers.';
+      ? 'Sync requested and page refreshed. If sync source/token is missing on the agent box, Marco action is needed there — numbers stay as of last sync.'
+      : 'Sync request did not save. Page refreshed with numbers as of last sync.';
     showToast(msg); announce(msg);
     document.querySelector<HTMLElement>('[data-sync-now]')?.focus();
     return;

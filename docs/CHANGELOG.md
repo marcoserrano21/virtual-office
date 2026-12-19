@@ -3,6 +3,11 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.2, Dec 19, 2026 (preview candidate, not deployed)
+
+- Residual cleanup: menu Show test rows count covers only sample/test prospects, messages, projects and reference files with a breakdown note; void invoices stay in Invoicing and legacy scorecards stay read-only in Scorecards, neither counted. Sample prospects kept.
+- Today/Scorecards collected revenue reads $0 when invoice facts exist but are only void/draft (paid invoices only, void excluded); Ready to invoice stays empty for void job halves, no trap.
+- Stale sync plain status: numbers as of last sync, sync source/token missing on agent box, Marco action needed. No faked freshness.
 ## 3.4.1, Dec 19, 2026 (live)
 
 Merged Dec 19, 2026 in PR #30 (`8c224d5`), deployed same day via GitHub Actions run 50450964281 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401.

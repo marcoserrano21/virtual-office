@@ -620,7 +620,7 @@ export class OfficeState extends DurableObject<Env> {
   async invoicing(now: number) {
     const snap=this.mergedSnapshot(this.storedSnapshot());
     const live=snap?this.liveSnapshot(snap).snapshot:null;
-    const projects=(live?.projects??[]).map((p)=>({id:p.id,title:p.title,client:p.client,value:p.value,stage:p.stage}));
+    const projects=(live?.projects??[]).map((p)=>({id:p.id,title:p.title,client:p.client,value:p.value,stage:p.stage,updated:p.updated,test:p.test}));
     const jobs=listJobs(this.q);
     const payload=invoicingPayload(this.q, [...readyFromJobs(jobs as never), ...readyFromProjects(projects as never)], now);
     const seen=new Set<string>(); const clients: {name:string;source:'prospect'|'project'|'job';projectKey:string|null;projectTitle:string|null;jobId:number|null}[]=[];
