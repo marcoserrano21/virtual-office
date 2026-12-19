@@ -2,11 +2,11 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 19, 2026. **3.4.2 is live** (master `ea1c1e1`, PR #31 merge, deployed Dec 19, 2026, GitHub Actions run 50488519934 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 19, 2026. **3.4.3 is live** (master `8b7da5f`, PR #32 merge, deployed Dec 19, 2026, GitHub Actions run 50491213422 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Candidate: 3.4.3 (preview, not deployed)
+## Live: 3.4.3
 
-Branch `preview/clean-notes-3-4-3` from `0c803e1` (live 3.4.2). No merge, deploy or production data touched.
+Merged in PR #32 (`8b7da5f`) and deployed Dec 19, 2026, Actions run 50491213422 success.
 
 - **Deleted-prospects tombstone list removed from UI:** Work (board/list) and Messages no longer render the `"You deleted these here; they're still in our team's files: ..."` name list. Backend tombstone protection (`card_deleted`, `isDeleted`, `readDeleted`, `res.deleted`) stays intact. A collapsed count-only `Deleted items (N)` disclosure appears inside the Dashboard menu when `data.deleted.length > 0` (never showing item names).
 - **One-sentence helper copy audit:** Subtitles, helper notes and small text across Dashboard (`Today`, `Work`, `Messages`, `Scorecards`), Invoicing and Office tightened to max one short sentence each while keeping safety, approval, legal and void-only meanings intact. No highlighted borders added.
@@ -14,7 +14,7 @@ Branch `preview/clean-notes-3-4-3` from `0c803e1` (live 3.4.2). No merge, deploy
 - **Measured bundles (Dec 19, 2026):** Office first load `81.78 kB` gzip + three.js `140.64 kB` (budget `95 kB`); Invoicing `26.26 kB` gzip (budget `27 kB`); Dashboard `94.00 kB` gzip (budget raised honestly `93` → `95 kB` for structured prospect notes + inline editor/copy script, still no three.js); `dashboard.html` `6,876 B` gzip (cap `7,100 B`).
 - **Limits:** Guidance placeholders are not persisted; existing `item_note` 4,000-character sanitized cap applies across all sections combined; stale sync on production still needs the source/token on the agent box (unchanged from 3.4.2).
 
-## Live: 3.4.2
+## Previously live: 3.4.2
 
 Residual cleanup merged in PR #31 (`ea1c1e1`) and deployed Dec 19, 2026, Actions run 50488519934 success. Menu Show test rows count honest (5 sample prospects; void INV-2026-0001 and legacy scorecards excluded with note), totals $0, no Ready-to-invoice trap. Sync still stale since Dec 7: production token/source needed from Marco, freshness not faked.
 
