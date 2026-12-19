@@ -4,7 +4,7 @@ import { parseWith, formatWith, withStateError } from '../src/with';
 import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
 import { parseProspectInput } from '../src/manual-prospect';
-import { parseNoteInput } from '../src/item-note';
+import { NOTE_BODY_MAX_BYTES, parseNoteInput } from '../src/item-note';
 import { parseResearchComplete, parseResearchFail } from '../src/research';
 import { parseInvoiceInput, parseInvoiceEditInput, parseStatusInput } from '../src/invoicing-model';
 import { parseProposalInput, PROPOSAL_STATUSES, type ProposalStatus } from '../src/proposal';
@@ -635,7 +635,7 @@ export default {
 
     if (path === '/api/dashboard/note') {
       if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
-      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      const body = await pageJson(req, url, NOTE_BODY_MAX_BYTES); if (body instanceof Response) return body;
       const p = parseNoteInput(body); if (!p.ok) return json({ error: p.error }, 400);
       const r = await office(env).saveNote(cardRules, p.value, now);
       if (!r.ok) return limited(r);

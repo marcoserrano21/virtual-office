@@ -4,7 +4,7 @@
 // worker/research-store.ts). Wiring (routes, drawer, dashboard maps) is separate.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { NOTE_KEY, NOTE_TEXT_MAX, isNoteKey, parseNoteKey, parseNoteInput } from '../src/item-note.ts';
+import { NOTE_KEY, NOTE_TEXT_MAX, NOTE_RAW_MAX, NOTE_BODY_MAX_BYTES, isNoteKey, parseNoteKey, parseNoteInput } from '../src/item-note.ts';
 import { RESEARCH_STATUSES, canTransition, transition, parseResearchEnqueue, parseResearchComplete, parseResearchFail, cleanResearchError } from '../src/research.ts';
 import { ensureNoteSchema, getNote, upsertNote, deleteNote, listNotes, notesMap } from '../worker/note-store.ts';
 import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote, extractSendScript, hasProspectNoteContent } from '../src/prospect-note.ts';
@@ -38,13 +38,24 @@ t('parseNoteInput: sanitizes like a detail body (email, link, secret line, contr
   assert.match(r.value.text, /Met {2}at the gym|Met at the gym/);
 });
 
-t('parseNoteInput: empty text clears, stored text is 1..4000, over-long is an error not a cut', () => {
+t('parseNoteInput: empty text clears, stored text is 1..16000, over-long is an error not a cut', () => {
+  assert.equal(NOTE_TEXT_MAX, 16_000);
+  assert.ok(NOTE_RAW_MAX > NOTE_TEXT_MAX, 'raw cap stays above text cap to avoid silent truncation');
   for (const clear of [{ key: 'prospect:acme' }, { key: 'prospect:acme', text: null }, { key: 'prospect:acme', text: '  \n ' }]) {
     assert.deepEqual(parseNoteInput(clear).value, { key: 'prospect:acme', text: null });
   }
-  assert.equal(parseNoteInput({ key: 'prospect:acme', text: 'x'.repeat(NOTE_TEXT_MAX) }).ok, true, 'exactly 4000');
-  assert.equal(parseNoteInput({ key: 'prospect:acme', text: 'x'.repeat(NOTE_TEXT_MAX + 1) }).ok, false, '4001');
-  assert.equal(parseNoteInput({ key: 'prospect:acme', text: 'x'.repeat(20_000) }).ok, false, 'raw cap');
+  const exact = parseNoteInput({ key: 'prospect:acme', text: 'x'.repeat(NOTE_TEXT_MAX) });
+  assert.equal(exact.ok, true, 'exactly 16000');
+  assert.equal(exact.value.text.length, 16_000);
+  const over = parseNoteInput({ key: 'prospect:acme', text: 'x'.repeat(NOTE_TEXT_MAX + 1) });
+  assert.equal(over.ok, false, '16001');
+  assert.match(over.error, /16000/);
+  const overRaw = parseNoteInput({ key: 'prospect:acme', text: 'x'.repeat(NOTE_RAW_MAX + 1) });
+  assert.equal(overRaw.ok, false, 'raw cap');
+  assert.match(overRaw.error, /16000/);
+  const expanded = parseNoteInput({ key: 'prospect:acme', text: `${'x'.repeat(NOTE_TEXT_MAX - 10)}\nsecret` });
+  assert.equal(expanded.ok, false, 'sanitizer expansion past 16000 refused, not truncated');
+  assert.match(expanded.error, /16000/);
   for (const bad of [null, [], 'x', { text: 'hi' }, { key: 'file:x', text: 'hi' }, { key: 'prospect:acme', text: 42 }]) {
     assert.equal(parseNoteInput(bad).ok, false, JSON.stringify(bad));
   }
@@ -295,6 +306,62 @@ t('3.4.3 prospectNoteHtml: guidance only when empty, copy button gated, XSS esca
     assert.match(editHtml, new RegExp(`<textarea name="${s.key}"[^>]*placeholder="`), s.key);
   }
   assert.doesNotMatch(editHtml, /style="/);
+});
+
+// ---------- 3.4.4: 16000-char limit and request body cap ----------
+
+t('3.4.4 prospect notes: detailed 7-section note (>4000 and <=16000) round-trips intact', () => {
+  const { q } = open();
+  ensureNoteSchema(q);
+  const input = {
+    context: 'Context detail. '.repeat(60).trim(),
+    evidence: 'Observed site finding. '.repeat(60).trim(),
+    offer: 'Discovery Sprint ($750, 7 to 10 days). '.repeat(35).trim(),
+    script: 'Hi Alex,\n\nSharing observed findings from your public site. '.repeat(30).trim(),
+    followup: 'Follow up in 3 business days with one concrete question. '.repeat(25).trim(),
+    objections: 'Timing concern -> propose a short 15-minute review call. '.repeat(25).trim(),
+    success: 'Booked intro call or clear yes/no decision. '.repeat(20).trim(),
+  };
+  const serialized = serializeProspectNote(input);
+  assert.ok(serialized);
+  assert.ok(serialized.length > 4000 && serialized.length <= NOTE_TEXT_MAX, `length=${serialized.length}`);
+  const validated = parseNoteInput({ key: 'prospect:detailed-prospect', text: serialized });
+  assert.equal(validated.ok, true, validated.error);
+  upsertNote(q, 'prospect:detailed-prospect', validated.value.text, NOW);
+  const stored = getNote(q, 'prospect:detailed-prospect');
+  const parsed = parseProspectNote(stored.text);
+  assert.equal(parsed.legacy, '');
+  for (const s of PROSPECT_NOTE_SECTIONS) assert.equal(parsed[s.key], input[s.key], s.key);
+  assert.equal(extractSendScript(stored.text), input.script);
+});
+
+t('3.4.4 note body byte cap: worst-case-ish 16000-char multibyte JSON payload fits under NOTE_BODY_MAX_BYTES', () => {
+  assert.equal(NOTE_BODY_MAX_BYTES, 128 * 1024);
+  const chunk = '日—"a\n😀'; // 7 UTF-16 code units; mixes 3-byte UTF-8, JSON escapes, and 4-byte emoji
+  const raw = chunk.repeat(Math.floor(NOTE_TEXT_MAX / chunk.length)) + '日'.repeat(NOTE_TEXT_MAX % chunk.length);
+  assert.equal(raw.length, NOTE_TEXT_MAX);
+  const validated = parseNoteInput({ key: `prospect:${'a'.repeat(80)}`, text: raw });
+  assert.equal(validated.ok, true, validated.error);
+  assert.equal(validated.value.text.length, NOTE_TEXT_MAX);
+  const payload = JSON.stringify({ key: `prospect:${'a'.repeat(80)}`, text: validated.value.text });
+  assert.ok(Buffer.byteLength(payload, 'utf8') < NOTE_BODY_MAX_BYTES, `bytes=${Buffer.byteLength(payload, 'utf8')}`);
+});
+
+t('3.4.4 note compatibility: existing short and legacy unstructured notes remain preserved', () => {
+  const { q } = open();
+  ensureNoteSchema(q);
+  const shortText = 'Call next Tuesday morning.';
+  const legacyText = 'Met owner at Orlando meetup.\nSeemed interested in a landing page.';
+  for (const [key, text] of [['prospect:short-note', shortText], ['prospect:legacy-note', legacyText]]) {
+    const validated = parseNoteInput({ key, text });
+    assert.equal(validated.ok, true, validated.error);
+    upsertNote(q, key, validated.value.text, NOW);
+    const stored = getNote(q, key);
+    assert.equal(stored.text, text);
+    const parsed = parseProspectNote(stored.text);
+    assert.equal(parsed.legacy, text);
+    assert.equal(serializeProspectNote(parsed), text);
+  }
 });
 
 console.log(`\nnote+research: ${n - fails}/${n} passed`);
