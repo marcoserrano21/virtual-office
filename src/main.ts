@@ -665,6 +665,8 @@ async function boot() {
     agents.forEach((a) => cur.set(a.member.botId, { ...a.eff }));
     sim.start(cur);
     simLabel.hidden = false;
+    simLabel.textContent = 'Preview only · Fake activity';
+    simLabel.title = 'Local browser preview only. Real bot statuses are untouched.';
     simBtn.textContent = 'Stop simulation';
     simBtn.classList.add('secondary');
   };

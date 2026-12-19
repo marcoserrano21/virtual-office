@@ -395,5 +395,5 @@ export function initBoard(ctx: BoardCtx) {
   }, true);
   document.addEventListener('focusout', (e) => { if (kb && (e.target as HTMLElement).closest('.kcard')?.getAttribute('data-card') === kb.key) { kb = null; document.querySelectorAll('.drop-on, .lifting').forEach((x) => x.classList.remove('drop-on', 'lifting')); } });
 
-  return { openMenu, openEdit, openDelete };
+  return { openMenu, openEdit, openDelete, openAddProspect };
 }

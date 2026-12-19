@@ -393,16 +393,23 @@ export class Card {
     const waiting = known && timeOk && !scenery && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
-    const lastSeenChip = !scenery && known && f.kind === 'quiet' && validTs(a.eff.updatedAt) ? `<span class="chip">Last seen ${esc(agoLabel(f.ageMs))}</span>` : '';
+    const lastSeenChip = !scenery && known && (f.kind === 'quiet' || f.kind === 'stale') && validTs(a.eff.updatedAt) ? `<span class="chip">Last seen ${esc(agoLabel(f.ageMs))}</span>` : '';
     const statusText = f.kind === 'quiet' ? 'No recent update' : stateLabel(a);
     q('[data-status]').innerHTML = `<span class="chip status"><span class="dot s-${dot}"></span>${esc(statusText)}</span>${lastSeenChip}${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow(), scenery: !!a.member.scenery });
     q('[data-updated]').textContent = ct.updated;
     const blocked = known && timeOk && !scenery && a.eff.state === 'blocked';
     const blockedOn = blocked ? blockedOnName(a) : null;
+    const staleNote = !scenery && known && f.kind === 'stale'
+      ? '<p class="ask info">Marked Working, but no check-in for 2+ hours. May have wrapped up or paused.</p>'
+      : !scenery && known && f.kind === 'quiet'
+        ? '<p class="ask info">No recent update. Working bots move out of Working after 24 hours without a check-in.</p>'
+        : scenery
+          ? '<p class="ask info">Background character for the 3D office. Does not push live status updates.</p>'
+          : '';
     q('[data-ask]').innerHTML = waiting
       ? `<p class="ask${f.level === 2 ? ' red' : ''}"><span class="qmark" aria-hidden="true">?</span>Waiting on you for ${esc(ageLabel(f.ageMs))}. Open the chat to approve or reply.</p>`
-      : blocked ? `<p class="ask blocked"><span class="qmark" aria-hidden="true">⊘</span>Blocked${blockedOn ? ` on ${esc(blockedOn)}` : ' on another bot'}, not on you.</p>` : '';
+      : blocked ? `<p class="ask blocked"><span class="qmark" aria-hidden="true">⊘</span>Blocked${blockedOn ? ` on ${esc(blockedOn)}` : ' on another bot'}, not on you.</p>` : staleNote;
     const sp = q('[data-speech]');
     sp.classList.toggle('empty', !a.eff.line);
     // The note is the bot's real line, nothing else (cardText in status-view.ts). Phase 1.1:

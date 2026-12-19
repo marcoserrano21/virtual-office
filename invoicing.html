@@ -21,7 +21,7 @@
       <!--SITE_HEAD:invoicing-->
       <div class="hd-actions">
         <a class="hd-btn hd-bell" href="/dashboard#alerts" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="lbl">Alerts</span></a>
-        <a class="hd-btn hd-search" href="/dashboard#search" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></a>
+        <a class="hd-btn hd-search" href="/dashboard#search" aria-label="Search" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></a>
         <details class="menu" id="menu">
           <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
           <div class="menu-pop">
@@ -69,6 +69,7 @@
     <form id="inv-form" class="goal-box" novalidate>
       <h2 id="inv-edit-title">New invoice</h2>
       <p class="note" id="inv-edit-note">Numbers are assigned in order when you save, like INV-2026-0001.</p>
+      <div class="row-btns"><button type="button" class="btn btn-sm" id="inv-jump-preview">Preview letter ↓</button></div>
       <label class="field"><span>Pick a client <span class="hint">from prospects, projects and jobs, or type below</span></span><select id="inv-client-pick"><option value="">Type a client instead</option></select></label>
       <label class="field"><span>Client</span><input name="client" type="text" maxlength="80" autocomplete="off" required /></label>
       <label class="field"><span>Project <span class="hint">optional</span></span><input name="projectTitle" type="text" maxlength="120" autocomplete="off" /></label>
@@ -125,7 +126,7 @@
 
   <dialog id="inv-letter" class="letter-dialog" aria-labelledby="letter-title">
     <div class="letter-wrap">
-      <div class="letter-bar"><h2 id="letter-title">Invoice letter</h2><span class="letter-bar-acts"><button type="button" class="btn btn-sm btn-primary" id="letter-print">Print / Save PDF</button><button type="button" class="btn btn-sm" data-close>Close</button></span></div>
+      <div class="letter-bar"><h2 id="letter-title">Invoice letter · Ready to print or save as PDF</h2><span class="letter-bar-acts"><button type="button" class="btn btn-sm btn-primary" id="letter-print">Print / Save PDF</button><button type="button" class="btn btn-sm" data-close>Close</button></span></div>
       <div id="letter-sheet" class="letter-sheet"></div>
     </div>
   </dialog>
@@ -142,6 +143,12 @@
       <div class="goal-actions"><button type="submit" class="btn btn-primary" id="inv-job-go">Create and link job</button><button type="button" class="btn" data-close>Cancel</button></div>
     </form>
   </dialog>
+  <nav id="inv-bbar" class="bbar" aria-label="Primary navigation, phone">
+    <a href="/">Office</a>
+    <a href="/dashboard">Dashboard</a>
+    <a href="/invoicing" aria-current="page">Invoicing</a>
+    <button type="button" id="inv-bbar-new">+ New</button>
+  </nav>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span></div>
   <script type="module" src="/src/invoicing/main.ts"></script>
 </body>

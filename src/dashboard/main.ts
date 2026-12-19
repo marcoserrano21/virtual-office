@@ -7,7 +7,7 @@
 import './dashboard.css';
 import { initTheme } from '../theme';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
-import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
+import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
 import { renderTemplate, replyDueFor } from '../ops';
 import { COPY } from './copy';
 import { dedupeSyncedText, infoHtml, itemInfo, noBodyHtml, renderBody } from './detail';
@@ -98,7 +98,7 @@ function render(focusPanel = false) {
   $('test-n').textContent = String(tc);
   const filesBody = document.getElementById('files-body');
   if (filesBody) filesBody.innerHTML = filesHtml(s, st.showTest);
-  if (!data && !loadError) panel.innerHTML = dashboardSkeletonHtml();
+  if (!data && !loadError) panel.innerHTML = dashboardSkeletonHtml(st.tab);
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">${esc(COPY.loadFailedTitle)}</p><p>${esc(COPY.loadFailedBody)}</p><button type="button" class="btn" id="retry">${esc(COPY.tryAgain)}</button></div>` : noData();
   else {
     // Avoid duplicate #compose ids when Messages tab mounts its own compose dialog.
@@ -111,7 +111,7 @@ function render(focusPanel = false) {
   const bellN = document.getElementById('notif-n');
   if (bellN) bellN.textContent = unread ? String(unread) : '';
   const bell = document.getElementById('open-notifs');
-  if (bell) bell.setAttribute('aria-label', unread ? `Notifications, ${unread} unread` : 'Notifications, none unread');
+  if (bell) bell.setAttribute('aria-label', unread ? `Alerts, ${unread} unread` : 'Alerts, none unread');
   const composeDate = document.getElementById('compose-date') as HTMLInputElement | null;
   if (composeDate && !composeDate.value) composeDate.value = etToday(Date.now());
   updateComposeDue();
@@ -298,7 +298,7 @@ async function openItem(key: string, fromBack = false) {
   if (!info.hasBody) { body.innerHTML = noteHtml(key) + noBodyHtml(info); return; }
   const cached = bodyCache.get(key);
   if (cached) { showBody(key, cached, info); return; }
-  body.innerHTML = `<div class="skeleton" role="status" aria-label="${esc(COPY.loadingText)}"><span></span><span></span><span></span><span class="short"></span></div>`;
+  body.innerHTML = `<div class="skeleton" role="status" aria-busy="true" aria-label="${esc(COPY.loadingText)}"><span class="short"></span><span></span><span></span><span class="short"></span><span class="short"></span></div>`;
   body.setAttribute('aria-busy', 'true');
   try {
     const r = await fetch(`/api/dashboard/item/${encodeURIComponent(key)}`, { credentials: 'same-origin', cache: 'no-store' });
@@ -318,7 +318,7 @@ function noteHtml(key: string): string {
   const note = data?.notes?.[key];
   const job = data?.research?.[key];
   const badge = job && job.status !== 'done' ? `<p class="note"><span class="badge ${job.status === 'failed' ? 'bad' : 'warn'}">${job.status === 'pending' ? 'Research queued' : job.status === 'researching' ? 'Researching…' : 'Research failed'}</span>${job.error ? ` ${esc(job.error)}` : ' Our team is researching this one.'}</p>` : '';
-  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet. Add what you know.</p>'}</section><h3 class="drawer-h">Synced text</h3>`;
+  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet. Add what you know.</p>'}</section>`;
 }
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
   if (openKey !== key) return;
@@ -327,17 +327,31 @@ function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typ
     $('drawer-body').innerHTML = noteHtml(key) + noBodyHtml(info);
   } else {
     const pNote = key.startsWith('prospect:') ? eff()?.prospects.find((p) => `prospect:${p.id}` === key)?.note : null;
-    const cleaned = key.startsWith('prospect:') ? dedupeSyncedText(item.text, pNote) : item.text;
+    const savedNote = data?.notes?.[key]?.text ?? null;
+    const cleaned = key.startsWith('prospect:') ? dedupeSyncedText(item.text, [pNote, savedNote]) : item.text;
+    const lineCount = cleaned ? cleaned.split('\n').filter((l) => l.trim()).length : 0;
+    const longOrHasNote = key.startsWith('prospect:') && (cleaned.length > 600 || lineCount > 8) && (!!pNote || !!savedNote);
     const content = cleaned
       ? `<div class="md">${renderBody(cleaned, item.links)}</div>`
       : '<p class="note">Same as the note above — no extra detail in the synced file.</p>';
-    $('drawer-body').innerHTML = noteHtml(key) + `<p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p>${content}`;
+    const syncedBlock = `<details class="drawer-fold"${longOrHasNote ? '' : ' open'}><summary>Synced brief${lineCount ? ` (${lineCount} ${lineCount === 1 ? 'line' : 'lines'})` : ''}</summary><div class="drawer-fold-body"><p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p>${content}</div></details>`;
+    $('drawer-body').innerHTML = noteHtml(key) + syncedBlock;
   }
   renderDrawerFoot(key);
 }
-/** 3.3: sticky Approve / Request changes / Copy draft footer for message drafts. */
+/** 3.3 / 3.4 polish: sticky footer with one clear primary action for every actionable drawer. */
 function renderDrawerFoot(key: string) {
   const foot = $('drawer-foot');
+  if (key.startsWith('prospect:')) {
+    foot.hidden = false;
+    foot.innerHTML = `<div class="approval-foot"><button type="button" class="btn btn-sm btn-primary" data-proposal-new="${esc(key)}">Generate Proposal…</button><button type="button" class="btn btn-sm" data-compose-open="${esc(key)}" aria-haspopup="dialog">Log message</button></div>`;
+    return;
+  }
+  if (key.startsWith('project:')) {
+    foot.hidden = false;
+    foot.innerHTML = `<div class="approval-foot"><button type="button" class="btn btn-sm btn-primary" data-log="${esc(key)}" aria-haspopup="dialog">Log</button></div>`;
+    return;
+  }
   const c = key.startsWith('comm:') ? eff()?.communications.find((x) => `comm:${x.id}` === key) : null;
   if (!c || (c.status !== "Awaiting Marco's approval" && c.status !== 'Draft prepared')) { foot.hidden = true; foot.innerHTML = ''; return; }
   const cached = bodyCache.get(key);
@@ -382,15 +396,36 @@ function proposalHtml(key: string): string {
   return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet. Generate one above.</p>'}</section>`;
 }
 let proposalKey = '';
-function openProposal(key: string) {
-  proposalKey = key;
+function fillProposalFormFor(key: string) {
   const p = eff()?.prospects.find((x) => `prospect:${x.id}` === key);
   const form = $('proposal-form') as HTMLFormElement;
-  form.reset();
   const set = (n: string, v: string) => { (form.elements.namedItem(n) as HTMLInputElement).value = v; };
   set('clientName', p?.name ?? ''); set('company', p?.name ?? '');
   set('projectName', p ? `${p.name} Discovery Sprint` : '');
   set('coreProblem', ''); set('problemDetail', p?.note ?? '');
+}
+function openProposal(key: string) {
+  const prospects = eff()?.prospects ?? [];
+  if (!key) {
+    if (!prospects.length) {
+      showToast('Add a prospect first so the proposal links to them.');
+      boardApi.openAddProspect();
+      return;
+    }
+    proposalKey = `prospect:${prospects[0].id}`;
+  } else {
+    proposalKey = key;
+  }
+  const form = $('proposal-form') as HTMLFormElement;
+  form.reset();
+  const pickerRow = document.getElementById('proposal-prospect-row');
+  const picker = document.getElementById('proposal-prospect') as HTMLSelectElement | null;
+  if (pickerRow && picker) {
+    picker.innerHTML = prospects.map((p) => `<option value="prospect:${esc(p.id)}">${esc(p.name)} · ${esc(p.status)}</option>`).join('');
+    picker.value = proposalKey;
+    pickerRow.hidden = !!key;
+  }
+  fillProposalFormFor(proposalKey);
   $('proposal-err').textContent = '';
   updateProposalPrice();
   ($('proposal') as HTMLDialogElement).showModal();
@@ -951,6 +986,46 @@ function setupMarketingUi() {
   }
 }
 setupMarketingUi();
+/**
+ * 3.4 polish: inject the Proposal prospect picker and plain-English jargon hints
+ * into existing dialogs via TS so dashboard.html stays comfortably under its 6,500 B cap.
+ */
+function setupJargonAndProposalUi() {
+  const pForm = $('proposal-form') as HTMLFormElement;
+  if (!document.getElementById('proposal-prospect-row')) {
+    const row = document.createElement('label');
+    row.id = 'proposal-prospect-row';
+    row.className = 'field';
+    row.hidden = true;
+    row.innerHTML = '<span>Prospect <span class="hint">links this draft to a prospect</span></span><select id="proposal-prospect"></select>';
+    const firstField = pForm.querySelector('.field');
+    if (firstField) firstField.before(row);
+    row.querySelector('select')?.addEventListener('change', (e) => {
+      proposalKey = (e.target as HTMLSelectElement).value;
+      fillProposalFormFor(proposalKey);
+    });
+  }
+  const attachAfter = (selector: string, text: string) => {
+    const el = document.querySelector<HTMLElement>(selector);
+    const field = el?.closest('.field, .switch');
+    if (!field || field.nextElementSibling?.classList.contains('jargon-hint')) return;
+    const h = document.createElement('p');
+    h.className = 'hint jargon-hint';
+    h.textContent = text;
+    field.after(h);
+  };
+  attachAfter('#padd-form select[name="status"]', 'Stage = where they are in your pipeline. Confidence = fit rating from low to high (not a promise they buy).');
+  attachAfter('#cedit-form select[name="confidence"]', 'Confidence rates fit based on the brief (low to high), not a guarantee.');
+  attachAfter('#proposal-founding', 'Founding slot: $500 rate reserved for the first 3 clients only.');
+  attachAfter('#job-new-founding', 'Founding slot: $500 rate reserved for the first 3 clients only.');
+  const palQEl = document.getElementById('palette-q') as HTMLInputElement | null;
+  if (palQEl) palQEl.placeholder = 'Search items or type > for commands (Add prospect, Generate proposal, New invoice, Log message)';
+  const palFoot = document.querySelector('.palette-foot');
+  if (palFoot && !palFoot.textContent?.includes('commands')) {
+    palFoot.innerHTML = '<kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>&gt;</kbd> commands · <kbd>Esc</kbd> to close';
+  }
+}
+setupJargonAndProposalUi();
 function jobNewPrice() {
   const form = $<HTMLFormElement>('job-new-form');
   const sprint = (form.elements.namedItem('sprint') as HTMLSelectElement).value;
@@ -1037,7 +1112,7 @@ $('note-del').addEventListener('click', () => void saveNote(null));
 const pal = $<HTMLDialogElement>('palette');
 const palQ = $<HTMLInputElement>('palette-q');
 const palList = $<HTMLUListElement>('palette-list');
-interface Cmd { id: string; label: string; hint: string; hay: string; live: number; run: () => void }
+interface Cmd { id: string; label: string; hint: string; hay: string; live: number; quick?: boolean; run: () => void }
 let palItems: Cmd[] = [];
 let palIdx = 0;
 let palOpener: HTMLElement | null = null;
@@ -1071,13 +1146,16 @@ function commands(): Cmd[] {
       hay: `${b.name} ${b.title} bot ${b.status}`, live: b.status === 'waiting' || b.status === 'error' || b.status === 'blocked' ? 2 : b.status === 'working' ? 1 : 0,
       run: () => { location.href = '/'; } });
   }
-  const cmd = (id: string, label: string, hint: string, run: () => void) =>
-    out.push({ id: `cmd:${id}`, label, hint: `Command · ${hint}`, hay: `${label} ${hint} command`, live: 0, run });
+  const cmd = (id: string, label: string, hint: string, run: () => void, quick = false) =>
+    out.push({ id: `cmd:${id}`, label, hint: `Command · ${hint}`, hay: `${label} ${hint} command`, live: 0, quick, run });
+  cmd('add-prospect', 'Add prospect…', 'create a new prospect', () => { boardApi.openAddProspect(); }, true);
+  cmd('generate-proposal', 'Generate proposal…', 'draft a sprint proposal for a prospect', () => { openProposal(openKey?.startsWith('prospect:') ? openKey : ''); }, true);
+  cmd('new-invoice', 'New invoice…', 'open invoicing and start a draft', () => { location.href = '/invoicing#new'; }, true);
+  cmd('log-message', 'Log message…', 'write or record a sent message', () => { openCompose(openKey ?? undefined); }, true);
   cmd('today', 'Go to Today', 'approval inbox', () => { location.hash = 'today'; });
   cmd('work', 'Go to Work', 'prospects, projects, jobs', () => { location.hash = 'work'; });
   cmd('messages', 'Go to Messages', 'client messages', () => { location.hash = 'messages'; });
   cmd('scorecards', 'Go to Scorecards', 'revenue and weeks', () => { location.hash = 'scorecards'; });
-  cmd('add-prospect', 'Add prospect…', 'new prospect', () => { location.hash = 'work'; document.querySelector<HTMLElement>('[data-add-prospect]')?.click(); });
   cmd('new-job', 'New job…', 'start a job', () => openNewJob());
   cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
   cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
@@ -1087,15 +1165,7 @@ function commands(): Cmd[] {
   return out;
 }
 function palRender() {
-  const q = palQ.value.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
-  const all = commands();
-  const score = (c: Cmd) => {
-    const label = c.label.toLowerCase();
-    return (words.length && label.startsWith(words[0]) ? 4 : 0) + c.live;
-  };
-  palItems = all.filter((c) => words.every((w) => c.hay.toLowerCase().includes(w)))
-    .sort((a, b) => score(b) - score(a) || a.label.localeCompare(b.label)).slice(0, 40);
+  palItems = rankPaletteCommands(commands(), palQ.value);
   palIdx = Math.min(palIdx, Math.max(0, palItems.length - 1));
   palList.innerHTML = palItems.length
     ? palItems.map((c, i) => `<li role="option" id="pal-${i}" aria-selected="${i === palIdx}" data-i="${i}"><span class="pal-label">${esc(c.label)}</span><span class="pal-hint">${esc(c.hint)}</span></li>`).join('')
@@ -1218,7 +1288,7 @@ function drawerCard(key: string): string {
   if (key.startsWith('comm:')) return `<div class="card-acts"><div class="row-btns act-row drawer-primary"><button type="button" class="btn btn-sm btn-primary" data-log="${esc(key)}" aria-haspopup="dialog">Log</button></div></div>`;
   const f = eff() ? rowOf(eff()!, key) : null;
   if (!f) return '';
-  const chk = f.kind === 'prospect' ? checkFact(f.row as never) : null;
+  const chk = f.kind === 'prospect' && (f.row as { check?: unknown }).check ? checkFact(f.row as never) : null;
   // 3.3: a closed prospect/project can start or open its job from here.
   const row = f.row as { status?: string; stage?: string; name?: string; title?: string; client?: string | null };
   const closed = f.kind === 'prospect' ? (row.status === 'Won' || row.status === 'Not a fit' || row.status === 'Dropped') : (row.stage === 'Closed' || row.stage === 'Delivered');
@@ -1230,7 +1300,7 @@ function drawerCard(key: string): string {
       : '';
   const sends = (data?.ops?.sends ?? []).filter((x) => x.key === key);
   const sendsHtml = sends.length
-    ? `<section class="marco-note"><strong class="sect-label">Logged messages</strong><ul class="tap-list">${sends.slice(0, 6).map((x) => `<li class="tap-row"><span class="tap-what">Sent via ${esc(x.channel)} · ${esc(fmtDay(x.sentDate))}<span class="tap-when">Auto follow-up ${esc(fmtDay(x.replyDue))} (+3 business days after outreach)</span></span></li>`).join('')}</ul></section>`
+    ? `<section class="marco-note"><details class="drawer-fold"${sends.length <= 2 ? ' open' : ''}><summary>Logged messages (${sends.length})</summary><div class="drawer-fold-body"><ul class="tap-list">${sends.slice(0, 6).map((x) => `<li class="tap-row"><span class="tap-what">Sent via ${esc(x.channel)} · ${esc(fmtDay(x.sentDate))}<span class="tap-when">Auto follow-up ${esc(fmtDay(x.replyDue))} (+3 business days after outreach)</span></span></li>`).join('')}</ul></div></details></section>`
     : '';
   return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}${sendsHtml}${jobHtml}${f.kind === 'prospect' ? proposalHtml(key) : ''}`;
 }
@@ -1797,7 +1867,7 @@ async function load(background = false) {
   else if (openKey) void openItem(openKey);
 }
 
-initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
+const boardApi = initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
 const first = parseHash();
 applyLegacy(first);

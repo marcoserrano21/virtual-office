@@ -168,7 +168,7 @@ body { overflow: hidden; overscroll-behavior: none; }
   background: var(--paper-2); border: 0; padding: 10px 12px; min-height: 44px; border-radius: 999px; cursor: pointer; white-space: nowrap;
 }
 .pill .pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--s-idle); flex: none; }
-.pill[data-state="live"] .pdot { background: #5f8a4c; box-shadow: 0 0 0 3px rgba(95, 138, 76, 0.18); }
+.pill[data-state="live"] .pdot { background: #5f8a4c; }
 .pill[data-state="quiet"] .pdot { background: var(--s-waiting); }
 .pill[data-state="off"] .pdot { background: var(--s-error); }
 .pill[data-state="demo"] .pdot { background: var(--terra); }
@@ -253,7 +253,7 @@ html[data-demo="1"] .hud-sub:not(:has(#needs:not([hidden]))) { padding-bottom: 0
 .panel .note.small { font-size: var(--t-sm); color: var(--muted); }
 .search { padding: var(--s-2); }
 .search input { width: 100%; font: 400 var(--t-md) var(--font-ui); color: var(--ink); background: var(--paper-3); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: 10px; padding: 10px 12px; }
-.search input:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+.search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .results { list-style: none; margin: var(--s-2) 0 0; padding: 0; max-height: 320px; overflow: auto; }
 .results li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border-radius: 8px; cursor: pointer; font-size: var(--t-md); }
 .results li .nm { font-weight: 600; }
@@ -295,7 +295,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .roster.panel { position: absolute; top: calc(var(--hd-h) + 8px); right: var(--gutter); z-index: 25; width: min(340px, calc(100vw - 2 * var(--gutter))); max-height: calc(100vh - 200px); padding: 0 var(--s-2) var(--s-2); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
 .roster-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0 var(--s-2) var(--s-2); background: var(--paper-2); }
 .roster h2 { margin: 0; font: 600 var(--t-md)/1.2 var(--font-ui); }
-.roster-x { width: 36px; height: 36px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-sm); color: var(--muted); cursor: pointer; }
+.roster-x { width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-sm); color: var(--muted); cursor: pointer; }
 .roster-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 @media (hover: hover) { .roster-x:hover { background: var(--hover); color: var(--ink); } }
 .roster ul { list-style: none; margin: 0; padding: 0; }
@@ -399,7 +399,7 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
   padding: var(--s-5) var(--s-5) var(--s-3); animation: rise 180ms ease-out;
 }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-.card .x { position: absolute; top: var(--s-3); right: var(--s-3); width: 36px; height: 36px; display: grid; place-items: center; background: none; border: 0; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; border-radius: 10px; }
+.card .x { position: absolute; top: var(--s-3); right: var(--s-3); width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: grid; place-items: center; background: none; border: 0; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; border-radius: 10px; }
 @media (hover: hover) { .card .x:hover { background: rgba(46, 39, 35, 0.07); color: var(--ink); } }
 .card-grid { display: grid; grid-template-columns: 232px 1fr; gap: var(--s-5); min-height: 0; flex: 1; }
 .card-left { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
@@ -442,6 +442,7 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
 .card .qmark { width: 20px; height: 20px; border-radius: 50%; background: #f2b866; color: #2e2723; display: grid; place-items: center; font-size: var(--t-sm); flex: none; }
 .card .ask.red { box-shadow: inset 0 0 0 1.5px var(--warn); }
 .card .ask.blocked { background: var(--paper-3); color: var(--ink-2); }
+.card .ask.info { background: var(--paper-3); color: var(--ink-2); font-weight: 500; }
 .card .ask.blocked .qmark { background: #cdb8e6; }
 .card .speech {
   align-self: stretch; margin-top: var(--s-3);
@@ -472,7 +473,7 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
 .card .resp li { counter-increment: r; position: relative; padding: var(--s-2) var(--s-3) var(--s-2) 40px; border-radius: 10px; font-size: var(--t-md); line-height: var(--lh-body); color: var(--ink); }
 .card .resp li::before { content: counter(r, decimal-leading-zero); position: absolute; left: var(--s-3); top: 9px; font: 600 var(--t-sm)/1.4 var(--font-ui); color: var(--accent-ink); }
 .card .people { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); }
-.card .person { width: 100%; display: grid; grid-template-columns: 10px auto 1fr; align-items: center; gap: var(--s-2); text-align: left; background: none; border: 0; padding: var(--s-2) var(--s-3); border-radius: 10px; cursor: pointer; font: inherit; color: var(--ink); min-height: 40px; }
+.card .person { width: 100%; display: grid; grid-template-columns: 10px auto 1fr; align-items: center; gap: var(--s-2); text-align: left; background: none; border: 0; padding: var(--s-2) var(--s-3); border-radius: 10px; cursor: pointer; font: inherit; color: var(--ink); min-height: 44px; }
 .card [data-item]:focus-visible { background: rgba(46, 39, 35, 0.06); }
 @media (hover: hover) { .card .person:hover { background: rgba(46, 39, 35, 0.06); } }
 .card .person .sw { width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
@@ -544,6 +545,9 @@ html[data-theme="dark"] .chip { background: rgba(241, 234, 223, 0.09); }
   .tag[data-state="waiting"]:not(.expanded) .cue, .tag[data-state="blocked"]:not(.expanded) .cue, .tag[data-state="error"]:not(.expanded) .cue { display: inline; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
 /* Reduced motion: from the system setting or the toggle in Settings. */
 html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[data-reduce-motion="1"] *::after {
   animation: none !important; transition: none !important; scroll-behavior: auto !important;
@@ -574,7 +578,18 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
 .needs.offline { background: var(--paper-2); color: var(--ink-2); }
 @media (max-width: 640px) {
   .needs { font-size: var(--t-sm); max-width: none; width: 100%; }
+  .needs button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 var(--s-2); }
 }
+@media (max-width: 480px) {
+  .sim-wrap { flex-direction: column; align-items: flex-end; gap: 6px; }
+}
+/* 3.4 polish: single-column status legend inside the bot list */
+.status-guide { margin: 0 var(--s-2) var(--s-2); border-radius: 10px; background: var(--paper-3); padding: 0 var(--s-3); }
+.status-guide > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font: 600 var(--t-sm)/1.2 var(--font-ui); color: var(--ink-2); }
+.status-legend { margin: 0 0 var(--s-3); display: grid; grid-template-columns: 1fr; gap: 2px; font-size: var(--t-sm); }
+.status-legend dt { font-weight: 700; color: var(--ink); margin-top: var(--s-2); }
+.status-legend dt:first-child { margin-top: 0; }
+.status-legend dd { margin: 0; color: var(--muted); line-height: 1.4; }
 
 /* 1.8.0: the dashboard link is part of the private office only. 2.3: so is Sign out (the demo has no account). */
 html[data-demo="1"] .signout, html[data-demo="1"] .views { display: none !important; }

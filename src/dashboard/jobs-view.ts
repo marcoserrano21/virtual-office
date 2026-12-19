@@ -78,7 +78,7 @@ export function jobsSectionHtml(res: DashboardResponse | null | undefined): stri
   const sorted = [...open, ...closed];
   const body = sorted.length
     ? `<ul class="job-grid">${sorted.map(jobCard).join('')}</ul>`
-    : `<div class="card empty"><p class="empty-title">No jobs yet</p><p>When a proposal is approved, create the job from the proposal in the prospect drawer, or start one by hand. The job holds the checklist, deliverables, invoices and handoff in one place.</p></div>`;
+    : `<div class="card empty"><p class="empty-title">No jobs yet</p><p>When a proposal is approved, create the job from the proposal in the prospect drawer, or start one by hand. The job holds the checklist, deliverables, invoices and handoff in one place.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">Start a job</button></div></div>`;
   return `<section class="section jobs" aria-labelledby="jobs-h">
 <div class="section-head"><h2 id="jobs-h">Jobs${jobs.length ? ` <span class="tab-n">${open.length} open</span>` : ''}</h2><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button></div>
 ${body}
@@ -291,7 +291,7 @@ export function approvalInboxHtml(
 <div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div>${r.footer ?? ''}</li>`;
   const body = live.length
     ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
-    : '<div class="empty"><p class="empty-title">All clear</p><p>Nothing is waiting on you: no proposals, agreements, messages, deliverables, draft invoices, handoffs or sync asks.</p></div>';
+    : '<div class="empty"><p class="empty-title">All clear</p><p>Nothing is waiting on you: draft messages, proposals, agreements, deliverables, draft invoices, handoffs and sync asks show up here when they need your decision.</p><div class="empty-cta"><a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Go to Work</a></div></div>';
   const snoozedHtml = snoozed.length
     ? `<details class="inbox-snoozed"><summary>Snoozed (${snoozed.length})</summary><ul class="list inbox-list">${snoozed.map(row).join('')}</ul></details>`
     : '';
@@ -339,6 +339,17 @@ export const nextLine = (full: JobFull): string => {
   const n = nextAction(full);
   return `Next: ${n.label} - ${n.detail}${n.due ? ` · due ${fmtDay(n.due)}` : ' · no due date'}`;
 };
+/** 3.4 polish: count of overdue active jobs and open tasks, shared with the Today start guide. */
+export function overdueCount(res: DashboardResponse | null | undefined, now: number): number {
+  const today = etToday(now);
+  let n = 0;
+  for (const full of jobsOf(res)) {
+    if (full.job.status === 'Closed' || full.job.status === 'Delivered') continue;
+    if (isOverdueDay(full.job.dueDate, today)) n++;
+    for (const t of full.tasks) if (t.status !== 'done' && isOverdueDay(t.due, today)) n++;
+  }
+  return n;
+}
 /** 3.3: Today overdue jobs and tasks, deep-linking to the workspace. */
 export function overdueHtml(res: DashboardResponse | null | undefined, now: number): string {
   const today = etToday(now);

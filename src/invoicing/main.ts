@@ -125,6 +125,16 @@ function summaryHtml(): string {
   </section>`;
 }
 
+function workflowGuideHtml(): string {
+  return `<section class="workflow-guide" aria-label="Invoice steps">
+    <ol class="wf-steps">
+      <li><span class="wf-n">1. Draft</span><span class="wf-t">Prepare line items, dates and preview the letter.</span></li>
+      <li><span class="wf-n">2. Sent</span><span class="wf-t">Send it yourself, then click Log as sent here.</span></li>
+      <li><span class="wf-n">3. Paid</span><span class="wf-t">Mark paid when it lands to update collected totals and Scorecards.</span></li>
+    </ol>
+  </section>`;
+}
+
 function readyHtml(): string {
   const ready = data!.ready;
   const voided = data!.voidedReady ?? [];
@@ -137,7 +147,7 @@ function readyHtml(): string {
           ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
           : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p></div>`;
+    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>Create an invoice</button></div></div>`;
   const voidedBox = voided.length
     ? `<details class="void-reissue"><summary>Voided job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
         <ul class="list">${voided.map((r) => `<li class="item ready-item">
@@ -180,12 +190,12 @@ function invoiceHtml(inv: Invoice): string {
       ? `<span>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? ` · ${esc(inv.payRef)}` : ''}</span>`
       : `<span>Due ${fmtDay(inv.dueDate)}</span>`,
   ].join('');
-  const next = inv.status === 'draft' ? 'Next: send it yourself, then log it as sent here.'
-    : inv.status === 'sent' ? (s === 'overdue' ? 'Next: chase payment, then mark paid when it lands.' : 'Next: mark paid when the money lands.')
-    : inv.status === 'paid' ? 'Done. Counted in collected and Scorecards.' : 'Void. Kept on record.';
+  const next = inv.status === 'draft' ? 'Step 1 of 3 (Draft): Review the letter, send it yourself, then log it as sent here.'
+    : inv.status === 'sent' ? (s === 'overdue' ? 'Step 2 of 3 (Overdue): Follow up on payment, then mark paid when the money lands.' : 'Step 2 of 3 (Sent): Waiting on payment. Mark paid when the money lands.')
+    : inv.status === 'paid' ? 'Step 3 of 3 (Paid): Done. Counted in collected revenue and Scorecards.' : 'Void: Kept on record and excluded from totals.';
   return `<li class="item inv-item${inv.status === 'void' ? ' is-void' : ''}" id="inv-${inv.id}" tabindex="-1">
     <div class="inv-main">
-      <p class="inv-top"><span class="inv-number">${esc(inv.number)}</span><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
+      <p class="inv-top"><button type="button" class="inv-preview-link" data-act="letter" data-id="${inv.id}" title="Preview printable invoice letter">${esc(inv.number)}</button><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
@@ -211,9 +221,9 @@ function listHtml(): string {
       : sort === 'amount' ? b.amountCents - a.amountCents || b.id - a.id
         : b.createdAt - a.createdAt || b.id - a.id);
   const body = !all.length
-    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p>Create the first one, or start from a delivered project above.</p></div>`
+    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p>Create your first draft here, or pick a ready job or delivered project above.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>New invoice</button></div></div>`
     : !shown.length
-      ? `<div class="empty"><p class="empty-title">Nothing matches</p><p>Try a different search or status.</p></div>`
+      ? `<div class="empty"><p class="empty-title">Nothing matches</p><p>Try a different search or status filter.</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
       : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>`;
   return `<section class="section" aria-labelledby="list-h">
     <div class="section-head"><h2 id="list-h">Invoices</h2><span class="count" aria-live="polite">${shown.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
@@ -237,11 +247,11 @@ function listHtml(): string {
 
 function loadingSkeletonHtml(): string {
   const stat = '<li class="card stat"><div class="skeleton"><span class="short"></span><span></span><span class="short"></span></div></li>';
-  const row = '<li class="item"><div class="skeleton"><span></span><span class="short"></span></div></li>';
+  const row = '<li class="item sk-inv-row"><div class="skeleton"><span></span><span class="short"></span></div><div class="skeleton sk-amt"><span></span></div></li>';
   return `<div class="stack" role="status" aria-busy="true" aria-label="Loading invoices"><span class="sr-only">Loading invoices…</span>
     <ul class="stats">${stat}${stat}${stat}${stat}${stat}</ul>
-    <section class="section"><div class="card"><ul class="list">${row}${row}</ul></div></section>
-    <section class="section"><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
+    <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}</ul></div></section>
+    <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
   </div>`;
 }
 
@@ -264,7 +274,11 @@ function render() {
   const search = document.getElementById('inv-search') as HTMLInputElement | null;
   const hadFocus = search !== null && document.activeElement === search;
   const caret = hadFocus ? search.selectionStart : null;
-  panel.innerHTML = summaryHtml() + readyHtml() + listHtml();
+  panel.innerHTML = summaryHtml() + workflowGuideHtml() + readyHtml() + listHtml();
+  if (location.hash === '#new') {
+    history.replaceState(null, '', '/invoicing');
+    openEdit(null);
+  }
   const anchor = /^#inv-(\d+)$/.exec(location.hash);
   if (anchor) {
     const el = document.getElementById(`inv-${anchor[1]}`);
@@ -504,6 +518,8 @@ function printInvoice(inv: Invoice) {
 
 $('panel').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
+  if (t.closest('[data-open-new-invoice]')) { openEdit(null); return; }
+  if (t.closest('[data-clear-inv-filters]')) { query = ''; statusFilter = ''; render(); return; }
   const chip = t.closest<HTMLElement>('[data-filter]');
   if (chip) { statusFilter = chip.dataset.filter as DisplayStatus | ''; render(); return; }
   const readyJob = t.closest<HTMLElement>('[data-ready-job]');
@@ -550,6 +566,23 @@ $('panel').addEventListener('change', (e) => {
 });
 
 $('new-invoice').addEventListener('click', () => openEdit(null));
+$('inv-bbar-new')?.addEventListener('click', () => openEdit(null));
+$('inv-jump-preview')?.addEventListener('click', () => {
+  const el = document.getElementById('inv-live-h');
+  el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey) && !e.altKey) {
+    e.preventDefault();
+    location.href = '/dashboard#search';
+    return;
+  }
+  const tag = (e.target as HTMLElement).tagName;
+  if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && !document.querySelector('dialog[open]')) {
+    const s = document.getElementById('inv-search') as HTMLInputElement | null;
+    if (s) { e.preventDefault(); s.focus(); }
+  }
+});
 $('print-list').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; print(); });
 $('letter-print').addEventListener('click', () => { if (letterInvoice) printInvoice(letterInvoice); });
 $('refresh').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; void load(); });
