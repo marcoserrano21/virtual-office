@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { ABOUT_ME, WORDMARK } from './copy';
-import { classify, ageLabel, agoLabel, type Freshness } from './freshness';
+import { classify, ageLabel, agoLabel, validTs, type Freshness } from './freshness';
 import { etMidnight } from './time';
 import { feedKnown, feedWords, filterOfKind, officeNow, cardText, relTime, type Filter, type FeedState } from './status-view';
 export { relTime };
@@ -60,7 +60,7 @@ export function stateLabel(a: BotAgent, now = officeNow()) {
   switch (f.kind) {
     case 'none': return 'No update yet';
     case 'unknown': return 'Update time unknown';
-    case 'quiet': return 'No recent update';
+    case 'quiet': return `No recent update${validTs(a.eff.updatedAt) ? ` (last seen ${agoLabel(f.ageMs)})` : ''}`;
     case 'stale': return 'Working (no update in 2+ hr)';
     case 'working': return 'Working';
     case 'waiting': return `Waiting on you for ${ageLabel(f.ageMs)}`;
@@ -393,7 +393,9 @@ export class Card {
     const waiting = known && timeOk && !scenery && a.eff.state === 'waiting';
     const dot = dotOf(a);
     const q = <T extends HTMLElement>(sel: string) => this.el.querySelector<T>(sel)!;
-    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot s-${dot}"></span>${esc(stateLabel(a))}</span>${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
+    const lastSeenChip = !scenery && known && f.kind === 'quiet' && validTs(a.eff.updatedAt) ? `<span class="chip">Last seen ${esc(agoLabel(f.ageMs))}</span>` : '';
+    const statusText = f.kind === 'quiet' ? 'No recent update' : stateLabel(a);
+    q('[data-status]').innerHTML = `<span class="chip status"><span class="dot s-${dot}"></span>${esc(statusText)}</span>${lastSeenChip}${withChip ? `<span class="chip">${esc(withChip)}</span>` : ''}`;
     const ct = cardText({ feed: uiFlags.feed, demo: uiFlags.demo, updatedAt: a.eff.updatedAt, line: a.eff.line, now: officeNow(), scenery: !!a.member.scenery });
     q('[data-updated]').textContent = ct.updated;
     const blocked = known && timeOk && !scenery && a.eff.state === 'blocked';

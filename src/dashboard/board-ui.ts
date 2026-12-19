@@ -180,6 +180,30 @@ export function initBoard(ctx: BoardCtx) {
     ctx.closeDrawer();
     delKey = key; delName = comm ? `${comm.who ?? 'Unknown'}: ${comm.title}` : nameOf(f!.row); delId = newClientId();
     $('cdel-title').textContent = `Delete ${delName}?`;
+    const bodyEl = $('cdel-body');
+    if (key.startsWith('prospect:')) {
+      const d = ctx.data();
+      const props = (d?.proposals ?? []).filter((p) => p.prospectKey === key);
+      const propIds = new Set(props.map((p) => p.id).filter((x): x is number => x !== null));
+      const agrs = (d?.agreements ?? []).filter((a) => a.prospectKey === key || propIds.has(a.proposalId));
+      const jobs = (d?.jobs ?? []).filter((j) => j.job.prospectKey === key || (j.job.proposalId !== null && propIds.has(j.job.proposalId)));
+      const delivs = jobs.reduce((n, j) => n + j.deliverables.length, 0);
+      const handoffs = jobs.reduce((n, j) => n + j.handoffs.length, 0);
+      const invs = jobs.reduce((n, j) => n + j.invoices.length, 0);
+      const parts: string[] = [];
+      if (props.length) parts.push(`${props.length} ${props.length === 1 ? 'proposal' : 'proposals'}`);
+      if (agrs.length) parts.push(`${agrs.length} ${agrs.length === 1 ? 'agreement' : 'agreements'}`);
+      if (jobs.length) parts.push(`${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`);
+      if (delivs) parts.push(`${delivs} ${delivs === 1 ? 'deliverable' : 'deliverables'}`);
+      if (handoffs) parts.push(`${handoffs} ${handoffs === 1 ? 'handoff' : 'handoffs'}`);
+      bodyEl.textContent = `This permanently removes ${delName}`
+        + (parts.length ? ` and its linked ${parts.join(', ')}` : '')
+        + ', plus everything logged on it. Totals drop to match.'
+        + (invs ? ` ${invs} linked ${invs === 1 ? 'invoice stays' : 'invoices stay'} in Invoicing (void-only by design).` : ' Any invoice records stay in Invoicing (void-only by design).')
+        + " The bots' brief files don't change. You can't undo this.";
+    } else {
+      bodyEl.textContent = "This removes the item for good, with everything logged on it, not just Paid and Hours. Totals drop to match. The bots' brief files don't change. You can't undo this.";
+    }
     $('cdel-err').textContent = '';
     del.showModal();
     $('cdel-cancel').focus();
@@ -193,7 +217,7 @@ export function initBoard(ctx: BoardCtx) {
     const r = await ctx.post('/api/dashboard/card/delete', { key: delKey, name: delName, clientId: delId });
     go.disabled = false;
     if (!r) return;
-    if (!r.ok) { $('cdel-err').textContent = failText(r, 'Not deleted'); return; }
+    if (!r.ok) { const msg = failText(r, 'Not deleted'); $('cdel-err').textContent = msg; ctx.toast(msg); return; }
     const name = delName;
     delKey = '';
     del.close();
@@ -210,6 +234,8 @@ export function initBoard(ctx: BoardCtx) {
   let paddId = '', paddDupeOk = false;
   function openAddProspect() {
     paddForm.reset();
+    const statusSel = paddForm.elements.namedItem('status') as HTMLSelectElement;
+    statusSel.innerHTML = BOARDS.prospect.map((c) => `<optgroup label="${esc(c.label)}">${c.statuses.map((s) => `<option>${esc(s)}</option>`).join('')}</optgroup>`).join('');
     paddId = newClientId(); paddDupeOk = false;
     const found = paddForm.elements.namedItem('found') as HTMLInputElement;
     found.value = etToday(Date.now()); found.max = etToday(Date.now() + 86400000);

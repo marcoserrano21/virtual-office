@@ -110,11 +110,14 @@ export type DeleteProposalResult =
   | { missing: true }
   | { error: string };
 
-/** Delete a draft or approved proposal. A sent one stays on record. */
+/** Delete a draft, changes-requested or approved proposal and any agreements linked to it. A sent one stays on record (except on prospect cascade delete). */
 export function deleteProposalDraft(q: Q, id: number): DeleteProposalResult {
   const before = getProposalDraft(q, id);
   if (!before) return { missing: true };
   if (before.status === 'sent') return { error: 'a sent proposal cannot be deleted' };
+  const hasTable = (name: string) => q(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, name).length > 0;
+  if (hasTable('agreement')) q(`DELETE FROM agreement WHERE proposal_id = ?`, id);
+  if (hasTable('job')) q(`UPDATE job SET proposal_id = NULL WHERE proposal_id = ?`, id);
   q(`DELETE FROM proposal_draft WHERE id = ?`, id);
   return { deleted: true };
 }

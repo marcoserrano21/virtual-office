@@ -13,11 +13,13 @@ import {
 } from '../src/job.ts';
 import {
   addDeliverable, agentTaskAction, createHandoff, createJob, createJobInvoice,
-  ensureJobSchema, getJobFull, listApprovalInvoices, listJobs, setDeliverableStatus,
-  setHandoffStatus, setJobGa4, setJobPhase, setJobStatus,
+  deleteJobCascade, deleteProspectCascade, ensureJobSchema, getJobFull, listApprovalInvoices, listJobs,
+  setDeliverableStatus, setHandoffStatus, setJobGa4, setJobPhase, setJobStatus,
 } from '../worker/job-store.ts';
-import { createProposalDraft, setProposalStatus } from '../worker/proposal-store.ts';
-import { createAgreementForProposal, setAgreementStatus } from '../worker/agreement-store.ts';
+import { createProposalDraft, deleteProposalDraft, listAllProposals, setProposalStatus } from '../worker/proposal-store.ts';
+import { createAgreementForProposal, listAgreements, setAgreementStatus } from '../worker/agreement-store.ts';
+import { changeInvoiceStatus, readInvoices } from '../worker/invoice-store.ts';
+import { parseStatusInput, readyFromJobs, voidedReadyFromJobs } from '../src/invoicing-model.ts';
 import { parseAgreementStatusInput } from '../src/agreement.ts';
 import { parseProposalInput } from '../src/proposal.ts';
 
@@ -101,6 +103,7 @@ t('transitions: job, handoff and deliverable move only along their tables', () =
   assert.equal(canTransitionJob('Active', 'Blocked'), true);
   assert.equal(canTransitionJob('Active', 'QA'), true);
   assert.equal(canTransitionJob('QA', 'Delivered'), true);
+  assert.equal(canTransitionJob('QA', 'Closed'), true);
   assert.equal(canTransitionJob('Delivered', 'Closed'), true);
   assert.equal(canTransitionJob('Closed', 'Active'), true);
   assert.equal(canTransitionJob('Active', 'Active'), false);
@@ -370,6 +373,85 @@ t('phase + GA4 + expectations: setter logs, invalid refused, ID only', () => {
   assert.ok(saved.job.events.some((e) => e.kind === 'job.ga4'));
   // agent read is listJobs: phase + ga4 ride along
   assert.equal(listJobs(q)[0].job.phase, 'GA4 setup');
+});
+
+t('3.4 cascade delete: deleting job removes children, keeps invoice records (void-only)', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput({ client: 'Cascade Co', prospectKey: 'prospect:cascade-co' }), NOW).job;
+  addDeliverable(q, job.job.id, parseDeliverableInput({ type: 'Documentation', title: 'Notes', content: 'hi' }).value, 'Marco', NOW);
+  createHandoff(q, job.job.id, parseHandoffInput({ summary: 'Done', override: true }).value, NOW);
+  const inv = createJobInvoice(q, job.job.id, 'deposit', NOW).invoice;
+  // QA -> Closed also works
+  assert.equal(setJobStatus(q, job.job.id, 'QA', NOW + 1).job.job.status, 'QA');
+  assert.equal(setJobStatus(q, job.job.id, 'Closed', NOW + 2).job.job.status, 'Closed');
+  const del = deleteJobCascade(q, job.job.id);
+  assert.equal(del.deleted, true);
+  assert.ok(del.counts.tasks >= 5 && del.counts.deliverables === 1 && del.counts.handoffs === 1 && del.counts.invoicesKept === 1);
+  assert.equal(getJobFull(q, job.job.id), null);
+  assert.equal(q(`SELECT COUNT(*) AS n FROM job_task WHERE job_id = ?`, job.job.id)[0].n, 0);
+  assert.equal(q(`SELECT COUNT(*) AS n FROM deliverable WHERE job_id = ?`, job.job.id)[0].n, 0);
+  assert.equal(q(`SELECT COUNT(*) AS n FROM handoff WHERE job_id = ?`, job.job.id)[0].n, 0);
+  assert.equal(readInvoices(q).some((x) => x.id === inv.id), true, 'invoice stays on record, void-only by design');
+  assert.equal(deleteJobCascade(q, 999).missing, true);
+});
+
+t('3.4 cascade delete: deleting prospect removes proposals, agreements, jobs, deliverables, handoffs; invoices stay', () => {
+  const q = freshDb();
+  const proposal = parseProposalInput({
+    prospectKey: 'prospect:audit-shop', clientName: 'Owner', company: 'Audit Shop',
+    projectName: 'Audit Shop Discovery', coreProblem: 'slow checkout', problemDetail: 'users drop off',
+    sprint: 'discovery', successOutcome: 'clear fixes', primaryOutcome: 'teardown',
+    operationalOutcome: 'fix list', measurementOutcome: 'baseline', date: '2026-12-17',
+  }, NOW).value;
+  const draft = createProposalDraft(q, proposal, NOW).draft;
+  setProposalStatus(q, draft.id, 'approved', NOW);
+  const agr = createAgreementForProposal(q, draft.id, NOW).agreement;
+  setAgreementStatus(q, agr.id, parseAgreementStatusInput({ status: 'sent' }).value, NOW);
+  setAgreementStatus(q, agr.id, parseAgreementStatusInput({ status: 'accepted', acceptedDate: '2026-12-17', method: 'Email' }).value, NOW);
+  setProposalStatus(q, draft.id, 'sent', NOW); // even sent proposals cascade when prospect is deleted
+  const job = createJob(q, parseJobInput({ proposalId: draft.id, startDate: '2026-12-17' }, NOW).value, NOW).job;
+  addDeliverable(q, job.job.id, parseDeliverableInput({ type: 'Screenshots', title: 'Shots', content: 'img' }).value, 'Agent', NOW);
+  createHandoff(q, job.job.id, parseHandoffInput({ summary: 'Wrap', override: true }).value, NOW);
+  const inv = createJobInvoice(q, job.job.id, 'deposit', NOW).invoice;
+  // Also test proposal delete cleans up its linked agreement on a separate non-sent proposal
+  const draft2 = createProposalDraft(q, { ...proposal, prospectKey: 'prospect:other', projectName: 'Other' }, NOW).draft;
+  setProposalStatus(q, draft2.id, 'approved', NOW);
+  createAgreementForProposal(q, draft2.id, NOW);
+  assert.equal(deleteProposalDraft(q, draft2.id).deleted, true);
+  assert.equal(listAgreements(q).some((a) => a.proposalId === draft2.id), false, 'proposal delete removes its linked agreement');
+  // Cascade delete prospect:audit-shop
+  const c = deleteProspectCascade(q, 'prospect:audit-shop');
+  assert.equal(c.proposals, 1);
+  assert.equal(c.agreements, 1);
+  assert.equal(c.jobs, 1);
+  assert.equal(c.deliverables, 1);
+  assert.equal(c.handoffs, 1);
+  assert.equal(c.invoicesKept, 1);
+  assert.equal(listAllProposals(q).length, 0);
+  assert.equal(listAgreements(q).length, 0);
+  assert.equal(listJobs(q).length, 0);
+  assert.equal(readInvoices(q).some((x) => x.id === inv.id), true, 'invoice records stay untouched');
+});
+
+t('3.4 void suppress: voided job invoice suppressed from Ready unless explicit Re-issue chosen', () => {
+  const q = freshDb();
+  const job = createJob(q, jobInput({ client: 'Void Test Co' }), NOW).job;
+  assert.deepEqual(readyFromJobs([job]).map((r) => r.invoiceKind), ['deposit']);
+  const dep = createJobInvoice(q, job.job.id, 'deposit', NOW).invoice;
+  changeInvoiceStatus(q, dep.id, parseStatusInput({ status: 'void' }, NOW).value, NOW);
+  const afterVoid = getJobFull(q, job.job.id);
+  assert.deepEqual(readyFromJobs([afterVoid]), [], 'void deposit is suppressed from Ready to invoice');
+  assert.deepEqual(voidedReadyFromJobs([afterVoid]).map((r) => r.invoiceKind), ['deposit']);
+  // Default create refuses without explicit reissue
+  const blocked = createJobInvoice(q, job.job.id, 'deposit', NOW + 1);
+  assert.equal(blocked.voidExists, true);
+  assert.match(blocked.error, /Re-issue/);
+  // Explicit Re-issue creates a fresh draft invoice while keeping the void record
+  const reissued = createJobInvoice(q, job.job.id, 'deposit', NOW + 2, 'Marco', true);
+  assert.ok(reissued.invoice && reissued.invoice.id !== dep.id);
+  assert.equal(reissued.invoice.status, 'draft');
+  assert.equal(readInvoices(q).length, 2, 'void invoice stays alongside the re-issued draft');
+  assert.deepEqual(voidedReadyFromJobs([getJobFull(q, job.job.id)]), []);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

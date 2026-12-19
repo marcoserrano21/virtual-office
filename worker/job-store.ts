@@ -374,7 +374,7 @@ export function setJobStatus(
       const sort = Number(q(`SELECT COALESCE(MAX(sort), -1) + 1 AS next FROM job_task WHERE job_id = ?`, id)[0].next);
       const due = addDays(etToday(now), FOLLOWUP_DAYS);
       q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
-         VALUES (?, ?, 'Marco', 'todo', ?, NULL, ?, ?, ?, NULL)`,
+         VALUES (?, ?, 'Marco', 'todo', ?, 'Auto-scheduled: +7 days after delivery', ?, ?, ?, NULL)`,
         id, FOLLOWUP_TASK_TITLE, due, sort, now, now);
       logEvent(q, id, before.prospectKey, 'task.created',
         `Follow-up task added: ${FOLLOWUP_TASK_TITLE} (due ${due})`, actor, now);
@@ -554,27 +554,37 @@ export function setDeliverableStatus(
 export type JobInvoiceResult =
   | { invoice: Invoice; duplicate?: boolean; job: JobFull }
   | { missing: true }
-  | { error: string };
+  | { error: string; voidExists?: true };
 
 /**
  * Create the job's deposit or final invoice (50/50 split, odd cent on final) as a
  * draft in the existing invoice store, due in 7 days per v5.1. One live invoice
- * per kind: a repeat returns the existing one (duplicate), and only a voided
- * invoice frees the slot for a reissue. Nothing is sent; Marco sends from invoicing.
+ * per kind: a repeat returns the existing one (duplicate). If a void invoice exists
+ * for this job+kind, it is suppressed unless Marco explicitly chooses Re-issue
+ * (`reissue: true`); void invoice rows always stay in `invoice` (void-only by design).
+ * Nothing is sent; Marco sends from invoicing.
  */
 export function createJobInvoice(
-  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco',
+  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco', reissue = false,
 ): JobInvoiceResult {
   const job = getJob(q, jobId);
   if (!job) return { missing: true };
   const linked = (q(
     `SELECT invoice_id FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind,
   ) as { invoice_id: number }[])[0];
+  let reissued = false;
   if (linked) {
     const existing = invoiceById(q, Number(linked.invoice_id));
     if (existing && existing.status !== 'void') {
       return { invoice: existing, duplicate: true, job: getJobFull(q, jobId)! };
     }
+    if (existing && existing.status === 'void' && !reissue) {
+      return {
+        error: `a void ${kind} invoice (${existing.number}) already exists for this job; use Re-issue to create a replacement`,
+        voidExists: true,
+      };
+    }
+    reissued = !!existing && existing.status === 'void';
     q(`DELETE FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind);
   }
   const split = splitCents(job.priceCents);
@@ -600,7 +610,7 @@ export function createJobInvoice(
   q(`INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)`,
     jobId, created.invoice.id, kind);
   logEvent(q, jobId, job.prospectKey, 'invoice.created',
-    `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice drafted: ${created.invoice.number}`,
+    `${reissued ? 'Re-issued ' : ''}${kind === 'deposit' ? 'Deposit' : 'Final'} invoice drafted: ${created.invoice.number}`,
     actor, now);
   return { invoice: created.invoice, job: getJobFull(q, jobId)! };
 }
@@ -660,4 +670,82 @@ export function setHandoffStatus(
   logEvent(q, before.jobId, job?.prospectKey ?? null, 'handoff.status',
     `Handoff ${before.status} to ${status}`, actor, now);
   return { handoff: getHandoff(q, handoffId)!, job: getJobFull(q, before.jobId)! };
+}
+
+// ---------- 3.4: cascade deletes (invoices always stay, void-only by design) ----------
+
+export interface JobDeleteCounts { tasks: number; deliverables: number; handoffs: number; events: number; invoicesKept: number }
+export type DeleteJobResult = { deleted: true; client: string; counts: JobDeleteCounts } | { missing: true };
+
+/**
+ * Permanently delete a job and its child tasks, deliverables, handoffs, and events.
+ * Unlinks job_invoice rows while keeping every invoice record untouched (void-only by design).
+ */
+export function deleteJobCascade(q: Q, jobId: number): DeleteJobResult {
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  const count = (sql: string) => Number(q(sql, jobId)[0]?.n ?? 0);
+  const counts: JobDeleteCounts = {
+    tasks: count(`SELECT COUNT(*) AS n FROM job_task WHERE job_id = ?`),
+    deliverables: count(`SELECT COUNT(*) AS n FROM deliverable WHERE job_id = ?`),
+    handoffs: count(`SELECT COUNT(*) AS n FROM handoff WHERE job_id = ?`),
+    events: count(`SELECT COUNT(*) AS n FROM client_event WHERE job_id = ?`),
+    invoicesKept: count(`SELECT COUNT(*) AS n FROM job_invoice WHERE job_id = ?`),
+  };
+  q(`DELETE FROM job_task WHERE job_id = ?`, jobId);
+  q(`DELETE FROM deliverable WHERE job_id = ?`, jobId);
+  q(`DELETE FROM handoff WHERE job_id = ?`, jobId);
+  q(`DELETE FROM client_event WHERE job_id = ?`, jobId);
+  q(`DELETE FROM job_invoice WHERE job_id = ?`, jobId);
+  q(`DELETE FROM job WHERE id = ?`, jobId);
+  return { deleted: true, client: job.client, counts };
+}
+
+export interface ProspectCascadeCounts {
+  proposals: number; agreements: number; jobs: number;
+  tasks: number; deliverables: number; handoffs: number; invoicesKept: number;
+}
+
+/**
+ * Cascade-delete every child record owned by a prospect: proposals (including sent),
+ * agreements, jobs (and their tasks, deliverables, handoffs, events). Invoices stay
+ * untouched (void-only by design); only job_invoice links are cleared.
+ */
+export function deleteProspectCascade(q: Q, prospectKey: string): ProspectCascadeCounts {
+  const propIds = (q(`SELECT id FROM proposal_draft WHERE prospect_key = ?`, prospectKey) as { id: number }[])
+    .map((r) => Number(r.id));
+  const jobIdSet = new Set<number>(
+    (q(`SELECT id FROM job WHERE prospect_key = ?`, prospectKey) as { id: number }[]).map((r) => Number(r.id)),
+  );
+  for (const pid of propIds) {
+    for (const r of q(`SELECT id FROM job WHERE proposal_id = ?`, pid) as { id: number }[]) {
+      jobIdSet.add(Number(r.id));
+    }
+  }
+  const counts: ProspectCascadeCounts = {
+    proposals: propIds.length, agreements: 0, jobs: 0, tasks: 0, deliverables: 0, handoffs: 0, invoicesKept: 0,
+  };
+  for (const jid of jobIdSet) {
+    const r = deleteJobCascade(q, jid);
+    if ('deleted' in r) {
+      counts.jobs++;
+      counts.tasks += r.counts.tasks;
+      counts.deliverables += r.counts.deliverables;
+      counts.handoffs += r.counts.handoffs;
+      counts.invoicesKept += r.counts.invoicesKept;
+    }
+  }
+  const agrIdSet = new Set<number>(
+    (q(`SELECT id FROM agreement WHERE prospect_key = ?`, prospectKey) as { id: number }[]).map((r) => Number(r.id)),
+  );
+  for (const pid of propIds) {
+    for (const r of q(`SELECT id FROM agreement WHERE proposal_id = ?`, pid) as { id: number }[]) {
+      agrIdSet.add(Number(r.id));
+    }
+  }
+  counts.agreements = agrIdSet.size;
+  for (const aid of agrIdSet) q(`DELETE FROM agreement WHERE id = ?`, aid);
+  for (const pid of propIds) q(`DELETE FROM proposal_draft WHERE id = ?`, pid);
+  q(`DELETE FROM client_event WHERE prospect_key = ?`, prospectKey);
+  return counts;
 }

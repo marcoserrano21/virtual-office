@@ -2,7 +2,20 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 18, 2026. 3.3.0 is live: master `ffaebc8` (PR #28 merge), deployed Dec 18, 2026, GitHub Actions run 50237081186 success. Live checks: login shows Virtual Office sign in, `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 19, 2026. **3.3.0 is live** (master `ffaebc8`, PR #28 merge, deployed Dec 18, 2026, GitHub Actions run 50237081186 success). **3.4.0 is a preview candidate only (not live)** on branch `preview/cleanup-leaks-3-4` based on `aac26fa`. Live checks for 3.3.0: login shows Virtual Office sign in, `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+
+## Candidate: 3.4.0 (preview only, not live)
+
+Branch `preview/cleanup-leaks-3-4` (base `aac26fa`, live 3.3.0). Not merged, not deployed, production data untouched. Fixes live mock audit leaks with minimal additive changes:
+- **Cascade delete & working delete/close:** Deleting a prospect removes its proposals (including sent), agreements, jobs, tasks, deliverables, handoffs, events, notes, research jobs and logged sends; invoice records stay untouched (void-only by design). Job workspace gains Delete job (confirm listing child counts + invoices kept) and Close job works from QA as well as Active/Blocked/Delivered. Proposal delete works without requiring a DELETE JSON body and removes linked agreements. Every delete/close confirm lists what will be removed and every failure toasts with the reason (never silent).
+- **Void invoice Ready-to-invoice suppression:** Voiding a job's deposit/final invoice suppresses that job+kind from Ready to invoice until Marco explicitly chooses Re-issue (in Job workspace Money or Invoicing's suppressed-void fold / void invoice 3-dot menu).
+- **Messages To list & drawer Log message:** Write/log message To list includes all prospects + all jobs (with an optional stage filter) plus existing messages; `Log message` added inside prospect and job drawers; `message_send` accepts `job:<id>` and logs a timeline event on the job.
+- **Single-drawer rule:** Opening a drawer replaces the current drawer with a `← Back to …` breadcrumb returning to the previous drawer; no stacked overlapping drawers/panels in Dashboard, and opening HUD search/panels in the 3D office closes an open bot dialog (and vice versa).
+- **Stages `Replied` / `Proposal` / `Won` + forward-only auto-advance:** Added consistently to `PROSPECT_STATUSES`, board columns/drop menus, Move menu, Add Prospect, and list filters. Auto-advances forward only (never demotes, never revives `Not a fit`/`Dropped`): reply logged -> `Replied`, proposal generated -> `Proposal`, agreement accepted -> `Won`.
+- **Freshness demote >24h:** Working bots stale >24h demote from Working to No update (`quiet`) with a `Last seen …` chip on the bot card and status label; chip counts, summary line, and Dashboard bot search all read the same `classify()` source.
+- **Contrast fix:** Fixed `.btn:hover` overriding `.btn-primary` background to white-on-white (including Log handoff as sent and other primary buttons) in Dashboard and Invoicing, plus `.job-next-pin .btn-primary:hover` and `.act-menu-pop .menu-act.del-btn`; guarded in `scripts/contrast.mjs`.
+- **Prospect Synced text dedupe, loading skeletons, follow-up reasons:** Prospect drawer dedupes verbatim repeats of Note/Why in Synced text; Dashboard and Invoicing render structured loading skeletons instead of blank Loading text; auto follow-up dates state their reason (`+3 business days after outreach`, `+N business days after outreach`, `+7 days after delivery`).
+- **Storage & rollback:** Zero schema changes (reuses existing additive tables); rollback to 3.3.0 is safe.
 
 ## Live: 3.3.0
 

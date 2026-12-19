@@ -324,6 +324,7 @@ async function boot() {
     const p = a.root.getWorldPosition(new THREE.Vector3());
     const now = sphNow();
     const d = Math.min(now.dist, controls.minDistance + 0.3 * (controls.maxDistance - controls.minDistance));
+    if (hud.anyOpen) hud.close(false);
     card.open(a, true);
     glide(new THREE.Vector3(p.x, 0, p.z), { ...now, dist: d });
   };
@@ -443,6 +444,7 @@ async function boot() {
     sound: (on) => { prefs.sound = on; syncSound(); },
     motion: (on) => { prefs.reduceMotion = on; setReduce(on); },
     redraw: () => kick(400),
+    onOpenPanel: () => { if (card.botId) card.close(); },
   }, { light: startMode, sound: prefs.sound, reduceMotion: reduce, demo: DEMO });
   hud.lightNote(lightNote());
   hud.initFeed(prefs.feedOpen);
@@ -510,7 +512,7 @@ async function boot() {
     if (touch && performance.now() - p.t > TAP_MS) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const id = pick(e.clientX, e.clientY, touch);
-    if (id) { card.open(byId.get(id)!); tags.hovered = touch ? null : id; }
+    if (id) { if (hud.anyOpen) hud.close(false); card.open(byId.get(id)!); tags.hovered = touch ? null : id; }
     else card.close();
     kick();
   };

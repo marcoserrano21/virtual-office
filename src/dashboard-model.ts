@@ -30,7 +30,7 @@ export const COMM_STATUSES = ['Draft prepared', "Awaiting Marco's approval", 'Ap
 export const statusText = (s: string) => (s === 'Follow-up required' ? 'Follow-up needed' : s === "Awaiting Marco's approval" ? 'Needs your approval' : s); // 2.3 (spec 2.5): second person on screen
 export type CommStatus = (typeof COMM_STATUSES)[number];
 
-export const PROSPECT_STATUSES = ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted', 'Not a fit', 'Dropped'] as const;
+export const PROSPECT_STATUSES = ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted', 'Replied', 'Proposal', 'Won', 'Not a fit', 'Dropped'] as const;
 export type ProspectStatus = (typeof PROSPECT_STATUSES)[number];
 
 export const PROJECT_STAGES = ['Scoping', 'Proposal', 'Proposal sent', 'Active', 'Delivered', 'Paused', 'Closed'] as const;
@@ -252,8 +252,8 @@ export interface DashboardResponse {
   ops?: import('./ops.ts').OpsState;
   /** 3.2: minimal invoice facts for auto-scorecards and overdue notifications */
   invoices?: import('./ops.ts').InvoiceFact[];
-  /** 3.3: live bot roster slice for global search (name/title/status only). */
-  bots?: { key: string; name: string; title: string; status: string; updatedAt: number | null }[];
+  /** 3.3: live bot roster slice for global search (name/title/status only). 3.4: freshness-classified status + lastSeen. */
+  bots?: { key: string; name: string; title: string; status: string; updatedAt: number | null; lastSeen?: string | null }[];
 }
 /** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
 export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }

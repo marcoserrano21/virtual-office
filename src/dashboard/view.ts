@@ -12,7 +12,7 @@ import { followupSection, logButton, orphansSection, statusBadge } from './taps-
 import { menuBtn } from './board-view';
 import type { Board, BoardKind } from '../board';
 import { boardHtml, prospectsHtml } from './board-view';
-import { approvalInboxHtml, inboxCount, inboxItems, jobsOf, jobsSectionHtml, moneyCents, overdueHtml } from './jobs-view';
+import { approvalInboxHtml, inboxCount, inboxItems, jobsOf, jobsSectionHtml, moneyCents, overdueHtml, sprintLabel } from './jobs-view';
 import { MESSAGE_TEMPLATES, SEND_CHANNELS, ageLabel, autoScorecards, outstandingCents, paidTotalCents, renderTemplate } from '../ops';
 import { COPY } from './copy';
 
@@ -94,7 +94,7 @@ export const COMM_TONE: Record<string, Tone> = {
   'Draft prepared': 'plain', "Awaiting Marco's approval": 'warn', Approved: 'ok', Sent: 'info', 'Follow-up required': 'alert',
 };
 export const PROSPECT_TONE: Record<string, Tone> = {
-  New: 'plain', 'In review': 'info', Recommended: 'ok', 'Outreach drafted': 'warn', Contacted: 'info', 'Not a fit': 'plain', Dropped: 'plain',
+  New: 'plain', 'In review': 'info', Recommended: 'ok', 'Outreach drafted': 'warn', Contacted: 'info', Replied: 'ok', Proposal: 'warn', Won: 'ok', 'Not a fit': 'plain', Dropped: 'plain',
 };
 export const PROJECT_TONE: Record<string, Tone> = {
   Scoping: 'plain', Proposal: 'warn', 'Proposal sent': 'info', Active: 'ok', Delivered: 'ok', Paused: 'plain', Closed: 'plain',
@@ -141,6 +141,17 @@ export function freshness(res: DashboardResponse): string {
 export function exampleBanner(s: DashboardSnapshot | null): string {
   if (!s?.example) return '';
   return `<div class="banner example" role="note">${esc(COPY.example)}</div>`;
+}
+
+/** 3.4: loading skeleton matching Today's layout instead of blank Loading text. */
+export function dashboardSkeletonHtml(): string {
+  const row = '<li class="item"><div class="skeleton"><span></span><span class="short"></span></div></li>';
+  const stat = '<li><div class="card stat"><div class="skeleton"><span class="short"></span><span></span></div></div></li>';
+  return `<div class="stack" role="status" aria-busy="true" aria-label="${esc(COPY.loadingPanel)}"><span class="sr-only">${esc(COPY.loadingPanel)}</span>
+<section class="card hero section"><div class="section-head"><div class="skeleton sk-h"><span class="short"></span></div></div><ul class="list">${row}${row}${row}</ul></section>
+<ul class="stats kpis">${stat}${stat}${stat}${stat}</ul>
+<section class="card card-pad section"><div class="skeleton"><span></span><span></span><span class="short"></span></div></section>
+</div>`;
 }
 
 export function noData(): string {
@@ -360,6 +371,58 @@ export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(
 
 // ---------- messages ----------
 
+/** 3.4: To-list options for Write/Log message: all prospects + all jobs + existing drafts/messages, with optional stage filter. */
+export function composeRecipientsHtml(s: DashboardSnapshot | null, res: DashboardResponse | null | undefined, showTest: boolean, stageFilter = ''): string {
+  const prospects = s ? visible(s.prospects, showTest).filter((p) => !stageFilter || p.status === stageFilter) : [];
+  const jobs = jobsOf(res).filter((j) => !stageFilter || j.job.status === stageFilter);
+  const comms = s ? visible(s.communications, showTest).filter((c) => !stageFilter || c.status === stageFilter) : [];
+  const contactFor = (who: string | null) => who && s
+    ? s.prospects.find((x) => x.name.toLowerCase() === who.toLowerCase())?.contact ?? ''
+    : '';
+  const groups: string[] = [];
+  if (prospects.length) {
+    groups.push(`<optgroup label="Prospects">${prospects.map((p) =>
+      `<option value="prospect:${esc(p.id)}" data-name="${esc(p.contact ?? '')}" data-project="${esc(p.name)}">${esc(p.name)} · ${esc(p.status)}</option>`).join('')}</optgroup>`);
+  }
+  if (jobs.length) {
+    groups.push(`<optgroup label="Jobs">${jobs.map((j) =>
+      `<option value="job:${j.job.id}" data-name="" data-project="${esc(`${sprintLabel(j.job.sprint)} for ${j.job.client}`)}">${esc(j.job.client)} · ${esc(sprintLabel(j.job.sprint))} (${esc(j.job.status)})</option>`).join('')}</optgroup>`);
+  }
+  if (comms.length) {
+    groups.push(`<optgroup label="Messages">${comms.map((c) =>
+      `<option value="comm:${esc(c.id)}" data-name="${esc(contactFor(c.who))}" data-project="">${esc(c.who ?? c.title)} · ${esc(c.title)}</option>`).join('')}</optgroup>`);
+  }
+  return groups.join('') || '<option value="">No matching recipients</option>';
+}
+
+export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, stageFilter = ''): string {
+  const stages = [...PROSPECT_STATUSES, 'Active', 'Blocked', 'QA', 'Delivered', 'Closed'];
+  const uniqStages = [...new Set(stages)];
+  const opts = composeRecipientsHtml(s, st.res, st.showTest, stageFilter);
+  const firstProspect = s ? visible(s.prospects, st.showTest)[0] : null;
+  const firstComm = s ? visible(s.communications, st.showTest)[0] : null;
+  const contactFor = (who: string | null) => who && s
+    ? s.prospects.find((x) => x.name.toLowerCase() === who.toLowerCase())?.contact ?? ''
+    : '';
+  const initName = firstProspect ? (firstProspect.contact || undefined) : firstComm ? (contactFor(firstComm.who) || undefined) : undefined;
+  return `<dialog id="compose" class="goal-dialog" aria-labelledby="compose-h">
+<form id="compose-form" class="goal-box" novalidate>
+<h2 id="compose-h">Write or log a message</h2>
+<p class="note">You send it yourself. Logging it here only records that you did.</p>
+<div class="compose-grid">
+<label class="field"><span>Stage filter <span class="hint">optional</span></span><select id="compose-stage"><option value="">All stages (prospects + jobs)</option>${uniqStages.map((x) => `<option value="${esc(x)}"${stageFilter === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+<label class="field"><span>To</span><select name="key" id="compose-to">${opts}</select></label>
+<label class="field"><span>Template</span><select name="template" id="compose-template">${MESSAGE_TEMPLATES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label>
+<label class="field"><span>Channel</span><select name="channel" id="compose-channel">${SEND_CHANNELS.map((c) => `<option>${c}</option>`).join('')}</select></label>
+<label class="field"><span>Sent date</span><input name="sentDate" id="compose-date" type="date" /></label>
+</div>
+<label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(renderTemplate('follow-up', { name: initName }))}</textarea></label>
+<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after outreach (+3 business days after sent date).</p>
+<p class="form-err" id="compose-err" role="alert"></p>
+<div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>`;
+}
+
 const C_COLS: Col[] = [{ label: 'To' }, { label: 'Message' }, { label: 'Channel' }, { label: 'Status', status: true }, { label: 'Updated', num: true }, { label: 'By' }, LOG_COL];
 export function messages(s: DashboardSnapshot, st: ViewState): string {
   const base = visible(s.communications, st.showTest);
@@ -368,36 +431,16 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const gone = (st.res?.deleted ?? []).filter((d) => d.key.startsWith('comm:'));
   const sends = st.res?.ops?.sends ?? [];
   const sendFor = (c: Communication) => sends.find((x) => x.key === `comm:${c.id}`);
-  // Greeting name only from a known contact person, never the business name.
-  const contactFor = (who: string | null) => who
-    ? s.prospects.find((x) => x.name.toLowerCase() === who.toLowerCase())?.contact ?? ''
-    : '';
-  const first = rows[0] ?? base[0];
-  const compose = `<dialog id="compose" class="goal-dialog" aria-labelledby="compose-h">
-<form id="compose-form" class="goal-box" novalidate>
-<h2 id="compose-h">Write a message</h2>
-<p class="note">You send it yourself. Logging it here only records that you did.</p>
-<div class="compose-grid">
-<label class="field"><span>To</span><select name="key" id="compose-to">${base.map((c) => `<option value="comm:${esc(c.id)}" data-name="${esc(contactFor(c.who))}" data-project="">${esc(c.who ?? c.title)} · ${esc(c.title)}</option>`).join('') || '<option value="">No messages yet</option>'}</select></label>
-<label class="field"><span>Template</span><select name="template" id="compose-template">${MESSAGE_TEMPLATES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label>
-<label class="field"><span>Channel</span><select name="channel" id="compose-channel">${SEND_CHANNELS.map((c) => `<option>${c}</option>`).join('')}</select></label>
-<label class="field"><span>Sent date</span><input name="sentDate" id="compose-date" type="date" /></label>
-</div>
-<label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(renderTemplate('follow-up', { name: first ? contactFor(first.who) || undefined : undefined }))}</textarea></label>
-<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after you send.</p>
-<p class="form-err" id="compose-err" role="alert"></p>
-<div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button><button type="button" class="btn" data-close>Cancel</button></div>
-</form></dialog>`;
   return `<div class="stack">
 <div class="toolbar messages-bar">${filterChips('cstatus', COMM_STATUSES, countBy(base, (c) => c.status), st.commStatus)}<button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div>
 ${table('Client messages', C_COLS, rows.map((c) => commRow(c, sendFor(c))), base.length ? { title: COPY.noStatusTitle, body: COPY.noStatusBody } : { title: COPY.noMessagesTitle, body: COPY.noMessagesBody })}
 ${gone.length ? `<p class="note">${esc(COPY.deletedHere(gone.map((d) => d.title).join(', ')))}</p>` : ''}
-${compose}
+${composeDialogHtml(s, st)}
 </div>`;
 }
 function commRow(c: Communication, send?: { channel: string; sentDate: string; replyDue: string }): string {
   const b = statusBadge(c.status, COMM_TONE[c.status], c.logged, c.fileStatus);
-  const sentNote = send ? `<span class="sent-note">Sent via ${esc(send.channel)} ${esc(fmtDay(send.sentDate))} · reply due ${esc(fmtDay(send.replyDue))} (+3 business days)</span>` : '';
+  const sentNote = send ? `<span class="sent-note">Sent via ${esc(send.channel)} ${esc(fmtDay(send.sentDate))} · follow-up ${esc(fmtDay(send.replyDue))} (+3 business days after outreach)</span>` : '';
   return `<tr>${titleCell(c.who ? esc(c.who) : 'Unknown', testBadge(c) + sentNote, b, `comm:${c.id}`)}${cell(C_COLS[1], esc(c.title))}${cell(C_COLS[2], c.channel ? esc(c.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, c.who ?? c.title)}${menuBtn(`comm:${c.id}`, `${c.who ?? 'Unknown'}: ${c.title}`)}</span>`)}</tr>`;
 }
 

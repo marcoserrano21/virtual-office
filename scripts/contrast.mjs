@@ -179,6 +179,14 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
   const ok = /@media \(prefers-contrast: more\)\s*\{\s*html\[data-theme\], :root \{ --c-unk: var\(--ink\)/.test(dcss);
   if (!ok) fail++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} dash hc     unknown hatch is ink`);
+  // 3.4: primary button hover keeps --ink background + --bg text (prevents white-on-white bug)
+  const hoverOk = /\.btn-primary:hover[^{]*\{[^}]*background:\s*var\(--ink\)[^}]*color:\s*var\(--bg\)/.test(dcss);
+  if (!hoverOk) fail++;
+  console.log(`${hoverOk ? 'ok  ' : 'FAIL'} dash        primary button hover keeps ink/bg contrast`);
+  const icss = readFileSync(join(root, 'src/invoicing/invoicing.css'), 'utf8');
+  const invHoverOk = /\.btn-primary:hover[^{]*\{[^}]*background:\s*var\(--ink\)[^}]*color:\s*var\(--bg\)/.test(icss);
+  if (!invHoverOk) fail++;
+  console.log(`${invHoverOk ? 'ok  ' : 'FAIL'} invoicing   primary button hover keeps ink/bg contrast`);
 }
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }

@@ -19,7 +19,7 @@ const DASH_MARKERS = ['/api/dashboard', 'data-goal-edit', 'data-card-menu'];
 const THREE_MARKERS = ['WebGLRenderer', 'THREE.', 'WEBGL_'];
 // gzip budgets (kB) for the JS + CSS of each first load, three.js aside. 2.0.0 measured 78.8 office, 22.8 dashboard; 2.1.0 29.4 dashboard (one-tap logging).
 // 2.2: lazy chunks are counted (backtick fix), and a chunk no page reaches fails the check.
-const BUDGET = { office: 95, dashboard: 66, invoicing: 25 }; // 3.2 measured 59.19 kB gzip, budget 62. 3.3: approval footers, placeholder lint, global search (invoices/bots/commands), overdue, sync-now measured 64.13 kB gzip Dec 17; budget 66 raised honestly, still no three.js
+const BUDGET = { office: 95, dashboard: 69, invoicing: 25 }; // 3.2 measured 59.19 kB (budget 62); 3.3 measured 64.13 kB (budget 66); 3.4: cascade delete confirms, job delete/re-issue, single-drawer breadcrumb, compose prospects+jobs+stage filter, synced text dedupe, skeleton measured 67.56 kB gzip Dec 19; budget 69 raised honestly, still no three.js
 // 2.3 (Marco, Dec 7): dashboard.html gets its own gzip cap in bytes, separate from the 40 kB JS + CSS budget.
 const HTML_CAP = { 'dashboard.html': 6500 }; // 3.1: job dialogs added, cap raised honestly Dec 17
 

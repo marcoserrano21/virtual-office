@@ -142,6 +142,52 @@ export function infoHtml(info: ItemInfo): string {
   return `<div class="drawer-badges">${info.badges}</div><dl class="facts">${info.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="note">${esc(info.note)}</p>`;
 }
 
+/**
+ * 3.4: dedupe synced text in the prospect drawer so the prospect's Note / Why line
+ * is never repeated verbatim twice (either duplicating the Note fact or repeating a
+ * line inside the synced text itself). Preserves headings, tables and distinct details.
+ */
+const normDedupe = (s: string) => s
+  .replace(/^[-*+]\s+/, '')
+  .replace(/^\*{0,2}(?:why(?:\s+them|\s+this\s+one|\s+it\s+fits)?|note|summary)\s*:?\*{0,2}\s*/i, '')
+  .replace(/[*`]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase();
+
+export function dedupeSyncedText(text: string, note?: string | null): string {
+  const noteKey = note ? normDedupe(note) : '';
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const raw of text.split('\n')) {
+    const t = raw.trim();
+    if (!t) { kept.push(''); continue; }
+    if (/^#{1,6}\s/.test(t) || /^\|.*\|$/.test(t) || /^(-{3,}|\*{3,})$/.test(t)) {
+      kept.push(raw);
+      continue;
+    }
+    const k = normDedupe(t);
+    if (k.length >= 12) {
+      if (noteKey && k === noteKey) continue;
+      if (seen.has(k)) continue;
+      seen.add(k);
+    }
+    kept.push(raw);
+  }
+  // Drop any "## Why ..." / "## Note" heading left with no body lines after deduplication.
+  const out: string[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    const t = kept[i].trim();
+    if (/^#{1,6}\s+(?:why\b|note\b|summary\b)/i.test(t)) {
+      let j = i + 1;
+      while (j < kept.length && !kept[j].trim()) j++;
+      if (j >= kept.length || /^#{1,6}\s/.test(kept[j].trim())) continue;
+    }
+    out.push(kept[i]);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function noBodyHtml(info: ItemInfo | null): string {
   return `<div class="empty"><p class="empty-title">${esc(COPY.noTextTitle)}</p><p>${esc(info?.source ? COPY.noTextFrom(info.source) : COPY.noTextFile)}</p></div>`;
 }

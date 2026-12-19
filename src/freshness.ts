@@ -9,6 +9,8 @@ const DAY = 24 * HOUR;
 
 /** working with no push for this long shows as stale. Bots resend working about once an hour. */
 export const STALE_WORKING_MS = 2 * HOUR;
+/** 3.4: working with no push past 24h demotes out of Working to No update / quiet, with last-seen age. */
+export const DEMOTE_WORKING_MS = 24 * HOUR;
 /** waiting longer than this gets flagged in the banner and the list. */
 export const WAITING_FLAG_MS = 4 * HOUR;
 /** waiting longer than this turns red. */
@@ -72,7 +74,7 @@ export function classify(s: StatusLike, now: number, dayStart: number): Freshnes
   if (s.state === 'error') return { kind: 'error', ageMs: inState, level: 0 };
   if (sincePush > NO_RECENT_MS) return { kind: 'quiet', ageMs: sincePush, level: 0 };
   if (s.state === 'waiting') return { kind: 'waiting', ageMs: inState, level: waitingLevel(inState) };
-  if (s.state === 'working') return { kind: sincePush > STALE_WORKING_MS ? 'stale' : 'working', ageMs: sincePush, level: 0 };
+  if (s.state === 'working') return { kind: sincePush > DEMOTE_WORKING_MS ? 'quiet' : sincePush > STALE_WORKING_MS ? 'stale' : 'working', ageMs: sincePush, level: 0 };
   if (s.state === 'done') return validTs(dayStart) ? { kind: since >= dayStart ? 'done' : 'history', ageMs: inState, level: 0 } : UNKNOWN;
   if (s.state === 'blocked') return { kind: 'blocked', ageMs: inState, level: 0 };
   return { kind: 'idle', ageMs: sincePush, level: 0 };

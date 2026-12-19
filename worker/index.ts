@@ -650,6 +650,13 @@ export default {
         if (!d) return json({ error: 'no such proposal draft' }, 404);
         return withHeaders(new Response(d.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-disposition': `attachment; filename="serrano-signal-proposal-${d.draft.id}.html"` } }), { 'Cache-Control': 'private, no-store' });
       }
+      if (m && !m[3] && req.method === 'DELETE') {
+        if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+        const r = await office(env).proposalDelete(cardRules, Number(m[1]), now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such proposal draft' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, deleted: true });
+      }
       const body = await pageJson(req, url); if (body instanceof Response) return body;
       if (path === '/api/dashboard/proposal' && req.method === 'POST') {
         const p = parseProposalInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
@@ -658,17 +665,11 @@ export default {
         return json({ ok: true, draft: r.draft, ...(r.duplicate ? { duplicate: true } : {}) });
       }
       if (m && m[3] === 'status' && req.method === 'POST') {
-        if (typeof body.status !== 'string' || !(PROPOSAL_STATUSES as readonly string[]).includes(body.status)) return json({ error: 'status must be draft, approved or sent' }, 400);
+        if (typeof body.status !== 'string' || !(PROPOSAL_STATUSES as readonly string[]).includes(body.status)) return json({ error: 'status must be draft, changes-requested, approved or sent' }, 400);
         const r = await office(env).proposalStatus(cardRules, Number(m[1]), body.status as ProposalStatus, now); if (!r.ok) return limited(r);
         if ('missing' in r) return json({ error: 'no such proposal draft' }, 404);
         if ('error' in r) return json({ error: r.error }, 409);
         return json({ ok: true, draft: r.draft });
-      }
-      if (m && !m[3] && req.method === 'DELETE') {
-        const r = await office(env).proposalDelete(cardRules, Number(m[1]), now); if (!r.ok) return limited(r);
-        if ('missing' in r) return json({ error: 'no such proposal draft' }, 404);
-        if ('error' in r) return json({ error: r.error }, 409);
-        return json({ ok: true, deleted: true });
       }
       return withHeaders(json({ error: 'method not allowed' }, 405), { Allow: 'POST, DELETE, GET' });
     }
@@ -704,7 +705,14 @@ export default {
         if (!d) return json({ error: 'no such handoff' }, 404);
         return withHeaders(new Response(d.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-disposition': `attachment; filename="serrano-signal-handoff-${d.handoff.id}.html"` } }), { 'Cache-Control': 'private, no-store' });
       }
-      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST, GET' });
+      const jdel = path.match(/^\/api\/dashboard\/job\/(\d+)$/);
+      if (jdel && req.method === 'DELETE') {
+        if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+        const r = await office(env).jobDelete(cardRules, Number(jdel[1]), now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such job' }, 404);
+        return json({ ok: true, deleted: true, client: r.client, counts: r.counts });
+      }
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST, DELETE, GET' });
       const body = await pageJson(req, url, 32768); if (body instanceof Response) return body;
       const stub = office(env);
       if (path === '/api/dashboard/job') {
@@ -773,9 +781,9 @@ export default {
       }
       if (action === 'invoice') {
         if (body.kind !== 'deposit' && body.kind !== 'final') return json({ error: 'kind must be deposit or final' }, 400);
-        const r = await stub.jobInvoiceCreate(cardRules, jobId, body.kind as InvoiceKind, now); if (!r.ok) return limited(r);
+        const r = await stub.jobInvoiceCreate(cardRules, jobId, body.kind as InvoiceKind, now, body.reissue === true); if (!r.ok) return limited(r);
         if ('missing' in r) return json({ error: 'no such job' }, 404);
-        if ('error' in r) return json({ error: r.error }, 409);
+        if ('error' in r) return json({ error: r.error, ...('voidExists' in r && r.voidExists ? { voidExists: true } : {}) }, 409);
         return json({ ok: true, invoice: r.invoice, job: r.job, ...(r.duplicate ? { duplicate: true } : {}) });
       }
       if (action === 'handoff') {

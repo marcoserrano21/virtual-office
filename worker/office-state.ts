@@ -1,14 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import { TEAM, ACTIVE_TEAM, ACTIVE_BOT_IDS, ROSTER, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
-import { classify, waitingQueue, type Queued } from '../src/freshness';
+import { classify, waitingQueue, agoLabel, type Queued } from '../src/freshness';
 import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
 import type { Env } from './env';
 import { FOLLOWUP_DEFAULT, type FollowupRule, type Tap, type TapInput, type TapsOlder } from '../src/dashboard-taps';
 import { byClientId, deleteTapRow, ensureTapSchema, insertTap, readListed, readOlder, undoTapRow, type Q } from './tap-store';
-import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, isDeleted, readDeleted, deleteItem, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
+import { ensureBoardSchema, readCards, cardByClientId, inputSig, insertCard, undoCard as undoCardRow, autoAdvanceProspect, isDeleted, readDeleted, deleteItem, openAsks, askById, upsertAsk, decideAsk, closeAsks, type SyncAsk } from './card-store';
 import { ensureManualSchema, readManual, manualByClientId, insertManual, deleteManual, type ManualProspect } from './manual-store';
 import { manualToProspect, normalizeName, prospectSig, slugOf, type ProspectInput } from '../src/manual-prospect';
 import { applyCards, cardState, fileFields, resolveFields, rowOf, type CardInput, type CardOp, type Fields } from '../src/board';
@@ -25,12 +25,13 @@ import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, ch
 import { placeholderBlockFields } from '../src/placeholder-lint';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from './ops-store';
 import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
-import { readyFromJobs, readyFromProjects, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
+import { readyFromJobs, readyFromProjects, voidedReadyFromJobs, unifyReady, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 import {
   ensureJobSchema, listJobs, listApprovalInvoices, createJob, setJobStatus, setJobPhase, setJobGa4, addTask,
   updateTask, agentTaskAction, addDeliverable, setDeliverableStatus, createJobInvoice,
-  createHandoff, setHandoffStatus, getHandoff, getJobFull, type TaskPatch, type AgentTaskAction,
+  createHandoff, setHandoffStatus, getHandoff, getJobFull, getJob, logEvent,
+  deleteJobCascade, deleteProspectCascade, type TaskPatch, type AgentTaskAction, type ProspectCascadeCounts, type DeleteJobResult,
 } from './job-store';
 import {
   parseTaskInput, renderHandoffHtml, type DeliverableInput, type DeliverableStatus,
@@ -337,8 +338,14 @@ export class OfficeState extends DurableObject<Env> {
     const taps = readListed(this.q), tapsOlder = readOlder(this.q, taps), followup = this.readFollowupRule();
     // 2.2: board ops, deletes still listed in the files and the sync state (vitals stopped in 2.3)
     const approvalInvoices = listApprovalInvoices(this.q);
-    const botRows = new Map((this.sql.exec<{ bot_id: string; state: string; updated_at: number }>(`SELECT bot_id, state, updated_at FROM status WHERE ${OPERATIONAL}`, ...ACTIVE_IDS).toArray()).map((r) => [r.bot_id, r]));
-    const bots = ACTIVE_TEAM.map((m) => ({ key: m.key, name: m.shortName, title: m.title, status: botRows.get(m.botId)?.state ?? 'idle', updatedAt: botRows.get(m.botId)?.updated_at ?? null }));
+    const botRows = new Map((this.sql.exec<{ bot_id: string; state: string; updated_at: number; since_: number | null }>(`SELECT bot_id, state, updated_at, since_ FROM status WHERE ${OPERATIONAL}`, ...ACTIVE_IDS).toArray()).map((r) => [r.bot_id, r]));
+    const dayStart = etMidnight(now);
+    const bots = ACTIVE_TEAM.map((m) => {
+      const r = botRows.get(m.botId);
+      const f = classify({ state: r?.state ?? 'idle', updatedAt: r?.updated_at ?? null, since: r?.since_ ?? null }, now, dayStart);
+      const status = f.kind === 'quiet' || f.kind === 'none' ? 'no update' : f.kind === 'history' ? 'idle' : f.kind === 'stale' ? 'working (stale)' : f.kind;
+      return { key: m.key, name: m.shortName, title: m.title, status, updatedAt: r?.updated_at ?? null, lastSeen: r?.updated_at ? agoLabel(Math.max(0, now - r.updated_at)) : null };
+    });
     const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
@@ -436,7 +443,26 @@ export class OfficeState extends DurableObject<Env> {
       const block = placeholderBlockFields([title, body], 'This draft');
       if (block) return { ...r, error: block };
     }
-    return { ...r, tap: insertTap(this.q, tap, title, now) };
+    const inserted = insertTap(this.q, tap, title, now);
+    // 3.4: reply logged auto-advances the prospect forward to Replied (never demotes).
+    if (tap.kind === 'replied') {
+      const live = this.liveMerged();
+      if (tap.key.startsWith('prospect:')) autoAdvanceProspect(this.q, live, tap.key, 'Replied', now);
+      else if (tap.key.startsWith('comm:') && live) {
+        const comm = live.communications.find((c) => `comm:${c.id}` === tap.key);
+        if (comm?.who) {
+          const match = live.prospects.find((p) => normalizeName(p.name) === normalizeName(comm.who!));
+          if (match) autoAdvanceProspect(this.q, live, `prospect:${match.id}`, 'Replied', now);
+        }
+      }
+    }
+    return { ...r, tap: inserted };
+  }
+
+  /** 3.4: merged + live (undeleted) snapshot helper for auto-advance lookups. */
+  private liveMerged(): DashboardSnapshot | null {
+    const stored = this.mergedSnapshot(this.storedSnapshot());
+    return stored ? this.liveSnapshot(stored).snapshot : null;
   }
 
   /** Undo one tap (marks it, never deletes). Undoing twice is fine and keeps the first time. */
@@ -528,7 +554,7 @@ export class OfficeState extends DurableObject<Env> {
    * match the item's current name, so a stale or forged request can't delete something else.
    * A repeat of the same client id returns the first result. Ops, taps and text all go at once.
    */
-  async deleteCard(rules: Rule[], key: string, name: string, clientId: string | null, now: number): Promise<RateResult & { deleted?: { key: string; title: string; at: number; tapsRemoved: number }; missing?: boolean; duplicate?: boolean; conflict?: boolean; wrongName?: boolean }> {
+  async deleteCard(rules: Rule[], key: string, name: string, clientId: string | null, now: number): Promise<RateResult & { deleted?: { key: string; title: string; at: number; tapsRemoved: number; cascade?: ProspectCascadeCounts }; missing?: boolean; duplicate?: boolean; conflict?: boolean; wrongName?: boolean }> {
     const r = this.rate(rules, now);
     if (!r.ok) return r;
     if (clientId) {
@@ -545,7 +571,11 @@ export class OfficeState extends DurableObject<Env> {
       const title = `${c.who ?? 'Unknown'}: ${c.title}`;
       if (name !== title && name !== c.title) return { ...r, wrongName: true };
       let tapsRemoved = 0;
-      this.ctx.storage.transactionSync(() => { tapsRemoved = deleteItem(this.q, key, title, clientId, now); });
+      this.ctx.storage.transactionSync(() => {
+        tapsRemoved = deleteItem(this.q, key, title, clientId, now);
+        deleteNote(this.q, key);
+        this.q(`DELETE FROM message_send WHERE item_key = ?`, key);
+      });
       return { ...r, deleted: { key, title, at: now, tapsRemoved } };
     }
     const found = rowOf(stored, key);
@@ -555,11 +585,18 @@ export class OfficeState extends DurableObject<Env> {
     const title = 'name' in found.row ? found.row.name : found.row.title;
     if (name !== title && name !== ('name' in shown ? shown.name : shown.title)) return { ...r, wrongName: true };
     let tapsRemoved = 0;
+    let cascade: ProspectCascadeCounts | undefined;
     this.ctx.storage.transactionSync(() => {
       tapsRemoved = deleteItem(this.q, key, title, clientId, now);
-      if (key.startsWith('prospect:')) deleteManual(this.q, key.slice(9));
+      deleteNote(this.q, key);
+      deleteResearchForItem(this.q, key);
+      this.q(`DELETE FROM message_send WHERE item_key = ?`, key);
+      if (key.startsWith('prospect:')) {
+        deleteManual(this.q, key.slice(9));
+        cascade = deleteProspectCascade(this.q, key);
+      }
     });
-    return { ...r, deleted: { key, title, at: now, tapsRemoved } };
+    return { ...r, deleted: { key, title, at: now, tapsRemoved, ...(cascade ? { cascade } : {}) } };
   }
 
 
@@ -591,7 +628,7 @@ export class OfficeState extends DurableObject<Env> {
     for(const j of jobs) add({name:j.job.client,source:'job',projectKey:null,projectTitle:null,jobId:j.job.id});
     for(const p of live?.projects??[]) if(p.client) add({name:p.client,source:'project',projectKey:`project:${p.id}`,projectTitle:p.title,jobId:null});
     for(const p of live?.prospects??[]) if(!p.test) add({name:p.name,source:'prospect',projectKey:null,projectTitle:null,jobId:null});
-    return {...payload, clients: clients.slice(0,300), jobs: jobs.map((j)=>({id:j.job.id,client:j.job.client,sprint:j.job.sprint,status:j.job.status,priceCents:j.job.priceCents}))};
+    return {...payload, voidedReady: unifyReady(voidedReadyFromJobs(jobs as never)), clients: clients.slice(0,300), jobs: jobs.map((j)=>({id:j.job.id,client:j.job.client,sprint:j.job.sprint,status:j.job.status,priceCents:j.job.priceCents}))};
   }
   /** 3.3: create a job from an invoice and link them, or link an existing job. */
   async invoiceJobCreate(rules: Rule[], invoiceId: number, input: JobInput, now: number) {
@@ -621,7 +658,12 @@ export class OfficeState extends DurableObject<Env> {
   async invoiceExport(now: number) { return invoiceCsv(this.q, now); }
 
 
-  async proposalCreate(rules: Rule[], input: ProposalInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...storeProposal(this.q,input,now)}; }
+  async proposalCreate(rules: Rule[], input: ProposalInput, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const created=storeProposal(this.q,input,now);
+    if('draft' in created && !created.duplicate) autoAdvanceProspect(this.q,this.liveMerged(),input.prospectKey,'Proposal',now);
+    return {...r,...created};
+  }
   async proposalStatus(rules: Rule[], id: number, status: ProposalStatus, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
     if(status==='approved'){const d=getProposalDraft(this.q,id); const block=d?placeholderBlockFields([d.clientName,d.company,d.projectName,d.coreProblem,d.problemDetail,d.successOutcome,d.primaryOutcome,d.operationalOutcome,d.measurementOutcome],'This proposal'):null; if(block) return {...r,error:block};}
@@ -632,12 +674,26 @@ export class OfficeState extends DurableObject<Env> {
   // 3.1 preview: agreements. Marco-only dashboard routes; acceptance is recorded
   // by Marco with date + method, never signed or sent by the office.
   async agreementCreate(rules: Rule[], proposalId: number, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createAgreementForProposal(this.q,proposalId,now)}; }
-  async agreementStatus(rules: Rule[], id: number, input: AgreementStatusInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setAgreementStatus(this.q,id,input,now)}; }
+  async agreementStatus(rules: Rule[], id: number, input: AgreementStatusInput, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const res=setAgreementStatus(this.q,id,input,now);
+    if('agreement' in res && res.agreement.status==='accepted') autoAdvanceProspect(this.q,this.liveMerged(),res.agreement.prospectKey,'Won',now);
+    return {...r,...res};
+  }
 
   // ---------- 3.1 preview: jobs ----------
   // Marco's writes come through the step-up dashboard routes; agents only ever get
   // the shared-token routes (list, claim/complete/block, Draft deliverables).
   async jobCreate(rules: Rule[], input: JobInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJob(this.q,input,now)}; }
+  async jobDelete(rules: Rule[], id: number, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    let res: DeleteJobResult = { missing: true };
+    this.ctx.storage.transactionSync(() => {
+      res = deleteJobCascade(this.q, id);
+      if ('deleted' in res) this.q(`DELETE FROM message_send WHERE item_key = ?`, `job:${id}`);
+    });
+    return {...r,...(res as DeleteJobResult)};
+  }
   async jobStatus(rules: Rule[], id: number, status: JobStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobStatus(this.q,id,status,now)}; }
   async jobPhase(rules: Rule[], id: number, phase: string, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobPhase(this.q,id,phase,now)}; }
   async jobGa4(rules: Rule[], id: number, input: Ga4Input, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobGa4(this.q,id,input,now)}; }
@@ -664,7 +720,7 @@ export class OfficeState extends DurableObject<Env> {
     if(status==='Approved'){const d=getJobFull(this.q,jobId)?.deliverables.find((x)=>x.id===deliverableId); const block=d?placeholderBlockFields([d.title,d.content],'This deliverable'):null; if(block) return {...r,error:block};}
     return {...r,...setDeliverableStatus(this.q,jobId,deliverableId,status,now)};
   }
-  async jobInvoiceCreate(rules: Rule[], jobId: number, kind: InvoiceKind, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJobInvoice(this.q,jobId,kind,now)}; }
+  async jobInvoiceCreate(rules: Rule[], jobId: number, kind: InvoiceKind, now: number, reissue = false) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJobInvoice(this.q,jobId,kind,now,'Marco',reissue)}; }
   async jobHandoffCreate(rules: Rule[], jobId: number, input: HandoffInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createHandoff(this.q,jobId,input,now)}; }
   async handoffStatus(rules: Rule[], id: number, status: HandoffStatus, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
@@ -682,7 +738,16 @@ export class OfficeState extends DurableObject<Env> {
   // 3.2: Marco's ops writes (snooze/reviewed/notification reads, message sends)
   // and the agent runner heartbeat. Additive tables only (worker/ops-store.ts).
   async opsAction(rules: Rule[], input: OpsAction, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, ops: applyOpsAction(this.q, input, now)}; }
-  async messageSend(rules: Rule[], input: SendInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, send: recordSend(this.q, input, now)}; }
+  async messageSend(rules: Rule[], input: SendInput, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const send=recordSend(this.q, input, now);
+    if(input.key.startsWith('job:')) {
+      const jobId=Number(input.key.slice(4));
+      const job=getJob(this.q,jobId);
+      if(job) logEvent(this.q,jobId,job.prospectKey,'message.sent',`Message logged as sent via ${send.channel} (${send.sentDate}; follow-up ${send.replyDue}, +3 business days after outreach)`,'Marco',now);
+    }
+    return {...r, send};
+  }
   async runnerHeartbeat(rules: Rule[], beat: Omit<RunnerStatus, 'lastRunAt'>, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, runner: recordHeartbeat(this.q, beat, now)}; }
 
   /** GET /api/board-changes for the owning bots: ops and deletes, keys and titles only, no bodies. */

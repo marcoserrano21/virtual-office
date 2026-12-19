@@ -1,7 +1,8 @@
 // 2.2: the board's SQL (card ops, permanent deletes), the speed beacon rows and the sync asks.
 // Kept pure like tap-store.ts, so scripts/test-card-store.mjs runs the same statements against
 // node:sqlite. Every table is new and additive; 2.1 code never reads them, so a rollback is safe.
-import type { CardInput, CardOp, Fields } from '../src/board';
+import { cardState, fileFields, nextAutoStage, rowOf, type AutoAdvanceStage, type CardInput, type CardOp, type Fields } from '../src/board';
+import type { DashboardSnapshot } from '../src/dashboard-model';
 import type { Q } from './tap-store';
 import { VITALS_KEEP, VITALS_PAGES, VITALS_SHOWN, type Vital, type VitalsInput } from '../src/vitals';
 import type { Counts } from '../src/sync-guard';
@@ -48,6 +49,31 @@ export function undoCard(q: Q, id: number, now: number): CardOp | null {
   q(`UPDATE card_log SET undone_at = ? WHERE id = ? AND undone_at IS NULL`, now, id);
   const r = (q(`SELECT ${COLS} FROM card_log WHERE id = ?`, id) as Row[])[0];
   return r ? toOp(r) : null;
+}
+
+/**
+ * 3.4: forward-only prospect stage auto-advance (reply -> Replied, proposal -> Proposal,
+ * agreement accepted -> Won). Reads current effective status (file + card_log) so it never
+ * demotes a prospect that is already at or past the target stage, and never revives Not a fit / Dropped.
+ */
+export function autoAdvanceProspect(
+  q: Q, snapshot: DashboardSnapshot | null, key: string, target: AutoAdvanceStage, now: number,
+): CardOp | null {
+  if (!snapshot || !key.startsWith('prospect:') || isDeleted(q, key)) return null;
+  const found = rowOf(snapshot, key);
+  if (!found || found.kind !== 'prospect') return null;
+  const file = fileFields('prospect', found.row);
+  const current = String(cardState('prospect', key, file, readCards(q)).fields.status ?? file.status ?? '');
+  const next = nextAutoStage(current, target);
+  if (!next) return null;
+  return insertCard(
+    q,
+    { key, op: 'move', fields: { status: next }, pick: null, clientId: null },
+    { status: next },
+    { status: file.status ?? null },
+    'name' in found.row ? found.row.name : found.row.title,
+    now,
+  );
 }
 
 export const isDeleted = (q: Q, key: string) => q(`SELECT 1 FROM card_deleted WHERE item_key = ?`, key).length > 0;

@@ -15,8 +15,8 @@ export const BOARDS: Record<'prospect' | 'project', readonly Column[]> = {
   prospect: [
     { id: 'review', label: 'To review', statuses: ['New', 'In review'], drop: ['In review'] },
     { id: 'recommended', label: 'Recommended', statuses: ['Recommended'], drop: ['Recommended'] },
-    { id: 'reaching', label: 'Reaching out', statuses: ['Outreach drafted', 'Contacted'], drop: ['Contacted'] },
-    { id: 'closed', label: 'Closed', statuses: ['Not a fit', 'Dropped'], drop: ['Not a fit', 'Dropped'] },
+    { id: 'reaching', label: 'Reaching out', statuses: ['Outreach drafted', 'Contacted', 'Replied', 'Proposal'], drop: ['Contacted', 'Replied', 'Proposal'] },
+    { id: 'closed', label: 'Closed', statuses: ['Won', 'Not a fit', 'Dropped'], drop: ['Won', 'Not a fit', 'Dropped'] },
   ],
   project: [
     { id: 'proposal', label: 'Proposal', statuses: ['Scoping', 'Proposal', 'Proposal sent'], drop: ['Proposal'] },
@@ -27,6 +27,19 @@ export const BOARDS: Record<'prospect' | 'project', readonly Column[]> = {
 export type BoardKind = keyof typeof BOARDS;
 export const columnOf = (kind: BoardKind, status: string) => BOARDS[kind].find((c) => c.statuses.includes(status)) ?? null;
 const STATUSES: Record<BoardKind, readonly string[]> = { prospect: PROSPECT_STATUSES, project: PROJECT_STAGES };
+
+/** 3.4: active pipeline order for forward-only auto-advance. Not a fit / Dropped are terminal losses and never auto-advance. */
+export const PROSPECT_STAGE_RANK: Record<string, number> = {
+  New: 0, 'In review': 1, Recommended: 2, 'Outreach drafted': 3, Contacted: 4, Replied: 5, Proposal: 6, Won: 7,
+};
+export type AutoAdvanceStage = 'Replied' | 'Proposal' | 'Won';
+/** Return `target` only when it moves strictly forward along the active pipeline; never demotes or revives lost prospects. */
+export function nextAutoStage(current: string, target: AutoAdvanceStage): AutoAdvanceStage | null {
+  const cur = PROSPECT_STAGE_RANK[current];
+  const next = PROSPECT_STAGE_RANK[target];
+  if (cur === undefined || next === undefined) return null;
+  return next > cur ? target : null;
+}
 
 /** Fields the dashboard may set. `status` is the stage (a project's `stage`). */
 export const FIELDS: Record<BoardKind, readonly string[]> = { prospect: ['status', 'area', 'confidence', 'note'], project: ['status', 'client', 'value'] };

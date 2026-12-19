@@ -358,7 +358,7 @@ export function missingDeliverables(
 export const JOB_TRANSITIONS: Record<JobStatus, readonly JobStatus[]> = {
   Active: ['Blocked', 'QA', 'Delivered', 'Closed'],
   Blocked: ['Active', 'QA', 'Closed'],
-  QA: ['Active', 'Blocked', 'Delivered'],
+  QA: ['Active', 'Blocked', 'Delivered', 'Closed'],
   Delivered: ['Closed', 'Active'],
   Closed: ['Active'],
 };

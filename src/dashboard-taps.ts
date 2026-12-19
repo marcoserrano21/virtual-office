@@ -164,7 +164,7 @@ export function parseFollowupInput(raw: unknown): Result<{ days: number }> {
 /** Where a file status sits on the Sent, Follow-up, Replied scale (0 = not sent yet). */
 export function fileRank(kind: 'comm' | 'prospect' | 'project', status: string): number {
   if (kind === 'comm') return status === 'Sent' ? 1 : status === 'Follow-up required' ? 2 : 0;
-  if (kind === 'prospect') return status === 'Contacted' ? 1 : 0;
+  if (kind === 'prospect') return status === 'Contacted' ? 1 : ['Replied', 'Proposal', 'Won'].includes(status) ? 3 : 0;
   return status === 'Proposal sent' ? 1 : ['Active', 'Delivered', 'Closed'].includes(status) ? 3 : 0;
 }
 
@@ -260,7 +260,10 @@ const rowWho = (r: Row) => (r.kind === 'comm' ? r.row.who : r.kind === 'prospect
 /** The file status a tapped state stands for, per row kind (null keeps the file's own). */
 function tappedStatus(r: Row, state: LogState): string | null {
   if (r.kind === 'comm') return state === 'followup' ? 'Follow-up required' : 'Sent';
-  if (r.kind === 'prospect') return ['New', 'In review', 'Recommended', 'Outreach drafted'].includes(r.row.status) ? 'Contacted' : null;
+  if (r.kind === 'prospect') {
+    if (state === 'replied') return ['New', 'In review', 'Recommended', 'Outreach drafted', 'Contacted'].includes(r.row.status) ? 'Replied' : null;
+    return ['New', 'In review', 'Recommended', 'Outreach drafted'].includes(r.row.status) ? 'Contacted' : null;
+  }
   return state === 'sent' && (PROPOSAL_STAGES as readonly string[]).includes(r.row.stage) ? 'Proposal sent' : null;
 }
 

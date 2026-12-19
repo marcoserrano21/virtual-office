@@ -127,6 +127,7 @@ function summaryHtml(): string {
 
 function readyHtml(): string {
   const ready = data!.ready;
+  const voided = data!.voidedReady ?? [];
   const body = ready.length
     ? `<ul class="list">${ready.map((r) => `<li class="item ready-item">
         <p class="item-title">${esc(r.projectTitle)} <span class="badge">${r.source === 'job' ? 'Job' : 'Project'}</span></p>
@@ -137,9 +138,19 @@ function readyHtml(): string {
           : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
     : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p></div>`;
+  const voidedBox = voided.length
+    ? `<details class="void-reissue"><summary>Voided job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
+        <ul class="list">${voided.map((r) => `<li class="item ready-item">
+          <p class="item-title">${esc(r.projectTitle)} <span class="badge">Voided</span></p>
+          <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span> (50% half)` : ''}</p>
+          <p class="item-meta">Suppressed because a void invoice exists for this job half.</p>
+          <button type="button" class="btn btn-sm" data-reissue-job="${r.jobId}:${r.invoiceKind}">Re-issue ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>
+        </li>`).join('')}</ul></details>`
+    : '';
   return `<section class="section" aria-labelledby="ready-h">
     <div class="section-head"><h2 id="ready-h">Ready to invoice</h2><span class="aside">Jobs and projects together, biggest first</span></div>
     <div class="card">${body}</div>
+    ${voidedBox}
   </section>`;
 }
 
@@ -149,8 +160,11 @@ function actionsHtml(inv: Invoice): string {
     `<button type="button" class="btn btn-sm ${cls}" data-act="${act}" data-id="${inv.id}">${label}<span class="sr-only"> ${esc(name)}</span></button>`;
   const primary = inv.status === 'draft' ? btn('send', 'Log as sent (doesn\'t send)', 'btn-primary')
     : inv.status === 'sent' ? btn('paid', 'Mark paid', 'btn-primary') : '';
+  const canReissue = inv.status === 'void' && inv.jobId && inv.jobKind
+    && (data?.voidedReady ?? []).some((r) => r.jobId === inv.jobId && r.invoiceKind === inv.jobKind);
   const menuItems = [
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="edit" data-id="${inv.id}">Edit</button>` : '',
+    canReissue ? `<button type="button" class="menu-act" data-reissue-job="${inv.jobId}:${inv.jobKind}">Re-issue ${inv.jobKind} invoice</button>` : '',
     inv.jobId ? `<a class="menu-act" href="/dashboard#job:${inv.jobId}">Open linked job</a>` : `<button type="button" class="menu-act" data-act="job" data-id="${inv.id}">Create or link job…</button>`,
     `<button type="button" class="menu-act" data-act="print" data-id="${inv.id}">Print letter</button>`,
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="void" data-id="${inv.id}">Void</button>` : '',
@@ -221,6 +235,16 @@ function listHtml(): string {
   </section>`;
 }
 
+function loadingSkeletonHtml(): string {
+  const stat = '<li class="card stat"><div class="skeleton"><span class="short"></span><span></span><span class="short"></span></div></li>';
+  const row = '<li class="item"><div class="skeleton"><span></span><span class="short"></span></div></li>';
+  return `<div class="stack" role="status" aria-busy="true" aria-label="Loading invoices"><span class="sr-only">Loading invoices…</span>
+    <ul class="stats">${stat}${stat}${stat}${stat}${stat}</ul>
+    <section class="section"><div class="card"><ul class="list">${row}${row}</ul></div></section>
+    <section class="section"><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
+  </div>`;
+}
+
 function render() {
   const fresh = $('fresh');
   fresh.textContent = loadError ? loadError : data ? `Updated ${fmtTime(data.now)}` : 'Loading…';
@@ -232,7 +256,7 @@ function render() {
          <p>${esc(loadError)}</p>
          ${locked ? '<a class="btn btn-primary" href="/dashboard/unlock">Unlock the dashboard</a>' : '<button type="button" class="btn" id="retry">Try again</button>'}
         </div>`
-      : `<div class="card empty"><p class="empty-title">Loading invoices…</p></div>`;
+      : loadingSkeletonHtml();
     $('retry')?.addEventListener('click', () => void load());
     return;
   }
@@ -428,7 +452,9 @@ function openVoid(inv: Invoice) {
   $('inv-void-title').textContent = `Void ${inv.number}?`;
   $('inv-void-body').textContent =
     `${formatMoney(inv.amountCents)} for ${inv.client} stops counting as ${inv.status === 'draft' ? 'a draft' : 'outstanding'}. ` +
-    'The invoice and its number stay on record, and a project behind it becomes ready to invoice again. This cannot be undone.';
+    (inv.jobId && inv.jobKind
+      ? 'The invoice and its number stay on record, and this job half stays suppressed from Ready to invoice unless you explicitly choose Re-issue. This cannot be undone.'
+      : 'The invoice and its number stay on record, and a project behind it becomes ready to invoice again. This cannot be undone.');
   openDialog('inv-void');
   $('void-cancel').focus();
 }
@@ -484,6 +510,12 @@ $('panel').addEventListener('click', (e) => {
   if (readyJob) {
     const [jobId, kind] = readyJob.dataset.readyJob!.split(':');
     void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind }, `${kind === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Add a payment link, then log it as sent.`);
+    return;
+  }
+  const reissueJob = t.closest<HTMLElement>('[data-reissue-job]');
+  if (reissueJob) {
+    const [jobId, kind] = reissueJob.dataset.reissueJob!.split(':');
+    void write(`/api/dashboard/job/${jobId}/invoice`, 'POST', { kind, reissue: true }, `Re-issued ${kind} invoice created as a draft. Add a payment link, then log it as sent.`);
     return;
   }
   const readyBtn = t.closest<HTMLElement>('[data-ready]');

@@ -26,6 +26,8 @@ export interface HudHooks {
   motion(reduce: boolean): void;
   /** Redraw the 3D view: the scene renders on demand, so the area a panel uncovers must be repainted. */
   redraw?(): void;
+  /** 3.4: single-panel rule: opening a HUD panel (like search) closes an open bot card. */
+  onOpenPanel?(): void;
 }
 
 type PanelName = 'search' | 'menu' | 'roster' | 'settings' | 'help' | 'about';
@@ -162,6 +164,7 @@ export class Hud {
   }
 
   show(p: PanelName, btn?: HTMLElement) {
+    this.hooks.onOpenPanel?.();
     if (this.open) this.close(false, true);
     this.open = p;
     this.opener = btn ?? document.querySelector<HTMLElement>(`.site-head [data-panel=${p}], .toolbar [data-panel=${p}]`);

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { ageLabel, autoScorecards, inboxScore, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
 import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, nextAction } from '../src/dashboard/jobs-view.ts';
-import { dashboardCounts, digestText, notifications, tabCounts, today, work, scorecards, messages } from '../src/dashboard/view.ts';
+import { dashboardCounts, digestText, notifications, tabCounts, today, work, scorecards, messages, composeRecipientsHtml, dashboardSkeletonHtml } from '../src/dashboard/view.ts';
+import { dedupeSyncedText } from '../src/dashboard/detail.ts';
 import { findPlaceholders, placeholderBlock } from '../src/placeholder-lint.ts';
 import { greetingName } from '../src/ops.ts';
 import { invoiceLines, lineTotalCents, parseLineItems, summarize } from '../src/invoicing-model.ts';
@@ -247,6 +248,37 @@ t('3.3 counts: one source, work includes open jobs, closed excluded from in-play
   assert.equal(c.prospectsInPlay, 1);
   assert.equal(c.openJobs, 1);
   assert.equal(c.work, c.prospectsInPlay + c.openProjects + c.openJobs);
+});
+
+t('3.4 compose To list includes prospects + jobs + stage filter, and parseSendInput accepts job:<id>', () => {
+  assert.equal(parseSendInput({ key: 'job:1', channel: 'Email', sentDate: '2026-12-17' }, NOW).ok, true);
+  assert.equal(parseSendInput({ key: 'prospect:acme', channel: 'DM', sentDate: '2026-12-17' }, NOW).ok, true);
+  const all = composeRecipientsHtml(snap, res(), false, '');
+  assert.match(all, /value="prospect:acme"/);
+  assert.match(all, /value="job:1"/);
+  assert.match(all, /value="comm:m1"/);
+  const filtered = composeRecipientsHtml(snap, res(), false, 'Recommended');
+  assert.match(filtered, /value="prospect:acme"/);
+  assert.doesNotMatch(filtered, /value="job:1"/);
+  const jobFiltered = composeRecipientsHtml(snap, res(), false, 'Active');
+  assert.match(jobFiltered, /value="job:1"/);
+  assert.doesNotMatch(jobFiltered, /value="prospect:acme"/);
+});
+
+t('3.4 dedupe synced text avoids repeating prospect note/why verbatim twice', () => {
+  const body = '# Brief\n\n## Why them\n\n- Orders come in by phone only and customers drop off.\n\n## Details\n\n- Busy around holidays.\n- Busy around holidays.';
+  const cleaned = dedupeSyncedText(body, 'Orders come in by phone only and customers drop off.');
+  assert.doesNotMatch(cleaned, /Orders come in by phone only/);
+  assert.doesNotMatch(cleaned, /## Why them/, 'orphaned Why heading removed');
+  assert.equal((cleaned.match(/Busy around holidays/g) ?? []).length, 1, 'duplicate line deduped');
+  assert.equal(dedupeSyncedText('Orders come in by phone only and customers drop off.', 'Orders come in by phone only and customers drop off.'), '');
+});
+
+t('3.4 dashboard loading skeleton renders structured placeholder instead of blank text', () => {
+  const sk = dashboardSkeletonHtml();
+  assert.match(sk, /role="status"/);
+  assert.match(sk, /aria-busy="true"/);
+  assert.match(sk, /class="skeleton"/);
 });
 t('3.3 messages list first with compose dialog', () => {
   const html = messages(snap, st);

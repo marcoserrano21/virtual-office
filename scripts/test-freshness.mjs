@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   classify, waitingQueue, urgencyCompare, ageLabel, agoLabel, waitingLevel,
-  STALE_WORKING_MS, WAITING_FLAG_MS, WAITING_RED_MS, NO_RECENT_MS,
+  STALE_WORKING_MS, DEMOTE_WORKING_MS, WAITING_FLAG_MS, WAITING_RED_MS, NO_RECENT_MS,
 } from '../src/freshness.ts';
 import { take, statusRules, usageRules, LIMITS, WINDOW_MS, BOT_COUNT } from '../worker/rate-limit.ts';
 import { TEAM, ROSTER, LEAD_IDS, BOT_STATES, byKey } from '../src/team.ts';
@@ -31,6 +31,7 @@ const id = (key) => byKey(key).botId;
 // ---- thresholds ----
 t('the thresholds are the Phase 1 numbers', () => {
   assert.equal(STALE_WORKING_MS, 2 * HOUR);
+  assert.equal(DEMOTE_WORKING_MS, 24 * HOUR);
   assert.equal(WAITING_FLAG_MS, 4 * HOUR);
   assert.equal(WAITING_RED_MS, 24 * HOUR);
   assert.equal(NO_RECENT_MS, 7 * DAY);
@@ -132,9 +133,16 @@ t('a done from 11:30 pm the night before spring forward is not today', () => {
   const noon = Date.UTC(2026, 2, 8, 16);
   assert.equal(classify({ state: 'done', updatedAt: d, since: d }, noon, etMidnight(noon)).kind, 'history');
 });
-t('no recent update after 7 days for working, waiting, done, idle and blocked', () => {
+t('working demotes past 24h from stale to quiet (No update) with last-seen age', () => {
+  assert.equal(k({ state: 'working', updatedAt: at(24 * HOUR) }), 'stale');
+  const demoted = classify({ state: 'working', updatedAt: at(24 * HOUR + 1) }, NOW, MIDNIGHT);
+  assert.equal(demoted.kind, 'quiet');
+  assert.equal(demoted.ageMs, 24 * HOUR + 1);
+  assert.equal(agoLabel(demoted.ageMs), '24 hr ago');
+});
+t('no recent update after 7 days for waiting, done, idle and blocked (working demotes at 24h)', () => {
   for (const state of ['working', 'waiting', 'done', 'idle', 'blocked']) {
-    assert.equal(k({ state, updatedAt: at(7 * DAY) }), state === 'working' ? 'stale' : state === 'done' ? 'history' : state, state + ' at 7d');
+    assert.equal(k({ state, updatedAt: at(7 * DAY) }), state === 'working' ? 'quiet' : state === 'done' ? 'history' : state, state + ' at 7d');
     assert.equal(k({ state, updatedAt: at(7 * DAY + 1) }), 'quiet', state + ' past 7d');
   }
 });

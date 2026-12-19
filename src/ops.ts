@@ -172,7 +172,7 @@ export interface SendInput { key: string; channel: string; sentDate: string; tem
 export function parseSendInput(raw: unknown, now: number): Result<SendInput> {
   if (!isObj(raw)) return err('body must be a JSON object');
   for (const k of Object.keys(raw)) if (!['key', 'channel', 'sentDate', 'template'].includes(k)) return err(`unknown field: ${k}`);
-  if (typeof raw.key !== 'string' || !/^(comm|prospect):[a-z0-9][a-z0-9-]{0,79}$/.test(raw.key)) return err('key must look like comm:<id> or prospect:<id>');
+  if (typeof raw.key !== 'string' || !/^(?:(?:comm|prospect):[a-z0-9][a-z0-9-]{0,79}|job:[1-9]\d{0,15})$/.test(raw.key)) return err('key must look like comm:<id>, prospect:<id> or job:<id>');
   if (typeof raw.channel !== 'string' || !(SEND_CHANNELS as readonly string[]).includes(raw.channel)) return err(`channel must be one of ${SEND_CHANNELS.join(', ')}`);
   const today = etDay(now);
   const sentDate = raw.sentDate === undefined || raw.sentDate === '' ? today : raw.sentDate;

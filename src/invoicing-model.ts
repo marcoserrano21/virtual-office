@@ -62,6 +62,8 @@ export interface Invoice {
   lineItems: LineItem[] | null;
   /** 3.3: linked job id when this invoice belongs to a job, else null. */
   jobId: number | null;
+  /** 3.4: deposit | final when linked to a job half, else null. */
+  jobKind?: 'deposit' | 'final' | null;
   notes: string | null;
   createdAt: number;
   updatedAt: number;
@@ -118,6 +120,8 @@ export interface InvoicingResponse {
   /** 3.3: client picker options + jobs for create/link. Older offices omit them. */
   clients?: ClientOption[];
   jobs?: { id: number; client: string; sprint: string; status: string; priceCents: number }[];
+  /** 3.4: job halves suppressed from Ready because a void invoice exists; Marco can explicitly Re-issue. */
+  voidedReady?: ReadyProject[];
 }
 
 // ---------- dates (ET) ----------
@@ -537,9 +541,10 @@ export interface JobLike {
 }
 
 /**
- * 3.2: job halves ready to invoice. Deposit is ready as soon as the job exists
- * with no live deposit invoice; final is ready once the job is Delivered (or
- * Closed) with no live final invoice. Amounts are the 50/50 split.
+ * 3.2/3.4: job halves ready to invoice. Deposit is ready as soon as the job exists
+ * with no deposit invoice (live OR void); final is ready once the job is Delivered (or
+ * Closed) with no final invoice (live OR void). Voided job halves are suppressed here
+ * unless Marco explicitly chooses Re-issue. Amounts are the 50/50 split.
  */
 const SPRINT_TITLES: Record<string, string> = {
   discovery: 'Discovery Sprint', design: 'Design Sprint', launch: 'Launch Sprint', marketing: 'Marketing Strategy',
@@ -556,7 +561,34 @@ export function readyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
     ];
     for (const h of halves) {
       if (!h.ready) continue;
-      if (full.invoices.some((i) => i.kind === h.kind && i.status !== 'void')) continue;
+      if (full.invoices.some((i) => i.kind === h.kind)) continue;
+      out.push({
+        projectKey: `job:${job.id}:${h.kind}`,
+        projectTitle: `${SPRINT_TITLES[job.sprint] ?? job.sprint} ${h.kind} invoice`,
+        client: job.client,
+        amountCents: h.amountCents,
+        updated: null,
+        source: 'job', jobId: job.id, invoiceKind: h.kind,
+      });
+    }
+  }
+  return out;
+}
+
+/** 3.4: job halves suppressed from Ready because a void invoice exists (and no live one replaced it). */
+export function voidedReadyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
+  const out: ReadyProject[] = [];
+  for (const full of jobs) {
+    const { job } = full;
+    const deposit = Math.floor(job.priceCents / 2);
+    const halves: { kind: 'deposit' | 'final'; amountCents: number }[] = [
+      { kind: 'deposit', amountCents: deposit },
+      { kind: 'final', amountCents: job.priceCents - deposit },
+    ];
+    for (const h of halves) {
+      const hasLive = full.invoices.some((i) => i.kind === h.kind && i.status !== 'void');
+      const hasVoid = full.invoices.some((i) => i.kind === h.kind && i.status === 'void');
+      if (!hasVoid || hasLive) continue;
       out.push({
         projectKey: `job:${job.id}:${h.kind}`,
         projectTitle: `${SPRINT_TITLES[job.sprint] ?? job.sprint} ${h.kind} invoice`,

@@ -50,13 +50,16 @@ function jobCard(full: JobFull): string {
   const { job } = full;
   const p = progressOf(full.tasks);
   const id = esc(String(job.id));
+  const hasVoid = (kind: 'deposit' | 'final') =>
+    !full.invoices.some((i) => i.kind === kind && !/void/i.test(i.status)) && full.invoices.some((i) => i.kind === kind && /void/i.test(i.status));
   const menu = [
     canTransitionJob(job.status, 'QA') ? menuItem(`data-job-act="status:QA" data-job-id="${id}"`, 'Mark QA') : '',
     canTransitionJob(job.status, 'Delivered') ? menuItem(`data-job-act="status:Delivered" data-job-id="${id}"`, 'Mark delivered') : '',
-    menuItem(`data-job-act="invoice:deposit" data-job-id="${id}"`, 'Create deposit invoice'),
-    menuItem(`data-job-act="invoice:final" data-job-id="${id}"`, 'Create final invoice'),
+    menuItem(`data-job-act="${hasVoid('deposit') ? 'reissue:deposit' : 'invoice:deposit'}" data-job-id="${id}"`, hasVoid('deposit') ? 'Re-issue deposit invoice' : 'Create deposit invoice'),
+    menuItem(`data-job-act="${hasVoid('final') ? 'reissue:final' : 'invoice:final'}" data-job-id="${id}"`, hasVoid('final') ? 'Re-issue final invoice' : 'Create final invoice'),
     menuItem(`data-job-act="handoff" data-job-id="${id}"`, 'Generate handoff'),
     canTransitionJob(job.status, 'Closed') ? menuItem(`data-job-act="status:Closed" data-job-id="${id}"`, 'Close job', true) : '',
+    menuItem(`data-job-del="${id}"`, 'Delete job', true),
   ].join('');
   return `<li class="card job-card">
 <div class="job-card-head"><button type="button" class="job-open" data-job-open="${id}" aria-haspopup="dialog" aria-label="Open workspace for ${esc(job.client)}"><span class="kname">${esc(job.client)}</span></button>${actMenu(`Actions for ${job.client}`, menu, true)}</div>
@@ -308,6 +311,7 @@ function phaseStatus(full: JobFull): string {
   return `<section class="job-sect phase-sect" aria-labelledby="job-phase-h"><h3 id="job-phase-h">Phase and status</h3>
 <ol class="phase-track" aria-label="Job phases. Activate a phase to move the job there.">${phases.map((ph, i) => `<li><button type="button" class="phase-step${i === phaseIdx ? ' is-current' : i < phaseIdx ? ' is-done' : ''}" data-job-phase="${esc(ph)}" data-job-id="${job.id}" aria-pressed="${i === phaseIdx}"${i === phaseIdx ? ' aria-current="step"' : ''}>${esc(ph)}</button></li>`).join('')}</ol>
 <div class="field"><span class="field-label">Status</span><div class="status-btns" role="group" aria-label="Job status">${JOB_STATUSES.map((v) => `<button type="button" class="btn btn-sm${v === job.status ? ' btn-primary' : ''}" data-job-act="status:${v}" data-job-id="${job.id}" aria-pressed="${v === job.status}"${v !== job.status && !canTransitionJob(job.status, v) ? ' disabled' : ''}>${v}</button>`).join('')}</div></div>
+<div class="row-btns act-row"><button type="button" class="btn btn-sm" data-compose-open="job:${job.id}" aria-haspopup="dialog">Log message</button><button type="button" class="btn btn-sm btn-quiet del-btn" data-job-del="${job.id}">Delete job</button></div>
 <p class="note">Phase is where the work is. Status is whether it can move. Changes log to the timeline. The board stage does not auto-move with phase, so outreach history stays honest.</p>
 </section>`;
 }
@@ -391,9 +395,12 @@ ${g.events.map((e, i) => `<div class="ga4-event"><label class="field grow"><span
 function moneyChain(full: JobFull): string {
   const row = (kind: 'deposit' | 'final', label: string) => {
     const inv = full.invoices.find((i) => i.kind === kind && !/void/i.test(i.status));
+    const voided = !inv ? full.invoices.find((i) => i.kind === kind && /void/i.test(i.status)) : undefined;
     return `<li class="money-row"><span class="money-kind">${label}</span>${inv
       ? `<span class="money-inv">${esc(inv.number)} · ${moneyCents(inv.amountCents)}</span>${badge(inv.status, /paid/i.test(inv.status) ? 'ok' : /sent/i.test(inv.status) ? 'info' : 'warn')}`
-      : `<span class="money-inv note">Not created yet</span><button type="button" class="btn btn-sm" data-job-act="invoice:${kind}" data-job-id="${full.job.id}">Create ${label.toLowerCase()} invoice</button>`}</li>`;
+      : voided
+        ? `<span class="money-inv">${esc(voided.number)} · ${moneyCents(voided.amountCents)}</span>${badge('Void', 'plain')}<button type="button" class="btn btn-sm" data-job-act="reissue:${kind}" data-job-id="${full.job.id}">Re-issue ${label.toLowerCase()} invoice</button>`
+        : `<span class="money-inv note">Not created yet</span><button type="button" class="btn btn-sm" data-job-act="invoice:${kind}" data-job-id="${full.job.id}">Create ${label.toLowerCase()} invoice</button>`}</li>`;
   };
   return `<section class="job-sect" aria-labelledby="job-money-h"><h3 id="job-money-h">Money</h3>
 <p class="note">${moneyCents(full.job.priceCents)} total, 50% upfront and 50% on delivery via Stripe Invoicing.</p>
@@ -501,12 +508,13 @@ ${events.length ? `<ul class="timeline">${events.map((e) => `<li class="timeline
 </section>`;
 }
 
-export function jobWorkspaceHtml(full: JobFull): string {
+export function jobWorkspaceHtml(full: JobFull, backLabel: string | null = null): string {
   const { job } = full;
   const p = progressOf(full.tasks);
   const next = nextAction(full);
+  const crumb = backLabel ? `<button type="button" class="drawer-back" data-drawer-back>← Back to ${esc(backLabel)}</button>` : '';
   return `<header class="drawer-head job-ws-head">
-<div class="drawer-titles"><p class="drawer-kind">Job workspace</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
+<div class="drawer-titles">${crumb}<p class="drawer-kind">Job workspace</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
 <p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents)} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
 <span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
 </header>

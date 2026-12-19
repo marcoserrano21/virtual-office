@@ -3,12 +3,12 @@
 // the speed beacon's validation, bot read access, the brief-check parser and the sync decision.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { BOARDS, columnOf, parseCardInput, cardState, resolveFields, applyCards, fileFields, FIELDS } from '../src/board.ts';
+import { BOARDS, columnOf, parseCardInput, cardState, resolveFields, applyCards, fileFields, FIELDS, nextAutoStage } from '../src/board.ts';
 import { PROSPECT_STATUSES, PROJECT_STAGES } from '../src/dashboard-model.ts';
 import { guardTrips, countsKey, staleLimitH, isStale, snapshotHash, parseCounts, STALE_H } from '../src/sync-guard.ts';
 import { parseVitals, summary, VITALS_KEEP } from '../src/vitals.ts';
 import { ensureTapSchema, insertTap, readListed } from '../worker/tap-store.ts';
-import { ensureBoardSchema, insertCard, readCards, undoCard, cardByClientId, inputSig, deleteItem, isDeleted, readDeleted, insertVital, readVitals, upsertAsk, decideAsk, openAsks, closeAsks } from '../worker/card-store.ts';
+import { ensureBoardSchema, insertCard, readCards, undoCard, autoAdvanceProspect, cardByClientId, inputSig, deleteItem, isDeleted, readDeleted, insertVital, readVitals, upsertAsk, decideAsk, openAsks, closeAsks } from '../worker/card-store.ts';
 import { canReadAs, canReadFollowups, ownerBotIdOf } from '../worker/bot-tokens.ts';
 import { applyTaps } from '../src/dashboard-taps.ts';
 import { briefCheckOf, parseProspectBrief } from './lib/dashboard-parse.mjs';
@@ -32,7 +32,33 @@ await t('every prospect status and project stage sits in exactly one column; dro
   assert.deepEqual(BOARDS.prospect.map((c) => c.label), ['To review', 'Recommended', 'Reaching out', 'Closed']);
   assert.deepEqual(BOARDS.project.map((c) => c.label), ['Proposal', 'Active', 'Done']);
   assert.equal(columnOf('project', 'Paused').id, 'active');
+  assert.equal(columnOf('prospect', 'Replied').id, 'reaching');
+  assert.equal(columnOf('prospect', 'Proposal').id, 'reaching');
+  assert.equal(columnOf('prospect', 'Won').id, 'closed');
   assert.equal(columnOf('prospect', 'Bogus'), null);
+});
+await t('3.4 stage auto-advance: forward only (Replied -> Proposal -> Won), never demotes or revives lost prospects', () => {
+  assert.equal(nextAutoStage('New', 'Replied'), 'Replied');
+  assert.equal(nextAutoStage('Contacted', 'Replied'), 'Replied');
+  assert.equal(nextAutoStage('Replied', 'Replied'), null);
+  assert.equal(nextAutoStage('Replied', 'Proposal'), 'Proposal');
+  assert.equal(nextAutoStage('Proposal', 'Replied'), null, 'never demotes Proposal -> Replied');
+  assert.equal(nextAutoStage('Proposal', 'Won'), 'Won');
+  assert.equal(nextAutoStage('Won', 'Proposal'), null, 'never demotes Won -> Proposal');
+  assert.equal(nextAutoStage('Won', 'Replied'), null, 'never demotes Won -> Replied');
+  assert.equal(nextAutoStage('Not a fit', 'Replied'), null, 'never revives Not a fit');
+  assert.equal(nextAutoStage('Dropped', 'Won'), null, 'never revives Dropped');
+  // Against SQLite card_log
+  const { q } = open();
+  const s = snap([P('a', 'Contacted'), P('b', 'Dropped')]);
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:a', 'Replied', 100)?.value.status, 'Replied');
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:a', 'Replied', 101), null, 'repeat is a no-op');
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:a', 'Proposal', 102)?.value.status, 'Proposal');
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:a', 'Replied', 103), null, 'card_log state blocks demote');
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:a', 'Won', 104)?.value.status, 'Won');
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:a', 'Proposal', 105), null, 'Won never demotes');
+  assert.equal(autoAdvanceProspect(q, s, 'prospect:b', 'Replied', 106), null, 'Dropped never advances');
+  assert.equal(applyCards(s, readCards(q)).snapshot.prospects[0].status, 'Won');
 });
 await t('parseCardInput: moves need a real stage, edits only editable fields, resolves mine or file, client ids checked', () => {
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'move', status: 'Recommended' }).ok, true);

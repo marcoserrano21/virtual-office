@@ -108,7 +108,7 @@ code { font: var(--t-sm)/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; bac
 .fresh { font-size: var(--t-sm); color: var(--muted); padding: var(--s-1) 0 0; }
 .fresh.err { color: var(--alert-ink); font-weight: 600; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 44px; min-width: 44px; padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--surface-2); color: var(--ink); font: 600 var(--t-sm)/1 var(--font); text-decoration: none; cursor: pointer; }
-@media (hover: hover) { .btn:hover { background: var(--plain-bg); } }
+@media (hover: hover) { .btn:not(.btn-primary):not(.btn-dark):hover { background: var(--plain-bg); } }
 .btn svg, .ic { width: 18px; height: 18px; flex: none; }
 .ic { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .btn[aria-busy="true"] svg { opacity: 0.5; }
@@ -324,11 +324,11 @@ table.rows .num { text-align: left; }
 /* 2.3 (spec 2.2): four variants. Primary: Charcoal fill (Off-White in dark). Secondary: .btn, tonal with
    the 1px control line. Ghost: no fill or line at rest (.kmenu). Destructive: alert ink, no fill at rest (.tap-del).
    Disabled 40% with aria-disabled; pressed a touch darker. */
-.btn-primary, .btn-dark, .move-opt[aria-current] { background: var(--ink); color: var(--bg); }
+.btn.btn-primary, .btn.btn-dark, .btn-primary, .btn-dark, .move-opt[aria-current] { background: var(--ink); color: var(--bg); }
 .btn-primary, .btn-dark, .tap-del, .toast .btn, .move-opt[aria-current] { border-color: transparent; }
 .btn:active { filter: brightness(0.92); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
-@media (hover: hover) { .btn-primary:hover, .btn-dark:hover { filter: brightness(1.15); } }
+@media (hover: hover) { .btn.btn-primary:hover, .btn.btn-dark:hover, .btn-primary:hover, .btn-dark:hover, .move-opt[aria-current]:hover { background: var(--ink); color: var(--bg); filter: brightness(1.15); } }
 .btn.icon { padding: 0; width: 44px; }
 .btn-sm { min-height: 32px; height: 32px; min-width: 0; font-size: 13px; padding: 0 10px; gap: 4px; }
 .btn-sm svg, .btn-sm .ic { width: 14px; height: 14px; }
@@ -750,6 +750,7 @@ td.act-col .row-acts { width: 100%; }
 .act-menu > summary::-webkit-details-marker { display: none; }
 .act-menu-pop { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; min-width: 180px; display: grid; gap: 2px; padding: 8px; background: var(--surface); border-radius: var(--r-md); box-shadow: 0 12px 32px rgba(0,0,0,.22); }
 .act-menu-pop .menu-act { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: 600 var(--t-sm)/1.2 var(--font); text-align: left; cursor: pointer; }
+.act-menu-pop .menu-act.del-btn { color: var(--alert-ink); }
 @media (max-width: 1024px) {
   .marco-note [data-note-edit] { display: none; }
   .drawer-scroll { padding-inline: 16px; }
@@ -985,7 +986,8 @@ td.act-col .row-acts { width: 100%; }
 .job-next-pin-main { flex: 1 1 200px; min-width: 0; display: grid; gap: 2px; }
 .job-next-pin-label { font-weight: 800; }
 .job-next-pin-detail { font-size: var(--t-sm); overflow-wrap: anywhere; }
-.job-next-pin .btn-primary { background: var(--bg); color: var(--ink); border-color: transparent; flex: none; }
+.job-next-pin .btn.btn-primary, .job-next-pin .btn-primary { background: var(--bg); color: var(--ink); border-color: transparent; flex: none; }
+@media (hover: hover) { .job-next-pin .btn.btn-primary:hover, .job-next-pin .btn-primary:hover { background: var(--bg); color: var(--ink); filter: brightness(0.92); } }
 .phase-step { border: 1px solid var(--line-strong); cursor: pointer; font: inherit; min-height: 40px; }
 .phase-step:hover { border-color: var(--ink); }
 .job-fold { display: grid; gap: var(--s-2); min-width: 0; }
@@ -1076,3 +1078,9 @@ td.act-col .row-acts { width: 100%; }
 .menu-switch { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); cursor: pointer; }
 .menu-switch[hidden] { display: none; }
 .messages-bar { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; justify-content: space-between; }
+
+/* 3.4: drawer breadcrumb back, confirm children list, loading skeleton heading */
+.drawer-back { justify-self: start; border: 0; background: transparent; padding: 2px 0; min-height: 32px; color: var(--accent-ink); font: 600 var(--t-sm)/1.2 var(--font); cursor: pointer; text-align: left; }
+@media (hover: hover) { .drawer-back:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.confirm-list { margin: 0; padding-left: 1.25em; display: grid; gap: 4px; font-size: var(--t-sm); color: var(--ink-2); }
+.sk-h { width: 180px; }

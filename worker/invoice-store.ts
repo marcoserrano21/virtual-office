@@ -61,13 +61,15 @@ export function ensureInvoiceSchema(q: Q): void {
 
 const COLS = `invoice.id, number, client, project_key, project_title, description, amount_cents,
   issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, line_items, notes,
-  invoice.created_at, invoice.updated_at, (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id) AS job_id`;
+  invoice.created_at, invoice.updated_at,
+  (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id) AS job_id,
+  (SELECT kind FROM job_invoice WHERE invoice_id = invoice.id) AS job_kind`;
 
 type Row = {
   id: number; number: string; client: string; project_key: string | null; project_title: string | null;
   description: string; amount_cents: number; issued_date: string; due_date: string; status: string;
   paid_date: string | null; pay_method: string | null; pay_ref: string | null; payment_link: string | null; line_items: string | null; notes: string | null;
-  created_at: number; updated_at: number; job_id: number | null;
+  created_at: number; updated_at: number; job_id: number | null; job_kind: string | null;
 };
 const parseLines = (raw: string | null) => {
   try { const v = JSON.parse(raw ?? ''); return Array.isArray(v) && v.length ? v : null; } catch { return null; }
@@ -79,6 +81,7 @@ const toInvoice = (r: Row): Invoice => ({
   issuedDate: r.issued_date, dueDate: r.due_date, status: r.status as Invoice['status'],
   paidDate: r.paid_date, payMethod: r.pay_method as PayMethod | null, payRef: r.pay_ref, paymentLink: r.payment_link ?? null,
   lineItems: parseLines(r.line_items), jobId: r.job_id === null || r.job_id === undefined ? null : Number(r.job_id),
+  jobKind: r.job_kind === 'deposit' || r.job_kind === 'final' ? r.job_kind : null,
   notes: r.notes, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
 });
 
