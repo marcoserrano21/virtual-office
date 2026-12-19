@@ -2,9 +2,13 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 19, 2026. **3.4.1 is live** (master `8c224d5`, PR #30 merge, deployed Dec 19, 2026, GitHub Actions run 50450964281 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 19, 2026. **3.4.2 is live** (master `ea1c1e1`, PR #31 merge, deployed Dec 19, 2026, GitHub Actions run 50488519934 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Live: 3.4.1
+## Live: 3.4.2
+
+Residual cleanup merged in PR #31 (`ea1c1e1`) and deployed Dec 19, 2026, Actions run 50488519934 success. Menu Show test rows count honest (5 sample prospects; void INV-2026-0001 and legacy scorecards excluded with note), totals $0, no Ready-to-invoice trap. Sync still stale since Dec 7: production token/source needed from Marco, freshness not faked.
+
+## Previously live: 3.4.1
 
 Tab/header/bottom-bar breathing space fix merged in PR #30 (`8c224d5`) and deployed Dec 19, 2026, Actions run 50450964281 success. Dashboard tab tray clear of nav border line (12px breathing space), shared header and mobile bottom bars padded, select/date arrow padding.
 
