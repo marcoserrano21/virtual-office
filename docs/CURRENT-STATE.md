@@ -2,17 +2,17 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 19, 2026. **3.4.3 is live** (master `8b7da5f`, PR #32 merge, deployed Dec 19, 2026, GitHub Actions run 50491213422 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 19, 2026. **3.4.4 is live** (master `c56b587`, PR #33 merge, deployed Dec 19, 2026, GitHub Actions run 50513344397 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Candidate: 3.4.4 (preview, not deployed)
+## Live: 3.4.4
 
-Branch `preview/note-limit-3-4-4` from `bcd0844` (live 3.4.3). No merge, deploy or production data touched.
+Merged in PR #33 (`c56b587`) and deployed Dec 19, 2026, Actions run 50513344397 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200.
 
 - **Note-save size fix:** Raises shared `NOTE_TEXT_MAX` from 4,000 to 16,000 characters in `src/item-note.ts` (the UI counter and error already read it) and raises `NOTE_RAW_MAX` to 32,000 so notes over 16,000 characters after sanitizing are refused clearly instead of silently truncated.
 - **Route-only body cap:** Exports `NOTE_BODY_MAX_BYTES` (`128 * 1024`) from `src/item-note.ts` and passes it only to `pageJson` on `/api/dashboard/note` in `worker/index.ts`; global `MAX_BODY` (`2048`) and all other routes remain unchanged.
 - **Compatibility:** Existing `item_note` storage, schema, sanitizer rules, and short/legacy note formats stay unchanged with no UI or CSS changes.
 
-## Live: 3.4.3
+## Previously live: 3.4.3
 
 Merged in PR #32 (`8b7da5f`) and deployed Dec 19, 2026, Actions run 50491213422 success.
 
@@ -20,7 +20,7 @@ Merged in PR #32 (`8b7da5f`) and deployed Dec 19, 2026, Actions run 50491213422 
 - **One-sentence helper copy audit:** Subtitles, helper notes and small text across Dashboard (`Today`, `Work`, `Messages`, `Scorecards`), Invoicing and Office tightened to max one short sentence each while keeping safety, approval, legal and void-only meanings intact. No highlighted borders added.
 - **Structured prospect notes:** Prospect drawers render 7 structured sections (`Context`, `Evidence`, `Offer`, `Exact send script`, `Follow-up`, `Objections`, `Success check`) stored additively in the existing `item_note` table via `POST /api/dashboard/note` (sanitized, backward compatible: existing unstructured note text is preserved under `legacy` / `Existing note`). Empty sections and sample prospects show guidance placeholders only (never invented facts, never saved). `Copy script` copies only the saved `Exact send script` text.
 - **Measured bundles (Dec 19, 2026):** Office first load `81.78 kB` gzip + three.js `140.64 kB` (budget `95 kB`); Invoicing `26.26 kB` gzip (budget `27 kB`); Dashboard `94.00 kB` gzip (budget raised honestly `93` → `95 kB` for structured prospect notes + inline editor/copy script, still no three.js); `dashboard.html` `6,876 B` gzip (cap `7,100 B`).
-- **Limits:** Guidance placeholders are not persisted; existing `item_note` 4,000-character sanitized cap applies across all sections combined; stale sync on production still needs the source/token on the agent box (unchanged from 3.4.2).
+- **Limits:** Guidance placeholders are not persisted; the then-current `item_note` 4,000-character sanitized cap applied across all sections combined (raised to 16,000 in 3.4.4); stale sync on production still needs the source/token on the agent box (unchanged from 3.4.2).
 
 ## Previously live: 3.4.2
 
