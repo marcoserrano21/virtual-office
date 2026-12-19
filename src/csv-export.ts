@@ -117,7 +117,7 @@ function isoOrEmpty(ms: number | null | undefined): string {
 
 export const PROSPECTS_CSV_HEADERS = [
   'id', 'name', 'area', 'status', 'confidence', 'found', 'by', 'website', 'contact',
-  'next_step', 'next_step_due', 'logged', 'source', 'note', 'test',
+  'next_step', 'next_step_due', 'logged', 'source', 'note', 'test','country','timezone','currency','language','phone_code','address_country','async_note',
 ] as const;
 
 export function buildProspectsCsv(prospects: readonly Prospect[], opts: CsvExportOptions): CsvFile {
@@ -127,7 +127,7 @@ export function buildProspectsCsv(prospects: readonly Prospect[], opts: CsvExpor
     .map((p) => [
       p.id, p.name, p.area ?? '', p.status, p.confidence ?? '', p.found ?? '', p.by ?? '',
       p.website ?? '', p.contact ?? '', p.nextStep ?? '', p.nextStepDue ?? '',
-      p.logged ?? '', p.source ?? '', p.note ?? '', p.test,
+      p.logged ?? '', p.source ?? '', p.note ?? '', p.test, p.country??'',p.timezone??'',p.currency??'USD',p.language??'en',p.phoneCode??'',p.addressCountry??'',p.asyncNote??'',
     ]);
   return {
     entity: 'prospects',
@@ -141,7 +141,7 @@ export const JOBS_CSV_HEADERS = [
   'id', 'client', 'sprint', 'phase', 'status', 'price_usd', 'start_date', 'due_date',
   'prospect_key', 'proposal_id', 'agreement_status', 'tasks_done', 'tasks_total',
   'deliverables_approved', 'deliverables_total', 'handoff_status', 'invoices_count',
-  'created_at', 'updated_at',
+  'created_at', 'updated_at','country','timezone','currency','language','phone_code','address_country','async_note','price_minor',
 ] as const;
 
 export function buildJobsCsv(
@@ -162,7 +162,7 @@ export function buildJobsCsv(
         j.job.prospectKey ?? '', j.job.proposalId ?? '', j.agreement?.status ?? '',
         tasksDone, j.tasks.length, delivApproved, j.deliverables.length,
         handoffStatus, j.invoices.length,
-        isoOrEmpty(j.job.createdAt), isoOrEmpty(j.job.updatedAt),
+        isoOrEmpty(j.job.createdAt), isoOrEmpty(j.job.updatedAt), j.job.country??'',j.job.timezone??'',j.job.currency??'USD',j.job.language??'en',j.job.phoneCode??'',j.job.addressCountry??'',j.job.asyncNote??'',j.job.priceCents,
       ];
     });
   return {
@@ -238,7 +238,7 @@ export function buildMessagesCsv(
 // Deliberately excludes paymentLink, payRef, notes-free secrets, tokens, and passwords.
 export const INVOICES_CSV_HEADERS = [
   'id', 'number', 'client', 'status', 'amount_usd', 'amount_cents', 'issued_date',
-  'due_date', 'paid_date', 'project_title', 'description', 'pay_method', 'job_id', 'created_at',
+  'due_date', 'paid_date', 'project_title', 'description', 'pay_method', 'job_id', 'created_at','currency','country','timezone','language','phone_code','address_country','tax_note','payment_note','amount_minor',
 ] as const;
 
 export function buildInvoicesCsv(
@@ -265,7 +265,7 @@ export function buildInvoicesCsv(
         centsToUsd(inv.amountCents), inv.amountCents,
         inv.issuedDate, inv.dueDate, inv.paidDate ?? '',
         projectTitle, description, payMethod, jobId,
-        isoOrEmpty(inv.createdAt),
+        isoOrEmpty(inv.createdAt), (inv as any).currency??'USD',(inv as any).country??'',(inv as any).timezone??'',(inv as any).language??'en',(inv as any).phoneCode??'',(inv as any).addressCountry??'',(inv as any).taxNote??'',(inv as any).paymentNote??'',inv.amountCents,
       ];
     });
   return {

@@ -4,6 +4,7 @@
 // both show on the same board. Pure, shared by page, Worker and tests.
 import { CONFIDENCE, PROSPECT_STATUSES, cleanText, cleanWebsite, type Confidence, type Prospect, type ProspectStatus, type Result } from './dashboard-model';
 import { CLIENT_ID } from './dashboard-taps.ts';
+import { cleanIntl, type Currency } from './intl.ts';
 
 export interface ProspectInput {
   name: string;
@@ -15,6 +16,8 @@ export interface ProspectInput {
   contact: string | null;
   nextStep: string | null;
   nextStepDue: string | null;
+  country: string | null; timezone: string; currency: Currency; language: string;
+  phoneCode: string | null; addressCountry: string | null; asyncNote: string | null;
   /** YYYY-MM-DD */
   found: string;
   clientId: string | null;
@@ -80,7 +83,7 @@ export function parseProspectInput(raw: unknown, now: number): Result<ProspectIn
     ok: true,
     value: {
       name, area: cleanText(r.area, 80), status, confidence, note: cleanText(r.note, 200),
-      website, contact, nextStep: cleanText(r.nextStep, 160), nextStepDue, found,
+      website, contact, nextStep: cleanText(r.nextStep, 160), nextStepDue, ...cleanIntl(r), found,
       clientId: typeof r.clientId === 'string' ? r.clientId : null,
       allowDuplicate: r.allowDuplicate === true,
     },
@@ -88,11 +91,11 @@ export function parseProspectInput(raw: unknown, now: number): Result<ProspectIn
 }
 
 /** Same-input check for clientId retries. */
-export const prospectSig = (i: ProspectInput) => JSON.stringify([i.name, i.area, i.status, i.confidence, i.note, i.website, i.contact, i.nextStep, i.nextStepDue, i.found]);
+export const prospectSig = (i: ProspectInput) => JSON.stringify([i.name, i.area, i.status, i.confidence, i.note, i.website, i.contact, i.nextStep, i.nextStepDue, i.country, i.timezone, i.currency, i.language, i.phoneCode, i.addressCountry, i.asyncNote, i.found]);
 
 /** A stored manual row as a board prospect. */
-export const manualToProspect = (m: { id: string; name: string; area: string | null; status: ProspectStatus; confidence: Confidence | null; note: string | null; found: string; website?: string | null; contact?: string | null; nextStep?: string | null; nextStepDue?: string | null }): Prospect => ({
+export const manualToProspect = (m: { id: string; name: string; area: string | null; status: ProspectStatus; confidence: Confidence | null; note: string | null; found: string; website?: string | null; contact?: string | null; nextStep?: string | null; nextStepDue?: string | null; country?: string | null; timezone?: string; currency?: Currency; language?: string; phoneCode?: string | null; addressCountry?: string | null; asyncNote?: string | null }): Prospect => ({
   id: m.id, name: m.name, area: m.area, status: m.status, found: m.found, by: 'Marco', note: m.note,
   website: m.website ?? null, contact: m.contact ?? null, nextStep: m.nextStep ?? null, nextStepDue: m.nextStepDue ?? null,
-  confidence: m.confidence, test: false, source: 'Added in dashboard', hasBody: false,
+  country:m.country??'United States',timezone:m.timezone??'America/New_York',currency:m.currency??'USD',language:m.language??'en',phoneCode:m.phoneCode??'+1',addressCountry:m.addressCountry??m.country??'United States',asyncNote:m.asyncNote??null, confidence: m.confidence, test: false, source: 'Added in dashboard', hasBody: false,
 });

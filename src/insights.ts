@@ -209,6 +209,7 @@ export interface InsightsReport {
     overdueCount: number;
     draftCents: number;
     draftCount: number;
+    byCurrency: {currency:string;collectedMinor:number;outstandingMinor:number;count:number}[];
     goal: {
       amountCents: number;
       date: string;
@@ -224,6 +225,8 @@ export interface InsightsReport {
     source: BreakdownRow[];
     area: BreakdownRow[];
     confidence: BreakdownRow[];
+    country: BreakdownRow[];
+    currency: BreakdownRow[];
   };
   messaging: {
     drafts: number;
@@ -566,7 +569,7 @@ export function computeInsights(input: InsightsInput): InsightsReport {
     .reduce((sum, p) => sum + p.priceCents, 0);
 
   // ---------- 5. Revenue & Goal Pace ----------
-  const collectedCents = paidTotalCents(invoices);
+  const collectedCents = paidTotalCents(invoices.filter((i:any)=>(i.currency??'USD')==='USD'));
   const collectedCount = paidInvoices.length;
   const sentInvoices = invoices.filter((i) => i.status === 'sent');
   const outstandingInvCents = outstandingCents(invoices);
@@ -672,6 +675,8 @@ export function computeInsights(input: InsightsInput): InsightsReport {
     }),
     area: buildBreakdown((p) => p.area?.trim() || 'Not recorded'),
     confidence: buildBreakdown((p) => p.confidence ?? 'Not recorded'),
+    country: buildBreakdown((p) => p.country ?? 'Not recorded'),
+    currency: buildBreakdown((p) => p.currency ?? 'USD'),
   };
 
   // ---------- 8. Messaging ----------
@@ -1197,6 +1202,7 @@ export function computeInsights(input: InsightsInput): InsightsReport {
       overdueCount: overdueInvoices.length,
       draftCents,
       draftCount: draftInvoicesList.length,
+      byCurrency: (()=>{const m=new Map<string,any>();for(const inv of invoices as any[]){if(inv.status==='void')continue;const c=inv.currency??'USD';const g=m.get(c)||{currency:c,collectedMinor:0,outstandingMinor:0,count:0};g.count++;if(inv.status==='paid')g.collectedMinor+=inv.amountCents;if(inv.status==='sent')g.outstandingMinor+=inv.amountCents;m.set(c,g)}return [...m.values()]})(),
       goal: goalReport,
     },
     cycles,

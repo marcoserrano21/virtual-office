@@ -16,6 +16,7 @@ import {
   formatProposalPrice, validDay, type Result, type SprintId,
 } from './proposal.ts';
 import type { Agreement } from './agreement.ts';
+import { cleanIntl, type Currency } from './intl.ts';
 
 export type { Result, SprintId, Agreement };
 /** Marketing Strategy fixed price: $2,000 flat (Marco, Dec 17 2026). Defined in
@@ -66,6 +67,7 @@ export interface Job {
   dueDate: string;
   createdAt: number;
   updatedAt: number;
+  country?: string|null; timezone?: string; currency?: Currency; language?: string; phoneCode?: string|null; addressCountry?: string|null; asyncNote?: string|null;
 }
 
 export interface JobTask {
@@ -469,6 +471,7 @@ export interface JobInput {
   startDate: string;
   /** Null means startDate plus the sprint's typical length; the store fills it. */
   dueDate: string | null;
+  country:string|null; timezone:string; currency:Currency; language:string; phoneCode:string|null; addressCountry:string|null; asyncNote:string|null;
 }
 
 /**
@@ -478,7 +481,7 @@ export interface JobInput {
  */
 export function parseJobInput(raw: unknown, now: number = Date.now()): Result<JobInput> {
   if (!isObj(raw)) return err('body must be a JSON object');
-  const unknown = noUnknown(raw, ['client', 'prospectKey', 'proposalId', 'sprint', 'priceCents', 'founding', 'agreementOverride', 'startDate', 'dueDate']);
+  const unknown = noUnknown(raw, ['client', 'prospectKey', 'proposalId', 'sprint', 'priceCents', 'founding', 'agreementOverride', 'startDate', 'dueDate','country','timezone','currency','language','phoneCode','addressCountry','asyncNote']);
   if (unknown) return err(unknown);
   const client = textField(raw, 'client', false);
   if (!client.ok) return client;
@@ -524,7 +527,7 @@ export function parseJobInput(raw: unknown, now: number = Date.now()): Result<Jo
       founding,
       agreementOverride,
       startDate,
-      dueDate: due.value ?? (sprint ? sprintDueDate(sprint, startDate) : null),
+      dueDate: due.value ?? (sprint ? sprintDueDate(sprint, startDate) : null), ...cleanIntl(raw),
     },
   };
 }

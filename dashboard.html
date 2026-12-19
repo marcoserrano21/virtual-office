@@ -13,6 +13,8 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
 </head>
 <body>
   <a class="skip" href="#panel">Skip to the dashboard</a>
@@ -62,7 +64,7 @@
   <main class="wrap">
     <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
   </main>
-  <footer class="wrap"><p class="foot">This page shows what our team wrote down and synced, plus what you log here. It never sends a message. Times are Eastern (ET).</p></footer>
+  <footer class="wrap"><p class="foot">This page shows what our team wrote down and synced, plus what you log here. It never sends a message. Marco and client times show in their own timezones.</p></footer>
 
   <!-- 2.0: item detail. A right-side drawer on desktop, a full-height sheet on phones. -->
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
@@ -186,7 +188,15 @@
         <label class="field"><span>Next step <span class="hint">optional</span></span><input name="nextStep" type="text" maxlength="160" autocomplete="off" placeholder="Send Discovery intro" /></label>
         <label class="field"><span>Next step due <span class="hint">optional</span></span><input name="nextStepDue" type="date" /></label>
       </div>
-      <label class="field"><span>Found</span><input name="found" type="date" /></label>
+      <fieldset class="stack bare intl-fields"><legend>International / remote</legend><div class="padd-grid">
+<label class="field"><span>Country</span><input name="country" maxlength="80" placeholder="Germany" /></label>
+<label class="field"><span>Timezone</span><input name="timezone" maxlength="64" list="tz-list" placeholder="Europe/Berlin" /></label>
+<label class="field"><span>Currency</span><select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>AUD</option><option>CAD</option><option>CHF</option><option>NZD</option><option>SGD</option></select></label>
+<label class="field"><span>Language</span><input name="language" maxlength="35" placeholder="de, ja, en-AU" /></label>
+<label class="field"><span>Phone country code</span><input name="phoneCode" maxlength="8" placeholder="+49" /></label>
+<label class="field"><span>Address country</span><input name="addressCountry" maxlength="80" /></label></div>
+<label class="field"><span>Async handoff note</span><textarea name="asyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence, who covers while asleep…"></textarea></label></fieldset>
+<datalist id="tz-list"><option value="America/New_York"></option><option value="Europe/Berlin"></option><option value="Europe/London"></option><option value="Asia/Tokyo"></option><option value="Australia/Sydney"></option><option value="America/Toronto"></option><option value="Asia/Singapore"></option><option value="Pacific/Auckland"></option></datalist><label class="field"><span>Found</span><input name="found" type="date" /></label>
       <label class="field"><span>Note <span class="hint">optional</span></span><textarea name="note" rows="3" maxlength="200" placeholder="How you found them, what they need…"></textarea></label>
       <p id="padd-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary" id="padd-go">Add prospect</button><button type="button" class="btn" data-close>Cancel</button></div>
@@ -236,7 +246,15 @@
         <label class="field"><span>Baseline</span><input name="baseline" maxlength="80" /></label>
         <label class="field"><span>Target</span><input name="target" maxlength="80" /></label>
       </div>
-      <p id="proposal-price" class="note" aria-live="polite"></p>
+      <fieldset class="stack bare intl-fields"><legend>International / remote</legend><div class="padd-grid">
+<label class="field"><span>Country</span><input name="country" maxlength="80" placeholder="Germany" /></label>
+<label class="field"><span>Timezone</span><input name="timezone" maxlength="64" list="tz-list" placeholder="Europe/Berlin" /></label>
+<label class="field"><span>Currency</span><select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>AUD</option><option>CAD</option><option>CHF</option><option>NZD</option><option>SGD</option></select></label>
+<label class="field"><span>Language</span><input name="language" maxlength="35" placeholder="de, ja, en-AU" /></label>
+<label class="field"><span>Phone country code</span><input name="phoneCode" maxlength="8" placeholder="+49" /></label>
+<label class="field"><span>Address country</span><input name="addressCountry" maxlength="80" /></label></div>
+<label class="field"><span>Async handoff note</span><textarea name="asyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence, who covers while asleep…"></textarea></label></fieldset>
+<datalist id="tz-list"><option value="America/New_York"></option><option value="Europe/Berlin"></option><option value="Europe/London"></option><option value="Asia/Tokyo"></option><option value="Australia/Sydney"></option><option value="America/Toronto"></option><option value="Asia/Singapore"></option><option value="Pacific/Auckland"></option></datalist><p id="proposal-price" class="note" aria-live="polite"></p>
       <p id="proposal-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary">Generate draft</button><button type="button" class="btn" data-close>Cancel</button></div>
     </form>
@@ -251,7 +269,15 @@
       <label class="field"><span>Sprint</span><select name="sprint" id="job-new-sprint"><option value="discovery">Discovery Sprint, $750, 7 to 10 days</option><option value="design">Design Sprint, $2,500, 14 to 21 days</option><option value="launch">Launch Sprint, $1,500, 14 days</option><option value="marketing">Marketing Strategy, price set by Marco</option></select></label>
       <label class="field" id="job-new-price-row" hidden><span>Price (USD)</span><input name="price" id="job-new-price-input" type="number" min="1" step="1" inputmode="numeric" /></label>
       <label class="switch job-check" id="job-new-founding-row"><input type="checkbox" name="founding" id="job-new-founding" /> <span>Founding Discovery, $500, first 3 clients</span></label>
-      <label class="field"><span>Start date</span><input name="startDate" id="job-new-start" type="date" required /></label>
+      <fieldset class="stack bare intl-fields"><legend>International / remote</legend><div class="padd-grid">
+<label class="field"><span>Country</span><input name="country" maxlength="80" placeholder="Germany" /></label>
+<label class="field"><span>Timezone</span><input name="timezone" maxlength="64" list="tz-list" placeholder="Europe/Berlin" /></label>
+<label class="field"><span>Currency</span><select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>AUD</option><option>CAD</option><option>CHF</option><option>NZD</option><option>SGD</option></select></label>
+<label class="field"><span>Language</span><input name="language" maxlength="35" placeholder="de, ja, en-AU" /></label>
+<label class="field"><span>Phone country code</span><input name="phoneCode" maxlength="8" placeholder="+49" /></label>
+<label class="field"><span>Address country</span><input name="addressCountry" maxlength="80" /></label></div>
+<label class="field"><span>Async handoff note</span><textarea name="asyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence, who covers while asleep…"></textarea></label></fieldset>
+<datalist id="tz-list"><option value="America/New_York"></option><option value="Europe/Berlin"></option><option value="Europe/London"></option><option value="Asia/Tokyo"></option><option value="Australia/Sydney"></option><option value="America/Toronto"></option><option value="Asia/Singapore"></option><option value="Pacific/Auckland"></option></datalist><label class="field"><span>Start date</span><input name="startDate" id="job-new-start" type="date" required /></label>
       <p id="job-new-price" class="note" aria-live="polite"></p>
       <p id="job-new-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary" id="job-new-go">Create job</button><button type="button" class="btn" data-close>Cancel</button></div>

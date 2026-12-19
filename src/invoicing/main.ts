@@ -4,6 +4,8 @@
 // Worker validates with, so the page never promises something the API will refuse.
 import './invoicing.css';
 import { initTheme } from '../theme';
+import { initRemote, marcoTz } from '../remote';
+import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from '../intl';
 import {
   DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, centsToInput, displayStatus,
   etToday, filterInvoices, formatMoney, parseInvoiceEditInput, parseInvoiceInput,
@@ -14,7 +16,7 @@ import type { DashboardResponse } from '../dashboard-model';
 import type { CsvEntity } from '../csv-export';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-initTheme();
+initTheme(); initRemote();
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -123,7 +125,8 @@ function summaryHtml(): string {
     ${stat('Paid this year', s.paidYearCents, plural(s.paidYearCount, 'invoice', 'invoices'))}
     ${stat('Collected, all time', s.collectedCents ?? 0, `${plural(s.collectedCount ?? 0, 'paid invoice', 'paid invoices')} · same total Scorecards counts`)}
   </ul>
-  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
+  ${(s.byCurrency?.length?`<p class="note">By currency (never mixed): ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
+  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet (USD summary): ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')}. Drafts do not count as outstanding.</p>` : ''}
   </section>`;
 }
 
@@ -204,7 +207,7 @@ function invoiceHtml(inv: Invoice): string {
       ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
       <p class="inv-next">${esc(next)}${inv.jobId ? ` Linked to job #${inv.jobId}.` : ''}</p>
     </div>
-    <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents)}</p></div>
+    <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p><p class="item-meta">${esc(inv.country??'')} · ${esc(inv.timezone??'')}</p></div>
     ${actionsHtml(inv)}
   </li>`;
 }
@@ -316,21 +319,21 @@ function renderLines() {
   box.innerHTML = editLines.map((l, i) => `<div class="line-row" data-line="${i}">
     <label class="field grow"><span>Line ${i + 1} description</span><input data-line-desc type="text" maxlength="200" value="${esc(l.description)}" /></label>
     <label class="field line-qty"><span>Qty</span><input data-line-qty type="text" inputmode="decimal" value="${l.qty}" /></label>
-    <label class="field line-rate"><span>Rate $</span><input data-line-rate type="text" inputmode="decimal" value="${centsToInput(l.rateCents)}" /></label>
-    <span class="line-total num">${formatMoney(Math.round(l.qty * l.rateCents))}</span>
+    <label class="field line-rate"><span>Rate $</span><input data-line-rate type="text" inputmode="decimal" value="${centsToInput(l.rateCents,currencyOr((document.getElementById('inv-form') as HTMLFormElement|null)?.elements.namedItem('currency') ? ((document.getElementById('inv-form') as HTMLFormElement).elements.namedItem('currency') as HTMLSelectElement).value : 'USD'))}" /></label>
+    <span class="line-total num">${formatMoney(Math.round(l.qty * l.rateCents),currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))}</span>
     <button type="button" class="btn btn-sm" data-line-del="${i}" ${editLines.length < 2 ? 'disabled' : ''} aria-label="Remove line ${i + 1}">Remove</button>
   </div>`).join('');
   const total = lineTotalCents(editLines);
-  $('inv-lines-total').textContent = `Total ${formatMoney(total)} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
+  $('inv-lines-total').textContent = `Total ${formatMoney(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
   const form = formOf('inv-form');
-  field(form, 'amount').value = centsToInput(total);
+  field(form, 'amount').value = centsToInput(total,currencyOr((field(form,'currency') as HTMLSelectElement).value));
   renderLiveLetter();
 }
 function readLinesFromDom() {
   const rows = [...document.querySelectorAll<HTMLElement>('#inv-lines .line-row')];
   editLines = rows.map((r) => {
     const qty = Number((r.querySelector('[data-line-qty]') as HTMLInputElement).value);
-    const rate = parseMoneyToCents((r.querySelector('[data-line-rate]') as HTMLInputElement).value);
+    const cur=currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value); const parsed=parseCurrencyToMinor((r.querySelector('[data-line-rate]') as HTMLInputElement).value,cur); const rate=parsed===null?{ok:false as const,value:0}:{ok:true as const,value:parsed};
     return {
       description: (r.querySelector('[data-line-desc]') as HTMLInputElement).value,
       qty: Number.isFinite(qty) && qty > 0 ? qty : 0,
@@ -354,7 +357,7 @@ function renderLiveLetter() {
     paidDate: editing?.paidDate ?? null, payMethod: editing?.payMethod ?? null, payRef: editing?.payRef ?? null,
     paymentLink: field(form, 'paymentLink').value.trim() || null,
     lineItems: editLines.length ? editLines : null, jobId: editing?.jobId ?? null,
-    notes: field(form, 'notes').value || null,
+    notes: field(form, 'notes').value || null, currency:currencyOr((field(form,'currency') as HTMLSelectElement).value), country:field(form,'country').value||null, timezone:field(form,'timezone').value||'America/New_York', language:field(form,'language').value||'en', phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
     createdAt: editing?.createdAt ?? Date.now(), updatedAt: Date.now(),
   };
   $('inv-live').innerHTML = letterHtml(draft, today());
@@ -381,13 +384,12 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   field(form, 'client').value = inv?.client ?? ready?.client ?? '';
   field(form, 'projectTitle').value = inv?.projectTitle ?? ready?.projectTitle ?? '';
   field(form, 'description').value = inv?.description ?? (ready ? ready.projectTitle : '');
-  field(form, 'amount').value = inv ? centsToInput(inv.amountCents)
-    : ready?.amountCents != null ? centsToInput(ready.amountCents) : '';
+  field(form, 'amount').value = inv ? centsToInput(inv.amountCents,currencyOr(inv.currency)) : ready?.amountCents != null ? centsToInput(ready.amountCents) : '';
   field(form, 'status').value = 'draft';
   field(form, 'issuedDate').value = inv?.issuedDate ?? t;
   field(form, 'dueDate').value = inv?.dueDate ?? addDays(t, 14);
   field(form, 'notes').value = inv?.notes ?? '';
-  field(form, 'paymentLink').value = inv?.paymentLink ?? '';
+  field(form, 'paymentLink').value = inv?.paymentLink ?? ''; for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote','taxNote','paymentNote']) { const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((inv as any)?.[k]??(k==='currency'?'USD':k==='timezone'?'America/New_York':k==='language'?'en':'')); }
   if (!inv) createClientId = crypto.randomUUID().replace(/-/g, '');
   form.dataset.projectKey = inv?.projectKey ?? ready?.projectKey ?? '';
   fillClientPicker();
@@ -402,8 +404,7 @@ async function submitEdit(e: Event) {
   e.preventDefault();
   const form = formOf('inv-form');
   const err = $('inv-err');
-  const amount = parseMoneyToCents(field(form, 'amount').value);
-  if (!amount.ok) { err.textContent = amount.error; field(form, 'amount').focus(); return; }
+  const amountMinor=parseCurrencyToMinor(field(form,'amount').value,currencyOr((field(form,'currency') as HTMLSelectElement).value)); if(amountMinor===null){err.textContent='Amount must match the selected currency decimals.';field(form,'amount').focus();return;}
   readLinesFromDom();
   const body = {
     client: field(form, 'client').value,
@@ -415,7 +416,7 @@ async function submitEdit(e: Event) {
     issuedDate: field(form, 'issuedDate').value,
     dueDate: field(form, 'dueDate').value,
     notes: field(form, 'notes').value || null,
-    paymentLink: field(form, 'paymentLink').value.trim() || null,
+    paymentLink: field(form, 'paymentLink').value.trim() || null, currency:(field(form,'currency') as HTMLSelectElement).value, country:field(form,'country').value||null, timezone:field(form,'timezone').value||undefined, language:field(form,'language').value||undefined, phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
   };
   // Validate with the shared model first, so the message matches the API's exactly.
   const parsed = editing
@@ -438,7 +439,7 @@ function openPaid(inv: Invoice) {
   form.reset();
   $('paid-err').textContent = '';
   $('inv-paid-title').textContent = `Mark ${inv.number} paid`;
-  $('paid-note').textContent = `${formatMoney(inv.amountCents)} from ${inv.client}. Paid is final: it cannot be edited or voided after this.`;
+  $('paid-note').textContent = `${formatMoney(inv.amountCents,currencyOr(inv.currency))} from ${inv.client}. Paid is final: it cannot be edited or voided after this.`;
   field(form, 'paidDate').value = today();
   openDialog('inv-paid');
   field(form, 'paidDate').focus();
@@ -489,15 +490,15 @@ export function letterHtml(inv: Invoice, todayStr: string): string {
       <div class="letter-meta"><p class="letter-word">INVOICE</p><p class="letter-num">${esc(inv.number)}</p><span class="letter-stamp stamp-${s}">${stamp}</span></div>
     </div>
     <div class="letter-grid">
-      <div><h3>Billed to</h3><p class="letter-client">${esc(inv.client)}</p>${inv.projectTitle ? `<p>${esc(inv.projectTitle)}</p>` : ''}</div>
+      <div><h3>Billed to</h3><p class="letter-client">${esc(inv.client)}</p>${inv.projectTitle ? `<p>${esc(inv.projectTitle)}</p>` : ''}${inv.addressCountry||inv.country?`<p>${esc(inv.addressCountry??inv.country??'')}</p>`:''}${inv.phoneCode?`<p>Phone code ${esc(inv.phoneCode)}</p>`:''}</div>
       <div><h3>Dates</h3><p>Issued ${fmtDay(inv.issuedDate)}</p><p>Due ${fmtDay(inv.dueDate)}</p>${inv.status === 'paid' ? `<p>Paid ${fmtDay(inv.paidDate)}${inv.payMethod ? ` · ${PAY_METHOD_LABEL[inv.payMethod]}` : ''}${inv.payRef ? `<br>Ref ${esc(inv.payRef)}` : ''}</p>` : ''}</div>
     </div>
     <table class="letter-items"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-    <tbody>${invoiceLines(inv).map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${formatMoney(l.rateCents)}</td><td class="num">${formatMoney(Math.round(l.qty * l.rateCents))}</td></tr>`).join('')}</tbody></table>
-    <div class="letter-totals"><p><span>Subtotal</span><span>${formatMoney(inv.amountCents)}</span></p>
-    <p class="letter-due"><span>Amount due</span><span>${due ? '$' + due : formatMoney(inv.amountCents)}</span></p></div>
+    <tbody>${invoiceLines(inv).map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${formatMoney(l.rateCents,currencyOr(inv.currency))}</td><td class="num">${formatMoney(Math.round(l.qty * l.rateCents),currencyOr(inv.currency))}</td></tr>`).join('')}</tbody></table>
+    <div class="letter-totals"><p><span>Subtotal (${currencyOr(inv.currency)})</span><span>${formatMoney(inv.amountCents,currencyOr(inv.currency))}</span></p>
+    <p class="letter-due"><span>Amount due</span><span>${due ? formatMoney(0,currencyOr(inv.currency)) : formatMoney(inv.amountCents,currencyOr(inv.currency))}</span></p></div>
     ${inv.paymentLink && inv.status !== 'paid' ? `<div class="letter-pay"><h3>Pay online</h3><p><a href="${esc(inv.paymentLink)}">${esc(inv.paymentLink)}</a></p></div>` : ''}
-    <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery via Stripe Invoicing, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p></div>
+    <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p>${inv.taxNote?`<p><strong>Tax note:</strong> ${esc(inv.taxNote)}</p>`:''}${inv.paymentNote?`<p><strong>Payment:</strong> ${esc(inv.paymentNote)}</p>`:''}<p>Client timezone: ${esc(inv.timezone??'America/New_York')} · Marco: ${esc(dualTime(Date.now(),marcoTz(),inv.timezone??'America/New_York',inv.language??'en'))}</p></div>
     <p class="letter-thanks">Thank you for working with Serrano Signal.</p>
     <p class="letter-foot">Serrano Signal · Marco Serrano · Orlando, FL · hello@serranosignal.com</p>
   </div>`;
@@ -641,6 +642,7 @@ async function runInvoicingExport(kind: CsvEntity | 'all') {
   }
 }
 formOf('inv-form').addEventListener('submit', (e) => void submitEdit(e));
+formOf('inv-form').addEventListener('change', (e)=>{ if((e.target as HTMLElement).getAttribute('name')==='currency'){readLinesFromDom();renderLines();} });
 formOf('inv-form').addEventListener('input', () => {
   readLinesFromDom();
   // Update totals in place; re-rendering rows here would drop focus mid-type.
@@ -649,7 +651,7 @@ formOf('inv-form').addEventListener('input', () => {
     if (el && editLines[i]) el.textContent = formatMoney(Math.round(editLines[i].qty * editLines[i].rateCents));
   });
   const total = lineTotalCents(editLines);
-  $('inv-lines-total').textContent = `Total ${formatMoney(total)} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
+  $('inv-lines-total').textContent = `Total ${formatMoney(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
   field(formOf('inv-form'), 'amount').value = centsToInput(total);
   renderLiveLetter();
 });

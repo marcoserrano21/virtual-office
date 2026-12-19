@@ -9,6 +9,8 @@
 //   There is no draft -> paid shortcut and no way back.
 // - Validation is strict: unknown keys, wrong types and over-long text are refused, never
 //   silently trimmed into shape. Paid fields can only be set by the paid transition.
+import { cleanIntl, currencyOr, formatCurrencyMinor, minorToInput, timeZoneOr, type Currency } from './intl.ts';
+export type { Currency };
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const err = (error: string): Result<never> => ({ ok: false, error });
 
@@ -65,6 +67,7 @@ export interface Invoice {
   /** 3.4: deposit | final when linked to a job half, else null. */
   jobKind?: 'deposit' | 'final' | null;
   notes: string | null;
+  currency?: Currency; country?: string|null; timezone?: string; language?: string; phoneCode?: string|null; addressCountry?: string|null; taxNote?: string|null; paymentNote?: string|null;
   createdAt: number;
   updatedAt: number;
 }
@@ -101,6 +104,7 @@ export interface InvoiceSummary {
   /** 3.3: all-time collected (paid), the same total Scorecards counts. */
   collectedCents: number;
   collectedCount: number;
+  byCurrency?: {currency:Currency;outstandingMinor:number;collectedMinor:number;draftMinor:number;count:number}[];
 }
 /** 3.3: a client the picker offers, from prospects, projects and jobs. */
 export interface ClientOption {
@@ -163,7 +167,7 @@ export function parseMoneyToCents(raw: unknown): Result<number> {
 }
 
 /** 125050 -> "$1,250.50". Always shows cents: an invoice amount is exact. */
-export function formatMoney(cents: number): string {
+export function formatMoney(cents: number, currency: Currency='USD'): string { if(currency!=='USD') return formatCurrencyMinor(cents,currency);
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(Math.round(cents));
   const dollars = Math.floor(abs / 100).toLocaleString('en-US');
@@ -171,7 +175,7 @@ export function formatMoney(cents: number): string {
 }
 
 /** 125050 -> "1250.50", for prefilling the amount field. */
-export const centsToInput = (cents: number): string => (cents / 100).toFixed(2);
+export const centsToInput = (cents: number, currency: Currency='USD'): string => minorToInput(cents,currency);
 
 // ---------- status ----------
 
@@ -212,6 +216,7 @@ export interface InvoiceInput {
   paymentLink: string | null;
   lineItems: LineItem[] | null;
   notes: string | null;
+  currency: Currency; country:string|null; timezone:string; language:string; phoneCode:string|null; addressCountry:string|null; taxNote:string|null; paymentNote:string|null;
   /** The page's own id for this create, so a retry returns the first invoice (like taps). */
   clientId: string | null;
 }
@@ -233,7 +238,7 @@ export interface StatusInput {
 
 const PROJECT_KEY = /^project:[a-z0-9][a-z0-9-]{0,79}$/;
 const CLIENT_ID = /^[A-Za-z0-9_-]{16,64}$/;
-const LIMITS = { client: 80, projectTitle: 120, description: 500, notes: 1000, payRef: 80 } as const;
+const LIMITS = { client: 80, projectTitle: 120, description: 500, notes: 1000, payRef: 80, taxNote:500, paymentNote:500 } as const;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -311,7 +316,7 @@ function datePair(r: Record<string, unknown>, now: number, defaults: boolean): R
   return { ok: true, value: { issuedDate, dueDate } };
 }
 
-const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink', 'lineItems'] as const;
+const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink', 'lineItems','currency','country','timezone','language','phoneCode','addressCountry','taxNote','paymentNote'] as const;
 
 /** 3.2: a payment link must be a real https URL, no credentials, no spaces. */
 export function parsePaymentLink(raw: unknown): Result<string | null> {
@@ -374,7 +379,7 @@ function parseEditable(r: Record<string, unknown>, now: number, defaults: boolea
     ok: true,
     value: {
       client: client.value!, description: description.value!, notes: notes.value, paymentLink: paymentLink.value, lineItems: lines.value,
-      ...project.value, amountCents: amount.value, ...dates.value,
+      ...project.value, amountCents: amount.value, ...dates.value, ...cleanIntl(r), taxNote:textField(r,'taxNote',false).ok?(textField(r,'taxNote',false) as any).value:null, paymentNote:textField(r,'paymentNote',false).ok?(textField(r,'paymentNote',false) as any).value:null,
     },
   };
 }
@@ -470,7 +475,7 @@ export function changedFields(before: Invoice, edit: InvoiceEditInput): string[]
 
 /** Same-input check for clientId retries on create. */
 export const invoiceSig = (i: InvoiceInput): string =>
-  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink, i.lineItems]);
+  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink, i.lineItems, i.currency,i.country,i.timezone,i.language,i.phoneCode,i.addressCountry,i.taxNote,i.paymentNote]);
 
 // ---------- summary, ready list, list filtering ----------
 
@@ -497,6 +502,7 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
     }
     // void counts nowhere
   }
+  const groups=new Map<Currency,any>(); for(const inv of invoices){if(inv.status==='void')continue;const c=currencyOr(inv.currency);const g=groups.get(c)||{currency:c,outstandingMinor:0,collectedMinor:0,draftMinor:0,count:0};g.count++;if(inv.status==='sent')g.outstandingMinor+=inv.amountCents;if(inv.status==='paid')g.collectedMinor+=inv.amountCents;if(inv.status==='draft')g.draftMinor+=inv.amountCents;groups.set(c,g)} s.byCurrency=[...groups.values()];
   return s;
 }
 
@@ -626,9 +632,9 @@ export function filterInvoices(
 // ---------- CSV ----------
 
 const CSV_HEADER = [
-  'number', 'client', 'project_key', 'project_title', 'description', 'amount_cents', 'amount_usd',
+  'number', 'client', 'project_key', 'project_title', 'description', 'amount_cents', 'amount',
   'issued_date', 'due_date', 'status', 'paid_date', 'pay_method', 'pay_ref', 'payment_link', 'notes',
-  'created_at', 'updated_at',
+  'created_at', 'updated_at','currency','country','timezone','language','phone_code','address_country','tax_note','payment_note',
 ] as const;
 
 /** Quote when needed, double inner quotes, and defuse spreadsheet formulas (=, +, -, @). */
@@ -644,9 +650,9 @@ export function invoicesToCsv(invoices: readonly Invoice[], today: string): stri
     .sort((a, b) => a.id - b.id)
     .map((inv) => [
       inv.number, inv.client, inv.projectKey, inv.projectTitle, inv.description,
-      inv.amountCents, centsToInput(inv.amountCents), inv.issuedDate, inv.dueDate,
+      inv.amountCents, centsToInput(inv.amountCents,currencyOr(inv.currency)), inv.issuedDate, inv.dueDate,
       displayStatus(inv, today), inv.paidDate, inv.payMethod, inv.payRef, inv.paymentLink, inv.notes,
-      new Date(inv.createdAt).toISOString(), new Date(inv.updatedAt).toISOString(),
+      new Date(inv.createdAt).toISOString(), new Date(inv.updatedAt).toISOString(), currencyOr(inv.currency), inv.country??null, timeZoneOr(inv.timezone), inv.language??'en', inv.phoneCode??null, inv.addressCountry??null, inv.taxNote??null, inv.paymentNote??null,
     ].map(csvCell).join(','));
   return [CSV_HEADER.join(','), ...rows].join('\r\n') + '\r\n';
 }

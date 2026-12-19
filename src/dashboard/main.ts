@@ -6,6 +6,8 @@
 // back to whatever opened it.
 import './dashboard.css';
 import { initTheme } from '../theme';
+import { initRemote, marcoTz } from '../remote';
+import { convertWallTime, currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testCount, type TabId, type ViewState, type WorkView } from './view';
 import { renderTemplate, replyDueFor } from '../ops';
@@ -27,7 +29,7 @@ import type { CsvEntity } from '../csv-export';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
-initTheme();
+initTheme(); initRemote();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
@@ -398,7 +400,7 @@ function proposalHtml(key: string): string {
       : d.status === 'approved' || d.status === 'sent'
         ? `<button type="button" class="btn btn-sm btn-primary" data-proposal-job="${d.id}" data-client="${esc(d.clientName)}" data-sprint="${esc(d.sprint)}" data-prospect-key="${esc(d.prospectKey)}" data-price-cents="${d.priceCents}">Create job</button>`
         : '';
-    return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status === 'changes-requested' ? 'Changes requested' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · $${(d.priceCents/100).toLocaleString()} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Log as sent (doesn't send)</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${d.status === 'draft' || d.status === 'changes-requested' ? approvalFooter(`data-proposal-status="${d.id}:approved"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`) : ''}${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
+    return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status === 'changes-requested' ? 'Changes requested' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · ${formatCurrencyMinor(d.priceCents,currencyOr((d as any).currency))} ${currencyOr((d as any).currency)} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Log as sent (doesn't send)</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${d.status === 'draft' || d.status === 'changes-requested' ? approvalFooter(`data-proposal-status="${d.id}:approved"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`) : ''}${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
   }).join('');
   return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet. Generate one above.</p>'}</section>`;
 }
@@ -409,7 +411,7 @@ function fillProposalFormFor(key: string) {
   const set = (n: string, v: string) => { (form.elements.namedItem(n) as HTMLInputElement).value = v; };
   set('clientName', p?.name ?? ''); set('company', p?.name ?? '');
   set('projectName', p ? `${p.name} Discovery Sprint` : '');
-  set('coreProblem', ''); set('problemDetail', p?.note ?? '');
+  set('coreProblem', ''); set('problemDetail', p?.note ?? ''); for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote'] as const){const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((p as any)?.[k]??'')}
 }
 function openProposal(key: string) {
   const prospects = eff()?.prospects ?? [];
@@ -444,7 +446,7 @@ function updateProposalPrice() {
   ($('proposal-founding-confirm-row') as HTMLElement).hidden = !founding;
   const price = sprint === 'discovery' ? (founding ? 500 : 750) : sprint === 'design' ? 2500 : 1500;
   const days = sprint === 'discovery' ? '7 to 10 days' : sprint === 'design' ? '14 to 21 days' : '14 days';
-  $('proposal-price').textContent = `Total $${price.toLocaleString()}, ${days}, 50% upfront and 50% on delivery via Stripe Invoicing.`;
+  const cur=currencyOr((form.elements.namedItem('currency') as HTMLSelectElement|null)?.value); const tz=(form.elements.namedItem('timezone') as HTMLInputElement|null)?.value||'America/New_York'; $('proposal-price').textContent = `Total ${formatCurrencyMinor(price*100,cur)} ${cur}, ${days}, 50% upfront and 50% on delivery. Call window example: 8:00 PM Marco time is ${convertWallTime(etToday(Date.now()),20,0,marcoTz(),tz)} client. ${overlapLabel(Date.now(),marcoTz(),tz)}`;
 }
 document.addEventListener('generate-proposal', (e) => openProposal((e as CustomEvent<string>).detail));
 document.addEventListener('click', async (e) => {
@@ -504,7 +506,7 @@ $('proposal-form').addEventListener('submit', async (e) => {
     sprint: fd.get('sprint'), founding: fd.get('founding') === 'on', foundingConfirmed: fd.get('foundingConfirmed') === 'on',
     successOutcome: fd.get('successOutcome'), primaryOutcome: fd.get('primaryOutcome'),
     operationalOutcome: fd.get('operationalOutcome'), measurementOutcome: fd.get('measurementOutcome'),
-    metrics: metric ? [{ metric, baseline: fd.get('baseline'), target: fd.get('target'), measuredBy: fd.get('measuredBy') }] : [],
+    metrics: metric ? [{ metric, baseline: fd.get('baseline'), target: fd.get('target'), measuredBy: fd.get('measuredBy') }] : [], country:fd.get('country')||null,timezone:fd.get('timezone')||undefined,currency:fd.get('currency')||'USD',language:fd.get('language')||undefined,phoneCode:fd.get('phoneCode')||null,addressCountry:fd.get('addressCountry')||null,asyncNote:fd.get('asyncNote')||null,
     clientId: newClientId(),
   };
   const r = await fetch('/api/dashboard/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -1084,7 +1086,7 @@ $('job-new-form').addEventListener('submit', async (e) => {
   const go = $<HTMLButtonElement>('job-new-go');
   go.disabled = true;
   try {
-    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate'), ...(newJobProspectKey ? { prospectKey: newJobProspectKey } : {}) }, err);
+    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate'), country:fd.get('country')||null,timezone:fd.get('timezone')||undefined,currency:fd.get('currency')||'USD',language:fd.get('language')||undefined,phoneCode:fd.get('phoneCode')||null,addressCountry:fd.get('addressCountry')||null,asyncNote:fd.get('asyncNote')||null, ...(newJobProspectKey ? { prospectKey: newJobProspectKey } : {}) }, err);
   } finally { go.disabled = false; }
 });
 

@@ -4,6 +4,8 @@
 //   [data-job-form] add task / deliverable / handoff, [data-approve] Today inbox.
 // Types and the two pure helpers come from ../job (the backend contract); the dashboard
 // response gains jobs + approvalInvoices there too, read defensively until it lands.
+import { currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
+import { marcoTz } from '../remote';
 import {
   DELIVERABLE_TYPES, JOB_STATUSES, canTransitionDeliverable, canTransitionJob, isOverdueDay,
   jobProgress, missingDeliverables, phasesFor, requiredDeliverables, timelineExpectation,
@@ -20,7 +22,7 @@ export const jobsOf = (res: DashboardResponse | null | undefined): JobFull[] => 
 export const approvalInvoicesOf = (res: DashboardResponse | null | undefined): ApprovalInvoice[] => res?.approvalInvoices ?? [];
 
 export const sprintLabel = (s: Job['sprint']) => JOB_SPRINT_NAMES[s] ?? s;
-export const moneyCents = (c: number) => `$${(c / 100).toLocaleString('en-US', { maximumFractionDigits: c % 100 ? 2 : 0 })}`;
+export const moneyCents = (c: number, currency: string='USD') => formatCurrencyMinor(c,currencyOr(currency));
 
 const JOB_TONE: Record<Job['status'], Tone> = { Active: 'ok', Blocked: 'alert', QA: 'warn', Delivered: 'info', Closed: 'plain' };
 const DELIV_TONE: Record<Deliverable['status'], Tone> = { Draft: 'warn', Approved: 'ok', Delivered: 'info' };
@@ -63,7 +65,7 @@ function jobCard(full: JobFull): string {
   ].join('');
   return `<li class="card job-card">
 <div class="job-card-head"><button type="button" class="job-open" data-job-open="${id}" aria-haspopup="dialog" aria-label="Open workspace for ${esc(job.client)}"><span class="kname">${esc(job.client)}</span></button>${actMenu(`Actions for ${job.client}`, menu, true)}</div>
-<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents)}${job.dueDate ? ` · Due ${esc(fmtDay(job.dueDate))}` : ''}</p>
+<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents,job.currency)} ${job.currency??'USD'} · ${esc(job.country??'')} · ${esc(job.timezone??'')}${job.dueDate ? ` · Due ${esc(fmtDay(job.dueDate))}` : ''}</p>
 <div class="job-progress">${progressBar(p, `Progress for ${job.client}`)}<span class="job-pct">${p.percent}%</span></div>
 <p class="job-next">${esc(nextLine(full))}</p>
 ${p.blocked ? `<p class="job-blocked">${badge(`${p.blocked} blocked`, 'alert')}${p.blockedTitle ? ` ${esc(p.blockedTitle)}` : ''}</p>` : ''}
@@ -526,7 +528,7 @@ export function jobWorkspaceHtml(full: JobFull, backLabel: string | null = null)
   const crumb = backLabel ? `<button type="button" class="drawer-back" data-drawer-back>← Back to ${esc(backLabel)}</button>` : '';
   return `<header class="drawer-head job-ws-head">
 <div class="drawer-titles">${crumb}<p class="drawer-kind">Job workspace</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
-<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents)} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
+<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents,job.currency)} ${job.currency??'USD'} · ${esc(job.country??'')} · ${esc(dualTime(Date.now(),marcoTz(),job.timezone??'America/New_York',job.language??'en'))} · ${esc(overlapLabel(Date.now(),marcoTz(),job.timezone??'America/New_York'))}${job.asyncNote?` · Async: ${esc(job.asyncNote)}`:''} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
 <span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
 </header>
 <div class="drawer-scroll job-ws-scroll">

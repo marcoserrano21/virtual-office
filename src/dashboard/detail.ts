@@ -8,6 +8,8 @@ import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, type TabId } from './view';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
+import { dualTime, overlapLabel } from '../intl';
+import { marcoTz } from '../remote';
 
 export interface ItemInfo {
   key: string;
@@ -54,6 +56,10 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
       ['Next step', nextStepVal],
       ['Confidence', p.confidence],
       ['Note', p.note],
+      ['Country / timezone', `${p.country??'Not recorded'} · ${p.timezone??'America/New_York'} · ${p.currency??'USD'} · ${p.language??'en'}`],
+      ['Times now', dualTime(Date.now(),marcoTz(),p.timezone??'America/New_York',p.language??'en')],
+      ['Working overlap', overlapLabel(Date.now(),marcoTz(),p.timezone??'America/New_York')],
+      ['Async handoff', p.asyncNote],
     ];
     const facts: [string, string][] = [];
     const extraFacts: [string, string][] = [];

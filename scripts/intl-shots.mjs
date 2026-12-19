@@ -1,0 +1,37 @@
+import { chromium } from 'playwright';
+import { readFileSync, mkdirSync } from 'node:fs';
+const pw=readFileSync('/home/hatch/workspace/virtual-office-3-4/.dev.vars','utf8').match(/^SITE_PASSWORD\s*=\s*"?([^"\n]+)"?/m)[1];
+const out='/home/hatch/workspace/your_files/virtual-office-preview-3-4';mkdirSync(out,{recursive:true});
+const browser=await chromium.launch();
+async function page(w,h){const ctx=await browser.newContext({viewport:{width:w,height:h}});const p=await ctx.newPage();await p.goto('http://127.0.0.1:8797/login');await p.fill('input[type=password]',pw);await p.click('button[type=submit]');await p.waitForTimeout(800);await p.goto('http://127.0.0.1:8797/dashboard');await p.waitForTimeout(800);const unlock=p.locator('input[type=password]');if(await unlock.count()){await unlock.fill(pw);await p.click('button[type=submit]');await p.waitForTimeout(1000)}return p}
+const p=await page(1440,1000);
+await p.screenshot({path:`${out}/intl-today-desktop.png`,fullPage:true});
+await p.goto('http://127.0.0.1:8797/dashboard#work');await p.waitForTimeout(800);
+const add=p.getByRole('button',{name:/Add prospect/}).first();await add.click();await p.waitForTimeout(400);
+await p.fill('#padd-form input[name=name]','MOCK Berlin Salon (Test)');
+await p.fill('#padd-form input[name=area]','Berlin');
+await p.fill('#padd-form input[name=country]','Germany');
+await p.fill('#padd-form input[name=timezone]','Europe/Berlin');
+await p.selectOption('#padd-form select[name=currency]','EUR');
+await p.fill('#padd-form input[name=language]','de');
+await p.fill('#padd-form input[name=phoneCode]','+49');
+await p.fill('#padd-form input[name=addressCountry]','Germany');
+await p.fill('#padd-form textarea[name=asyncNote]','Fictional: async handoff by 9am Berlin.');
+await p.screenshot({path:`${out}/intl-add-prospect-desktop.png`,fullPage:true});
+await p.click('#padd-go');await p.waitForTimeout(1200);
+await p.screenshot({path:`${out}/intl-berlin-drawer-desktop.png`,fullPage:true});
+console.log('drawer text', (await p.locator('body').innerText()).slice(0,500));
+await p.goto('http://127.0.0.1:8797/dashboard#scorecards');await p.waitForTimeout(1000);
+await p.screenshot({path:`${out}/intl-insights-desktop.png`,fullPage:true});
+await p.goto('http://127.0.0.1:8797/invoicing');await p.waitForTimeout(1000);
+await p.getByRole('button',{name:/New invoice/}).first().click();await p.waitForTimeout(500);
+await p.fill('#inv-form input[name=client]','MOCK Tokyo Studio (Test)');
+await p.fill('#inv-form textarea[name=description]','Fictional Discovery deposit');
+await p.fill('#inv-form input[name=country]','Japan');await p.fill('#inv-form input[name=timezone]','Asia/Tokyo');
+await p.selectOption('#inv-form select[name=currency]','JPY');await p.fill('#inv-form input[name=language]','ja');
+await p.fill('#inv-form input[name=phoneCode]','+81');await p.fill('#inv-form input[name=addressCountry]','Japan');
+await p.fill('#inv-form textarea[name=taxNote]','Fictional tax note, not advice.');await p.fill('#inv-form textarea[name=paymentNote]','Fictional Wise note.');
+const rate=p.locator('[data-line-rate]').first();await rate.fill('25000');await p.locator('[data-line-desc]').first().fill('Discovery deposit fictional');
+await p.waitForTimeout(500);await p.screenshot({path:`${out}/intl-invoice-jpy-desktop.png`});
+for(const w of [390,320]){const m=await page(w,844);await m.goto('http://127.0.0.1:8797/dashboard#work');await m.waitForTimeout(800);await m.screenshot({path:`${out}/intl-work-${w}.png`,fullPage:true});const overflow=await m.evaluate(()=>document.documentElement.scrollWidth-innerWidth);console.log('overflow',w,overflow);await m.context().close()}
+await browser.close();

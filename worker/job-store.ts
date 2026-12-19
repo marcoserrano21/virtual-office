@@ -22,6 +22,7 @@ import {
 } from './agreement-store';
 import type { Invoice } from '../src/invoicing-model';
 import type { Q } from './tap-store';
+import { currencyOr, timeZoneOr } from '../src/intl';
 
 export function ensureJobSchema(q: Q): void {
   ensureInvoiceSchema(q);
@@ -46,6 +47,7 @@ export function ensureJobSchema(q: Q): void {
   if (!jobCols.includes('ga4_measurement_id')) q(`ALTER TABLE job ADD COLUMN ga4_measurement_id TEXT`);
   if (!jobCols.includes('ga4_connected')) q(`ALTER TABLE job ADD COLUMN ga4_connected INTEGER NOT NULL DEFAULT 0`);
   if (!jobCols.includes('ga4_events')) q(`ALTER TABLE job ADD COLUMN ga4_events TEXT`);
+  for(const col of ['country','timezone','currency','language','phone_code','address_country','async_note']) if(!jobCols.includes(col)) q(`ALTER TABLE job ADD COLUMN ${col} TEXT`);
   q(`CREATE INDEX IF NOT EXISTS job_status ON job (status, created_at DESC, id DESC)`);
   q(`CREATE INDEX IF NOT EXISTS job_proposal ON job (proposal_id) WHERE proposal_id IS NOT NULL`);
   q(`CREATE TABLE IF NOT EXISTS job_task (
@@ -110,12 +112,12 @@ export function ensureJobSchema(q: Q): void {
 // ---------- row shapes ----------
 
 const JOB_COLS = `id, client, prospect_key, proposal_id, sprint, price_cents, status,
-  start_date, due_date, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events`;
+  start_date, due_date, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note`;
 type JobRow = {
   id: number; client: string; prospect_key: string | null; proposal_id: number | null;
   sprint: string; price_cents: number; status: string; start_date: string; due_date: string;
   created_at: number; updated_at: number;
-  phase: string | null; ga4_measurement_id: string | null; ga4_connected: number; ga4_events: string | null;
+  phase: string | null; ga4_measurement_id: string | null; ga4_connected: number; ga4_events: string | null; country:string|null; timezone:string|null; currency:string|null; language:string|null; phone_code:string|null; address_country:string|null; async_note:string|null;
 };
 const parseGa4Events = (raw: string | null) => {
   try { const v = JSON.parse(raw ?? ''); if (Array.isArray(v) && v.length === 3) return v; } catch { /* default */ }
@@ -128,7 +130,7 @@ const toJob = (r: JobRow): Job => ({
   proposalId: r.proposal_id === null ? null : Number(r.proposal_id),
   sprint: r.sprint as JobSprint, priceCents: Number(r.price_cents), status: r.status as JobStatus,
   startDate: r.start_date, dueDate: r.due_date,
-  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), country:r.country??'United States', timezone:timeZoneOr(r.timezone), currency:currencyOr(r.currency), language:r.language??'en', phoneCode:r.phone_code??'+1', addressCountry:r.address_country??r.country??'United States', asyncNote:r.async_note??null,
 });
 
 const TASK_COLS = `id, job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at`;
@@ -329,10 +331,10 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
   const dueDate = input.dueDate ?? sprintDueDate(sprint, input.startDate);
   const id = Number(q(
     `INSERT INTO job (client, prospect_key, proposal_id, sprint, price_cents, status,
-       start_date, due_date, created_at, updated_at, phase, ga4_events)
-     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?) RETURNING id`,
+       start_date, due_date, created_at, updated_at, phase, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note)
+     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     client, prospectKey, input.proposalId, sprint, priceCents,
-    input.startDate, dueDate, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()),
+    input.startDate, dueDate, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()), input.country, input.timezone, input.currency, input.language, input.phoneCode, input.addressCountry, input.asyncNote,
   )[0].id);
   seedTasks(sprint, input.startDate).forEach((t, i) => {
     q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
@@ -603,7 +605,7 @@ export function createJobInvoice(
     dueDate: addDays(issuedDate, 7),
     status: 'draft',
     paymentLink: null, lineItems: null,
-    notes: `Job #${job.id} ${kind} invoice. Add a Stripe payment link in Invoicing once Stripe is active.`,
+    notes: `Job #${job.id} ${kind} invoice. Add a payment link in Invoicing when ready.`, currency:job.currency??'USD', country:job.country??null, timezone:job.timezone??'America/New_York', language:job.language??'en', phoneCode:job.phoneCode??null, addressCountry:job.addressCountry??null, taxNote:null, paymentNote:null,
     clientId: null,
   }, now);
   if (!('invoice' in created)) return { error: 'invoice create conflicted; try again' };

@@ -366,3 +366,5 @@ dialog::backdrop { background: var(--scrim); }
 .menu-export[open] > summary::after { content: '▾'; }
 .menu-export-list { display: grid; gap: 2px; padding: var(--s-1) 0 var(--s-2) var(--s-3); border-left: 2px solid var(--line); }
 .menu-export-list .menu-act { min-height: 44px; padding: var(--s-2) var(--s-3); font-size: var(--t-sm); text-align: left; }
+
+.remote-banner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;margin:12px 0;background:var(--surface,#fff);border-radius:14px}.intl-fields{padding:16px;margin:16px 0}.intl-fields legend{font-weight:700;padding:0 8px}

@@ -13,6 +13,8 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
 </head>
 <body>
   <a class="skip" href="#main">Skip to invoicing</a>
@@ -61,7 +63,7 @@
     <div class="page-head">
       <div>
         <h1>Invoicing</h1>
-        <p class="note">What clients owe, what landed, and what is ready to bill. Times and dates are Eastern (ET).</p>
+        <p class="note">What clients owe, what landed, and what is ready to bill. Marco and client times show in their own timezones. Totals group by currency, never mixed.</p>
         <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
       </div>
       <div class="page-acts">
@@ -91,12 +93,20 @@
         <div class="row-btns"><button type="button" class="btn btn-sm" id="inv-line-add">Add line</button><span class="note" id="inv-lines-total" aria-live="polite"></span></div>
       </fieldset>
       <div class="form-grid">
-        <label class="field"><span>Total in dollars <span class="hint">from line items</span></span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required readonly placeholder="1250.00" /></label>
+        <label class="field"><span>Total in selected currency <span class="hint">from line items</span></span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required readonly placeholder="1250.00" /></label>
         <label class="field" id="inv-status-field"><span>Start as</span><select name="status"><option value="draft">Draft</option><option value="sent">Sent</option></select></label>
         <label class="field"><span>Issued</span><input name="issuedDate" type="date" required /></label>
         <label class="field"><span>Due</span><input name="dueDate" type="date" required /></label>
       </div>
-      <label class="field"><span>Payment link <span class="hint">optional, https only, e.g. a Stripe invoice link</span></span><input name="paymentLink" type="url" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://invoice.stripe.com/…" /></label>
+      <fieldset class="stack bare intl-fields"><legend>International / remote</legend><div class="padd-grid">
+<label class="field"><span>Country</span><input name="country" maxlength="80" placeholder="Germany" /></label>
+<label class="field"><span>Timezone</span><input name="timezone" maxlength="64" list="tz-list" placeholder="Europe/Berlin" /></label>
+<label class="field"><span>Currency</span><select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>AUD</option><option>CAD</option><option>CHF</option><option>NZD</option><option>SGD</option></select></label>
+<label class="field"><span>Language</span><input name="language" maxlength="35" placeholder="de, ja, en-AU" /></label>
+<label class="field"><span>Phone country code</span><input name="phoneCode" maxlength="8" placeholder="+49" /></label>
+<label class="field"><span>Address country</span><input name="addressCountry" maxlength="80" /></label></div>
+<label class="field"><span>Async / delivery note</span><textarea name="asyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence, who covers while asleep…"></textarea></label></fieldset>
+<datalist id="tz-list"><option value="America/New_York"></option><option value="Europe/Berlin"></option><option value="Europe/London"></option><option value="Asia/Tokyo"></option><option value="Australia/Sydney"></option><option value="America/Toronto"></option><option value="Asia/Singapore"></option><option value="Pacific/Auckland"></option></datalist><label class="field"><span>Tax / VAT / GST note <span class="hint">your note only, not tax advice</span></span><textarea name="taxNote" rows="2" maxlength="500" placeholder="VAT reverse charge note, GST included…"></textarea></label><label class="field"><span>Payment method note</span><textarea name="paymentNote" rows="2" maxlength="500" placeholder="Wise, bank transfer, Stripe…"></textarea></label><label class="field"><span>Payment link <span class="hint">optional, https only, e.g. a Stripe invoice link</span></span><input name="paymentLink" type="url" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://invoice.stripe.com/…" /></label>
       <label class="field"><span>Notes <span class="hint">optional, only you see these</span></span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>
       <section class="live-letter" aria-labelledby="inv-live-h"><h3 id="inv-live-h">Letter preview, updates as you type</h3><div id="inv-live" class="letter-sheet"></div></section>
       <p id="inv-err" class="form-err" role="alert"></p>

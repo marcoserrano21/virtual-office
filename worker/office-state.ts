@@ -302,7 +302,7 @@ export class OfficeState extends DurableObject<Env> {
     const base = slugOf(input.name);
     let id = base, n = 2;
     while (taken.has(id)) id = `${base}-${n++}`;
-    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found, website: input.website, contact: input.contact, nextStep: input.nextStep, nextStepDue: input.nextStepDue }, input.clientId, prospectSig(input), now);
+    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found, website: input.website, contact: input.contact, nextStep: input.nextStep, nextStepDue: input.nextStepDue, country:input.country, timezone:input.timezone, currency:input.currency, language:input.language, phoneCode:input.phoneCode, addressCountry:input.addressCountry, asyncNote:input.asyncNote }, input.clientId, prospectSig(input), now);
     enqueueResearch(this.q, `prospect:${id}`, input.name, now);
     return { ...r, prospect };
   }
@@ -346,7 +346,7 @@ export class OfficeState extends DurableObject<Env> {
       const status = f.kind === 'quiet' || f.kind === 'none' ? 'no update' : f.kind === 'history' ? 'idle' : f.kind === 'stale' ? 'working (stale)' : f.kind;
       return { key: m.key, name: m.shortName, title: m.title, status, updatedAt: r?.updated_at ?? null, lastSeen: r?.updated_at ? agoLabel(Math.max(0, now - r.updated_at)) : null };
     });
-    const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
+    const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };

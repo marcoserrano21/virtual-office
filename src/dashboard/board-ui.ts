@@ -264,7 +264,7 @@ export function initBoard(ctx: BoardCtx) {
       confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
       found: String(fd.get('found') ?? '') || null, clientId: paddId, allowDuplicate: paddDupeOk,
       website: String(fd.get('website') ?? '').trim() || null, contact: String(fd.get('contact') ?? '').trim() || null,
-      nextStep: String(fd.get('nextStep') ?? '').trim() || null, nextStepDue: String(fd.get('nextStepDue') ?? '') || null,
+      nextStep: String(fd.get('nextStep') ?? '').trim() || null, nextStepDue: String(fd.get('nextStepDue') ?? '') || null, country:String(fd.get('country')??'').trim()||null, timezone:String(fd.get('timezone')??'').trim()||undefined, currency:String(fd.get('currency')??'USD'), language:String(fd.get('language')??'').trim()||undefined, phoneCode:String(fd.get('phoneCode')??'').trim()||null, addressCountry:String(fd.get('addressCountry')??'').trim()||null, asyncNote:String(fd.get('asyncNote')??'').trim()||null,
     });
     go.disabled = false;
     if (!r) return;

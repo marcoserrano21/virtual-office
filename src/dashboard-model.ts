@@ -11,6 +11,7 @@
 // Full description: docs/CURRENT-STATE.md (Dashboard).
 
 import { sanitizeBody, cleanAllowed, BODY_MAX_CHARS } from './dashboard-sanitize.ts';
+import { cleanIntl, type Currency } from './intl.ts';
 
 /** 2.0: version 2 adds detail bodies and the shelf. Version 1 snapshots are still accepted. */
 export const DASHBOARD_VERSION = 2;
@@ -129,6 +130,8 @@ export interface Prospect {
   /** 3.3: optional website (https), contact person/route, and next step + due. */
   website?: string | null;
   contact?: string | null;
+  country?: string | null; timezone?: string; currency?: Currency; language?: string;
+  phoneCode?: string | null; addressCountry?: string | null; asyncNote?: string | null;
   nextStep?: string | null;
   nextStepDue?: string | null;
   /** A test or simulation row (shown with a Test label). */
@@ -355,7 +358,7 @@ function prospect(r: Record<string, unknown>, at: string): Result<Prospect> {
   if (!status) return { ok: false, error: `${at}.status must be one of ${PROSPECT_STATUSES.join(', ')}` };
   return {
     ok: true,
-    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), website: cleanWebsite(r.website), contact: cleanText(r.contact, 80), nextStep: cleanText(r.nextStep, 160), nextStepDue: date(r.nextStepDue), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
+    value: { id: id.value, name, area: cleanText(r.area, 80), status, found: date(r.found), by: cleanText(r.by, 40), note: cleanText(r.note, 200), confidence: oneOf(CONFIDENCE, r.confidence), website: cleanWebsite(r.website), contact: cleanText(r.contact, 80), nextStep: cleanText(r.nextStep, 160), nextStepDue: date(r.nextStepDue), ...cleanIntl(r), test: r.test === true, source: cleanText(r.source, 100), hasBody: false, ...briefCheck(r.check) },
   };
 }
 
