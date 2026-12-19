@@ -622,3 +622,8 @@ html:not([data-demo="1"]) :is(.hook, .built) { display: none; }
   #panel-filters .fchip { padding: 0 6px; gap: 4px; }
   #panel-filters.filters { gap: 1px; }
 }
+
+/* 3.4.1 spacing audit */
+.card .tabs{padding:6px 6px 10px;gap:6px}
+select{padding-right:40px}
+input[type="date"]{padding-right:40px}

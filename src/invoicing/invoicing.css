@@ -378,3 +378,15 @@ dialog::backdrop { background: var(--scrim); }
 .inv-dialog .goal-box{grid-template-columns:minmax(0,1fr);width:100%}
 .inv-dialog .goal-box>*{min-width:0;max-width:100%}
 .inv-dialog .live-letter,.inv-dialog .letter-sheet,.inv-dialog .letter{max-width:100%;min-width:0;box-sizing:border-box}
+
+/* 3.4.1 spacing audit */
+.bbar{padding:8px 12px calc(8px + env(safe-area-inset-bottom));gap:8px;box-sizing:border-box}
+.bbar>*{border-radius:var(--r-pill);min-height:48px}
+.bbar [aria-current="page"]{margin:0;min-height:48px}
+.menu-pop{padding:var(--s-4)}
+.act-menu-pop{padding:12px}
+.field select,select{padding-right:40px}
+.field input[type="date"],input[type="date"]{padding-right:40px}
+.field textarea{padding:var(--s-3)}
+
+.bbar{align-items:center}.bbar>*{height:48px;box-sizing:border-box}

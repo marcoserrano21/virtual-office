@@ -4,6 +4,10 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 19, 2026. **3.4.0 is live** (master `2bf72ac`, PR #29 merge, deployed Dec 19, 2026, GitHub Actions run 50448278928 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+## Candidate: 3.4.1 spacing preview (not live)
+
+Tab/header/bottom-bar breathing space fix, awaiting Marco preview approval.
+
 ## Live: 3.4.0
 
 - **International/remote:** Marco home/travel timezone settings (auto-detect + picker, travel banner), prospect/job/proposal/invoice country, timezone, currency, language, phone code, address country and async handoff; dual Marco/client time, 9-5 overlap/next window or async guidance, proposal call-window conversion, Intl currency formatting (JPY zero decimals), invoice tax/VAT/GST and payment notes (notes only, no tax advice), currency-grouped invoicing/Insights (never mixed), CSV international fields, offline draft queue/retry, PWA manifest. Fictional Berlin EUR, Tokyo JPY and Sydney AUD simulation fixture. Iggy upkeep: check freshness, approvals, follow-ups, stale work and queue; nothing sends itself. Ceilings: runner scheduling/token, Stripe held, sync source, real client results, tax/payment compliance remains Marco/accountant.

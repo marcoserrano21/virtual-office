@@ -1202,3 +1202,20 @@ td.act-col .row-acts { width: 100%; }
 @media(max-width:719px){.goal-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.goal-box{max-height:calc(100dvh - 16px);padding:var(--s-4)}.goal-box>h2{top:calc(-1 * var(--s-4))}.goal-box>.goal-actions{bottom:calc(-1 * var(--s-4))}}
 .goal-box{grid-template-columns:minmax(0,1fr)}
 .goal-box>*{min-width:0;max-width:100%}
+
+/* 3.4.1 spacing (Marco screenshot): tab tray never touches nav line/edges */
+:root{--nav-h:80px}
+.nav{margin-top:var(--s-4)}
+.nav .wrap{padding-top:var(--s-3);padding-bottom:var(--s-3);box-sizing:border-box}
+.tabs{padding:6px;gap:4px;margin:0}
+.tabs [role="tab"]{padding:0 var(--s-4)}
+.bbar{padding:8px 12px calc(8px + env(safe-area-inset-bottom));gap:8px;box-sizing:border-box}
+.bbar>*{border-radius:var(--r-pill);min-height:56px}
+.bbar .bi{padding:6px 14px;border-radius:var(--r-pill)}
+.menu-pop{padding:var(--s-4)}
+.field select,.task-status select,.phase-controls select,select{padding-right:40px}
+.field input[type="date"],input[type="date"]{padding-right:40px}
+.field textarea{padding:var(--s-3)}
+@media(max-width:719px){.nav .wrap{padding-left:var(--s-3);padding-right:var(--s-3)}.tabs [role="tab"]{padding:0 var(--s-3)}}
+
+.bbar{align-items:center}.bbar>*{height:56px;box-sizing:border-box}

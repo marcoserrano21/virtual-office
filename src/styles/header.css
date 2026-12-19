@@ -91,3 +91,9 @@ a.hd-btn { text-decoration: none; }
   .hd-actions { grid-area: actions; }
   .views { grid-area: nav; justify-self: center; }
 }
+
+/* 3.4.1 spacing audit: shared Office/Dashboard/Invoicing header */
+.views{padding:6px;gap:4px}
+.hd-actions{gap:var(--s-2)}
+.site-head{padding-left:max(var(--hd-gutter),env(safe-area-inset-left));padding-right:max(var(--hd-gutter),env(safe-area-inset-right))}
+@media(max-width:719px){.site-head{padding-top:max(var(--s-3),env(safe-area-inset-top));padding-bottom:var(--s-3);row-gap:var(--s-3)}}
