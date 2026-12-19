@@ -648,11 +648,11 @@ formOf('inv-form').addEventListener('input', () => {
   // Update totals in place; re-rendering rows here would drop focus mid-type.
   document.querySelectorAll<HTMLElement>('#inv-lines .line-row').forEach((r, i) => {
     const el = r.querySelector('.line-total');
-    if (el && editLines[i]) el.textContent = formatMoney(Math.round(editLines[i].qty * editLines[i].rateCents));
+    if (el && editLines[i]) el.textContent = formatMoney(Math.round(editLines[i].qty * editLines[i].rateCents),currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value));
   });
   const total = lineTotalCents(editLines);
   $('inv-lines-total').textContent = `Total ${formatMoney(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value))} across ${editLines.length} ${editLines.length === 1 ? 'line' : 'lines'}.`;
-  field(formOf('inv-form'), 'amount').value = centsToInput(total);
+  field(formOf('inv-form'), 'amount').value = centsToInput(total,currencyOr((field(formOf('inv-form'),'currency') as HTMLSelectElement).value));
   renderLiveLetter();
 });
 $('inv-line-add').addEventListener('click', () => { readLinesFromDom(); editLines.push({ description: '', qty: 1, rateCents: 0 }); renderLines(); });

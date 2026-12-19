@@ -1190,3 +1190,15 @@ td.act-col .row-acts { width: 100%; }
 }
 
 .remote-banner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;margin:12px 0;background:var(--surface,#fff);border-radius:14px}.intl-fields{padding:16px;margin:16px 0}.intl-fields legend{font-weight:700;padding:0 8px}
+
+/* Screenshot/dialog fix: tall forms scroll inside viewport, actions never clipped */
+.goal-dialog,.palette{max-height:calc(100dvh - 32px);overflow:hidden}
+.goal-box{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;scrollbar-gutter:stable}
+.goal-box>h2,.log-head{position:sticky;top:calc(-1 * var(--s-5));z-index:3;background:var(--surface);padding-block:var(--s-3)}
+.goal-box>.goal-actions,.log-box>.goal-actions{position:sticky;bottom:calc(-1 * var(--s-5));z-index:3;background:var(--surface);padding-block:var(--s-3);margin-top:auto}
+.log-sheet{max-height:calc(100dvh - 16px);overflow:hidden}
+.log-box{max-height:calc(100dvh - 16px);box-sizing:border-box;scrollbar-gutter:stable}
+.palette-box{max-height:calc(100dvh - 32px);overflow-y:auto;box-sizing:border-box}
+@media(max-width:719px){.goal-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.goal-box{max-height:calc(100dvh - 16px);padding:var(--s-4)}.goal-box>h2{top:calc(-1 * var(--s-4))}.goal-box>.goal-actions{bottom:calc(-1 * var(--s-4))}}
+.goal-box{grid-template-columns:minmax(0,1fr)}
+.goal-box>*{min-width:0;max-width:100%}

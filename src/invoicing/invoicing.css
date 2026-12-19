@@ -368,3 +368,13 @@ dialog::backdrop { background: var(--scrim); }
 .menu-export-list .menu-act { min-height: 44px; padding: var(--s-2) var(--s-3); font-size: var(--t-sm); text-align: left; }
 
 .remote-banner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;margin:12px 0;background:var(--surface,#fff);border-radius:14px}.intl-fields{padding:16px;margin:16px 0}.intl-fields legend{font-weight:700;padding:0 8px}
+
+/* Screenshot/dialog fix: internal scroll, sticky actions */
+.inv-dialog,.letter-dialog{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.inv-dialog .goal-box>h2,.letter-bar{position:sticky;top:0;z-index:3;background:var(--surface);padding-block:var(--s-3)}
+.inv-dialog .goal-actions{position:sticky;bottom:0;z-index:3;background:var(--surface);padding-block:var(--s-3)}
+@media(max-width:719px){.inv-dialog,.letter-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}}
+.inv-dialog{overflow-x:clip}
+.inv-dialog .goal-box{grid-template-columns:minmax(0,1fr);width:100%}
+.inv-dialog .goal-box>*{min-width:0;max-width:100%}
+.inv-dialog .live-letter,.inv-dialog .letter-sheet,.inv-dialog .letter{max-width:100%;min-width:0;box-sizing:border-box}
