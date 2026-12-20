@@ -147,7 +147,10 @@ export function initBoard(ctx: BoardCtx) {
     $('cedit-title').textContent = `Edit ${nameOf(f.row)}`;
     const v = fileFields(f.kind, f.row);
     for (const k of ['prospect', 'project']) { const fs = $<HTMLFieldSetElement>(`cedit-${k}`); fs.hidden = fs.disabled = k !== f.kind; }
-    for (const el of edit.querySelectorAll<HTMLInputElement>(`#cedit-${f.kind} [name]`)) el.value = String(v[el.name] ?? '');
+    for (const el of edit.querySelectorAll<HTMLInputElement>(`#cedit-${f.kind} [name]`)) {
+      if (el.type === 'checkbox') el.checked = Boolean(v[el.name]);
+      else el.value = String(v[el.name] ?? '');
+    }
     $('cedit-err').textContent = '';
     edit.showModal();
     edit.querySelector<HTMLElement>('fieldset:enabled [name]')?.focus();
@@ -159,6 +162,10 @@ export function initBoard(ctx: BoardCtx) {
     if (!f) { edit.close(); return; }
     const was = fileFields(f.kind, f.row), fields: Fields = {};
     for (const el of edit.querySelectorAll<HTMLInputElement>('fieldset:enabled [name]')) {
+      if (el.type === 'checkbox') {
+        if (el.checked !== Boolean(was[el.name])) fields[el.name] = el.checked;
+        continue;
+      }
       const nv = el.value.trim(), ov = was[el.name] === null ? '' : String(was[el.name]);
       if (nv !== ov) fields[el.name] = nv;
     }
@@ -232,13 +239,14 @@ export function initBoard(ctx: BoardCtx) {
   const padd = $<HTMLDialogElement>('padd');
   const paddForm = $<HTMLFormElement>('padd-form');
   let paddId = '', paddDupeOk = false;
-  function openAddProspect() {
+  function openAddProspect(dueDay?: string) {
     paddForm.reset();
     const statusSel = paddForm.elements.namedItem('status') as HTMLSelectElement;
     statusSel.innerHTML = BOARDS.prospect.map((c) => `<optgroup label="${esc(c.label)}">${c.statuses.map((s) => `<option>${esc(s)}</option>`).join('')}</optgroup>`).join('');
     paddId = newClientId(); paddDupeOk = false;
     const found = paddForm.elements.namedItem('found') as HTMLInputElement;
     found.value = etToday(Date.now()); found.max = etToday(Date.now() + 86400000);
+    if (dueDay) (paddForm.elements.namedItem('nextStepDue') as HTMLInputElement).value = dueDay;
     $('padd-err').textContent = '';
     ($('padd-go') as HTMLButtonElement).textContent = COPY.addProspect;
     padd.showModal();
@@ -262,7 +270,7 @@ export function initBoard(ctx: BoardCtx) {
     const r = await ctx.post('/api/dashboard/prospect', {
       name, area: String(fd.get('area') ?? '').trim() || null, status: String(fd.get('status') ?? 'New'),
       confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
-      found: String(fd.get('found') ?? '') || null, clientId: paddId, allowDuplicate: paddDupeOk,
+      found: String(fd.get('found') ?? '') || null, test: fd.get('test') === 'on', clientId: paddId, allowDuplicate: paddDupeOk,
       website: String(fd.get('website') ?? '').trim() || null, contact: String(fd.get('contact') ?? '').trim() || null,
       nextStep: String(fd.get('nextStep') ?? '').trim() || null, nextStepDue: String(fd.get('nextStepDue') ?? '') || null, country:String(fd.get('country')??'').trim()||null, timezone:String(fd.get('timezone')??'').trim()||undefined, currency:String(fd.get('currency')??'USD'), language:String(fd.get('language')??'').trim()||undefined, phoneCode:String(fd.get('phoneCode')??'').trim()||null, addressCountry:String(fd.get('addressCountry')??'').trim()||null, asyncNote:String(fd.get('asyncNote')??'').trim()||null,
     });

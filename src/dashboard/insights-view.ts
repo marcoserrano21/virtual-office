@@ -201,7 +201,7 @@ function breakdownsCard(report: InsightsReport): string {
     ${breakdownBlock('Confidence', report.breakdowns.confidence)}
     ${breakdownBlock('Country', report.breakdowns.country)}
     ${breakdownBlock('Currency', report.breakdowns.currency)}
-    <p class="note">Revenue by currency, never mixed: ${(report.revenue.byCurrency??[]).map(g=>`${g.currency} collected ${g.collectedMinor} minor · outstanding ${g.outstandingMinor} minor`).join(' | ')||'Insufficient data'}</p>
+    <p class="note">Revenue by currency, never mixed: ${(report.revenue.byCurrency??[]).map(g=>`${esc(g.currency)} collected ${esc(moneyCents(g.collectedMinor,g.currency))} · outstanding ${esc(moneyCents(g.outstandingMinor,g.currency))}`).join(' | ')||'Insufficient data'}.</p>
   </section>`;
 }
 

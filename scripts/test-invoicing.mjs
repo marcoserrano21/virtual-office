@@ -13,6 +13,8 @@ import {
   changeInvoiceStatus, createInvoice, ensureInvoiceSchema, invoiceCsv, invoicingPayload,
   readInvoiceAudit, readInvoices, updateInvoice,
 } from '../worker/invoice-store.ts';
+import { createJob, createJobInvoice, ensureJobSchema } from '../worker/job-store.ts';
+import { parseJobInput } from '../src/job.ts';
 
 let n = 0, fails = 0;
 function t(name, fn) { n++; try { fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); } }
@@ -264,6 +266,123 @@ t('store: payload shape, ready filtering, summary and csv', () => {
   assert.deepEqual(Object.keys(payload).sort(), ['invoices', 'now', 'ready', 'summary']);
   const csv = invoiceCsv(q, NOW);
   assert.ok(csv.includes('INV-2026-0001') && csv.includes(',overdue,'), csv);
+});
+
+t('3.4.6 seam 3: sample invoice (test=true) contributes $0 to summarize and byCurrency', () => {
+  const s = summarize([
+    inv({ id: 1, status: 'paid', amountCents: 40000, paidDate: TODAY, test: true }),
+    inv({ id: 2, status: 'sent', amountCents: 20000, dueDate: '2026-12-01', test: true }),
+  ], TODAY);
+  assert.equal(s.collectedCents, 0);
+  assert.equal(s.outstandingCents, 0);
+  assert.equal(s.overdueCents, 0);
+  assert.deepEqual(s.byCurrency, []);
+});
+
+t('3.4.6 live leak fix: asyncNote accepted across all variants & double-parse client->server round-trip', () => {
+  const variants = [
+    base(),
+    base({ asyncNote: null }),
+    base({ asyncNote: '' }),
+    base({ asyncNote: 'Async handoff by 9am Berlin.' }),
+  ];
+  for (const v of variants) {
+    const clientParsed = parseInvoiceInput(v, NOW);
+    assert.equal(clientParsed.ok, true, clientParsed.error);
+    // Exact path invoicing/main.ts sends to POST /api/invoicing (server re-parses parsed.value)
+    const serverParsed = parseInvoiceInput(clientParsed.value, NOW);
+    assert.equal(serverParsed.ok, true, serverParsed.error);
+    const editClient = parseInvoiceEditInput(v, NOW);
+    assert.equal(editClient.ok, true, editClient.error);
+    const editServer = parseInvoiceEditInput(editClient.value, NOW);
+    assert.equal(editServer.ok, true, editServer.error);
+  }
+
+  // Persist async_note on create and edit in SQLite
+  const q = freshDb();
+  const created = createInvoice(q, parseInvoiceInput(base({ asyncNote: 'Reply within 24h async' }), NOW).value, NOW).invoice;
+  assert.equal(created.asyncNote, 'Reply within 24h async');
+  assert.equal(readInvoices(q)[0].asyncNote, 'Reply within 24h async');
+  const updated = updateInvoice(q, created.id, parseInvoiceEditInput(base({ asyncNote: 'Updated async note' }), NOW).value, NOW + 1000).invoice;
+  assert.equal(updated.asyncNote, 'Updated async note');
+  const csv = invoiceCsv(q, NOW);
+  assert.ok(csv.includes('async_note') && csv.includes('Updated async note'));
+});
+
+t('3.4.6 proof: both $200 simulation stage draft invoices save cleanly with revenue unchanged ($0)', () => {
+  const q = freshDb();
+  const dep = createInvoice(q, parseInvoiceInput({
+    client: 'Porchlight Studio',
+    description: 'Discovery Sprint deposit (50% upfront)',
+    amountCents: 20000,
+    issuedDate: TODAY,
+    dueDate: addDays(TODAY, 7),
+    status: 'draft',
+    asyncNote: 'Simulation stage 1',
+  }, NOW).value, NOW).invoice;
+  const fin = createInvoice(q, parseInvoiceInput({
+    client: 'Porchlight Studio',
+    description: 'Discovery Sprint final (50% on delivery)',
+    amountCents: 20000,
+    issuedDate: TODAY,
+    dueDate: addDays(TODAY, 7),
+    status: 'draft',
+    asyncNote: 'Simulation stage 2',
+  }, NOW).value, NOW).invoice;
+  assert.equal(dep.amountCents, 20000);
+  assert.equal(fin.amountCents, 20000);
+  assert.equal(readInvoices(q).length, 2);
+  const sum = summarize(readInvoices(q), TODAY);
+  assert.equal(sum.draftCents, 40000);
+  assert.equal(sum.draftCount, 2);
+  assert.equal(sum.collectedCents, 0);
+  assert.equal(sum.outstandingCents, 0);
+  assert.equal(sum.paidMonthCents, 0);
+  assert.equal(sum.paidYearCents, 0);
+});
+
+t('3.4.6 proof: sample $400 Discovery job creates both $200 drafts with asyncNote & $0 revenue impact', () => {
+  const q = freshDb();
+  ensureJobSchema(q);
+  const jobInput = parseJobInput({
+    client: 'Porchlight Studio',
+    sprint: 'discovery',
+    priceCents: 40000,
+    startDate: TODAY,
+    test: true,
+    asyncNote: 'Async handoff 9am ET',
+  }, NOW);
+  assert.equal(jobInput.ok, true, jobInput.error);
+  const made = createJob(q, jobInput.value, NOW);
+  assert.ok('job' in made, made.error);
+  const jobId = made.job.job.id;
+
+  const dep = createJobInvoice(q, jobId, 'deposit', NOW, 'Marco', false, 'Updated async note 9am ET');
+  assert.ok('invoice' in dep, dep.error);
+  assert.equal(dep.invoice.amountCents, 20000);
+  assert.equal(dep.invoice.status, 'draft');
+  assert.equal(dep.invoice.asyncNote, 'Updated async note 9am ET');
+  assert.equal(dep.invoice.jobId, jobId);
+  assert.equal(dep.invoice.jobKind, 'deposit');
+  assert.equal(dep.invoice.test, true);
+
+  // Second half inherits job.asyncNote updated by the first half create
+  const fin = createJobInvoice(q, jobId, 'final', NOW);
+  assert.ok('invoice' in fin, fin.error);
+  assert.equal(fin.invoice.amountCents, 20000);
+  assert.equal(fin.invoice.status, 'draft');
+  assert.equal(fin.invoice.asyncNote, 'Updated async note 9am ET');
+  assert.equal(fin.invoice.jobId, jobId);
+  assert.equal(fin.invoice.jobKind, 'final');
+  assert.equal(fin.invoice.test, true);
+
+  const all = readInvoices(q);
+  assert.equal(all.length, 2);
+  const sum = summarize(all, TODAY);
+  assert.equal(sum.collectedCents, 0);
+  assert.equal(sum.outstandingCents, 0);
+  assert.equal(sum.draftCents, 0);
+  assert.deepEqual(sum.byCurrency, []);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

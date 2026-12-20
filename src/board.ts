@@ -42,8 +42,8 @@ export function nextAutoStage(current: string, target: AutoAdvanceStage): AutoAd
 }
 
 /** Fields the dashboard may set. `status` is the stage (a project's `stage`). */
-export const FIELDS: Record<BoardKind, readonly string[]> = { prospect: ['status', 'area', 'confidence', 'note'], project: ['status', 'client', 'value'] };
-export type Val = string | number | null;
+export const FIELDS: Record<BoardKind, readonly string[]> = { prospect: ['status', 'area', 'confidence', 'note', 'test'], project: ['status', 'client', 'value'] };
+export type Val = string | number | boolean | null;
 export type Fields = Record<string, Val>;
 export const CARD_KEY = /^(prospect|project):[a-z0-9][a-z0-9-]{0,79}$/;
 export const NOTE_MAX = 200;
@@ -54,7 +54,7 @@ export interface CardInput { key: string; op: 'move' | 'edit' | 'resolve'; field
 
 /** A file row's editable values. */
 export function fileFields(kind: BoardKind, row: Prospect | Project): Fields {
-  if (kind === 'prospect') { const p = row as Prospect; return { status: p.status, area: p.area, confidence: p.confidence, note: p.note }; }
+  if (kind === 'prospect') { const p = row as Prospect; return { status: p.status, area: p.area, confidence: p.confidence, note: p.note, test: p.test === true }; }
   const p = row as Project;
   return { status: p.stage, client: p.client, value: p.value };
 }
@@ -68,6 +68,7 @@ export const rowOf = (s: DashboardSnapshot, key: string): { kind: BoardKind; row
 
 function cleanField(kind: BoardKind, f: string, v: unknown): Result<Val> {
   const bad = (e: string) => ({ ok: false as const, error: e });
+  if (f === 'test') return typeof v === 'boolean' ? { ok: true, value: v } : bad('test must be true or false');
   if (v === null || v === '') return f === 'status' ? bad('status is required') : { ok: true, value: null };
   if (f === 'status') return typeof v === 'string' && STATUSES[kind].includes(v) && columnOf(kind, v) ? { ok: true, value: v } : bad(`status must be one of ${STATUSES[kind].join(', ')}`);
   if (f === 'confidence') return typeof v === 'string' && (CONFIDENCE as readonly string[]).includes(v) ? { ok: true, value: v } : bad(`confidence must be one of ${CONFIDENCE.join(', ')}`);

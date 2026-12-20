@@ -10,6 +10,7 @@
    (4.5:1 text, 7:1 in high contrast, 3:1 non-text). */
 @import "../styles/tokens.css";
 @import "../styles/header.css";
+@import "../styles/calendar.css";
 
 :root {
   color-scheme: light;
@@ -330,7 +331,7 @@ table.rows .num { text-align: left; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
 @media (hover: hover) { .btn.btn-primary:hover, .btn.btn-dark:hover, .btn-primary:hover, .btn-dark:hover, .move-opt[aria-current]:hover { background: var(--ink); color: var(--bg); filter: brightness(1.15); } }
 .btn.icon { padding: 0; width: 44px; }
-.btn-sm { min-height: 32px; height: 32px; min-width: 0; font-size: 13px; padding: 0 10px; gap: 4px; }
+.btn-sm { min-height: 32px; height: 32px; min-width: 0; font-size: 13px; padding: 0 12px; gap: 4px; }
 .btn-sm svg, .btn-sm .ic { width: 14px; height: 14px; }
 .linkish { border: 0; background: none; padding: 2px 0; min-height: 24px; color: var(--accent-ink); font-family: var(--font); font-weight: 600; font-size: inherit; line-height: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .stat-value.unk { color: var(--muted); }
@@ -1012,7 +1013,11 @@ td.act-col .row-acts { width: 100%; }
   .view-lbl { display: inline; }
   .view-ic { display: block; width: 16px; height: 16px; }
   .seg-view .view-btn { width: auto; min-width: 0; padding: 0 10px; gap: 6px; }
-  .work-bar { flex-wrap: wrap; }
+  .work-bar { flex-wrap: wrap; width: 100%; min-width: 0; }
+  .work-bar-acts { flex: 1 1 100%; flex-wrap: wrap; width: 100%; max-width: 100%; min-width: 0; justify-content: space-between; gap: var(--s-2); }
+  .work-bar .chips { max-width: 100%; min-width: 0; }
+  .seg-view { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg-view::-webkit-scrollbar { display: none; }
   .job-next-pin .btn { flex: 1 1 100%; justify-content: center; }
   .hd-bell .lbl { display: none; }
 }
@@ -1109,6 +1114,9 @@ td.act-col .row-acts { width: 100%; }
 
 /* 3.4 polish: mobile 320/390/430 breathing room, 44px targets, overflow guards */
 .drawer-panel, .drawer-scroll, #drawer-info, .drawer-text, .work-bar > *, table.rows tr, .cmp > * { min-width: 0; overflow-x: clip; }
+.stack > *, .section > *, .stats > *, .stat, .bbar > * { min-width: 0; }
+.stat-note, .stat-value { overflow-wrap: anywhere; }
+.messages-bar, .messages-bar .chips { max-width: 100%; min-width: 0; }
 @media (max-width: 719px) {
   .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .fresh { padding-top: var(--s-2); padding-bottom: var(--s-1); }
@@ -1213,8 +1221,22 @@ td.act-col .row-acts { width: 100%; }
 .bbar>*{border-radius:var(--r-pill);min-height:56px}
 .bbar .bi{padding:6px 14px;border-radius:var(--r-pill)}
 .menu-pop{padding:var(--s-4)}
-.field select,.task-status select,.phase-controls select,select{padding-right:40px}
-.field input[type="date"],input[type="date"]{padding-right:40px}
+/* 3.4.6 breathing-space audit: >=12px side padding, clear chevron/date arrows, no negative popup margins */
+.btn-sm{padding:0 12px}
+.add-prospect{padding:0 12px}
+.menu-pop{padding:var(--s-4)}
+.menu-pop .menu-act{width:100%;margin:0;padding:0 12px}
+.act-menu-pop{padding:12px}
+.act-menu-pop .menu-act{width:100%;margin:0;padding:0 12px}
+.menu-export>summary::after{margin-left:8px;padding-right:4px}
+.inbox-snoozed>summary,.legacy-sc>summary,.runner-check>summary,.job-fold>summary,.guide-fold>summary,.drawer-fold>summary,.agreement-terms>summary{padding:0 12px}
+.field select,.task-status select,.phase-controls select,select{appearance:none;-webkit-appearance:none;padding-left:12px;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%233a3936' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 12px}
+html[data-theme="dark"] .field select,html[data-theme="dark"] .task-status select,html[data-theme="dark"] .phase-controls select,html[data-theme="dark"] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23e4e2dc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")}
+.field input[type="date"],input[type="date"]{padding-left:12px;padding-right:16px}
+input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4px;cursor:pointer}
+@media(max-width:720px){.stage-pills .fchip,.psearch .fchip,.seg-view .view-btn,.seg-kind .fchip,.add-prospect{padding:0 12px}}
+@media(max-width:400px){.add-prospect{padding:0 12px}}
+@media(forced-colors:active){.field select,.task-status select,.phase-controls select,select{appearance:auto;background-image:none}}
 .field textarea{padding:var(--s-3)}
 @media(max-width:719px){.nav .wrap{padding-left:var(--s-3);padding-right:var(--s-3)}.tabs [role="tab"]{padding:0 var(--s-3)}}
 

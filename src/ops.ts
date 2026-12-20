@@ -14,9 +14,13 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 export const INBOX_KEY = /^(proposal|agreement|invoice|handoff|sync):[1-9]\d{0,15}$|^(deliverable):[1-9]\d{0,15}:[1-9]\d{0,15}$|^(message|followup|conflict):(comm|prospect|project):[a-z0-9][a-z0-9-]{0,79}$|^(message|followup):[a-z0-9][a-z0-9-]{0,79}$/;
 export const isInboxKey = (v: unknown): v is string => typeof v === 'string' && INBOX_KEY.test(v);
 
+export const SEND_KINDS = ['log-as-sent', 'actually-sent', 'reply'] as const;
+export type SendKind = (typeof SEND_KINDS)[number];
+export const SEND_OUTCOMES = ['Awaiting reply', 'Replied', 'Booked call', 'No reply', 'Declined', 'Other'] as const;
+
 export interface MessageSend {
   id: number;
-  /** comm:<id> or prospect:<id> */
+  /** comm:<id>, prospect:<id> or job:<id> */
   key: string;
   channel: string;
   /** YYYY-MM-DD Marco sent it (ET) */
@@ -24,6 +28,11 @@ export interface MessageSend {
   /** sentDate + 3 business days */
   replyDue: string;
   template: string | null;
+  /** 3.4.6 additive: exact logged copy, resolved recipient, send kind and outcome. */
+  body?: string | null;
+  recipient?: string | null;
+  sendKind?: SendKind;
+  outcome?: string | null;
   createdAt: number;
 }
 
@@ -62,7 +71,7 @@ export const emptyOps = (): OpsState => ({ snoozes: {}, reviewed: {}, notifRead:
 export interface InvoiceFact {
   id: number; number: string; client: string; amountCents: number;
   status: string; issuedDate: string; dueDate: string; paidDate: string | null;
-  createdAt: number; currency?:string; country?:string|null; timezone?:string;
+  createdAt: number; test?: boolean; currency?:string; country?:string|null; timezone?:string;
 }
 
 // ---------- inbox ordering: money and age ----------
@@ -168,10 +177,31 @@ export const SEND_CHANNELS = ['Email', 'DM', 'Text', 'In person', 'Other'] as co
 export const REPLY_DUE_BUSINESS_DAYS = 3;
 export const replyDueFor = (sentDate: string): string => addBusinessDays(sentDate, REPLY_DUE_BUSINESS_DAYS);
 
-export interface SendInput { key: string; channel: string; sentDate: string; template: string | null }
+export interface SendInput {
+  key: string;
+  channel: string;
+  sentDate: string;
+  template: string | null;
+  body?: string | null;
+  recipient?: string | null;
+  sendKind?: SendKind;
+  outcome?: string | null;
+}
+function cleanSendLine(raw: string): string {
+  return raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function cleanSendBlock(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 export function parseSendInput(raw: unknown, now: number): Result<SendInput> {
   if (!isObj(raw)) return err('body must be a JSON object');
-  for (const k of Object.keys(raw)) if (!['key', 'channel', 'sentDate', 'template'].includes(k)) return err(`unknown field: ${k}`);
+  for (const k of Object.keys(raw)) if (!['key', 'channel', 'sentDate', 'template', 'body', 'recipient', 'sendKind', 'outcome'].includes(k)) return err(`unknown field: ${k}`);
   if (typeof raw.key !== 'string' || !/^(?:(?:comm|prospect):[a-z0-9][a-z0-9-]{0,79}|job:[1-9]\d{0,15})$/.test(raw.key)) return err('key must look like comm:<id>, prospect:<id> or job:<id>');
   if (typeof raw.channel !== 'string' || !(SEND_CHANNELS as readonly string[]).includes(raw.channel)) return err(`channel must be one of ${SEND_CHANNELS.join(', ')}`);
   const today = etDay(now);
@@ -180,7 +210,32 @@ export function parseSendInput(raw: unknown, now: number): Result<SendInput> {
   if (sentDate > today) return err('sentDate cannot be in the future');
   const template = raw.template === undefined || raw.template === null || raw.template === '' ? null : raw.template;
   if (template !== null && !MESSAGE_TEMPLATES.some((t) => t.id === template)) return err('unknown template');
-  return { ok: true, value: { key: raw.key, channel: raw.channel, sentDate, template: template as string | null } };
+  let body: string | null = null;
+  if (raw.body !== undefined && raw.body !== null && raw.body !== '') {
+    if (typeof raw.body !== 'string') return err('body must be text');
+    body = cleanSendBlock(raw.body) || null;
+    if (body && body.length > 4000) return err('body must be at most 4000 characters');
+  }
+  let recipient: string | null = null;
+  if (raw.recipient !== undefined && raw.recipient !== null && raw.recipient !== '') {
+    if (typeof raw.recipient !== 'string') return err('recipient must be text');
+    recipient = cleanSendLine(raw.recipient) || null;
+    if (recipient && recipient.length > 120) return err('recipient must be at most 120 characters');
+  }
+  let sendKind: SendKind = 'log-as-sent';
+  if (raw.sendKind !== undefined && raw.sendKind !== null && raw.sendKind !== '') {
+    if (typeof raw.sendKind !== 'string' || !(SEND_KINDS as readonly string[]).includes(raw.sendKind)) {
+      return err(`sendKind must be one of ${SEND_KINDS.join(', ')}`);
+    }
+    sendKind = raw.sendKind as SendKind;
+  }
+  let outcome: string | null = null;
+  if (raw.outcome !== undefined && raw.outcome !== null && raw.outcome !== '') {
+    if (typeof raw.outcome !== 'string') return err('outcome must be text');
+    outcome = cleanSendLine(raw.outcome) || null;
+    if (outcome && outcome.length > 200) return err('outcome must be at most 200 characters');
+  }
+  return { ok: true, value: { key: raw.key, channel: raw.channel, sentDate, template: template as string | null, body, recipient, sendKind, outcome } };
 }
 
 // ---------- runner heartbeat (agent API, shared token) ----------
@@ -219,11 +274,11 @@ export interface AutoWeek {
 }
 
 interface ScorecardInputs {
-  prospects: { found: string | null; test: boolean }[];
-  proposals: { createdAt: number | null; status: string; updatedAt: number | null }[];
-  agreements: { status: string; acceptedDate: string | null; updatedAt: number }[];
+  prospects: { id?: string; found: string | null; test: boolean }[];
+  proposals: { prospectKey?: string; createdAt: number | null; status: string; updatedAt: number | null }[];
+  agreements: { prospectKey?: string; status: string; acceptedDate: string | null; updatedAt: number }[];
   jobs: {
-    job: { createdAt: number };
+    job: { id?: number; prospectKey?: string | null; test?: boolean; createdAt: number };
     deliverables: { status: string; updatedAt: number }[];
     events: { kind: string; at: number }[];
   }[];
@@ -236,7 +291,7 @@ interface ScorecardInputs {
  * The scorecard, counted from the records themselves: prospects found, sends
  * Marco logged, proposals generated/approved, agreements accepted, jobs
  * started, deliverables approved, invoice money paid, hours logged. No manual
- * entry; a number is 0 only when the records say so.
+ * entry; a number is 0 only when the records say so. Sample/test records are excluded.
  */
 export function autoScorecards(input: ScorecardInputs, now: number, weeks = 8): AutoWeek[] {
   const thisWeek = weekOf(etDay(now));
@@ -248,29 +303,42 @@ export function autoScorecards(input: ScorecardInputs, now: number, weeks = 8): 
     const w: AutoWeek = { week, prospects: 0, sent: 0, proposals: 0, proposalsApproved: 0, agreementsAccepted: 0, jobsStarted: 0, deliverablesApproved: 0, paidCents: 0, hours: 0 };
     out.push(w); byWeek.set(week, w);
   }
+  const testProspectKeys = new Set(input.prospects.filter((p) => p.test && p.id).map((p) => `prospect:${p.id}`));
+  const testJobKeys = new Set(
+    input.jobs
+      .filter((j) => j.job.test === true || (j.job.prospectKey && testProspectKeys.has(j.job.prospectKey)))
+      .filter((j) => j.job.id !== undefined)
+      .map((j) => `job:${j.job.id}`),
+  );
+  const isTestKey = (k: string) => testProspectKeys.has(k) || testJobKeys.has(k);
   const at = (ms: number | null | undefined) => (ms ? byWeek.get(weekOf(etDay(ms))) : undefined);
   const on = (day: string | null | undefined) => (day ? byWeek.get(weekOf(day)) : undefined);
   for (const p of input.prospects) if (!p.test) { const w = on(p.found); if (w) w.prospects++; }
-  for (const s of input.sends) { const w = on(s.sentDate); if (w) w.sent++; }
+  for (const s of input.sends) if (!isTestKey(s.key)) { const w = on(s.sentDate); if (w) w.sent++; }
   for (const t of input.taps) {
-    if (t.undoneAt) continue;
+    if (t.undoneAt || isTestKey(t.key)) continue;
     if (t.kind === 'sent') { const w = at(t.at); if (w) w.sent++; }
     if (t.kind === 'hours' && t.value && 'hours' in t.value) { const w = on(t.value.week); if (w) w.hours += t.value.hours; }
   }
   for (const p of input.proposals) {
+    if (p.prospectKey && testProspectKeys.has(p.prospectKey)) continue;
     const w = at(p.createdAt); if (w) w.proposals++;
     if (p.status === 'approved' || p.status === 'sent') { const a = at(p.updatedAt ?? p.createdAt); if (a) a.proposalsApproved++; }
   }
-  for (const a of input.agreements) if (a.status === 'accepted') { const w = on(a.acceptedDate) ?? at(a.updatedAt); if (w) w.agreementsAccepted++; }
+  for (const a of input.agreements) {
+    if (a.prospectKey && testProspectKeys.has(a.prospectKey)) continue;
+    if (a.status === 'accepted') { const w = on(a.acceptedDate) ?? at(a.updatedAt); if (w) w.agreementsAccepted++; }
+  }
   for (const j of input.jobs) {
+    if (j.job.test === true || (j.job.prospectKey && testProspectKeys.has(j.job.prospectKey))) continue;
     const w = at(j.job.createdAt); if (w) w.jobsStarted++;
     for (const d of j.deliverables) if (d.status === 'Approved' || d.status === 'Delivered') { const x = at(d.updatedAt); if (x) x.deliverablesApproved++; }
   }
-  for (const inv of input.invoices) if (inv.status === 'paid' && inv.paidDate) { const w = on(inv.paidDate); if (w) w.paidCents += inv.amountCents; }
+  for (const inv of input.invoices) if (!inv.test && inv.status === 'paid' && inv.paidDate) { const w = on(inv.paidDate); if (w) w.paidCents += inv.amountCents; }
   return out;
 }
 
 export const paidTotalCents = (invoices: readonly InvoiceFact[]): number =>
-  invoices.filter((i) => i.status === 'paid').reduce((n, i) => n + i.amountCents, 0);
+  invoices.filter((i) => !i.test && i.status === 'paid').reduce((n, i) => n + i.amountCents, 0);
 export const outstandingCents = (invoices: readonly InvoiceFact[]): number =>
-  invoices.filter((i) => i.status === 'sent').reduce((n, i) => n + i.amountCents, 0);
+  invoices.filter((i) => !i.test && i.status === 'sent').reduce((n, i) => n + i.amountCents, 0);

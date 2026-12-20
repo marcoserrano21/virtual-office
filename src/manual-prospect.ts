@@ -20,6 +20,7 @@ export interface ProspectInput {
   phoneCode: string | null; addressCountry: string | null; asyncNote: string | null;
   /** YYYY-MM-DD */
   found: string;
+  test: boolean;
   clientId: string | null;
   /** Marco confirmed a same-name prospect is a different business. */
   allowDuplicate: boolean;
@@ -78,12 +79,14 @@ export function parseProspectInput(raw: unknown, now: number): Result<ProspectIn
   const contact = typeof r.contact === 'string'
     ? r.contact.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || null
     : null;
+  if (r.test !== undefined && typeof r.test !== 'boolean') return { ok: false, error: 'test must be true or false' };
   if (r.clientId !== undefined && (typeof r.clientId !== 'string' || !CLIENT_ID.test(r.clientId))) return { ok: false, error: 'clientId must be 16 to 64 letters, digits, - or _' };
   return {
     ok: true,
     value: {
       name, area: cleanText(r.area, 80), status, confidence, note: cleanText(r.note, 200),
       website, contact, nextStep: cleanText(r.nextStep, 160), nextStepDue, ...cleanIntl(r), found,
+      test: r.test === true,
       clientId: typeof r.clientId === 'string' ? r.clientId : null,
       allowDuplicate: r.allowDuplicate === true,
     },
@@ -91,11 +94,11 @@ export function parseProspectInput(raw: unknown, now: number): Result<ProspectIn
 }
 
 /** Same-input check for clientId retries. */
-export const prospectSig = (i: ProspectInput) => JSON.stringify([i.name, i.area, i.status, i.confidence, i.note, i.website, i.contact, i.nextStep, i.nextStepDue, i.country, i.timezone, i.currency, i.language, i.phoneCode, i.addressCountry, i.asyncNote, i.found]);
+export const prospectSig = (i: ProspectInput) => JSON.stringify([i.name, i.area, i.status, i.confidence, i.note, i.website, i.contact, i.nextStep, i.nextStepDue, i.country, i.timezone, i.currency, i.language, i.phoneCode, i.addressCountry, i.asyncNote, i.found, i.test]);
 
 /** A stored manual row as a board prospect. */
-export const manualToProspect = (m: { id: string; name: string; area: string | null; status: ProspectStatus; confidence: Confidence | null; note: string | null; found: string; website?: string | null; contact?: string | null; nextStep?: string | null; nextStepDue?: string | null; country?: string | null; timezone?: string; currency?: Currency; language?: string; phoneCode?: string | null; addressCountry?: string | null; asyncNote?: string | null }): Prospect => ({
+export const manualToProspect = (m: { id: string; name: string; area: string | null; status: ProspectStatus; confidence: Confidence | null; note: string | null; found: string; test?: boolean; website?: string | null; contact?: string | null; nextStep?: string | null; nextStepDue?: string | null; country?: string | null; timezone?: string; currency?: Currency; language?: string; phoneCode?: string | null; addressCountry?: string | null; asyncNote?: string | null }): Prospect => ({
   id: m.id, name: m.name, area: m.area, status: m.status, found: m.found, by: 'Marco', note: m.note,
   website: m.website ?? null, contact: m.contact ?? null, nextStep: m.nextStep ?? null, nextStepDue: m.nextStepDue ?? null,
-  country:m.country??'United States',timezone:m.timezone??'America/New_York',currency:m.currency??'USD',language:m.language??'en',phoneCode:m.phoneCode??'+1',addressCountry:m.addressCountry??m.country??'United States',asyncNote:m.asyncNote??null, confidence: m.confidence, test: false, source: 'Added in dashboard', hasBody: false,
+  country:m.country??'United States',timezone:m.timezone??'America/New_York',currency:m.currency??'USD',language:m.language??'en',phoneCode:m.phoneCode??'+1',addressCountry:m.addressCountry??m.country??'United States',asyncNote:m.asyncNote??null, confidence: m.confidence, test: m.test === true, source: 'Added in dashboard', hasBody: false,
 });

@@ -62,6 +62,7 @@ export interface Job {
   startDate: string;
   /** YYYY-MM-DD */
   dueDate: string;
+  test?: boolean;
   createdAt: number;
   updatedAt: number;
   country?: string|null; timezone?: string; currency?: Currency; language?: string; phoneCode?: string|null; addressCountry?: string|null; asyncNote?: string|null;
@@ -147,6 +148,7 @@ export interface ApprovalInvoice {
   client: string;
   amountCents: number;
   status: string;
+  test?: boolean;
   /** 3.2: for inbox age badges and money+age sorting */
   createdAt: number;
   dueDate: string;
@@ -166,6 +168,7 @@ export const JOB_PHASES: Record<JobSprint, readonly string[]> = {
 };
 export const phasesFor = (s: JobSprint): string[] => [...JOB_PHASES[s]];
 export const defaultPhase = (s: JobSprint): string => JOB_PHASES[s][0];
+export const finalPhase = (s: JobSprint): string => JOB_PHASES[s][JOB_PHASES[s].length - 1];
 export const isJobPhase = (s: JobSprint, v: unknown): v is string =>
   typeof v === 'string' && JOB_PHASES[s].includes(v);
 
@@ -232,6 +235,10 @@ export function parseGa4Input(raw: unknown): Result<Ga4Input> {
 /** The follow-up task a Delivered job spawns, due 7 days after delivery. */
 export const FOLLOWUP_TASK_TITLE = 'Review / follow-up with client';
 export const FOLLOWUP_DAYS = 7;
+
+/** Open tasks that block marking Delivered/Closed (excludes the post-delivery follow-up when marking Delivered). */
+export const openTasksForCompletion = (tasks: readonly JobTask[], target: 'Delivered' | 'Closed'): JobTask[] =>
+  tasks.filter((t) => t.status !== 'done' && !(target === 'Delivered' && t.title === FOLLOWUP_TASK_TITLE));
 
 // ---------- seed tasks: the exact v5.2 scope ----------
 
@@ -312,7 +319,7 @@ export function jobProgress(tasks: readonly JobTask[]): JobProgress {
   return {
     done,
     total,
-    percent: total ? Math.round((done / total) * 100) : 0,
+    percent: total ? (done === total ? 100 : Math.min(99, Math.round((done / total) * 100))) : 0,
     next: ordered.find((t) => t.status !== 'done') ?? null,
     blocked: ordered.filter((t) => t.status === 'blocked'),
   };
@@ -384,7 +391,7 @@ export const canTransitionDeliverable = (from: DeliverableStatus, to: Deliverabl
 
 // ---------- input validation ----------
 
-const PROSPECT_KEY = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/;
+const PROSPECT_KEY = /^prospect:[a-z0-9][a-z0-9-]{0,79}$/;
 /** A bracket placeholder like [CLIENT NAME] or [TODO]. Ordinary bracketed text is fine. */
 const PLACEHOLDER = /\[(?:[A-Z][A-Z0-9 _/-]{1,60}|TODO|TBD|PLACEHOLDER|INSERT[^\]\n]*)\]/;
 const LIMITS = {
@@ -468,7 +475,18 @@ export interface JobInput {
   startDate: string;
   /** Null means startDate plus the sprint's typical length; the store fills it. */
   dueDate: string | null;
+  test: boolean;
   country:string|null; timezone:string; currency:Currency; language:string; phoneCode:string|null; addressCountry:string|null; asyncNote:string|null;
+}
+
+export function parseJobProspectLink(raw: unknown): Result<{ prospectKey: string }> {
+  if (!isObj(raw)) return err('body must be a JSON object');
+  const unknown = noUnknown(raw, ['prospectKey']);
+  if (unknown) return err(unknown);
+  if (typeof raw.prospectKey !== 'string' || !PROSPECT_KEY.test(raw.prospectKey)) {
+    return err('prospectKey must look like prospect:<id>');
+  }
+  return { ok: true, value: { prospectKey: raw.prospectKey } };
 }
 
 /**
@@ -478,7 +496,7 @@ export interface JobInput {
  */
 export function parseJobInput(raw: unknown, now: number = Date.now()): Result<JobInput> {
   if (!isObj(raw)) return err('body must be a JSON object');
-  const unknown = noUnknown(raw, ['client', 'prospectKey', 'proposalId', 'sprint', 'priceCents', 'founding', 'agreementOverride', 'startDate', 'dueDate','country','timezone','currency','language','phoneCode','addressCountry','asyncNote']);
+  const unknown = noUnknown(raw, ['client', 'prospectKey', 'proposalId', 'sprint', 'priceCents', 'founding', 'agreementOverride', 'startDate', 'dueDate', 'test','country','timezone','currency','language','phoneCode','addressCountry','asyncNote']);
   if (unknown) return err(unknown);
   const client = textField(raw, 'client', false);
   if (!client.ok) return client;
@@ -495,7 +513,7 @@ export function parseJobInput(raw: unknown, now: number = Date.now()): Result<Jo
   if (!proposalId.value && !sprint) return err(`sprint must be one of ${JOB_SPRINTS.join(', ')}`);
   if (raw.prospectKey !== undefined && raw.prospectKey !== null && raw.prospectKey !== ''
     && (typeof raw.prospectKey !== 'string' || !PROSPECT_KEY.test(raw.prospectKey))) {
-    return err('prospectKey must be letters, digits, :, - or _');
+    return err('prospectKey must look like prospect:<id>');
   }
   const priceCents = intField(raw, 'priceCents', 1, MAX_PRICE_CENTS);
   if (!priceCents.ok) return priceCents;
@@ -504,6 +522,8 @@ export function parseJobInput(raw: unknown, now: number = Date.now()): Result<Jo
   if (founding && sprint && sprint !== 'discovery') return err('the founding rate only applies to the Discovery Sprint');
   const agreementOverride = raw.agreementOverride === undefined ? false : raw.agreementOverride;
   if (typeof agreementOverride !== 'boolean') return err('agreementOverride must be true or false');
+  const test = raw.test === undefined ? false : raw.test;
+  if (typeof test !== 'boolean') return err('test must be true or false');
   if (sprint === 'marketing' && !proposalId.value && priceCents.value === null) {
     return err('Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents');
   }
@@ -525,7 +545,8 @@ export function parseJobInput(raw: unknown, now: number = Date.now()): Result<Jo
       founding,
       agreementOverride,
       startDate,
-      dueDate: due.value ?? (sprint ? sprintDueDate(sprint, startDate) : null), ...cleanIntl(raw),
+      dueDate: due.value ?? (sprint ? sprintDueDate(sprint, startDate) : null),
+      test, ...cleanIntl(raw),
     },
   };
 }
@@ -713,8 +734,9 @@ export function renderHandoffHtml(full: JobFull, handoff: Handoff, invoiceRef?: 
 ${rows.length ? `<ul>\n${rows.map(item).join('\n')}\n</ul>` : `<p class="note">${e(empty)}</p>`}`;
 
   const ordered = [...tasks].sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const openCount = openTasksForCompletion(ordered, 'Delivered').length;
   const checklist = ordered.length
-    ? `<ul class="check">\n${ordered.map((t) =>
+    ? `${openCount > 0 ? `<p class="note">Open checklist tasks remaining at handoff: ${openCount} of ${ordered.length}.</p>\n` : ''}<ul class="check">\n${ordered.map((t) =>
       `<li>${t.status === 'done' ? '☑' : '☐'} ${e(t.title)}${t.status === 'done' ? '' : ` <span class="note">(${e(t.status)})</span>`}</li>`).join('\n')}\n</ul>`
     : '<p class="note">No tasks recorded for this job.</p>';
 

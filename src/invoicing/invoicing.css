@@ -4,6 +4,7 @@
    Palette values are copied from the dashboard so the two pages read as one office. */
 @import "../styles/tokens.css";
 @import "../styles/header.css";
+@import "../styles/calendar.css";
 
 :root {
   color-scheme: light;
@@ -17,15 +18,20 @@
   --accent: var(--c-terra);
   --accent-ink: var(--c-accent);
   --focus: var(--c-accent);
+  --warn-bg: #f6e7b8;
   --warn-ink: #5a4410;
   --warn-dot: #9a7108;
+  --alert-bg: #f6dcd3;
   --alert-ink: #8f3a26;
   --alert-dot: #d85a38;
+  --ok-bg: #e0eadb;
   --ok-ink: #2f4a26;
   --ok-dot: #4f7a3f;
+  --info-bg: #dde8ee;
   --info-ink: #2c4a5a;
   --info-dot: #3f7088;
   --plain-bg: #ecebe7;
+  --plain-ink: #3a3936;
   --plain-dot: #8a8781;
   --control-line: #5c5a57;
   --scrim: rgba(20, 20, 22, 0.45);
@@ -42,15 +48,20 @@ html[data-theme="dark"] {
   --line: rgba(247, 246, 243, 0.12);
   --accent-ink: var(--c-dk-accent);
   --focus: var(--c-dk-accent);
+  --warn-bg: #3f3418;
   --warn-ink: #f3dc96;
   --warn-dot: #e0b84a;
+  --alert-bg: #47231a;
   --alert-ink: #f6b8a5;
   --alert-dot: #ec8466;
+  --ok-bg: #233220;
   --ok-ink: #c4dcb5;
   --ok-dot: #8fbf78;
+  --info-bg: #1d3039;
   --info-ink: #bcd6e3;
   --info-dot: #79aec6;
   --plain-bg: #2a2a2e;
+  --plain-ink: #e4e2dc;
   --plain-dot: #9a978f;
   --control-line: #9a978f;
   --scrim: rgba(0, 0, 0, 0.6);
@@ -69,6 +80,7 @@ h1, h2, h3, p { margin: 0; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wrap { max-width: var(--page); margin: 0 auto; padding: 0 var(--s-4); }
 .stack { display: grid; gap: var(--s-5); padding-bottom: var(--s-7); }
+.stack > *, .section > *, .toolbar > *, .toolbar-row > *, .page-head > *, .page-acts, .remote-banner { min-width: 0; max-width: 100%; }
 .note { font-size: var(--t-sm); color: var(--muted); }
 .fresh { font-size: var(--t-sm); color: var(--muted); padding-top: var(--s-1); }
 .fresh.err { color: var(--alert-ink); font-weight: 600; }
@@ -150,7 +162,7 @@ h1, h2, h3, p { margin: 0; }
 .count { font-size: var(--t-sm); color: var(--muted); }
 
 /* invoice rows */
-.inv-item { grid-template-columns: 1fr auto; }
+.inv-item { grid-template-columns: minmax(0, 1fr) auto; }
 .inv-main { display: grid; gap: 2px; min-width: 0; }
 .inv-top { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
 .inv-number { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -165,6 +177,7 @@ h1, h2, h3, p { margin: 0; }
 /* badges: a dot plus the words, same tones as the dashboard */
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); font-weight: 600; line-height: 18px; white-space: nowrap; color: var(--ink-2); }
 .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--plain-dot); flex: none; }
+.badge.test { background: var(--surface-2); color: var(--muted); border: 0; border-radius: var(--r-pill); padding: 1px var(--s-2); }
 .tone-warn .dot { background: var(--warn-dot); }
 .tone-alert { color: var(--alert-ink); }
 .tone-alert .dot { background: var(--alert-dot); border-radius: 1px; transform: rotate(45deg); }
@@ -262,8 +275,8 @@ dialog::backdrop { background: var(--scrim); }
 .letter-thanks { margin-top: auto; padding-top: 40px; font-weight: 600; }
 .letter-foot { border-top: 1px solid rgba(20,20,22,.14); margin-top: 16px; padding-top: 12px; font-size: 12px; color: #5c5a57; }
 @media (max-width: 720px) {
-  .stats { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .stat { padding: 12px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
   .stat-value { font-size: 20px; }
   .stat:last-child { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; align-items: baseline; column-gap: 12px; }
   .page-acts .btn { min-height: 40px; }
@@ -325,9 +338,16 @@ dialog::backdrop { background: var(--scrim); }
   .ready-item .btn { grid-row: auto; grid-column: 1; justify-self: start; margin-top: var(--s-2); }
 }
 @media (max-width: 480px) {
+  .inv-item { grid-template-columns: minmax(0, 1fr); }
+  .inv-side { justify-items: start; }
+  .inv-amount { text-align: left; }
   .letter-head, .letter-grid { flex-direction: column; grid-template-columns: 1fr; gap: var(--s-3); }
   .letter-meta { text-align: left; justify-items: start; }
   .letter-items { display: block; overflow-x: auto; }
+}
+@media (max-width: 360px) {
+  .bbar { padding-inline: 8px; gap: 4px; }
+  .bbar > * { font-size: 12px; padding: 0 4px; min-width: 0; }
 }
 @media (max-width: 430px) {
   .goal-box { padding: var(--s-4); }
@@ -383,10 +403,18 @@ dialog::backdrop { background: var(--scrim); }
 .bbar{padding:8px 12px calc(8px + env(safe-area-inset-bottom));gap:8px;box-sizing:border-box}
 .bbar>*{border-radius:var(--r-pill);min-height:48px}
 .bbar [aria-current="page"]{margin:0;min-height:48px}
+/* 3.4.6 breathing-space audit */
 .menu-pop{padding:var(--s-4)}
+.menu-pop .menu-act{width:100%;margin:0;padding:0 12px}
 .act-menu-pop{padding:12px}
-.field select,select{padding-right:40px}
-.field input[type="date"],input[type="date"]{padding-right:40px}
+.act-menu-pop .menu-act{width:100%;margin:0;padding:0 12px}
+.void-reissue>summary{padding:0 12px}
+.field select,select{appearance:none;-webkit-appearance:none;padding-left:12px;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%233a3936' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 12px}
+html[data-theme="dark"] .field select,html[data-theme="dark"] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23e4e2dc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")}
+.field input[type="date"],input[type="date"]{padding-left:12px;padding-right:16px}
+input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4px;cursor:pointer}
+@media(max-width:720px){.letter-wrap{padding:12px}.letter-bar{padding:12px}}
+@media(forced-colors:active){.field select,select{appearance:auto;background-image:none}}
 .field textarea{padding:var(--s-3)}
 
 .bbar{align-items:center}.bbar>*{height:48px;box-sizing:border-box}

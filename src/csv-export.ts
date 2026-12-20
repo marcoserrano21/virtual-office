@@ -98,7 +98,7 @@ function testJobKeySet(jobs: readonly JobFull[] | undefined, badProspectKeys: Se
   const keys = new Set<string>();
   if (!jobs) return keys;
   for (const j of jobs) {
-    if (isMockOrTest({ text: [j.job.client] }) || (j.job.prospectKey && badProspectKeys.has(j.job.prospectKey))) {
+    if (j.job.test === true || isMockOrTest({ text: [j.job.client] }) || (j.job.prospectKey && badProspectKeys.has(j.job.prospectKey))) {
       keys.add(`job:${j.job.id}`);
     }
   }
@@ -151,7 +151,7 @@ export function buildJobsCsv(
   const includeTest = opts.includeTest === true;
   const badProspects = testProspectKeySet(opts.prospects);
   const rows = jobs
-    .filter((j) => includeTest || !(isMockOrTest({ text: [j.job.client] }) || (j.job.prospectKey && badProspects.has(j.job.prospectKey))))
+    .filter((j) => includeTest || !(j.job.test === true || isMockOrTest({ text: [j.job.client] }) || (j.job.prospectKey && badProspects.has(j.job.prospectKey))))
     .map((j) => {
       const tasksDone = j.tasks.filter((t) => t.status === 'done').length;
       const delivApproved = j.deliverables.filter((d) => d.status === 'Approved' || d.status === 'Delivered').length;
@@ -176,14 +176,16 @@ export function buildJobsCsv(
 export const MESSAGES_CSV_HEADERS = [
   'record_type', 'id', 'key', 'title', 'who', 'channel', 'status', 'logged',
   'updated', 'sent_date', 'reply_due', 'template', 'by', 'source', 'test',
+  'send_kind', 'outcome', 'body',
 ] as const;
 
 export function buildMessagesCsv(
   comms: readonly Communication[],
   sends: readonly MessageSend[],
-  opts: CsvExportOptions & { prospects?: readonly Prospect[]; jobs?: readonly JobFull[] },
+  opts: CsvExportOptions & { prospects?: readonly Prospect[]; jobs?: readonly JobFull[]; includeSampleSends?: boolean },
 ): CsvFile {
   const includeTest = opts.includeTest === true;
+  const includeSampleSends = opts.includeSampleSends === true;
   const badProspects = testProspectKeySet(opts.prospects);
   const badJobs = testJobKeySet(opts.jobs, badProspects);
   const badComms = new Set<string>();
@@ -214,16 +216,23 @@ export function buildMessagesCsv(
       send?.channel ?? c.channel ?? '', c.status, c.logged ?? '',
       c.updated ?? '', send?.sentDate ?? '', send?.replyDue ?? '',
       send?.template ?? '', c.by ?? '', c.source ?? '', c.test,
+      send?.sendKind ?? '', send?.outcome ?? '', send?.body ?? '',
     ]);
   }
 
+  const prospectsByKey = new Map((opts.prospects ?? []).map((p) => [`prospect:${p.id}`, p.name]));
+  const jobsByKey = new Map((opts.jobs ?? []).map((j) => [`job:${j.job.id}`, j.job.client]));
   const sortedSends = [...sends].sort((a, b) => a.sentDate.localeCompare(b.sentDate) || a.id - b.id);
   for (const s of sortedSends) {
     if (exportedCommKeys.has(s.key)) continue;
-    if (!includeTest && (badComms.has(s.key) || badProspects.has(s.key) || badJobs.has(s.key))) continue;
+    const isSample = badComms.has(s.key) || badProspects.has(s.key) || badJobs.has(s.key);
+    if (!includeTest && !includeSampleSends && isSample) continue;
+    const who = s.recipient ?? prospectsByKey.get(s.key) ?? jobsByKey.get(s.key) ?? '';
+    const statusLabel = s.sendKind === 'reply' ? 'Reply' : s.sendKind === 'actually-sent' ? 'Actually sent' : 'Sent';
     rows.push([
-      'logged_send', s.id, s.key, '', '', s.channel, 'Sent', 'sent',
-      s.sentDate, s.sentDate, s.replyDue, s.template ?? '', 'Marco', 'Logged in dashboard', false,
+      'logged_send', s.id, s.key, '', who, s.channel, statusLabel, s.sendKind ?? 'log-as-sent',
+      s.sentDate, s.sentDate, s.replyDue, s.template ?? '', 'Marco', 'Logged in dashboard', isSample,
+      s.sendKind ?? 'log-as-sent', s.outcome ?? '', s.body ?? '',
     ]);
   }
 
@@ -252,7 +261,7 @@ export function buildInvoicesCsv(
     .filter((inv) => {
       if (includeTest) return true;
       const notes = 'notes' in inv ? inv.notes : null;
-      return !isMockOrTest({ text: [inv.client, inv.number, notes] });
+      return inv.test !== true && !isMockOrTest({ text: [inv.client, inv.number, notes] });
     })
     .map((inv) => {
       const dispStatus = inv.status === 'sent' && inv.dueDate < today ? 'overdue' : inv.status;
@@ -316,7 +325,7 @@ export function buildScorecardsCsv(input: ScorecardExportInput, opts: CsvExportO
 
   const invoicesForAuto = includeTest
     ? input.invoices
-    : input.invoices.filter((inv) => !isMockOrTest({ text: [inv.client, inv.number] }));
+    : input.invoices.filter((inv) => inv.test !== true && !isMockOrTest({ text: [inv.client, inv.number] }));
 
   const sendsForAuto = includeTest
     ? input.sends

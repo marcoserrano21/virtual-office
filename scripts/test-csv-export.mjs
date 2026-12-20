@@ -194,5 +194,28 @@ t('buildAllCsvs returns 5 dated files and handles empty input cleanly', () => {
   }
 });
 
+t('3.4.6 seam 3: test=true jobs and invoices excluded by default even with normal names', () => {
+  const sampleJob = { ...jobs[0], job: { ...jobs[0].job, id: 55, client: 'Porchlight Studio', prospectKey: null, test: true } };
+  const sampleInv = { ...factInvoices[0], id: 55, client: 'Porchlight Studio', test: true };
+  assert.equal(buildJobsCsv([sampleJob], { now: NOW, includeTest: false }).rowCount, 0);
+  assert.equal(buildJobsCsv([sampleJob], { now: NOW, includeTest: true }).rowCount, 1);
+  assert.equal(buildInvoicesCsv([sampleInv], { now: NOW, includeTest: false }).rowCount, 0);
+  assert.equal(buildInvoicesCsv([sampleInv], { now: NOW, includeTest: true }).rowCount, 1);
+});
+
+t('3.4.6 pass 4: buildMessagesCsv includeSampleSends exports logged sample sends marked test=true while scorecards exclude them', () => {
+  const sampleSends = [
+    { id: 9, key: 'prospect:test-1', channel: 'Email', sentDate: '2026-12-18', replyDue: '2026-12-23', template: 'follow-up', body: 'Hello sample', recipient: 'Real Sounding', sendKind: 'log-as-sent', outcome: 'Awaiting reply', createdAt: NOW },
+  ];
+  const excl = buildMessagesCsv([], sampleSends, { now: NOW, prospects, jobs, includeTest: false });
+  assert.equal(excl.rowCount, 0);
+  const withSample = buildMessagesCsv([], sampleSends, { now: NOW, prospects, jobs, includeTest: false, includeSampleSends: true });
+  assert.equal(withSample.rowCount, 1);
+  assert.match(withSample.csv, /logged_send,9,prospect:test-1/);
+  assert.match(withSample.csv, /,true,log-as-sent,Awaiting reply,Hello sample/);
+  const sc = buildScorecardsCsv({ prospects, proposals: [], agreements: [], jobs, invoices: [], taps: [], sends: sampleSends }, { now: NOW, includeTest: false });
+  assert.doesNotMatch(sc.csv, /auto,2026-12-14,1,1/);
+});
+
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

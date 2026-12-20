@@ -7,17 +7,18 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  canTransitionDeliverable, canTransitionHandoff, canTransitionJob, jobProgress,
-  missingDeliverables, parseDeliverableInput, parseHandoffInput, parseJobInput,
-  parseGa4Input, parseTaskInput, phasesFor, renderHandoffHtml, requiredDeliverables, seedTasks, splitCents, timelineExpectation,
+  canTransitionDeliverable, canTransitionHandoff, canTransitionJob, finalPhase, jobProgress,
+  missingDeliverables, openTasksForCompletion, parseDeliverableInput, parseHandoffInput, parseJobInput,
+  parseJobProspectLink, parseGa4Input, parseTaskInput, phasesFor, renderHandoffHtml, requiredDeliverables, seedTasks, splitCents, timelineExpectation,
 } from '../src/job.ts';
 import {
   addDeliverable, agentTaskAction, createHandoff, createJob, createJobInvoice,
-  deleteJobCascade, deleteProspectCascade, ensureJobSchema, getJobFull, listApprovalInvoices, listJobs,
+  deleteJobCascade, deleteProspectCascade, ensureJobSchema, getJobFull, linkJobProspect, listApprovalInvoices, listJobs,
   setDeliverableStatus, setHandoffStatus, setJobGa4, setJobPhase, setJobStatus,
 } from '../worker/job-store.ts';
 import { createProposalDraft, deleteProposalDraft, listAllProposals, setProposalStatus } from '../worker/proposal-store.ts';
 import { createAgreementForProposal, listAgreements, setAgreementStatus } from '../worker/agreement-store.ts';
+import { jobWorkspaceHtml } from '../src/dashboard/jobs-view.ts';
 import { changeInvoiceStatus, readInvoices } from '../worker/invoice-store.ts';
 import { parseStatusInput, readyFromJobs, voidedReadyFromJobs } from '../src/invoicing-model.ts';
 import { parseAgreementStatusInput } from '../src/agreement.ts';
@@ -301,7 +302,10 @@ t('store: handoff refuses missing deliverables, override records them', () => {
 t('store: Delivered spawns one follow-up task due in 7 days', () => {
   const q = freshDb();
   const job = createJob(q, jobInput(), NOW).job;
-  const delivered = setJobStatus(q, job.job.id, 'Delivered', NOW);
+  const blocked = setJobStatus(q, job.job.id, 'Delivered', NOW);
+  assert.match(blocked.error, /open tasks/);
+  assert.ok(blocked.openTasks.length > 0);
+  const delivered = setJobStatus(q, job.job.id, 'Delivered', NOW, 'Marco', { autoCompleteTasks: true });
   const followups = delivered.job.tasks.filter((x) => x.title === 'Review / follow-up with client');
   assert.equal(followups.length, 1);
   assert.equal(followups[0].due, '2026-12-24');
@@ -390,9 +394,10 @@ t('3.4 cascade delete: deleting job removes children, keeps invoice records (voi
   addDeliverable(q, job.job.id, parseDeliverableInput({ type: 'Documentation', title: 'Notes', content: 'hi' }).value, 'Marco', NOW);
   createHandoff(q, job.job.id, parseHandoffInput({ summary: 'Done', override: true }).value, NOW);
   const inv = createJobInvoice(q, job.job.id, 'deposit', NOW).invoice;
-  // QA -> Closed also works
+  // QA -> Closed also works (with autoCompleteTasks when tasks remain open)
   assert.equal(setJobStatus(q, job.job.id, 'QA', NOW + 1).job.job.status, 'QA');
-  assert.equal(setJobStatus(q, job.job.id, 'Closed', NOW + 2).job.job.status, 'Closed');
+  assert.ok(setJobStatus(q, job.job.id, 'Closed', NOW + 2).openTasks.length > 0);
+  assert.equal(setJobStatus(q, job.job.id, 'Closed', NOW + 2, 'Marco', { autoCompleteTasks: true }).job.job.status, 'Closed');
   const del = deleteJobCascade(q, job.job.id);
   assert.equal(del.deleted, true);
   assert.ok(del.counts.tasks >= 5 && del.counts.deliverables === 1 && del.counts.handoffs === 1 && del.counts.invoicesKept === 1);
@@ -461,6 +466,105 @@ t('3.4 void suppress: voided job invoice suppressed from Ready unless explicit R
   assert.equal(reissued.invoice.status, 'draft');
   assert.equal(readInvoices(q).length, 2, 'void invoice stays alongside the re-issued draft');
   assert.deepEqual(voidedReadyFromJobs([getJobFull(q, job.job.id)]), []);
+});
+
+t('3.4.6 seam 1: prospectKey validation, linkJobProspect, sample inheritance and cascade', () => {
+  assert.equal(parseJobInput({ client: 'X', sprint: 'discovery', prospectKey: 'project:bad' }, NOW).ok, false);
+  assert.equal(parseJobInput({ client: 'X', sprint: 'discovery', prospectKey: 'has spaces' }, NOW).ok, false);
+  assert.equal(parseJobInput({ client: 'X', sprint: 'discovery', prospectKey: 'prospect:porchlight-co' }, NOW).ok, true);
+  assert.equal(parseJobProspectLink({ prospectKey: 'prospect:porchlight-co' }).ok, true);
+  assert.equal(parseJobProspectLink({ prospectKey: 'project:nope' }).ok, false);
+  assert.equal(parseJobProspectLink({ prospectKey: 'prospect:ok', extra: 1 }).ok, false);
+
+  const q = freshDb();
+  const job = createJob(q, jobInput({ client: 'Porchlight Bakery', prospectKey: null }), NOW).job;
+  assert.equal(job.job.prospectKey, null);
+  assert.equal(job.job.test, false);
+  const inv = createJobInvoice(q, job.job.id, 'deposit', NOW).invoice;
+  assert.match(linkJobProspect(q, 999, 'prospect:porchlight-bakery', NOW).missing ? 'missing' : '', /missing/);
+  assert.match(linkJobProspect(q, job.job.id, 'bad-key', NOW).error, /prospect:<id>/);
+  const linked = linkJobProspect(q, job.job.id, 'prospect:porchlight-bakery', NOW + 1, { prospectName: 'Porchlight Bakery', prospectTest: true });
+  assert.equal(linked.job.job.prospectKey, 'prospect:porchlight-bakery');
+  assert.equal(linked.job.job.test, true, 'inherits sample flag from test prospect');
+  assert.ok(linked.job.events.some((e) => e.kind === 'job.linked' && /Porchlight Bakery/.test(e.label)));
+  assert.equal(linkJobProspect(q, job.job.id, 'prospect:porchlight-bakery', NOW + 2).alreadyLinked, true);
+  assert.match(linkJobProspect(q, job.job.id, 'prospect:other', NOW + 2).error, /already linked/);
+  // Cascade delete on prospect removes newly linked standalone job while keeping invoice
+  const c = deleteProspectCascade(q, 'prospect:porchlight-bakery');
+  assert.equal(c.jobs, 1);
+  assert.equal(c.invoicesKept, 1);
+  assert.equal(readInvoices(q).some((i) => i.id === inv.id), true);
+});
+
+t('3.4.6 seam 3: job.test defaults false, propagates from prospect, excludes ready/approval totals', () => {
+  const q = freshDb();
+  const liveJob = createJob(q, jobInput({ client: 'Real Studio' }), NOW).job;
+  assert.equal(liveJob.job.test, false);
+  const sampleJob = createJob(q, jobInput({ client: 'Porchlight Coffee', founding: true, test: true }), NOW).job;
+  assert.equal(sampleJob.job.test, true);
+  assert.equal(sampleJob.job.priceCents, 40000);
+  const inherited = createJob(q, jobInput({ client: 'From Sample Prospect', founding: true }), NOW, 'Marco', { prospectTest: true }).job;
+  assert.equal(inherited.job.test, true);
+  // Sample jobs excluded from readyFromJobs and voidedReadyFromJobs
+  assert.deepEqual(readyFromJobs([liveJob, sampleJob, inherited]).map((r) => r.jobId), [liveJob.job.id]);
+  const sDep = createJobInvoice(q, sampleJob.job.id, 'deposit', NOW).invoice;
+  assert.equal(listApprovalInvoices(q).find((i) => i.id === sDep.id).test, true);
+  // Sample $400 job workspace exposes both $200 draft invoice buttons + asyncNote field + Sample label
+  const wsHtml = jobWorkspaceHtml(getJobFull(q, sampleJob.job.id));
+  assert.match(wsHtml, /id="job-invoice-async-note"/);
+  assert.match(wsHtml, /Not created yet · \$200\.00/);
+  assert.match(wsHtml, /Create final invoice/);
+  assert.match(wsHtml, /Open in Invoicing/);
+  assert.match(wsHtml, />Sample</);
+  changeInvoiceStatus(q, sDep.id, parseStatusInput({ status: 'void' }, NOW).value, NOW);
+  assert.deepEqual(voidedReadyFromJobs([getJobFull(q, sampleJob.job.id)]), []);
+});
+
+t('3.4.6 seam 4: template counts, progress cap, completion/auto-complete/phase & handoff gates', () => {
+  assert.equal(seedTasks('discovery', '2026-12-17').length, 7);
+  assert.equal(seedTasks('design', '2026-12-17').length, 8);
+  assert.equal(seedTasks('launch', '2026-12-17').length, 8);
+  assert.equal(seedTasks('marketing', '2026-12-17').length, 10);
+  // Progress 13/21 = 62%, and 200/201 never rounds to 100%
+  const mkTasks = (done, total) => Array.from({ length: total }, (_, i) => ({
+    id: i + 1, jobId: 1, title: `t${i + 1}`, owner: 'Marco', status: i < done ? 'done' : 'todo',
+    due: null, note: null, sort: i, createdAt: NOW, updatedAt: NOW, completedAt: i < done ? NOW : null,
+  }));
+  const p13 = jobProgress(mkTasks(13, 21));
+  assert.equal(p13.done, 13); assert.equal(p13.total, 21); assert.equal(p13.percent, 62);
+  assert.equal(jobProgress(mkTasks(200, 201)).percent, 99, 'open task can never read 100%');
+  assert.equal(jobProgress(mkTasks(21, 21)).percent, 100);
+
+  const q = freshDb();
+  const job = createJob(q, jobInput({ sprint: 'design', client: 'Porchlight Gate' }), NOW).job;
+  // Approve all required deliverables so only open tasks remain
+  for (const type of requiredDeliverables('design')) {
+    const d = addDeliverable(q, job.job.id, parseDeliverableInput({ type, title: `${type} v1`, content: 'real work' }).value, 'Marco', NOW).deliverable;
+    setDeliverableStatus(q, job.job.id, d.id, 'Approved', NOW);
+  }
+  // Handoff blocked by open tasks even when deliverables are all approved
+  const hBlocked = createHandoff(q, job.job.id, parseHandoffInput({}).value, NOW);
+  assert.equal(hBlocked.openTasks.length, 8);
+  assert.deepEqual(hBlocked.missingDeliverables, []);
+  const hForced = createHandoff(q, job.job.id, parseHandoffInput({ override: true }).value, NOW);
+  assert.match(hForced.handoff.summary, /0\/8 checklist tasks completed; 8 still open/);
+  assert.match(renderHandoffHtml(hForced.job, hForced.handoff), /Open checklist tasks remaining at handoff: 8 of 8/);
+
+  // Status Delivered blocked while tasks are open
+  const sBlocked = setJobStatus(q, job.job.id, 'Delivered', NOW);
+  assert.equal(sBlocked.openTasks.length, 8);
+  assert.equal(getJobFull(q, job.job.id).job.status, 'Active');
+  // Explicit auto-complete completes remaining tasks, logs event, aligns phase
+  const sDone = setJobStatus(q, job.job.id, 'Delivered', NOW + 1, 'Marco', { autoCompleteTasks: true });
+  assert.equal(sDone.autoCompletedTasks, 8);
+  assert.equal(sDone.job.job.status, 'Delivered');
+  assert.equal(sDone.job.job.phase, finalPhase('design'));
+  assert.ok(sDone.job.events.some((e) => e.kind === 'tasks.autocompleted' && /Auto-completed 8 remaining tasks/.test(e.label)));
+  assert.equal(openTasksForCompletion(sDone.job.tasks, 'Delivered').length, 0);
+  // Handoff now succeeds cleanly without override
+  const hClean = createHandoff(q, job.job.id, parseHandoffInput({}).value, NOW + 2);
+  assert.ok(hClean.handoff);
+  assert.equal(hClean.handoff.override, false);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

@@ -579,7 +579,7 @@ ${NOT_DO.map((item) => `<li>${e(item)}</li>`).join('\n')}
 
 <h2>5. Investment &amp; payment</h2>
 <p class="total">Selected sprint total: ${formatProposalPrice(price,currencyOr(draft.currency))} ${currencyOr(draft.currency)}</p>
-<p>${e(sprint.name)}: 50% (${formatProposalPrice(split.upfrontCents)}) upfront to reserve your sprint slot, 50% (${formatProposalPrice(split.deliveryCents)}) on delivery. Every sprint is paid 50% upfront and 50% on delivery, and invoices are sent and paid through Stripe Invoicing. Invoices are due within 7 days.</p>
+<p>${e(sprint.name)}: 50% (${formatProposalPrice(split.upfrontCents,currencyOr(draft.currency))}) upfront to reserve your sprint slot, 50% (${formatProposalPrice(split.deliveryCents,currencyOr(draft.currency))}) on delivery. Every sprint is paid 50% upfront and 50% on delivery, and invoices are sent and paid through Stripe Invoicing. Invoices are due within 7 days.</p>
 <p><strong>Upgrade credit:</strong> if you book a Design Sprint (${formatProposalPrice(SPRINTS.design.priceCents)}) within ${UPGRADE_CREDIT_DAYS} days of completing a Discovery Sprint, a ${formatProposalPrice(UPGRADE_CREDIT_CENTS)} credit is applied directly toward your Design Sprint total. The credit applies to the Design Sprint only.</p>
 <p><strong>Fixed scope:</strong> prices are fixed per sprint so there is zero hourly guesswork. Any out-of-scope additions or extra revision rounds are quoted clearly in writing before work begins. Third-party services (hosting, domains, analytics tools, licensed fonts, stock assets) are paid directly by you.</p>
 

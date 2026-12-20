@@ -66,8 +66,10 @@ export interface Invoice {
   jobId: number | null;
   /** 3.4: deposit | final when linked to a job half, else null. */
   jobKind?: 'deposit' | 'final' | null;
+  /** 3.4.6: true when linked to a sample/test job; excluded from totals and scorecards. */
+  test?: boolean;
   notes: string | null;
-  currency?: Currency; country?: string|null; timezone?: string; language?: string; phoneCode?: string|null; addressCountry?: string|null; taxNote?: string|null; paymentNote?: string|null;
+  currency?: Currency; country?: string|null; timezone?: string; language?: string; phoneCode?: string|null; addressCountry?: string|null; asyncNote?: string|null; taxNote?: string|null; paymentNote?: string|null;
   createdAt: number;
   updatedAt: number;
 }
@@ -113,6 +115,15 @@ export interface ClientOption {
   projectKey: string | null;
   projectTitle: string | null;
   jobId: number | null;
+  currency?: Currency;
+  country?: string | null;
+  timezone?: string;
+  language?: string;
+  phoneCode?: string | null;
+  addressCountry?: string | null;
+  asyncNote?: string | null;
+  sprint?: string | null;
+  priceCents?: number | null;
 }
 
 /** What GET /api/invoicing returns. No audit log: that stays in the office. */
@@ -216,7 +227,7 @@ export interface InvoiceInput {
   paymentLink: string | null;
   lineItems: LineItem[] | null;
   notes: string | null;
-  currency: Currency; country:string|null; timezone:string; language:string; phoneCode:string|null; addressCountry:string|null; taxNote:string|null; paymentNote:string|null;
+  currency: Currency; country:string|null; timezone:string; language:string; phoneCode:string|null; addressCountry:string|null; asyncNote:string|null; taxNote:string|null; paymentNote:string|null;
   /** The page's own id for this create, so a retry returns the first invoice (like taps). */
   clientId: string | null;
 }
@@ -316,7 +327,7 @@ function datePair(r: Record<string, unknown>, now: number, defaults: boolean): R
   return { ok: true, value: { issuedDate, dueDate } };
 }
 
-const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink', 'lineItems','currency','country','timezone','language','phoneCode','addressCountry','taxNote','paymentNote'] as const;
+const EDITABLE = ['client', 'projectKey', 'projectTitle', 'description', 'amountCents', 'issuedDate', 'dueDate', 'notes', 'paymentLink', 'lineItems','currency','country','timezone','language','phoneCode','addressCountry','asyncNote','taxNote','paymentNote'] as const;
 
 /** 3.2: a payment link must be a real https URL, no credentials, no spaces. */
 export function parsePaymentLink(raw: unknown): Result<string | null> {
@@ -475,7 +486,7 @@ export function changedFields(before: Invoice, edit: InvoiceEditInput): string[]
 
 /** Same-input check for clientId retries on create. */
 export const invoiceSig = (i: InvoiceInput): string =>
-  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink, i.lineItems, i.currency,i.country,i.timezone,i.language,i.phoneCode,i.addressCountry,i.taxNote,i.paymentNote]);
+  JSON.stringify([i.client, i.projectKey, i.projectTitle, i.description, i.amountCents, i.issuedDate, i.dueDate, i.status, i.notes, i.paymentLink, i.lineItems, i.currency,i.country,i.timezone,i.language,i.phoneCode,i.addressCountry,i.asyncNote,i.taxNote,i.paymentNote]);
 
 // ---------- summary, ready list, list filtering ----------
 
@@ -487,6 +498,7 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
   };
   const month = today.slice(0, 7), year = today.slice(0, 4);
   for (const inv of invoices) {
+    if (inv.test) continue;
     if (inv.status === 'sent') {
       s.outstandingCents += inv.amountCents;
       s.outstandingCount++;
@@ -502,7 +514,7 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
     }
     // void counts nowhere
   }
-  const groups=new Map<Currency,any>(); for(const inv of invoices){if(inv.status==='void')continue;const c=currencyOr(inv.currency);const g=groups.get(c)||{currency:c,outstandingMinor:0,collectedMinor:0,draftMinor:0,count:0};g.count++;if(inv.status==='sent')g.outstandingMinor+=inv.amountCents;if(inv.status==='paid')g.collectedMinor+=inv.amountCents;if(inv.status==='draft')g.draftMinor+=inv.amountCents;groups.set(c,g)} s.byCurrency=[...groups.values()];
+  const groups=new Map<Currency,any>(); for(const inv of invoices){if(inv.status==='void'||inv.test)continue;const c=currencyOr(inv.currency);const g=groups.get(c)||{currency:c,outstandingMinor:0,collectedMinor:0,draftMinor:0,count:0};g.count++;if(inv.status==='sent')g.outstandingMinor+=inv.amountCents;if(inv.status==='paid')g.collectedMinor+=inv.amountCents;if(inv.status==='draft')g.draftMinor+=inv.amountCents;groups.set(c,g)} s.byCurrency=[...groups.values()];
   return s;
 }
 
@@ -542,7 +554,7 @@ export function filterReady(ready: readonly ReadyProject[], invoices: readonly I
 
 /** The slice of a job the ready list needs (structural, no job import). */
 export interface JobLike {
-  job: { id: number; client: string; sprint: string; priceCents: number; status: string; updatedAt: number };
+  job: { id: number; client: string; sprint: string; priceCents: number; status: string; updatedAt: number; test?: boolean };
   invoices: { kind: 'deposit' | 'final' | null; status: string }[];
 }
 
@@ -559,6 +571,7 @@ export function readyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
   const out: ReadyProject[] = [];
   for (const full of jobs) {
     const { job } = full;
+    if (job.test) continue;
     if (job.status === 'Closed' && !full.invoices.some((i) => i.kind === 'deposit' && i.status !== 'void')) continue;
     const deposit = Math.floor(job.priceCents / 2);
     const halves: { kind: 'deposit' | 'final'; amountCents: number; ready: boolean }[] = [
@@ -586,6 +599,7 @@ export function voidedReadyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
   const out: ReadyProject[] = [];
   for (const full of jobs) {
     const { job } = full;
+    if (job.test) continue;
     const deposit = Math.floor(job.priceCents / 2);
     const halves: { kind: 'deposit' | 'final'; amountCents: number }[] = [
       { kind: 'deposit', amountCents: deposit },
@@ -634,7 +648,7 @@ export function filterInvoices(
 const CSV_HEADER = [
   'number', 'client', 'project_key', 'project_title', 'description', 'amount_cents', 'amount',
   'issued_date', 'due_date', 'status', 'paid_date', 'pay_method', 'pay_ref', 'payment_link', 'notes',
-  'created_at', 'updated_at','currency','country','timezone','language','phone_code','address_country','tax_note','payment_note',
+  'created_at', 'updated_at','currency','country','timezone','language','phone_code','address_country','tax_note','payment_note','async_note',
 ] as const;
 
 /** Quote when needed, double inner quotes, and defuse spreadsheet formulas (=, +, -, @). */
@@ -652,7 +666,7 @@ export function invoicesToCsv(invoices: readonly Invoice[], today: string): stri
       inv.number, inv.client, inv.projectKey, inv.projectTitle, inv.description,
       inv.amountCents, centsToInput(inv.amountCents,currencyOr(inv.currency)), inv.issuedDate, inv.dueDate,
       displayStatus(inv, today), inv.paidDate, inv.payMethod, inv.payRef, inv.paymentLink, inv.notes,
-      new Date(inv.createdAt).toISOString(), new Date(inv.updatedAt).toISOString(), currencyOr(inv.currency), inv.country??null, timeZoneOr(inv.timezone), inv.language??'en', inv.phoneCode??null, inv.addressCountry??null, inv.taxNote??null, inv.paymentNote??null,
+      new Date(inv.createdAt).toISOString(), new Date(inv.updatedAt).toISOString(), currencyOr(inv.currency), inv.country??null, timeZoneOr(inv.timezone), inv.language??'en', inv.phoneCode??null, inv.addressCountry??null, inv.taxNote??null, inv.paymentNote??null, inv.asyncNote??null,
     ].map(csvCell).join(','));
   return [CSV_HEADER.join(','), ...rows].join('\r\n') + '\r\n';
 }

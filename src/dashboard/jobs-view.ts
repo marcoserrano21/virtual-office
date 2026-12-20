@@ -8,10 +8,12 @@ import { currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl
 import { marcoTz } from '../remote';
 import {
   DELIVERABLE_TYPES, JOB_STATUSES, canTransitionDeliverable, canTransitionJob, isOverdueDay,
-  jobProgress, missingDeliverables, phasesFor, requiredDeliverables, timelineExpectation,
+  jobProgress, missingDeliverables, openTasksForCompletion, phasesFor, requiredDeliverables, splitCents, timelineExpectation,
   type ApprovalInvoice, type Deliverable, type Handoff, type Job, type JobFull, type JobTask,
 } from '../job';
-import { addDays, etToday } from '../proposal';
+import { autofillHandoff } from '../autofill';
+import { addDays, etToday, formatProposalPrice, type ProposalDraft } from '../proposal';
+import { normalizeName } from '../manual-prospect';
 import type { DashboardResponse, DashboardSnapshot } from '../dashboard-model';
 import { JOB_SPRINT_NAMES } from '../job';
 import { badge, esc, fmtDay, fmtTime, visible, type Tone } from './view';
@@ -23,6 +25,10 @@ export const approvalInvoicesOf = (res: DashboardResponse | null | undefined): A
 
 export const sprintLabel = (s: Job['sprint']) => JOB_SPRINT_NAMES[s] ?? s;
 export const moneyCents = (c: number, currency: string='USD') => formatCurrencyMinor(c,currencyOr(currency));
+export const jobPriceLabel = (job: Pick<Job, 'priceCents' | 'currency' | 'test'>): string =>
+  job.test
+    ? `${formatProposalPrice(job.priceCents, currencyOr(job.currency))} sample`
+    : `${moneyCents(job.priceCents, job.currency)} ${job.currency ?? 'USD'}`;
 
 const JOB_TONE: Record<Job['status'], Tone> = { Active: 'ok', Blocked: 'alert', QA: 'warn', Delivered: 'info', Closed: 'plain' };
 const DELIV_TONE: Record<Deliverable['status'], Tone> = { Draft: 'warn', Approved: 'ok', Delivered: 'info' };
@@ -52,6 +58,7 @@ function jobCard(full: JobFull): string {
   const { job } = full;
   const p = progressOf(full.tasks);
   const id = esc(String(job.id));
+  const openSprint = openTasksForCompletion(full.tasks, job.status === 'Closed' ? 'Closed' : 'Delivered').length;
   const hasVoid = (kind: 'deposit' | 'final') =>
     !full.invoices.some((i) => i.kind === kind && !/void/i.test(i.status)) && full.invoices.some((i) => i.kind === kind && /void/i.test(i.status));
   const menu = [
@@ -63,18 +70,20 @@ function jobCard(full: JobFull): string {
     canTransitionJob(job.status, 'Closed') ? menuItem(`data-job-act="status:Closed" data-job-id="${id}"`, 'Close job', true) : '',
     menuItem(`data-job-del="${id}"`, 'Delete job', true),
   ].join('');
+  const metaParts = [sprintLabel(job.sprint), jobPriceLabel(job), job.country || '', job.timezone || '', job.dueDate ? `Due ${fmtDay(job.dueDate)}` : ''].filter(Boolean);
   return `<li class="card job-card">
 <div class="job-card-head"><button type="button" class="job-open" data-job-open="${id}" aria-haspopup="dialog" aria-label="Open workspace for ${esc(job.client)}"><span class="kname">${esc(job.client)}</span></button>${actMenu(`Actions for ${job.client}`, menu, true)}</div>
-<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents,job.currency)} ${job.currency??'USD'} · ${esc(job.country??'')} · ${esc(job.timezone??'')}${job.dueDate ? ` · Due ${esc(fmtDay(job.dueDate))}` : ''}</p>
+<p class="job-meta">${esc(metaParts.join(' · '))}</p>
 <div class="job-progress">${progressBar(p, `Progress for ${job.client}`)}<span class="job-pct">${p.percent}%</span></div>
 <p class="job-next">${esc(nextLine(full))}</p>
 ${p.blocked ? `<p class="job-blocked">${badge(`${p.blocked} blocked`, 'alert')}${p.blockedTitle ? ` ${esc(p.blockedTitle)}` : ''}</p>` : ''}
-<p class="job-card-foot">${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}${isOverdueDay(job.dueDate, etToday(Date.now())) && job.status !== 'Delivered' && job.status !== 'Closed' ? badge('Overdue', 'alert') : ''}<span class="job-count">${p.done}/${p.total} tasks</span></p>
+<p class="job-card-foot">${job.test ? '<span class="badge test">Sample</span>' : ''}${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}${(job.status === 'Delivered' || job.status === 'Closed') && openSprint > 0 ? badge(`${openSprint} open`, 'warn') : ''}${isOverdueDay(job.dueDate, etToday(Date.now())) && job.status !== 'Delivered' && job.status !== 'Closed' ? badge('Overdue', 'alert') : ''}<span class="job-count">${p.done}/${p.total} tasks</span></p>
 </li>`;
 }
 
-export function jobsSectionHtml(res: DashboardResponse | null | undefined): string {
-  const jobs = jobsOf(res);
+export function jobsSectionHtml(res: DashboardResponse | null | undefined, showTest = false): string {
+  const allJobs = jobsOf(res);
+  const jobs = showTest ? allJobs : allJobs.filter((j) => !j.job.test);
   const open = jobs.filter((j) => j.job.status !== 'Closed');
   const closed = jobs.filter((j) => j.job.status === 'Closed');
   const sorted = [...open, ...closed];
@@ -85,6 +94,35 @@ export function jobsSectionHtml(res: DashboardResponse | null | undefined): stri
 <div class="section-head"><h2 id="jobs-h">Jobs${jobs.length ? ` <span class="tab-n">${open.length} open</span>` : ''}</h2><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button></div>
 ${body}
 </section>`;
+}
+
+/** 3.4.6: prospect/project drawer Job section — Open job if linked, Link existing job if standalone matches, Create job only for Won (or Delivered/Closed project). */
+export function prospectJobSectionHtml(
+  key: string,
+  kind: 'prospect' | 'project',
+  row: { name?: string; title?: string; client?: string | null; status?: string; stage?: string },
+  jobs: readonly JobFull[],
+  proposals: readonly ProposalDraft[],
+): string {
+  const clientName = row.name ?? row.client ?? row.title ?? '';
+  const propIds = kind === 'prospect'
+    ? new Set(proposals.filter((p) => p.prospectKey === key && p.id !== null).map((p) => p.id!))
+    : new Set<number>();
+  const linked = kind === 'prospect'
+    ? jobs.find((j) => j.job.prospectKey === key || (j.job.proposalId !== null && propIds.has(j.job.proposalId)))
+    : undefined;
+  if (linked) {
+    return `<section class="marco-note"><strong class="sect-label">Job</strong><p class="drawer-badges">${badge(linked.job.status, JOB_TONE[linked.job.status])}${linked.job.test ? '<span class="badge test">Sample</span>' : ''}</p><p class="note">${esc(nextLine(linked))}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-open="${linked.job.id}" aria-haspopup="dialog">Open job</button></div></section>`;
+  }
+  const standalone = kind === 'prospect' && clientName
+    ? jobs.find((j) => !j.job.prospectKey && normalizeName(j.job.client) === normalizeName(clientName))
+    : undefined;
+  if (standalone) {
+    return `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">${esc(sprintLabel(standalone.job.sprint))} · ${esc(standalone.job.status)}${standalone.job.test ? ' · Sample' : ''} matches this client name (unlinked).</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-link="${standalone.job.id}:${esc(key)}">Link existing job</button><button type="button" class="btn btn-sm" data-job-open="${standalone.job.id}" aria-haspopup="dialog">Open job</button></div></section>`;
+  }
+  const canCreate = kind === 'prospect' ? row.status === 'Won' : (row.stage === 'Delivered' || row.stage === 'Closed');
+  if (!canCreate) return '';
+  return `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">Start a job here to keep checklist, deliverables, invoices and handoff together.</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-from="${kind === 'prospect' ? esc(key) : ''}" data-client="${esc(clientName)}" aria-haspopup="dialog">Create job…</button></div></section>`;
 }
 
 // ---------- Today: the approval inbox (3.2: one queue, money + age) ----------
@@ -138,16 +176,20 @@ export function inboxItems(
   const jobs = jobsOf(res);
   const ops = res?.ops;
   const reviewed = (key: string) => !!ops?.reviewed?.[key];
+  const testProspectKeys = new Set(s.prospects.filter((p) => p.test).map((p) => `prospect:${p.id}`));
+  const testJobIds = new Set(jobs.filter((j) => j.job.test === true || (j.job.prospectKey && testProspectKeys.has(j.job.prospectKey))).map((j) => j.job.id));
   const items: InboxItem[] = [];
   const push = (it: Omit<InboxItem, 'snoozedUntil'>) =>
     items.push({ ...it, snoozedUntil: ops?.snoozes?.[it.key] && ops.snoozes[it.key] > now ? ops.snoozes[it.key] : null });
 
   for (const d of (res?.proposals ?? []).filter((x) => x.status === 'draft' && x.id !== null)) {
+    const isSample = testProspectKeys.has(d.prospectKey);
+    if (isSample && !showTest) continue;
     const key = `proposal:${d.id}`;
     push({
       key, kind: 'Proposal', title: d.projectName,
-      sub: `${d.clientName} · ${sprintLabel(d.sprint)}${reviewed(key) ? '' : ' · open to review before approving'}`,
-      valueCents: d.priceCents, createdAt: d.createdAt ?? dayMs(d.date, now),
+      sub: `${d.clientName} · ${sprintLabel(d.sprint)}${isSample ? ' · Sample' : ''}${reviewed(key) ? '' : ' · open to review before approving'}`,
+      valueCents: isSample ? 0 : d.priceCents, createdAt: d.createdAt ?? dayMs(d.date, now),
       primary: reviewed(key)
         ? primaryBtn(`data-approve="proposal:${d.id}"`, 'Approve')
         : openPrimary({ label: 'Open and review', href: `#${d.prospectKey}`, attrs: `data-item="${esc(d.prospectKey)}" data-review="${key}"` }),
@@ -156,9 +198,12 @@ export function inboxItems(
     });
   }
   for (const a of pendingAgreements(res)) {
+    const isSample = testProspectKeys.has(a.prospectKey);
+    if (isSample && !showTest) continue;
     push({
-      key: `agreement:${a.id}`, kind: 'Agreement', title: a.client, sub: agreementInboxSub(a),
-      valueCents: a.priceCents, createdAt: a.createdAt,
+      key: `agreement:${a.id}`, kind: 'Agreement', title: a.client,
+      sub: `${agreementInboxSub(a)}${isSample ? ' · Sample' : ''}`,
+      valueCents: isSample ? 0 : a.priceCents, createdAt: a.createdAt,
       primary: a.status === 'draft'
         ? primaryBtn(`data-agreement-status="${a.id}:sent"`, 'Log as sent (doesn\'t send)')
         : primaryBtn(`data-agreement-accept="${a.id}" aria-haspopup="dialog"`, 'Record accepted'),
@@ -188,6 +233,8 @@ export function inboxItems(
   // Deliverables: one row per job + type + title, latest version wins, older
   // versions named in the row instead of spamming the queue.
   for (const full of jobs) {
+    const isSample = testJobIds.has(full.job.id);
+    if (isSample && !showTest) continue;
     const groups = new Map<string, Deliverable[]>();
     for (const d of full.deliverables.filter((x) => x.status === 'Draft')) {
       const g = `${d.type}|${d.title.trim().toLowerCase()}`;
@@ -199,8 +246,8 @@ export function inboxItems(
       const older = sorted.length - 1;
       push({
         key: `deliverable:${full.job.id}:${d.id}`, kind: 'Deliverable', title: d.title,
-        sub: `${full.job.client} · ${d.type} · v${d.version} latest${older ? ` · ${older} older version${older === 1 ? '' : 's'} grouped` : ''} · by ${d.addedBy}`,
-        valueCents: full.job.priceCents, createdAt: d.createdAt,
+        sub: `${full.job.client} · ${d.type} · v${d.version} latest${older ? ` · ${older} older version${older === 1 ? '' : 's'} grouped` : ''} · by ${d.addedBy}${isSample ? ' · Sample' : ''}`,
+        valueCents: isSample ? 0 : full.job.priceCents, createdAt: d.createdAt,
         primary: openPrimary({ label: 'Open', attrs: `data-job-open="${full.job.id}" aria-haspopup="dialog"` }),
         footer: approvalFooter(`data-approve="deliverable:${full.job.id}:${d.id}"`, `data-request-changes="${full.job.id}:${d.id}"`, `data-copy-draft="deliverable:${full.job.id}:${d.id}"`),
         menu: menuItem(`data-request-changes="${full.job.id}:${d.id}"`, 'Request changes'),
@@ -211,8 +258,8 @@ export function inboxItems(
       const key = `handoff:${h.id}`;
       push({
         key, kind: 'Handoff', title: `${full.job.client} handoff`,
-        sub: `${h.summary || sprintLabel(full.job.sprint)}${reviewed(key) ? '' : ' · open to review before approving'}`,
-        valueCents: full.job.priceCents, createdAt: h.createdAt,
+        sub: `${h.summary || sprintLabel(full.job.sprint)}${isSample ? ' · Sample' : ''}${reviewed(key) ? '' : ' · open to review before approving'}`,
+        valueCents: isSample ? 0 : full.job.priceCents, createdAt: h.createdAt,
         primary: reviewed(key)
           ? primaryBtn(`data-approve="handoff:${h.id}"`, 'Approve')
           : openPrimary({ label: 'Open and review', attrs: `data-job-open="${full.job.id}" data-job-focus="handoff" data-review="${key}" aria-haspopup="dialog"` }),
@@ -222,10 +269,12 @@ export function inboxItems(
     }
   }
   for (const inv of approvalInvoicesOf(res)) {
+    const isSample = inv.test === true;
+    if (isSample && !showTest) continue;
     push({
       key: `invoice:${inv.id}`, kind: 'Invoice', title: `${inv.number} · ${inv.client}`,
-      sub: `${inv.status} · due ${fmtDay(inv.dueDate)}`,
-      valueCents: inv.amountCents, createdAt: inv.createdAt ?? now,
+      sub: `${inv.status} · due ${fmtDay(inv.dueDate)}${isSample ? ' · Sample' : ''}`,
+      valueCents: isSample ? 0 : inv.amountCents, createdAt: inv.createdAt ?? now,
       primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Log as sent (doesn\'t send)') : openPrimary({ label: 'Open', href: `/invoicing#inv-${inv.id}` }),
       footer: `<div class="approval-foot">${footBtn(`data-copy-draft="invoice:${inv.id}"`, 'Copy draft')}</div>`,
       menu: '', open: { label: 'Open', href: `/invoicing#inv-${inv.id}` },
@@ -330,7 +379,7 @@ export function nextAction(full: JobFull): { label: string; detail: string; due:
   const p = progressOf(full.tasks);
   if (p.next) return { label: p.next.owner === 'Marco' ? 'Your next task' : 'Agent next task', detail: p.next.title, due: p.next.due ?? jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
   const inv = full.invoices.find((i) => /draft/i.test(i.status));
-  if (inv) return { label: 'Log invoice as sent', detail: `${inv.number} · ${moneyCents(inv.amountCents)} draft`, due: jobDue, act: `<a class="btn btn-sm btn-primary" href="/invoicing#inv-${inv.id}">Open invoicing</a>` };
+  if (inv) return { label: 'Log invoice as sent', detail: `${inv.number} · ${moneyCents(inv.amountCents, full.job.currency)} draft`, due: jobDue, act: `<a class="btn btn-sm btn-primary" href="/invoicing#inv-${inv.id}">Open invoicing</a>` };
   if (full.job.status !== 'Closed' && full.job.status !== 'Delivered') {
     return { label: 'Generate handoff', detail: 'Checklist is done. Wrap it up for the client.', due: jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
   }
@@ -342,10 +391,11 @@ export const nextLine = (full: JobFull): string => {
   return `Next: ${n.label} - ${n.detail}${n.due ? ` · due ${fmtDay(n.due)}` : ' · no due date'}`;
 };
 /** 3.4 polish: count of overdue active jobs and open tasks, shared with the Today start guide. */
-export function overdueCount(res: DashboardResponse | null | undefined, now: number): number {
+export function overdueCount(res: DashboardResponse | null | undefined, now: number, showTest = false): number {
   const today = etToday(now);
   let n = 0;
   for (const full of jobsOf(res)) {
+    if (!showTest && full.job.test) continue;
     if (full.job.status === 'Closed' || full.job.status === 'Delivered') continue;
     if (isOverdueDay(full.job.dueDate, today)) n++;
     for (const t of full.tasks) if (t.status !== 'done' && isOverdueDay(t.due, today)) n++;
@@ -353,10 +403,11 @@ export function overdueCount(res: DashboardResponse | null | undefined, now: num
   return n;
 }
 /** 3.3: Today overdue jobs and tasks, deep-linking to the workspace. */
-export function overdueHtml(res: DashboardResponse | null | undefined, now: number): string {
+export function overdueHtml(res: DashboardResponse | null | undefined, now: number, showTest = false): string {
   const today = etToday(now);
   const rows: string[] = [];
   for (const full of jobsOf(res)) {
+    if (!showTest && full.job.test) continue;
     if (full.job.status === 'Closed' || full.job.status === 'Delivered') continue;
     const n = nextAction(full);
     if (isOverdueDay(full.job.dueDate, today)) {
@@ -406,17 +457,28 @@ ${g.events.map((e, i) => `<div class="ga4-event"><label class="field grow"><span
 }
 
 function moneyChain(full: JobFull): string {
+  const cur = full.job.currency;
+  const split = splitCents(full.job.priceCents);
+  const sampleTag = full.job.test ? '<span class="badge test">Sample</span>' : '';
+  const hasUncreated = (['deposit', 'final'] as const).some(
+    (k) => !full.invoices.some((i) => i.kind === k && !/void/i.test(i.status)),
+  );
   const row = (kind: 'deposit' | 'final', label: string) => {
     const inv = full.invoices.find((i) => i.kind === kind && !/void/i.test(i.status));
     const voided = !inv ? full.invoices.find((i) => i.kind === kind && /void/i.test(i.status)) : undefined;
+    const halfCents = kind === 'deposit' ? split.deposit : split.final;
     return `<li class="money-row"><span class="money-kind">${label}</span>${inv
-      ? `<span class="money-inv">${esc(inv.number)} · ${moneyCents(inv.amountCents)}</span>${badge(inv.status, /paid/i.test(inv.status) ? 'ok' : /sent/i.test(inv.status) ? 'info' : 'warn')}`
+      ? `<span class="money-inv">${esc(inv.number)} · ${moneyCents(inv.amountCents, cur)}</span>${badge(inv.status, /paid/i.test(inv.status) ? 'ok' : /sent/i.test(inv.status) ? 'info' : 'warn')}${sampleTag}<a class="btn btn-sm" href="/invoicing#inv-${inv.id}">Open in Invoicing</a>`
       : voided
-        ? `<span class="money-inv">${esc(voided.number)} · ${moneyCents(voided.amountCents)}</span>${badge('Void', 'plain')}<button type="button" class="btn btn-sm" data-job-act="reissue:${kind}" data-job-id="${full.job.id}">Re-issue ${label.toLowerCase()} invoice</button>`
-        : `<span class="money-inv note">Not created yet</span><button type="button" class="btn btn-sm" data-job-act="invoice:${kind}" data-job-id="${full.job.id}">Create ${label.toLowerCase()} invoice</button>`}</li>`;
+        ? `<span class="money-inv">${esc(voided.number)} · ${moneyCents(voided.amountCents, cur)}</span>${badge('Void', 'plain')}${sampleTag}<button type="button" class="btn btn-sm" data-job-act="reissue:${kind}" data-job-id="${full.job.id}">Re-issue ${label.toLowerCase()} invoice</button>`
+        : `<span class="money-inv note">Not created yet · ${moneyCents(halfCents, cur)}</span><button type="button" class="btn btn-sm" data-job-act="invoice:${kind}" data-job-id="${full.job.id}">Create ${label.toLowerCase()} invoice</button>`}</li>`;
   };
+  const asyncField = hasUncreated
+    ? `<label class="field"><span>Async / delivery note for invoice <span class="hint">optional, saved on job and draft</span></span><textarea id="job-invoice-async-note" name="invoiceAsyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence…">${esc(full.job.asyncNote ?? '')}</textarea></label>`
+    : '';
   return `<section class="job-sect" aria-labelledby="job-money-h"><h3 id="job-money-h">Money</h3>
-<p class="note">${moneyCents(full.job.priceCents)} total, 50% upfront and 50% on delivery via Stripe Invoicing.</p>
+<p class="note">${full.job.test ? `${esc(jobPriceLabel(full.job))} — excluded from revenue, insights, scorecards and ready-to-invoice ($0 contribution).` : `${esc(moneyCents(full.job.priceCents, cur))} total, 50% upfront and 50% on delivery via Stripe Invoicing.`}</p>
+${asyncField}
 <ul class="money-list">${row('deposit', 'Deposit')}${row('final', 'Final')}</ul></section>`;
 }
 
@@ -437,7 +499,8 @@ function checklist(full: JobFull): string {
     const rows = full.tasks.filter((t) => t.status === status).sort((a, b) => a.sort - b.sort);
     return rows.length ? `<h4 class="task-group">${TASK_LABEL[status]} <span class="tab-n">${rows.length}</span></h4><ul class="task-list">${rows.map((t) => taskRow(full.job.id, t)).join('')}</ul>` : '';
   }).join('');
-  return `<section class="job-sect" aria-labelledby="job-tasks-h"><h3 id="job-tasks-h">Checklist</h3>
+  const p = progressOf(full.tasks);
+  return `<section class="job-sect" aria-labelledby="job-tasks-h"><h3 id="job-tasks-h">Checklist <span class="tab-n">${p.done}/${p.total}</span></h3>
 ${groups || '<p class="note">No tasks yet. Add the first one below.</p>'}
 <form class="job-form" data-job-form="task" data-job-id="${full.job.id}" novalidate>
 <label class="field grow"><span>New task</span><input name="title" type="text" maxlength="160" required placeholder="What needs doing" /></label>
@@ -501,12 +564,18 @@ ${h.status === 'Approved' ? primaryBtn(`data-handoff-act="Sent" data-handoff-id=
 
 function handoffs(full: JobFull): string {
   const missing = missingDeliverables(full.job.sprint, full.deliverables);
+  const openTasks = openTasksForCompletion(full.tasks, 'Delivered');
+  const gateText = [
+    missing.length ? `missing deliverables (${missing.join(', ')})` : '',
+    openTasks.length ? `${openTasks.length} open ${openTasks.length === 1 ? 'task' : 'tasks'}` : '',
+  ].filter(Boolean).join(' and ');
   return `<section class="job-sect" id="job-handoff" aria-labelledby="job-handoff-h"><h3 id="job-handoff-h">Handoff</h3>
-${missing.length ? `<p class="job-blocked" data-handoff-missing>${badge('Missing deliverables', 'warn')} ${missing.map(esc).join(', ')}—add them above or tick override below.</p>` : '<p class="note">All deliverables are in and ready for handoff.</p>'}
+${gateText ? `<p class="job-blocked" data-handoff-missing>${badge('Handoff blocked', 'warn')} ${esc(gateText)}—complete them or tick override below.</p>` : '<p class="note">All deliverables and checklist tasks are ready for handoff.</p>'}
 <form class="job-form job-form-stack" data-job-form="handoff" data-job-id="${full.job.id}" novalidate>
-<label class="field"><span>Summary</span><textarea name="summary" rows="3" maxlength="2000" placeholder="What was done, in plain words. Blank uses a plain default."></textarea></label>
-<label class="field"><span>Next steps</span><textarea name="nextSteps" rows="2" maxlength="2000" placeholder="What happens next, and who owns it"></textarea></label>
-<label class="switch job-override"><input type="checkbox" name="override" /> <span>Override missing deliverables. I know what is missing and want the handoff anyway.</span></label>
+<p class="autofill-banner"><span class="autofill-mark">Auto-filled</span><span>${esc(autofillHandoff(full).summary ?? 'Pre-filled from job record (edit optional).')}</span></p>
+<label class="field"><span>Summary</span><textarea name="summary" rows="3" maxlength="2000">${esc(autofillHandoff(full).values.summary)}</textarea></label>
+<label class="field"><span>Next steps</span><textarea name="nextSteps" rows="2" maxlength="2000">${esc(autofillHandoff(full).values.nextSteps)}</textarea></label>
+<label class="switch job-override"><input type="checkbox" name="override" /> <span>Override missing deliverables or open tasks and generate the handoff anyway.</span></label>
 <button type="submit" class="btn btn-sm btn-primary job-form-go">Generate handoff</button>
 <p class="form-err job-form-err" role="alert"></p>
 </form>
@@ -524,18 +593,19 @@ ${events.length ? `<ul class="timeline">${events.map((e) => `<li class="timeline
 export function jobWorkspaceHtml(full: JobFull, backLabel: string | null = null): string {
   const { job } = full;
   const p = progressOf(full.tasks);
+  const openSprint = openTasksForCompletion(full.tasks, job.status === 'Closed' ? 'Closed' : 'Delivered').length;
   const next = nextAction(full);
   const crumb = backLabel ? `<button type="button" class="drawer-back" data-drawer-back>← Back to ${esc(backLabel)}</button>` : '';
   return `<header class="drawer-head job-ws-head">
-<div class="drawer-titles">${crumb}<p class="drawer-kind">Job workspace</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
-<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${moneyCents(job.priceCents,job.currency)} ${job.currency??'USD'} · ${esc(job.country??'')} · ${esc(dualTime(Date.now(),marcoTz(),job.timezone??'America/New_York',job.language??'en'))} · ${esc(overlapLabel(Date.now(),marcoTz(),job.timezone??'America/New_York'))}${job.asyncNote?` · Async: ${esc(job.asyncNote)}`:''} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
+<div class="drawer-titles">${crumb}<p class="drawer-kind">Job workspace${job.test ? ' · Sample' : ''}</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
+<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${esc(jobPriceLabel(job))}${job.country ? ` · ${esc(job.country)}` : ''} · ${esc(dualTime(Date.now(),marcoTz(),job.timezone??'America/New_York',job.language??'en'))} · ${esc(overlapLabel(Date.now(),marcoTz(),job.timezone??'America/New_York'))}${job.asyncNote?` · Async: ${esc(job.asyncNote)}`:''} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
 <span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
 </header>
 <div class="drawer-scroll job-ws-scroll">
 <div class="job-next-pin" aria-label="Next action"><div class="job-next-pin-main"><p class="job-next-pin-label">Next: ${esc(next.label)}</p><p class="job-next-pin-detail">${esc(next.detail)}${next.due ? ` · due ${esc(fmtDay(next.due))}` : ' · no due date'}${next.due && isOverdueDay(next.due, etToday(Date.now())) ? ' ' + badge('Overdue', 'alert') : ''}</p></div>${next.act}</div>
 <div class="job-ws-top">
 <div class="job-progress grow">${progressBar(p, `Progress for ${job.client}`)}<span class="job-pct">${p.percent}% · ${p.done}/${p.total} tasks</span></div>
-${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}
+${job.test ? '<span class="badge test">Sample</span>' : ''}${badge(job.phase, 'info')}${badge(job.status, JOB_TONE[job.status])}${(job.status === 'Delivered' || job.status === 'Closed') && openSprint > 0 ? badge(`${openSprint} open`, 'warn') : ''}
 </div>
 ${phaseStatus(full)}
 ${checklist(full)}

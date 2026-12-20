@@ -9,11 +9,14 @@ import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from 
 import {
   DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, centsToInput, displayStatus,
   etToday, filterInvoices, formatMoney, parseInvoiceEditInput, parseInvoiceInput,
-  invoiceLines, lineTotalCents, parseMoneyToCents, parseStatusInput, type DisplayStatus, type Invoice,
+  invoiceLines, lineTotalCents, parseStatusInput, type DisplayStatus, type Invoice,
   type InvoicingResponse, type LineItem, type ReadyProject,
 } from '../invoicing-model';
 import type { DashboardResponse } from '../dashboard-model';
 import type { CsvEntity } from '../csv-export';
+import { autofillInvoice } from '../autofill-invoice';
+import { buildCalendarEvents, todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId } from '../calendar-model';
+import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme(); initRemote();
@@ -37,6 +40,8 @@ let locked = false;
 let query = '';
 let statusFilter: DisplayStatus | '' = '';
 let sort: Sort = 'newest';
+let invView: 'list' | 'calendar' = 'list';
+let invCal: CalendarState | null = null;
 /** The invoice a dialog is acting on; null in the edit dialog means "new". */
 let editing: Invoice | null = null;
 let acting: Invoice | null = null;
@@ -200,12 +205,13 @@ function invoiceHtml(inv: Invoice): string {
     : inv.status === 'paid' ? 'Step 3 of 3 (Paid): counted in collected revenue and Scorecards' : 'Void: kept on record and excluded from totals';
   return `<li class="item inv-item${inv.status === 'void' ? ' is-void' : ''}" id="inv-${inv.id}" tabindex="-1">
     <div class="inv-main">
-      <p class="inv-top"><button type="button" class="inv-preview-link" data-act="letter" data-id="${inv.id}" title="Preview printable invoice letter">${esc(inv.number)}</button><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}</p>
+      <p class="inv-top"><button type="button" class="inv-preview-link" data-act="letter" data-id="${inv.id}" title="Preview printable invoice letter">${esc(inv.number)}</button><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}${inv.test ? '<span class="badge test">Sample</span>' : ''}</p>
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
+      ${inv.asyncNote ? `<p class="inv-desc">Async note: ${esc(inv.asyncNote)}</p>` : ''}
       ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
-      <p class="inv-next">${esc(next)}${inv.jobId ? ` (job #${inv.jobId})` : ''}.</p>
+      <p class="inv-next">${esc(inv.test ? 'Sample invoice: excluded from totals and Scorecards' : next)}${inv.jobId ? ` (job #${inv.jobId})` : ''}.</p>
     </div>
     <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p><p class="item-meta">${esc(inv.country??'')} · ${esc(inv.timezone??'')}</p></div>
     ${actionsHtml(inv)}
@@ -230,8 +236,28 @@ function listHtml(): string {
     : !shown.length
       ? `<div class="empty"><p class="empty-title">Nothing matches</p><p>Try a different search or status filter.</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
       : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>`;
+  const viewSwitch = `<div class="chips" role="group" aria-label="Invoices view">
+    <button type="button" class="fchip" data-inv-view="list" aria-pressed="${invView === 'list'}">List</button>
+    <button type="button" class="fchip" data-inv-view="calendar" aria-pressed="${invView === 'calendar'}">Calendar</button>
+  </div>`;
+  if (invView === 'calendar') {
+    const tz = marcoTz();
+    const calToday = todayInTz(data?.now ?? Date.now(), tz);
+    invCal ??= defaultCalendarState(calToday);
+    const events = buildCalendarEvents({ invoices: all }, { scope: 'invoices', showTest: true, today: calToday, tz });
+    return `<section class="section" aria-labelledby="list-h">
+      <div class="section-head"><h2 id="list-h">Invoices</h2>${viewSwitch}</div>
+      ${renderCalendarHtml(events, invCal, { scope: 'invoices', today: calToday, tz, linkMode: 'invoicing' })}
+    </section>`;
+  }
+  const sampleCount = all.filter((inv) => inv.test).length;
+  const realCount = all.length - sampleCount;
+  const sampleNote = sampleCount > 0
+    ? `<p class="note">${realCount} real · ${sampleCount} sample (sample invoices stay labeled Sample and contribute $0 to totals).</p>`
+    : '';
   return `<section class="section" aria-labelledby="list-h">
-    <div class="section-head"><h2 id="list-h">Invoices</h2><span class="count" aria-live="polite">${shown.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
+    <div class="section-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${shown.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
+    ${sampleNote}
     <div class="toolbar">
       <div class="toolbar-row">
         <label class="field"><span class="sr-only">Search invoices</span><input id="inv-search" type="search" placeholder="Search number, client, project…" value="${esc(query)}" autocomplete="off" /></label>
@@ -357,7 +383,7 @@ function renderLiveLetter() {
     paidDate: editing?.paidDate ?? null, payMethod: editing?.payMethod ?? null, payRef: editing?.payRef ?? null,
     paymentLink: field(form, 'paymentLink').value.trim() || null,
     lineItems: editLines.length ? editLines : null, jobId: editing?.jobId ?? null,
-    notes: field(form, 'notes').value || null, currency:currencyOr((field(form,'currency') as HTMLSelectElement).value), country:field(form,'country').value||null, timezone:field(form,'timezone').value||'America/New_York', language:field(form,'language').value||'en', phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
+    notes: field(form, 'notes').value || null, currency:currencyOr((field(form,'currency') as HTMLSelectElement).value), country:field(form,'country').value||null, timezone:field(form,'timezone').value||'America/New_York', language:field(form,'language').value||'en', phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, asyncNote:field(form,'asyncNote').value.trim()||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
     createdAt: editing?.createdAt ?? Date.now(), updatedAt: Date.now(),
   };
   $('inv-live').innerHTML = letterHtml(draft, today());
@@ -369,7 +395,7 @@ function fillClientPicker() {
     `<option value="${i}">${esc(c.name)} (${c.source}${c.projectTitle ? `: ${esc(c.projectTitle)}` : ''})</option>`).join('');
 }
 
-function openEdit(inv: Invoice | null, ready?: ReadyProject) {
+function openEdit(inv: Invoice | null, ready?: ReadyProject, prefillDue?: string) {
   editing = inv;
   const form = formOf('inv-form');
   form.reset();
@@ -381,19 +407,22 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject) {
   $('inv-save').textContent = inv ? 'Save changes' : 'Save invoice';
   $('inv-status-field').hidden = inv !== null;
   const t = today();
-  field(form, 'client').value = inv?.client ?? ready?.client ?? '';
-  field(form, 'projectTitle').value = inv?.projectTitle ?? ready?.projectTitle ?? '';
-  field(form, 'description').value = inv?.description ?? (ready ? ready.projectTitle : '');
-  field(form, 'amount').value = inv ? centsToInput(inv.amountCents,currencyOr(inv.currency)) : ready?.amountCents != null ? centsToInput(ready.amountCents) : '';
+  const af = inv ? null : autofillInvoice({ ready: ready ?? null, today: t });
+  field(form, 'client').value = inv?.client ?? af?.values.client ?? '';
+  field(form, 'projectTitle').value = inv?.projectTitle ?? af?.values.projectTitle ?? '';
+  field(form, 'description').value = inv?.description ?? af?.values.description ?? '';
+  field(form, 'amount').value = inv ? centsToInput(inv.amountCents,currencyOr(inv.currency)) : af?.values.amountCents != null ? centsToInput(af.values.amountCents, af.values.currency) : '';
   field(form, 'status').value = 'draft';
-  field(form, 'issuedDate').value = inv?.issuedDate ?? t;
-  field(form, 'dueDate').value = inv?.dueDate ?? addDays(t, 14);
+  field(form, 'issuedDate').value = inv?.issuedDate ?? af?.values.issuedDate ?? t;
+  field(form, 'dueDate').value = inv?.dueDate ?? prefillDue ?? af?.values.dueDate ?? addDays(t, 14);
   field(form, 'notes').value = inv?.notes ?? '';
-  field(form, 'paymentLink').value = inv?.paymentLink ?? ''; for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote','taxNote','paymentNote']) { const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((inv as any)?.[k]??(k==='currency'?'USD':k==='timezone'?'America/New_York':k==='language'?'en':'')); }
+  field(form, 'paymentLink').value = inv?.paymentLink ?? ''; for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote','taxNote','paymentNote']) { const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((inv as any)?.[k]??(af?.values as any)?.[k]??(k==='currency'?'USD':k==='timezone'?'America/New_York':k==='language'?'en':'')); }
+  setInvAutofill(af?.summary ?? null);
   if (!inv) createClientId = crypto.randomUUID().replace(/-/g, '');
-  form.dataset.projectKey = inv?.projectKey ?? ready?.projectKey ?? '';
+  form.dataset.projectKey = inv?.projectKey ?? af?.values.projectKey ?? '';
   fillClientPicker();
   editLines = inv ? invoiceLines(inv).map((l) => ({ ...l }))
+    : af ? af.values.lineItems.map((l) => ({ ...l }))
     : [{ description: ready?.projectTitle ?? '', qty: 1, rateCents: ready?.amountCents ?? 0 }];
   renderLines();
   openDialog('inv-edit');
@@ -416,7 +445,7 @@ async function submitEdit(e: Event) {
     issuedDate: field(form, 'issuedDate').value,
     dueDate: field(form, 'dueDate').value,
     notes: field(form, 'notes').value || null,
-    paymentLink: field(form, 'paymentLink').value.trim() || null, currency:(field(form,'currency') as HTMLSelectElement).value, country:field(form,'country').value||null, timezone:field(form,'timezone').value||undefined, language:field(form,'language').value||undefined, phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
+    paymentLink: field(form, 'paymentLink').value.trim() || null, currency:(field(form,'currency') as HTMLSelectElement).value, country:field(form,'country').value||null, timezone:field(form,'timezone').value||undefined, language:field(form,'language').value||undefined, phoneCode:field(form,'phoneCode').value||null, addressCountry:field(form,'addressCountry').value||null, asyncNote:field(form,'asyncNote').value.trim()||null, taxNote:field(form,'taxNote').value||null, paymentNote:field(form,'paymentNote').value||null,
   };
   // Validate with the shared model first, so the message matches the API's exactly.
   const parsed = editing
@@ -467,10 +496,11 @@ function openVoid(inv: Invoice) {
   acting = inv;
   $('void-err').textContent = '';
   $('inv-void-title').textContent = `Void ${inv.number}?`;
+  const cur = currencyOr(inv.currency);
   $('inv-void-body').textContent =
     inv.jobId && inv.jobKind
-      ? `Voids ${formatMoney(inv.amountCents)} for ${inv.client} permanently while keeping the number on record and hiding this job half from Ready unless re-issued.`
-      : `Voids ${formatMoney(inv.amountCents)} for ${inv.client} permanently while keeping the number on record.`;
+      ? `Voids ${formatMoney(inv.amountCents, cur)} for ${inv.client} permanently while keeping the number on record and hiding this job half from Ready unless re-issued.`
+      : `Voids ${formatMoney(inv.amountCents, cur)} for ${inv.client} permanently while keeping the number on record.`;
   openDialog('inv-void');
   $('void-cancel').focus();
 }
@@ -497,7 +527,7 @@ export function letterHtml(inv: Invoice, todayStr: string): string {
     <div class="letter-totals"><p><span>Subtotal (${currencyOr(inv.currency)})</span><span>${formatMoney(inv.amountCents,currencyOr(inv.currency))}</span></p>
     <p class="letter-due"><span>Amount due</span><span>${due ? formatMoney(0,currencyOr(inv.currency)) : formatMoney(inv.amountCents,currencyOr(inv.currency))}</span></p></div>
     ${inv.paymentLink && inv.status !== 'paid' ? `<div class="letter-pay"><h3>Pay online</h3><p><a href="${esc(inv.paymentLink)}">${esc(inv.paymentLink)}</a></p></div>` : ''}
-    <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p>${inv.taxNote?`<p><strong>Tax note:</strong> ${esc(inv.taxNote)}</p>`:''}${inv.paymentNote?`<p><strong>Payment:</strong> ${esc(inv.paymentNote)}</p>`:''}<p>Client timezone: ${esc(inv.timezone??'America/New_York')} · Marco: ${esc(dualTime(Date.now(),marcoTz(),inv.timezone??'America/New_York',inv.language??'en'))}</p></div>
+    <div class="letter-terms"><h3>Payment terms</h3><p>50% upfront and 50% on delivery, unless otherwise agreed in writing. Please reference ${esc(inv.number)} with payment. Questions: hello@serranosignal.com.</p>${inv.asyncNote?`<p><strong>Async / delivery note:</strong> ${esc(inv.asyncNote)}</p>`:''}${inv.taxNote?`<p><strong>Tax note:</strong> ${esc(inv.taxNote)}</p>`:''}${inv.paymentNote?`<p><strong>Payment:</strong> ${esc(inv.paymentNote)}</p>`:''}<p>Client timezone: ${esc(inv.timezone??'America/New_York')} · Marco: ${esc(dualTime(Date.now(),marcoTz(),inv.timezone??'America/New_York',inv.language??'en'))}</p></div>
     <p class="letter-thanks">Thank you for working with Serrano Signal.</p>
     <p class="letter-foot">Serrano Signal · Marco Serrano · Orlando, FL · hello@serranosignal.com</p>
   </div>`;
@@ -518,10 +548,80 @@ function printInvoice(inv: Invoice) {
 
 // ---------- wiring ----------
 
+function setInvAutofill(summary: string | null) {
+  let el = document.getElementById('inv-autofill');
+  if (!el) {
+    const note = document.getElementById('inv-edit-note');
+    if (!note) return;
+    el = document.createElement('p');
+    el.id = 'inv-autofill';
+    el.className = 'autofill-banner';
+    note.after(el);
+  }
+  if (!summary) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = `<span class="autofill-mark">Auto-filled</span><span>${esc(summary)}</span>`;
+}
+
 $('panel').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t.closest('[data-open-new-invoice]')) { openEdit(null); return; }
   if (t.closest('[data-clear-inv-filters]')) { query = ''; statusFilter = ''; render(); return; }
+  const invViewBtn = t.closest<HTMLElement>('[data-inv-view]');
+  if (invViewBtn) { invView = invViewBtn.dataset.invView as 'list' | 'calendar'; render(); return; }
+  const calMode = t.closest<HTMLElement>('[data-cal-mode]');
+  if (calMode) {
+    const md = calMode.dataset.calMode!.split(':')[1] as CalendarMode;
+    invCal ??= defaultCalendarState(todayInTz(data?.now ?? Date.now(), marcoTz()));
+    invCal.mode = md; render(); return;
+  }
+  const calNav = t.closest<HTMLElement>('[data-cal-nav]');
+  if (calNav) {
+    const dir = calNav.dataset.calNav!.split(':')[1] as 'prev' | 'today' | 'next';
+    const calToday = todayInTz(data?.now ?? Date.now(), marcoTz());
+    invCal = applyCalendarNav(invCal ?? defaultCalendarState(calToday), dir, calToday);
+    render(); return;
+  }
+  const calDay = t.closest<HTMLElement>('[data-cal-day]');
+  if (calDay) {
+    const day = calDay.dataset.calDay!.split(':')[1];
+    const calToday = todayInTz(data?.now ?? Date.now(), marcoTz());
+    invCal = applyCalendarDay(invCal ?? defaultCalendarState(calToday), day, calToday);
+    render(); return;
+  }
+  const calPreset = t.closest<HTMLElement>('[data-cal-preset]');
+  if (calPreset) {
+    const presetId = calPreset.dataset.calPreset!.split(':')[1] as CalendarPresetId;
+    const calToday = todayInTz(data?.now ?? Date.now(), marcoTz());
+    const rail = document.querySelector<HTMLElement>('.cal-presets');
+    const sx = rail?.scrollLeft ?? 0, sy = rail?.scrollTop ?? 0;
+    invCal = applyCalendarPreset(invCal ?? defaultCalendarState(calToday), presetId, calToday);
+    render();
+    const nextRail = document.querySelector<HTMLElement>('.cal-presets');
+    if (nextRail) { nextRail.scrollLeft = sx; nextRail.scrollTop = sy; }
+    document.querySelector<HTMLButtonElement>(`[data-cal-preset="invoices:${presetId}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const calAdd = t.closest<HTMLElement>('[data-cal-add]');
+  if (calAdd) {
+    const day = calAdd.dataset.calAdd!.split(':')[1];
+    openEdit(null, undefined, day);
+    return;
+  }
+  const calKind = t.closest<HTMLElement>('[data-cal-kind]');
+  if (calKind) {
+    const kd = calKind.dataset.calKind!.split(':')[1] as CalendarEventKind | '';
+    invCal ??= defaultCalendarState(todayInTz(data?.now ?? Date.now(), marcoTz()));
+    invCal.kindFilter = kd; render(); return;
+  }
+  const calInv = t.closest<HTMLElement>('[data-cal-inv]');
+  if (calInv) {
+    const id = Number(calInv.dataset.calInv);
+    invView = 'list'; render();
+    const el = document.getElementById(`inv-${id}`);
+    if (el) { el.classList.add('is-target'); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
+    return;
+  }
   const chip = t.closest<HTMLElement>('[data-filter]');
   if (chip) { statusFilter = chip.dataset.filter as DisplayStatus | ''; render(); return; }
   const readyJob = t.closest<HTMLElement>('[data-ready-job]');
@@ -624,7 +724,11 @@ async function runInvoicingExport(kind: CsvEntity | 'all') {
       legacyScorecards: snap.scorecards,
     };
     if (kind === 'all') {
-      const files = mod.buildAllCsvs(input, opts);
+      const files = mod.buildAllCsvs(input, opts).map((f) =>
+        f.entity === 'messages'
+          ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs, includeSampleSends: true })
+          : f,
+      );
       mod.downloadAllCsvs(files);
       const total = files.reduce((n, f) => n + f.rowCount, 0);
       toast(`Exported ${files.length} CSV files (${total} rows).`);
@@ -632,7 +736,7 @@ async function runInvoicingExport(kind: CsvEntity | 'all') {
     }
     const file = kind === 'prospects' ? mod.buildProspectsCsv(input.prospects, opts)
       : kind === 'jobs' ? mod.buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects })
-      : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs })
+      : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs, includeSampleSends: true })
       : mod.buildScorecardsCsv(input, opts);
     mod.downloadCsv(file);
     toast(`Exported ${file.filename} (${file.rowCount} rows).`);
@@ -664,13 +768,24 @@ $('inv-lines').addEventListener('click', (e) => {
 });
 ($('inv-client-pick') as HTMLSelectElement).addEventListener('change', (e) => {
   const v = (e.target as HTMLSelectElement).value;
-  if (v === '') return;
+  if (v === '') { setInvAutofill(null); return; }
   const c = (data?.clients ?? [])[Number(v)];
   if (!c) return;
   const form = formOf('inv-form');
-  field(form, 'client').value = c.name;
-  if (c.projectTitle) field(form, 'projectTitle').value = c.projectTitle;
-  form.dataset.projectKey = c.projectKey ?? '';
+  const af = autofillInvoice({ clientOption: c, today: field(form, 'issuedDate').value || today() });
+  field(form, 'client').value = af.values.client;
+  if (af.values.projectTitle) field(form, 'projectTitle').value = af.values.projectTitle;
+  if (af.values.description && !editing) field(form, 'description').value = af.values.description;
+  for (const k of ['country', 'timezone', 'currency', 'language', 'phoneCode', 'addressCountry', 'asyncNote'] as const) {
+    const el = form.elements.namedItem(k) as HTMLInputElement | null;
+    if (el && af.values[k]) el.value = String(af.values[k]);
+  }
+  if (!editing && af.values.amountCents != null) {
+    editLines = af.values.lineItems.map((l) => ({ ...l }));
+    renderLines();
+  }
+  form.dataset.projectKey = af.values.projectKey;
+  setInvAutofill(af.summary);
   renderLiveLetter();
 });
 
@@ -681,11 +796,11 @@ function openJobForInvoice(inv: Invoice) {
   const form = formOf('inv-job-form');
   form.reset();
   $('inv-job-err').textContent = '';
-  $('inv-job-note').textContent = `Link ${inv.number} (${formatMoney(inv.amountCents)} for ${inv.client}) to an existing job or create one below—nothing is sent.`;
+  $('inv-job-note').textContent = `Link ${inv.number} (${formatMoney(inv.amountCents, currencyOr(inv.currency))} for ${inv.client}) to an existing job or create one below—nothing is sent.`;
   const pick = $('inv-job-pick') as HTMLSelectElement;
   pick.innerHTML = '<option value="">No, create a new job below</option>' + (data?.jobs ?? []).map((j) =>
     `<option value="${j.id}">#${j.id} ${esc(j.client)} · ${esc(j.sprint)} · ${esc(j.status)}</option>`).join('');
-  field(form, 'price').value = centsToInput(inv.amountCents * 2);
+  field(form, 'price').value = centsToInput(inv.amountCents * 2, currencyOr(inv.currency));
   field(form, 'startDate').value = today();
   $('inv-job-go').textContent = 'Create and link job';
   openDialog('inv-job');
@@ -706,11 +821,14 @@ formOf('inv-job-form').addEventListener('submit', async (e) => {
   if (pick) {
     ok = await write(`/api/invoicing/${jobInvoice.id}/link-job`, 'POST', { jobId: Number(pick) }, `${jobInvoice.number} linked to job #${pick}.`);
   } else {
-    const price = parseMoneyToCents(field(form, 'price').value);
-    if (!price.ok) { err.textContent = price.error; go.disabled = false; return; }
+    const cur = currencyOr(jobInvoice.currency);
+    const priceMinor = parseCurrencyToMinor(field(form, 'price').value, cur);
+    if (priceMinor === null || priceMinor < 1) { err.textContent = 'Enter a valid job total in ' + cur + '.'; go.disabled = false; return; }
     ok = await write(`/api/invoicing/${jobInvoice.id}/job`, 'POST', {
       client: jobInvoice.client, sprint: field(form, 'sprint').value,
-      priceCents: price.value, startDate: field(form, 'startDate').value || today(),
+      priceCents: priceMinor, startDate: field(form, 'startDate').value || today(),
+      currency: cur, country: jobInvoice.country ?? null, timezone: jobInvoice.timezone ?? 'America/New_York',
+      language: jobInvoice.language ?? 'en', phoneCode: jobInvoice.phoneCode ?? null, addressCountry: jobInvoice.addressCountry ?? null,
     }, `Job created for ${jobInvoice.client} and linked to ${jobInvoice.number}.`);
   }
   go.disabled = false;

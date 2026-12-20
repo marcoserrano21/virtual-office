@@ -341,7 +341,7 @@ export function computeInsights(input: InsightsInput): InsightsReport {
     if (isMockOrTest({ test: pr.test, text: [pr.title, pr.client, pr.source] })) badProjectKeys.add(`project:${pr.id}`);
   }
   for (const j of rawJobs) {
-    if (isMockOrTest({ text: [j.job.client] }) || (j.job.prospectKey && badProspectKeys.has(j.job.prospectKey))) {
+    if (j.job.test === true || isMockOrTest({ text: [j.job.client] }) || (j.job.prospectKey && badProspectKeys.has(j.job.prospectKey))) {
       badJobKeys.add(`job:${j.job.id}`);
     }
   }
@@ -366,8 +366,8 @@ export function computeInsights(input: InsightsInput): InsightsReport {
   const proposals = keep(rawProposals, (p) => isMockOrTest({ text: [p.clientName, p.projectName] }) || badProspectKeys.has(p.prospectKey));
   const agreements = keep(rawAgreements, (a) => isMockOrTest({ text: [a.client] }) || badProspectKeys.has(a.prospectKey));
   const jobs = keep(rawJobs, (j) => badJobKeys.has(`job:${j.job.id}`));
-  const invoices = keep(rawInvoices, (i) => isMockOrTest({ text: [i.client, i.number] }));
-  const approvalInvoices = keep(rawApprovalInvoices, (i) => isMockOrTest({ text: [i.client, i.number] }));
+  const invoices = keep(rawInvoices, (i) => i.test === true || isMockOrTest({ text: [i.client, i.number] }));
+  const approvalInvoices = keep(rawApprovalInvoices, (i) => i.test === true || isMockOrTest({ text: [i.client, i.number] }));
   const due = keep(rawDue, (d) => d.test || badProspectKeys.has(d.key) || badCommKeys.has(d.key) || badJobKeys.has(d.key) || badProjectKeys.has(d.key));
   const sends = keep(rawSends, (s) => badProspectKeys.has(s.key) || badCommKeys.has(s.key) || badJobKeys.has(s.key));
   const liveTaps = rawTaps.filter((t) => {
@@ -442,8 +442,9 @@ export function computeInsights(input: InsightsInput): InsightsReport {
   }
   const fWon = wonSet.size;
   const fJob = jobs.length;
-  const paidInvoices = invoices.filter((i) => i.status === 'paid');
-  const fPaid = paidInvoices.length;
+  const usdInvoices = invoices.filter((i) => (i.currency ?? 'USD') === 'USD');
+  const paidInvoices = usdInvoices.filter((i) => i.status === 'paid');
+  const fPaid = invoices.filter((i) => i.status === 'paid').length;
 
   const makeStep = (
     key: FunnelStep['key'], label: string, count: number, prevCount: number | null, note: string,
@@ -569,14 +570,14 @@ export function computeInsights(input: InsightsInput): InsightsReport {
     .reduce((sum, p) => sum + p.priceCents, 0);
 
   // ---------- 5. Revenue & Goal Pace ----------
-  const collectedCents = paidTotalCents(invoices.filter((i:any)=>(i.currency??'USD')==='USD'));
+  const collectedCents = paidTotalCents(usdInvoices);
   const collectedCount = paidInvoices.length;
-  const sentInvoices = invoices.filter((i) => i.status === 'sent');
-  const outstandingInvCents = outstandingCents(invoices);
+  const sentInvoices = usdInvoices.filter((i) => i.status === 'sent');
+  const outstandingInvCents = outstandingCents(usdInvoices);
   const outstandingCount = sentInvoices.length;
   const overdueInvoices = sentInvoices.filter((i) => isValidDateStr(i.dueDate) && i.dueDate < today);
   const overdueCents = overdueInvoices.reduce((s, i) => s + i.amountCents, 0);
-  const draftInvoicesList = invoices.filter((i) => i.status === 'draft');
+  const draftInvoicesList = usdInvoices.filter((i) => i.status === 'draft');
   const draftCents = draftInvoicesList.reduce((s, i) => s + i.amountCents, 0);
 
   let goalReport: InsightsReport['revenue']['goal'] = null;
