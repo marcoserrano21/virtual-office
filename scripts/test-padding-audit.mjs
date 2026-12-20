@@ -140,5 +140,18 @@ t('mobile 320/390 overflow guards: Work bar wraps, invoice rows stack, calendar 
   assert.match(cal, /@media\s*\(max-width:\s*360px\)\s*\{[\s\S]*?\.cal-ev-row\s*\{\s*grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)/);
 });
 
+t('invoicing line items: >=12px gaps between fields, total, Remove, Add line and total text', () => {
+  for (const sel of ['.line-items', '#inv-lines', '.line-items .row-btns']) {
+    const blk = lastRule(inv, sel);
+    assert.ok(blk, `missing ${sel}`);
+    assert.ok(toPx(prop(blk, 'gap')) >= 12, `${sel} gap=${prop(blk,'gap')}`);
+  }
+  const rows = [...inv.matchAll(/\.line-row\s*\{([^}]*)\}/g)].map(m => m[1]);
+  assert.ok(rows.length >= 2 && rows.filter(b => prop(b,'display')).every(b => toPx(prop(b, 'gap')) >= 12), 'every .line-row rule needs gap >=12px');
+  const sp = sidePadding(lastRule(inv, '.line-items'));
+  assert.ok(sp.left >= 12 && sp.right >= 12, `.line-items padding ${sp.left}/${sp.right}`);
+});
+
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);
+
