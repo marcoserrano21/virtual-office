@@ -261,5 +261,22 @@ t('store: status moves enforce approval before sent; delete refuses sent', () =>
   assert.equal(deleteProposalDraft(q, 999).missing, true);
 });
 
+t('3.4.8: Discovery marketing audit scope, prices unchanged, Marketing Strategy off defaults', () => {
+  const inc = SPRINTS.discovery.included.join(' ');
+  assert.match(inc, /Marketing audit: local SEO check \(Google profile, reviews, and service-area presence\), funnel leak map, and a data snapshot where data is visible \(unknowns labeled, never invented\)/);
+  assert.match(inc, /3 ranked growth moves/);
+  assert.match(inc, /Clickable working preview of the key fix/);
+  assert.match(SPRINTS.discovery.deliverables.join(' '), /Marketing audit: local SEO check, funnel leak map, visible-data snapshot, 3 ranked growth moves/);
+  assert.match(html(), /Marketing audit/);
+  assert.equal(SPRINTS.discovery.priceCents, 60000);
+  assert.equal(SPRINTS.discovery.foundingPriceCents, 40000);
+  assert.equal(SPRINTS.design.priceCents, 150000);
+  assert.equal(SPRINTS.launch.priceCents, 90000);
+  assert.ok(!JSON.stringify(SPRINTS).includes('200000'), 'Marketing Strategy $2,000 stays off proposal defaults');
+  assert.match(SPRINTS.design.included.join(' '), /GA4 analytics habit: booking and contact conversion events/);
+  assert.match(SPRINTS.launch.included.join(' '), /monthly data snapshot/);
+});
+
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);
+

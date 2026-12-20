@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   canTransitionDeliverable, canTransitionHandoff, canTransitionJob, finalPhase, jobProgress,
   missingDeliverables, openTasksForCompletion, parseDeliverableInput, parseHandoffInput, parseJobInput,
-  parseJobProspectLink, parseGa4Input, parseTaskInput, phasesFor, renderHandoffHtml, requiredDeliverables, seedTasks, splitCents, timelineExpectation,
+  defaultGa4Events, parseJobProspectLink, parseGa4Input, parseTaskInput, phasesFor, renderHandoffHtml, requiredDeliverables, seedTasks, splitCents, timelineExpectation,
 } from '../src/job.ts';
 import {
   addDeliverable, agentTaskAction, createHandoff, createJob, createJobInvoice,
@@ -521,9 +521,9 @@ t('3.4.6 seam 3: job.test defaults false, propagates from prospect, excludes rea
 });
 
 t('3.4.6 seam 4: template counts, progress cap, completion/auto-complete/phase & handoff gates', () => {
-  assert.equal(seedTasks('discovery', '2026-12-17').length, 7);
-  assert.equal(seedTasks('design', '2026-12-17').length, 8);
-  assert.equal(seedTasks('launch', '2026-12-17').length, 8);
+  assert.equal(seedTasks('discovery', '2026-12-17').length, 11);
+  assert.equal(seedTasks('design', '2026-12-17').length, 9);
+  assert.equal(seedTasks('launch', '2026-12-17').length, 9);
   assert.equal(seedTasks('marketing', '2026-12-17').length, 10);
   // Progress 13/21 = 62%, and 200/201 never rounds to 100%
   const mkTasks = (done, total) => Array.from({ length: total }, (_, i) => ({
@@ -544,22 +544,22 @@ t('3.4.6 seam 4: template counts, progress cap, completion/auto-complete/phase &
   }
   // Handoff blocked by open tasks even when deliverables are all approved
   const hBlocked = createHandoff(q, job.job.id, parseHandoffInput({}).value, NOW);
-  assert.equal(hBlocked.openTasks.length, 8);
+  assert.equal(hBlocked.openTasks.length, 9);
   assert.deepEqual(hBlocked.missingDeliverables, []);
   const hForced = createHandoff(q, job.job.id, parseHandoffInput({ override: true }).value, NOW);
-  assert.match(hForced.handoff.summary, /0\/8 checklist tasks completed; 8 still open/);
-  assert.match(renderHandoffHtml(hForced.job, hForced.handoff), /Open checklist tasks remaining at handoff: 8 of 8/);
+  assert.match(hForced.handoff.summary, /0\/9 checklist tasks completed; 9 still open/);
+  assert.match(renderHandoffHtml(hForced.job, hForced.handoff), /Open checklist tasks remaining at handoff: 9 of 9/);
 
   // Status Delivered blocked while tasks are open
   const sBlocked = setJobStatus(q, job.job.id, 'Delivered', NOW);
-  assert.equal(sBlocked.openTasks.length, 8);
+  assert.equal(sBlocked.openTasks.length, 9);
   assert.equal(getJobFull(q, job.job.id).job.status, 'Active');
   // Explicit auto-complete completes remaining tasks, logs event, aligns phase
   const sDone = setJobStatus(q, job.job.id, 'Delivered', NOW + 1, 'Marco', { autoCompleteTasks: true });
-  assert.equal(sDone.autoCompletedTasks, 8);
+  assert.equal(sDone.autoCompletedTasks, 9);
   assert.equal(sDone.job.job.status, 'Delivered');
   assert.equal(sDone.job.job.phase, finalPhase('design'));
-  assert.ok(sDone.job.events.some((e) => e.kind === 'tasks.autocompleted' && /Auto-completed 8 remaining tasks/.test(e.label)));
+  assert.ok(sDone.job.events.some((e) => e.kind === 'tasks.autocompleted' && /Auto-completed 9 remaining tasks/.test(e.label)));
   assert.equal(openTasksForCompletion(sDone.job.tasks, 'Delivered').length, 0);
   // Handoff now succeeds cleanly without override
   const hClean = createHandoff(q, job.job.id, parseHandoffInput({}).value, NOW + 2);
@@ -567,5 +567,22 @@ t('3.4.6 seam 4: template counts, progress cap, completion/auto-complete/phase &
   assert.equal(hClean.handoff.override, false);
 });
 
+t('3.4.8: Discovery marketing audit seeds, GA4 habit seeds and defaults', () => {
+  const d = seedTasks('discovery', '2026-12-17').map((x) => x.title).join(' | ');
+  assert.match(d, /local SEO check \(Google profile, reviews, service-area presence\)/);
+  assert.match(d, /funnel leak map and data snapshot where visible \(unknowns labeled\)/);
+  assert.match(d, /3 ranked growth moves/);
+  assert.match(d, /clickable preview of the key fix \(sample data labeled, not a finished rebuild\)/);
+  assert.ok(seedTasks('discovery', '2026-12-17').every((x) => x.dueOffsetDays <= 10));
+  for (const sprint of ['design', 'launch']) {
+    const titles = seedTasks(sprint, '2026-12-17').map((x) => x.title).join(' | ');
+    assert.match(titles, /booking\/contact conversion events/, sprint);
+    assert.match(titles, /baseline recorded/, sprint);
+    assert.match(titles, /monthly data snapshot in client record/, sprint);
+  }
+  assert.deepEqual(defaultGa4Events().map((e) => e.name), ['book_appointment', 'contact_submit', 'generate_lead']);
+});
+
 console.log(`\n${n - fails}/${n} passed`);
 if (fails) process.exit(1);
+

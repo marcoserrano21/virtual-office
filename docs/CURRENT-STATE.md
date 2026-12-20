@@ -4,9 +4,9 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 20, 2026. **3.4.6 is live** (master `205e3f5`, PR #35 merge, deployed Dec 20, 2026 4:42 PM ET, GitHub Actions run 50683713208 success). Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Preview candidate: 3.4.7 (not live)
+## Preview candidate: 3.4.8 (not live)
 
-Sync today, Invoicing pagination, stable List/Calendar header, clean subtitles. Awaiting Marco approval. Live stays 3.4.6.
+Discovery marketing audit in proposal defaults and job checklist (local SEO, funnel leak map, visible-data snapshot, 3 ranked growth moves, clickable working preview; prices unchanged, Marketing Strategy $2,000 off defaults) plus GA4 habit in Design/Launch (booking/contact events, baseline recorded, monthly data snapshot). Built on 3.4.7 (Sync today, Invoicing pagination, stable List/Calendar header, clean subtitles). Awaiting Marco approval before merge/deploy.
 
 ## Live: 3.4.6 (Dec 20, 2026)
 

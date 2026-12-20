@@ -45,18 +45,23 @@ export const SPRINTS: Record<SprintId, Sprint> = {
     foundingPriceCents: 40000,
     timeline: '7 to 10 calendar days',
     bestFor: 'Products, internal workflows, or funnels getting traffic but losing people to confusion or friction.',
-    summary: 'A fast, practical audit showing exactly where real users hesitate and what to fix first.',
+    summary: 'A fast, practical audit showing exactly where real users hesitate, where marketing leaks, and what to fix first, with a clickable working preview of the key fix.',
     included: [
       '30-minute kickoff call to align on goals, audience, and current blockers.',
       'Full product, workflow, or landing page teardown highlighting high-friction steps.',
+      'Marketing audit: local SEO check (Google profile, reviews, and service-area presence), funnel leak map, and a data snapshot where data is visible (unknowns labeled, never invented).',
+      '3 ranked growth moves from the marketing audit, ordered by likely impact and effort.',
+      'Clickable working preview of the key fix (one core fix or flow; sample data labeled). The preview shows the fix working; it is not a finished rebuild.',
       'Prioritized fix list ranked by conversion impact and effort (Now / Next / Later).',
       'Actionable v1 redesign or implementation plan.',
       '30-minute readout call walking through every finding and concrete next step.',
       'One consolidated revision round on the findings and prioritized fix list (one grouped set of feedback).',
     ],
-    notIncluded: 'High-fidelity UI design, custom code engineering, or ongoing A/B testing (available as a follow-on sprint).',
+    notIncluded: 'High-fidelity UI design, production backend, payments, a full-site build, custom code engineering, or ongoing A/B testing (available as a follow-on sprint). The working preview uses labeled sample data and does not submit real bookings or payments.',
     deliverables: [
       'Friction and flow teardown',
+      'Marketing audit: local SEO check, funnel leak map, visible-data snapshot, 3 ranked growth moves',
+      'Clickable working preview of the key fix (sample data labeled)',
       'Prioritized fix list (Now / Next / Later)',
       'v1 redesign or implementation plan',
       '30-minute readout call',
@@ -77,6 +82,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       'Interactive clickable prototype so you can test the experience before building.',
       'Strategic copy direction and microcopy for headlines, buttons, forms, and friction points.',
       'Clean, developer-ready Figma handoff with component notes and spacing specs.',
+      'GA4 analytics habit: booking and contact conversion events specified for the scoped flow, baseline recorded before changes, and a monthly data snapshot added to your client record.',
       'One consolidated revision round (one grouped batch of feedback).',
     ],
     notIncluded: 'Custom software engineering, backend architecture, native app store builds, or multi-page builds beyond the scoped flow.',
@@ -86,6 +92,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       'Interactive clickable prototype',
       'Copy direction and microcopy',
       'Developer handoff notes (components and spacing)',
+      'GA4 booking/contact conversion event spec, recorded baseline, monthly data snapshot in client record',
     ],
     format: 'Interactive Figma file + handoff notes',
   },
@@ -101,7 +108,8 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       '1 positioning brief with a clear 10-second value proposition.',
       '1 full conversion-focused landing page copy document (wireframe-ready).',
       '10 ready-to-publish launch post drafts (5 LinkedIn posts and 5 X posts) written in your voice, plus a posting schedule.',
-      'GA4 analytics setup with up to 3 core conversion events configured and verified.',
+      'GA4 analytics setup with up to 3 core conversion events configured and verified, including booking and contact conversions where they apply.',
+      'Analytics baseline recorded at launch and a monthly data snapshot added to your client record.',
       'One consolidated revision round on copy and post drafts.',
     ],
     notIncluded: 'Paid ad budget management, daily community management, influencer campaigns, or ongoing social media posting.',
@@ -109,7 +117,8 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       'Positioning brief',
       'Landing page copy document',
       '10 launch post drafts (5 LinkedIn, 5 X) + posting schedule',
-      'GA4 setup with up to 3 core conversion events',
+      'GA4 setup with up to 3 core conversion events (booking/contact included where they apply)',
+      'Recorded analytics baseline and monthly data snapshot in client record',
     ],
     format: 'Notion / Google Doc + live GA4 events',
   },
@@ -444,6 +453,12 @@ const CSS = `
   .note { color: #5c5c58; font-size: 14px; }
   a { color: #1c1c1a; }
   footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid #e3e3de; color: #5c5c58; font-size: 14px; }
+  @media (max-width: 640px) {
+    main { padding: 28px 20px 44px; }
+    h1 { font-size: 26px; }
+    table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    th, td { padding: 8px 10px; }
+  }
   @media print {
     body { background: #fff; }
     main { max-width: none; padding: 0; }
