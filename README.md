@@ -1,7 +1,6 @@
 # Domain Expansion — Virtual Office & Ops Console
 
-![Live 3.4.4](https://img.shields.io/badge/live-3.4.4-2e7d32)
-![Candidate 3.4.5 preview](https://img.shields.io/badge/candidate-3.4.5%20preview-D85A38)
+![Live 3.4.5](https://img.shields.io/badge/live-3.4.5-2e7d32)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflareworkers&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-141416?logo=threedotjs&logoColor=white)
@@ -13,8 +12,7 @@
 - **Public Ops Walkthrough (fictional sample data):** [serranosignal.com/demo-ops](https://serranosignal.com/demo-ops)
 - **Private App (Marco only):** [serranosignal.com/login](https://serranosignal.com/login)
 
-> **Live:** `3.4.4` (`master` `c56b587`, deployed Dec 19, 2026). Private app; public code repo.
-> **Preview (not deployed):** `3.4.5` on `preview/pricing-v5-2` — Pricing v5.2 candidate in this branch only. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+> **Live:** `3.4.5` (`master` `d0579a7`, merged in PR #34 and deployed Dec 19, 2026 via GitHub Actions run 50579672531). Pricing v5.2 and this README case study are live. Private app; public code repo. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## What It Is
 
@@ -49,13 +47,13 @@ Every screenshot below uses **fictional sample data** — no real client details
 *Fictional sample data (`demo-ops` preview): Approval inbox sorted by money and age, with explicit `Approve`, `Request changes`, and `Log as sent (doesn't send)` controls.*
 
 ![Structured 7-section prospect notes drawer for fictional sample prospect FICTIONAL Pricing Salon with Copy script button](docs/images/prospect-notes.png)
-*Fictional sample data (`preview/pricing-v5-2`): Structured 7-section prospect notes (`Context`, `Evidence`, `Offer`, `Exact send script` with `Copy script`, `Follow-up`, `Objections`, `Success check`).*
+*Fictional sample data (fictional sample data): Structured 7-section prospect notes (`Context`, `Evidence`, `Offer`, `Exact send script` with `Copy script`, `Follow-up`, `Objections`, `Success check`).*
 
 ![Generate Proposal dialog showing Pricing v5.2 Discovery Sprint at $600 and $400 Founding Discovery checkbox for fictional sample prospect](docs/images/generate-proposal.png)
-*Fictional sample data (`preview/pricing-v5-2`): Proposal draft generator using Pricing v5.2 (`$600` Discovery Sprint / `$400` Founding Discovery option for the first 3 clients).*
+*Fictional sample data (fictional sample data): Proposal draft generator using Pricing v5.2 (`$600` Discovery Sprint / `$400` Founding Discovery option for the first 3 clients).*
 
 ![New invoice dialog showing a $200 Founding Client Discovery 50/50 deposit line item for fictional sample prospect](docs/images/invoicing.png)
-*Fictional sample data (`preview/pricing-v5-2`): Invoicing console creating a `$200` 50/50 Founding Client Discovery deposit draft.*
+*Fictional sample data (fictional sample data): Invoicing console creating a `$200` 50/50 Founding Client Discovery deposit draft.*
 
 ## Core Capabilities
 
@@ -70,9 +68,9 @@ Every screenshot below uses **fictional sample data** — no real client details
 | **International & Remote** | Home/travel timezone auto-detect + picker, dual Marco/client clocks, 9–5 overlap or async guidance, Intl currency formatting (including zero-decimal JPY), currency-grouped totals (never mixed), offline draft queue, PWA manifest. |
 | **Agent API & Runner** | Bearer-scoped status/queue endpoints and `scripts/agent-runner.mjs` dispatcher stub; agents and the runner can poll queues or push status only and can never approve, send, invoice, or record agreements. |
 
-## Pricing v5.2 (3.4.5 Preview Candidate — Not Deployed)
+## Pricing v5.2 (Live in 3.4.5)
 
-These rates reflect the **`preview/pricing-v5-2` candidate (`3.4.5`, not yet deployed)**.
+These are the live Serrano Signal rates in Virtual Office `3.4.5`.
 
 | Sprint | Price | 50/50 Stripe Split | Timeline | Scope Highlights |
 | --- | --- | --- | --- | --- |
@@ -122,7 +120,7 @@ Open `http://127.0.0.1:8797`.
 
 ## Current Status & Honest Ceilings
 
-- **Live:** `3.4.4` (`master` `c56b587`, deployed Dec 19, 2026). **Preview (not deployed):** `3.4.5` (`preview/pricing-v5-2`).
+- **Live:** `3.4.5` (`master` `d0579a7`, PR #34, deployed Dec 19, 2026, Actions run 50579672531). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200.
 - **Sync source & token:** Dashboard sync files live on the agent box; production sync needs the source and token wired (stale sync is stated plainly, never faked).
 - **Agent runner unscheduled:** `scripts/agent-runner.mjs` is implemented as a queue poller/dispatcher stub, not yet scheduled with a production token and cron host.
 - **No real client results yet:** Public demos, test fixtures, and README screenshots use clearly labeled fictional sample data; no client outcomes or testimonials are claimed.

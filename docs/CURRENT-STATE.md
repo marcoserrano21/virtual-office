@@ -4,7 +4,9 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 19, 2026. **3.4.4 is live** (master `c56b587`, PR #33 merge, deployed Dec 19, 2026, GitHub Actions run 50513344397 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Candidate: 3.4.5 (preview, not deployed)
+## Live: 3.4.5 (Dec 19, 2026)
+
+Merged Dec 19, 2026 in PR #34 (`d0579a7`), deployed same day via GitHub Actions run 50579672531 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Pricing v5.2 and README case study live. Live prospect notes still need re-entry at $400/first-3; existing drafts/jobs/invoices keep recorded amounts until Marco edits them.
 
 Branch `preview/pricing-v5-2` from `3d81bd6` (live 3.4.4). No merge, deploy or production data touched.
 

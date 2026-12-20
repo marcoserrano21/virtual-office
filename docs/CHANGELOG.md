@@ -3,7 +3,9 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.4.5, Dec 19, 2026 (preview candidate, not deployed)
+## 3.4.5, Dec 19, 2026 (live)
+
+Merged Dec 19, 2026 in PR #34 (`d0579a7`), deployed same day via GitHub Actions run 50579672531 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Pricing v5.2 and README case study with fictional labeled screenshots live; live prospect notes re-entry at $400/first-3 remains a data step, nothing auto-repriced.
 
 Branch `preview/pricing-v5-2` from `3d81bd6` (live 3.4.4). Not merged, deployed, or committed; no live data touched.
 
