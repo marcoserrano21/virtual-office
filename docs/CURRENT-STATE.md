@@ -2,11 +2,11 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 20, 2026. **3.4.8 is live** (master `a08de6a`, PR #37 merge, deployed Dec 20, 2026 5:55 PM ET, GitHub Actions run 50691348111 success; 3.4.7 PR #36 merge `0ceda06`, run 50689307878). Production Sync today proof verified. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 20, 2026. **3.4.9 is live** (master `5d8b063`, PR #38 merge, deployed Dec 20, 2026 6:29 PM ET, GitHub Actions run 50694871432 success; 3.4.8 PR #37 merge `a08de6a`, run 50691348111). Invoicing edit/delete with audit tombstone and 12px line-item spacing live. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Preview candidate: 3.4.9 (not live)
+## Live: 3.4.9 (Dec 20, 2026)
 
-Invoicing edit/delete built on 3.4.8 (`a08de6a`): edit draft/sent/void/sample invoices (real paid locked), delete any invoice including simulated/void via exact-record confirm (typed number for real sent/paid), soft-delete tombstone with audit/number retention, deleted count fold, totals/calendar/CSV/dashboard exclusion, Ready suppression with re-issue. Awaiting Marco approval before merge/deploy.
+Invoicing edit/delete built on 3.4.8 (`a08de6a`): edit draft/sent/void/sample invoices (real paid locked), delete any invoice including simulated/void via exact-record confirm (typed number for real sent/paid), soft-delete tombstone with audit/number retention, deleted count fold, totals/calendar/CSV/dashboard exclusion, Ready suppression with re-issue. Merged in PR #38 (`5d8b063`) and deployed Dec 20, 2026 6:29 PM ET, Actions run 50694871432 success. Marco spacing fix included: 12px gaps between line-item total and Remove, and Add line helper text and button.
 
 ## Preview candidate: 3.4.8 (not live)
 
