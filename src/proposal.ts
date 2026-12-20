@@ -1,12 +1,12 @@
 // 3.0.2: Serrano Signal proposals. Pure model shared by the page, the Worker and the
 // tests (scripts/test-proposal.mjs). No imports, so plain node can load it with type
-// stripping. Mirrors proposal v5.1 exactly (see the proposal-system AGENT-INSTRUCTIONS):
+// stripping. Mirrors proposal v5.2 exactly (see the proposal-system AGENT-INSTRUCTIONS):
 // prices, scope, timelines, call windows and terms live here and nowhere else, and a
 // generated proposal is always a draft for Marco to approve. Nothing here sends anything.
 //
 // Rules that live here and nowhere else:
 // - Money is integer cents. The three sprints are fixed price; the only discount is the
-//   $500 founding Discovery rate for the first 3 clients, and it can only be set when
+//   $400 founding Discovery rate for the first 3 clients, and it can only be set when
 //   Marco has confirmed a founding slot for this prospect (foundingConfirmed).
 // - Validation is strict: unknown keys, wrong types, over-long text and bracket
 //   placeholders are refused, never silently trimmed into shape.
@@ -41,8 +41,8 @@ export const SPRINTS: Record<SprintId, Sprint> = {
   discovery: {
     id: 'discovery',
     name: 'Discovery Sprint',
-    priceCents: 75000,
-    foundingPriceCents: 50000,
+    priceCents: 60000,
+    foundingPriceCents: 40000,
     timeline: '7 to 10 calendar days',
     bestFor: 'Products, internal workflows, or funnels getting traffic but losing people to confusion or friction.',
     summary: 'A fast, practical audit showing exactly where real users hesitate and what to fix first.',
@@ -66,7 +66,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
   design: {
     id: 'design',
     name: 'Design Sprint',
-    priceCents: 250000,
+    priceCents: 150000,
     foundingPriceCents: null,
     timeline: '14 to 21 calendar days',
     bestFor: 'Teams ready to redesign 1 core user flow or 1 high-stakes landing page in Figma.',
@@ -92,7 +92,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
   launch: {
     id: 'launch',
     name: 'Launch Sprint',
-    priceCents: 150000,
+    priceCents: 90000,
     foundingPriceCents: null,
     timeline: '14 calendar days',
     bestFor: 'Founders and small businesses ready to clarify positioning, landing page copy, and conversion tracking.',
@@ -118,7 +118,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
 /** The founding Discovery rate is for the first 3 clients, and only with Marco's OK. */
 export const FOUNDING_SLOTS = 3;
 /** Credit toward a Design Sprint booked within 30 days of completing Discovery. */
-export const UPGRADE_CREDIT_CENTS = 50000;
+export const UPGRADE_CREDIT_CENTS = 40000;
 export const UPGRADE_CREDIT_DAYS = 30;
 /** A proposal is valid for 30 days from its date. */
 export const PROPOSAL_VALID_DAYS = 30;
@@ -161,7 +161,7 @@ export interface ProposalInput {
   coreProblem: string;
   problemDetail: string;
   sprint: SprintId;
-  /** The $500 founding Discovery rate. Discovery only, first 3 clients. */
+  /** The $400 founding Discovery rate. Discovery only, first 3 clients. */
   founding: boolean;
   /** Marco confirmed a founding slot is open for this prospect. Required if founding. */
   foundingConfirmed: boolean;
@@ -239,7 +239,7 @@ export const paymentSplit = (priceCents: number): { upfrontCents: number; delive
   deliveryCents: priceCents - Math.round(priceCents / 2),
 });
 
-/** 250000 -> "$2,500". Whole dollars stay whole; odd cents still show exactly. */
+/** 150000 -> "$1,500". Whole dollars stay whole; odd cents still show exactly. */
 export function formatProposalPrice(cents: number, currency: Currency='USD'): string { if(currency!=='USD') return formatCurrencyMinor(cents,currency);
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(Math.round(cents));

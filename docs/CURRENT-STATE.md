@@ -4,6 +4,16 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 19, 2026. **3.4.4 is live** (master `c56b587`, PR #33 merge, deployed Dec 19, 2026, GitHub Actions run 50513344397 success). Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+## Candidate: 3.4.5 (preview, not deployed)
+
+Branch `preview/pricing-v5-2` from `3d81bd6` (live 3.4.4). No merge, deploy or production data touched.
+
+- **Pricing v5.2 (Marco Dec 19 canonical):** Discovery Sprint `$600` standard / **`$400` Founding Client Discovery** (first 3 clients, recommended start, 7 to 10 calendar days), Design Sprint **`$1,500`** (14 to 21 calendar days), Launch Sprint **`$900`** (14 calendar days), `$400` upgrade credit toward Design Sprint only within 30 days of completing Discovery, 50/50 Stripe Invoicing (`$200/$200` founding, `$300/$300` standard Discovery, `$750/$750` Design, `$450/$450` Launch). One consolidated revision round, 14-day bug-fix support, and call/async windows unchanged.
+- **Marketing Strategy (`$2,000` unconfirmed):** Removed completely from proposals and the proposal dialog (`#proposal-marketing-note` deleted); removed the `$2,000` default (`MARKETING_PRICE_CENTS`) and `$2,000` labels across `src/agreement.ts`, `src/job.ts`, `worker/job-store.ts`, `src/dashboard/agreement-view.ts`, `src/dashboard/main.ts`, `dashboard.html`, and `invoicing.html`. Retained internal job/agreement workflow template is labeled `internal/unconfirmed` and requires a Marco-entered `priceCents`.
+- **UI, demo-ops & fixtures:** Updated proposal/new-job dialogs, glossary (`Founding slot`), `invoicing.html` placeholder, `demo-ops.html` fictional Serrano pricing, and Serrano offer test fixtures (`test-proposal`, `test-agreement`, `test-job`, `test-dashboard-views`, `test-ops`, `test-note-research`, `test-insights`, `test-csv-export`, `test-invoicing`). Generic money-math tests and historical docs stay preserved.
+- **Measured bundles (Dec 20, 2026):** Office first load `81.78 kB` gzip + three.js `140.64 kB` (budget `95 kB`); Invoicing `26.26 kB` gzip (budget `27 kB`); Dashboard `93.99 kB` gzip (budget `95 kB`, margin `1.01 kB`); `dashboard.html` `6,887 B` gzip (cap `7,100 B`, margin `213 B`).
+- **Compatibility:** Zero schema or live-data changes.
+
 ## Live: 3.4.4
 
 Merged in PR #33 (`c56b587`) and deployed Dec 19, 2026, Actions run 50513344397 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200.
@@ -58,7 +68,7 @@ Merged in PR #29 (`2bf72ac`) and deployed Dec 19, 2026, Actions run 50448278928 
   - *Data limitations:* Per-stage transition timestamps are not stored yet (prospect aging measures from `found` date); email/DM inboxes are not auto-synced (replies count only when logged as Replied); Dashboard holds minimal invoice facts rather than full invoice records.
   - *Tests:* Added `scripts/test-csv-export.mjs` (11 checks) and `scripts/test-insights.mjs` (7 checks), wired into `test:dashboard` / `test:unit`.
 - **Measured bundles (Dec 19, 2026):** Office first load `81.73 kB` gzip + three.js `140.64 kB` (budget `95 kB`); Invoicing `21.75 kB` gzip (budget `25 kB`); Dashboard `87.25 kB` gzip (budget raised honestly from `73` to `89 kB` for Feature A lazy `csv-export` chunk `3.30 kB` gz + Feature B `Insights & strategy`, still no three.js); `dashboard.html` `6,497 B` gzip (cap `6,500 B`).
-- **Remaining non-code ceilings (cannot be fixed in code):** (1) Agent runner is not scheduled and needs a production token + cron on a host running `scripts/agent-runner.mjs`; (2) Stripe activation is on hold (letters show Pay online only when a real https link is pasted); (3) No real client results exist yet (fixtures/demo/demo-ops are fictional and labeled); (4) Sync source files live on the agent box (Sync now requests fresh data but cannot pull files directly).
+- **Remaining non-code ceilings (cannot be fixed in code):** (1) Agent runner is not scheduled and needs a production token + cron on a host running `scripts/agent-runner.mjs`; (2) Stripe is live (Dec 19, 2026; real invoice only after confirmed yes + written scope, letters show Pay online only when a real https link is pasted); (3) No real client results exist yet (fixtures/demo/demo-ops are fictional and labeled); (4) Sync source files live on the agent box (Sync now requests fresh data but cannot pull files directly).
 - **Storage & rollback:** Zero schema changes (reuses existing additive tables); rollback to 3.3.0 is safe.
 
 ## Previous live: 3.3.0

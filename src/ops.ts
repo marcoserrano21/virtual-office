@@ -69,8 +69,8 @@ export interface InvoiceFact {
 
 /**
  * One sort score for every inbox row: dollars at stake plus $25 per day waited.
- * A $2,500 proposal from yesterday outranks a $500 one from last week; a $0 row
- * waiting 100 days ties a fresh $2,500 row, so nothing rots at the bottom forever.
+ * A $1,500 proposal from yesterday outranks a $400 one from last week; a $0 row
+ * waiting 60 days ties a fresh $1,500 row, so nothing rots at the bottom forever.
  */
 export const inboxScore = (valueCents: number, createdAt: number, now: number): number =>
   Math.max(0, valueCents) / 100 + Math.max(0, (now - createdAt) / 86_400_000) * 25;

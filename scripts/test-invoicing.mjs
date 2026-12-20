@@ -20,7 +20,7 @@ const NOW = Date.parse('2026-12-17T15:00:00Z'); // 10 AM ET, Dec 17 2026
 const TODAY = '2026-12-17';
 
 const base = (over = {}) => ({
-  client: 'Lake Nona Clean Co', description: 'Discovery sprint', amountCents: 75000,
+  client: 'Lake Nona Clean Co', description: 'Discovery sprint', amountCents: 60000,
   issuedDate: '2026-12-01', dueDate: '2026-12-15', ...over,
 });
 const inv = (over = {}) => ({
@@ -51,7 +51,7 @@ t('dates: ET today and day math across DST', () => {
 });
 
 t('parse create: defaults draft, today ET, due +14, cleans text', () => {
-  const r = parseInvoiceInput({ client: '  Acme   Co ', description: 'Design\n\n\nsprint', amountCents: 250000 }, NOW);
+  const r = parseInvoiceInput({ client: '  Acme   Co ', description: 'Design\n\n\nsprint', amountCents: 150000 }, NOW);
   assert.equal(r.ok, true, r.error);
   assert.deepEqual(
     [r.value.client, r.value.description, r.value.status, r.value.issuedDate, r.value.dueDate, r.value.clientId],
@@ -64,7 +64,7 @@ t('parse create: strict refusals', () => {
     {}, null, [],
     base({ client: '' }), base({ client: 'x'.repeat(81) }), base({ description: '' }),
     base({ amountCents: 0 }), base({ amountCents: -1 }), base({ amountCents: 10.5 }),
-    base({ amountCents: '75000' }), base({ amountCents: 100_000_001 }),
+    base({ amountCents: '60000' }), base({ amountCents: 100_000_001 }),
     base({ issuedDate: '2026-02-30' }), base({ dueDate: '2026-11-30' }), // due before issued
     base({ status: 'paid' }), base({ status: 'overdue' }), base({ status: 'void' }),
     base({ paidDate: '2026-12-02' }), base({ payMethod: 'stripe' }),
@@ -139,7 +139,7 @@ t('summary: outstanding includes overdue, paid by paidDate month/year, void nowh
 
 t('ready: Delivered and Closed, no test rows, live invoice drops it, void frees it', () => {
   const projects = [
-    { id: 'acme', title: 'Acme site', client: 'Acme', stage: 'Delivered', value: 2500, updated: '2026-12-10', test: false },
+    { id: 'acme', title: 'Acme site', client: 'Acme', stage: 'Delivered', value: 1500, updated: '2026-12-10', test: false },
     { id: 'beta', title: 'Beta', client: null, stage: 'Active', value: null, updated: null, test: false },
     { id: 'gone', title: 'Gone', client: 'Gone Co', stage: 'Closed', value: 900, updated: null, test: false },
     { id: 'fake', title: 'Fake', client: 'Fake', stage: 'Delivered', value: 1, updated: null, test: true },
@@ -254,13 +254,13 @@ t('store: payload shape, ready filtering, summary and csv', () => {
   const q = freshDb();
   create(q, { projectKey: 'project:acme', projectTitle: 'Acme site', status: 'sent' }); // due Dec 15: overdue
   const ready = readyFromProjects([
-    { id: 'acme', title: 'Acme site', client: 'Acme', stage: 'Delivered', value: 750, updated: null, test: false },
+    { id: 'acme', title: 'Acme site', client: 'Acme', stage: 'Delivered', value: 600, updated: null, test: false },
     { id: 'beta', title: 'Beta', client: 'Beta', stage: 'Delivered', value: null, updated: null, test: false },
   ]);
   const payload = invoicingPayload(q, ready, NOW);
   assert.equal(payload.now, NOW);
   assert.deepEqual(payload.ready.map((r) => r.projectKey), ['project:beta']);
-  assert.deepEqual([payload.summary.outstandingCents, payload.summary.overdueCount], [75000, 1]);
+  assert.deepEqual([payload.summary.outstandingCents, payload.summary.overdueCount], [60000, 1]);
   assert.deepEqual(Object.keys(payload).sort(), ['invoices', 'now', 'ready', 'summary']);
   const csv = invoiceCsv(q, NOW);
   assert.ok(csv.includes('INV-2026-0001') && csv.includes(',overdue,'), csv);

@@ -310,7 +310,7 @@ ${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} con
 <li>${tok && tok.perBotConfigured >= tok.perBotTotal ? 'Done' : 'To do'}: per-bot tokens for every active bot (${tok ? `${tok.perBotConfigured}/${tok.perBotTotal}` : 'unknown'})</li>
 <li>${tok?.requireBotTokens ? 'Done' : 'To do'}: REQUIRE_BOT_TOKENS=1 once every bot has its own token</li>
 <li>To do: schedule the overnight runner with a production token. It never approves or sends.</li>
-<li>To do: activate Stripe for live payment links (on hold). Invoicing works without it; letters only show Pay online when you paste a link.</li>
+<li>Stripe is live: send a real Stripe invoice only after a confirmed yes plus written scope; letters only show Pay online when you paste a real link.</li>
 </ul></details>
 </section>`;
 }

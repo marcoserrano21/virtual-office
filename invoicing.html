@@ -93,7 +93,7 @@
         <div class="row-btns"><button type="button" class="btn btn-sm" id="inv-line-add">Add line</button><span class="note" id="inv-lines-total" aria-live="polite"></span></div>
       </fieldset>
       <div class="form-grid">
-        <label class="field"><span>Total in selected currency <span class="hint">from line items</span></span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required readonly placeholder="1250.00" /></label>
+        <label class="field"><span>Total in selected currency <span class="hint">from line items</span></span><input name="amount" type="text" inputmode="decimal" autocomplete="off" required readonly placeholder="300.00" /></label>
         <label class="field" id="inv-status-field"><span>Start as</span><select name="status"><option value="draft">Draft</option><option value="sent">Sent</option></select></label>
         <label class="field"><span>Issued</span><input name="issuedDate" type="date" required /></label>
         <label class="field"><span>Due</span><input name="dueDate" type="date" required /></label>
@@ -158,7 +158,7 @@
       <p class="note" id="inv-job-note"></p>
       <div id="inv-job-linked"></div>
       <label class="field"><span>Link an existing job</span><select id="inv-job-pick"><option value="">No, create a new job below</option></select></label>
-      <label class="field"><span>Sprint for the new job</span><select name="sprint"><option value="discovery">Discovery Sprint</option><option value="design">Design Sprint</option><option value="launch">Launch Sprint</option><option value="marketing">Marketing Strategy</option></select></label>
+      <label class="field"><span>Sprint for the new job</span><select name="sprint"><option value="discovery">Discovery Sprint</option><option value="design">Design Sprint</option><option value="launch">Launch Sprint</option><option value="marketing">Marketing Strategy (internal/unconfirmed)</option></select></label>
       <label class="field"><span>Job total in dollars <span class="hint">the full sprint price, not just this invoice if it is a half</span></span><input name="price" type="text" inputmode="decimal" autocomplete="off" /></label>
       <label class="field"><span>Start date</span><input name="startDate" type="date" /></label>
       <p id="inv-job-err" class="form-err" role="alert"></p>

@@ -81,16 +81,16 @@ const prospects = [
 
 const jobs = [
   {
-    job: { id: 1, client: 'Acme Florist', prospectKey: 'prospect:acme', proposalId: 10, sprint: 'discovery', phase: 'Audit', status: 'Active', priceCents: 75000, startDate: '2026-12-10', dueDate: '2026-12-20', createdAt: NOW - 86_400_000, updatedAt: NOW, ga4: { measurementId: null, connected: false, events: [] } },
+    job: { id: 1, client: 'Acme Florist', prospectKey: 'prospect:acme', proposalId: 10, sprint: 'discovery', phase: 'Audit', status: 'Active', priceCents: 60000, startDate: '2026-12-10', dueDate: '2026-12-20', createdAt: NOW - 86_400_000, updatedAt: NOW, ga4: { measurementId: null, connected: false, events: [] } },
     tasks: [{ id: 1, jobId: 1, title: 'Audit', owner: 'Marco', status: 'done', due: null, note: null, sort: 0, createdAt: NOW, updatedAt: NOW, completedAt: NOW }, { id: 2, jobId: 1, title: 'Plan', owner: 'Agent', status: 'todo', due: null, note: null, sort: 1, createdAt: NOW, updatedAt: NOW, completedAt: null }],
     deliverables: [{ id: 1, jobId: 1, type: 'Documentation', title: 'Doc', url: null, content: null, version: 1, addedBy: 'Agent', status: 'Approved', createdAt: NOW, updatedAt: NOW }],
     handoffs: [],
     events: [],
-    invoices: [{ id: 1, number: 'INV-2026-0001', kind: 'deposit', status: 'paid', amountCents: 37500 }],
-    agreement: { id: 1, proposalId: 10, prospectKey: 'prospect:acme', client: 'Acme Florist', sprint: 'discovery', priceCents: 75000, status: 'accepted', terms: { scope: '', timeline: '', revision: '', payment: '', ip: '', support: '' }, sentAt: NOW, acceptedDate: '2026-12-09', acceptedMethod: 'email', createdAt: NOW, updatedAt: NOW },
+    invoices: [{ id: 1, number: 'INV-2026-0001', kind: 'deposit', status: 'paid', amountCents: 30000 }],
+    agreement: { id: 1, proposalId: 10, prospectKey: 'prospect:acme', client: 'Acme Florist', sprint: 'discovery', priceCents: 60000, status: 'accepted', terms: { scope: '', timeline: '', revision: '', payment: '', ip: '', support: '' }, sentAt: NOW, acceptedDate: '2026-12-09', acceptedMethod: 'email', createdAt: NOW, updatedAt: NOW },
   },
   {
-    job: { id: 2, client: 'MOCK Bakery', prospectKey: 'prospect:mock-1', proposalId: null, sprint: 'launch', phase: 'Copy', status: 'Blocked', priceCents: 150000, startDate: '2026-12-05', dueDate: '2026-12-19', createdAt: NOW, updatedAt: NOW, ga4: { measurementId: null, connected: false, events: [] } },
+    job: { id: 2, client: 'MOCK Bakery', prospectKey: 'prospect:mock-1', proposalId: null, sprint: 'launch', phase: 'Copy', status: 'Blocked', priceCents: 90000, startDate: '2026-12-05', dueDate: '2026-12-19', createdAt: NOW, updatedAt: NOW, ga4: { measurementId: null, connected: false, events: [] } },
     tasks: [], deliverables: [], handoffs: [], events: [], invoices: [], agreement: null,
   },
 ];
@@ -107,12 +107,12 @@ const sends = [
 ];
 
 const fullInvoices = [
-  { id: 2, number: 'INV-2026-0002', client: 'Acme Florist', projectKey: null, projectTitle: 'Discovery', description: 'Final', amountCents: 37500, issuedDate: '2026-12-01', dueDate: '2026-12-10', status: 'sent', paidDate: null, payMethod: null, payRef: 'pi_secret_123', paymentLink: 'https://invoice.stripe.com/secret-link', lineItems: null, jobId: 1, notes: 'Internal', createdAt: NOW, updatedAt: NOW },
+  { id: 2, number: 'INV-2026-0002', client: 'Acme Florist', projectKey: null, projectTitle: 'Discovery', description: 'Final', amountCents: 30000, issuedDate: '2026-12-01', dueDate: '2026-12-10', status: 'sent', paidDate: null, payMethod: null, payRef: 'pi_secret_123', paymentLink: 'https://invoice.stripe.com/secret-link', lineItems: null, jobId: 1, notes: 'Internal', createdAt: NOW, updatedAt: NOW },
   { id: 1, number: 'INV-2026-0001', client: 'MOCK Client', projectKey: null, projectTitle: null, description: 'Deposit', amountCents: 10000, issuedDate: '2026-12-01', dueDate: '2026-12-20', status: 'paid', paidDate: '2026-12-02', payMethod: 'stripe', payRef: 'pi_mock', paymentLink: 'https://invoice.stripe.com/mock', lineItems: null, jobId: null, notes: null, createdAt: NOW, updatedAt: NOW },
 ];
 
 const factInvoices = [
-  { id: 3, number: 'INV-2026-0003', client: 'Acme Florist', amountCents: 50000, status: 'sent', issuedDate: '2026-12-01', dueDate: '2026-12-05', paidDate: null, createdAt: NOW },
+  { id: 3, number: 'INV-2026-0003', client: 'Acme Florist', amountCents: 40000, status: 'sent', issuedDate: '2026-12-01', dueDate: '2026-12-05', paidDate: null, createdAt: NOW },
 ];
 
 t('buildProspectsCsv excludes test/MOCK by default and includes when toggled on', () => {
@@ -129,7 +129,7 @@ t('buildProspectsCsv excludes test/MOCK by default and includes when toggled on'
 t('buildJobsCsv excludes mock client/prospect jobs by default', () => {
   const excl = buildJobsCsv(jobs, { now: NOW, prospects, includeTest: false });
   assert.equal(excl.rowCount, 1);
-  assert.ok(excl.csv.includes('750.00'));
+  assert.ok(excl.csv.includes('600.00'));
   assert.ok(excl.csv.includes('accepted'));
   assert.ok(!excl.csv.includes('MOCK Bakery'));
   const incl = buildJobsCsv(jobs, { now: NOW, prospects, includeTest: true });

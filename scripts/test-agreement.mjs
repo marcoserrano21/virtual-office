@@ -1,6 +1,6 @@
-// 3.1 preview: agreements, the job agreement gate, the Marketing Strategy fixed
-// price, and the agent-runner stub. Pure model (transitions, terms from the
-// proposal sprint/price incl. marketing $2,000, strict status input: acceptance
+// 3.1 preview: agreements, the job agreement gate, internal/unconfirmed Marketing
+// Strategy requiring a Marco-entered price, and the agent-runner stub. Pure model
+// (transitions, terms from the proposal sprint/price, strict status input: acceptance
 // needs Marco's date + method, never a forged signature) plus the additive store
 // against node:sqlite: approved/sent-only create, idempotent per proposal, void
 // frees the slot, proposal job refused without an accepted agreement unless
@@ -15,7 +15,7 @@ import {
   AGREEMENT_STATUSES, agreementFromProposal, agreementPriceCents, agreementTerms,
   canTransitionAgreement, parseAgreementInput, parseAgreementStatusInput,
 } from '../src/agreement.ts';
-import { MARKETING_PRICE_CENTS, parseJobInput, renderHandoffHtml } from '../src/job.ts';
+import { parseJobInput, renderHandoffHtml } from '../src/job.ts';
 import { parseProposalInput } from '../src/proposal.ts';
 import {
   acceptedAgreementForProposal, activeAgreementForProposal, createAgreementForProposal,
@@ -74,25 +74,30 @@ t('transitions: draft -> sent -> accepted, draft/sent -> void, finals stay final
   assert.equal(canTransitionAgreement('void', 'draft'), false);
 });
 
-t('terms: generated from sprint + price, founding price kept, marketing $2,000', () => {
-  const founding = agreementTerms('discovery', 50000);
+t('terms: generated from sprint + price, founding price kept, marketing internal/unconfirmed requires price', () => {
+  const founding = agreementTerms('discovery', 40000);
   assert.deepEqual(Object.keys(founding).sort(),
     ['ip', 'payment', 'revision', 'scope', 'support', 'timeline']);
   assert.ok(founding.scope.includes('Discovery Sprint'));
   assert.ok(founding.timeline.includes('7 to 10 calendar days'));
   assert.ok(founding.revision.includes('One consolidated revision round'));
-  assert.ok(founding.payment.includes('$500') && founding.payment.includes('$250'));
+  assert.ok(founding.payment.includes('$400') && founding.payment.includes('$200'));
   assert.ok(founding.payment.includes('Stripe Invoicing') && founding.payment.includes('7 days'));
   assert.ok(founding.ip.includes('final payment'));
   assert.ok(founding.support.includes('14 days'));
+  const discovery = agreementTerms('discovery');
+  assert.ok(discovery.payment.includes('$600') && discovery.payment.includes('$300'));
   const design = agreementTerms('design'); // standard price fills in
-  assert.ok(design.payment.includes('$2,500') && design.timeline.includes('14 to 21 calendar days'));
-  assert.equal(MARKETING_PRICE_CENTS, 200000);
-  assert.equal(agreementPriceCents('marketing'), 200000);
-  const marketing = agreementTerms('marketing');
+  assert.ok(design.payment.includes('$1,500') && design.payment.includes('$750') && design.timeline.includes('14 to 21 calendar days'));
+  const launch = agreementTerms('launch');
+  assert.ok(launch.payment.includes('$900') && launch.payment.includes('$450') && launch.timeline.includes('14 calendar days'));
+  assert.throws(() => agreementPriceCents('marketing'), /internal\/unconfirmed|priceCents/i);
+  assert.throws(() => agreementTerms('marketing'), /internal\/unconfirmed|priceCents/i);
+  const marketing = agreementTerms('marketing', 180000);
   assert.ok(marketing.scope.includes('Marketing Strategy'));
+  assert.ok(/internal.*unconfirmed/i.test(marketing.scope));
   assert.ok(marketing.scope.includes('GA4 measurement plan'));
-  assert.ok(marketing.payment.includes('$2,000') && marketing.payment.includes('$1,000'));
+  assert.ok(marketing.payment.includes('$1,800') && marketing.payment.includes('$900'));
   assert.ok(marketing.timeline.includes('14 to 21 calendar days'));
   assert.ok(!marketing.timeline.includes('estimate'));
   assert.throws(() => agreementTerms('audit'), /unknown sprint/);
@@ -136,10 +141,10 @@ t('store: approved/sent only, idempotent per proposal, void frees the slot', () 
   assert.equal(created.agreement.client, 'Sample Studio');
   assert.equal(created.agreement.prospectKey, 'prospect:sample-studio');
   assert.equal(created.agreement.sprint, 'discovery');
-  assert.equal(created.agreement.priceCents, 50000); // founding price from the proposal
+  assert.equal(created.agreement.priceCents, 40000); // founding price from the proposal
   assert.equal(created.agreement.sentAt, null);
   assert.equal(created.agreement.acceptedDate, null);
-  assert.ok(created.agreement.terms.payment.includes('$500'));
+  assert.ok(created.agreement.terms.payment.includes('$400') && created.agreement.terms.payment.includes('$200'));
   const again = createAgreementForProposal(q, proposal.id, NOW + 1);
   assert.equal(again.duplicate, true);
   assert.equal(again.agreement.id, created.agreement.id);
@@ -215,18 +220,21 @@ t('gate: proposal job needs an accepted agreement; override logs; manual ungated
   assert.equal(parseJobInput({ client: 'X', sprint: 'launch', agreementOverride: 'yes' }, NOW).ok, false);
 });
 
-t('marketing: $2,000 flat default, explicit price still wins, no estimate wording', () => {
+t('marketing: internal/unconfirmed requires Marco-entered price, explicit price wins', () => {
   const q = freshDb();
-  const parsed = parseJobInput({ client: 'Sample Studio', sprint: 'marketing', startDate: '2026-12-17' }, NOW);
-  assert.equal(parsed.ok, true, parsed.error);
-  assert.equal(parsed.value.priceCents, null); // store fills the fixed price
-  const job = createJob(q, parsed.value, NOW);
-  assert.ok(job.job, job.error);
-  assert.equal(job.job.job.priceCents, 200000);
-  assert.equal(job.job.job.sprint, 'marketing');
+  const missing = parseJobInput({ client: 'Sample Studio', sprint: 'marketing', startDate: '2026-12-17' }, NOW);
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /internal\/unconfirmed|priceCents/i);
+  const storeRefused = createJob(q, {
+    ...parseJobInput({ client: 'Sample Studio', sprint: 'discovery', startDate: '2026-12-17' }, NOW).value,
+    sprint: 'marketing', priceCents: null,
+  }, NOW);
+  assert.match(storeRefused.error, /internal\/unconfirmed|priceCents/i);
   const custom = createJob(q, parseJobInput(
-    { client: 'Sample Studio', sprint: 'marketing', priceCents: 150000, startDate: '2026-12-17' }, NOW).value, NOW);
-  assert.equal(custom.job.job.priceCents, 150000);
+    { client: 'Sample Studio', sprint: 'marketing', priceCents: 180000, startDate: '2026-12-17' }, NOW).value, NOW);
+  assert.ok(custom.job, custom.error);
+  assert.equal(custom.job.job.priceCents, 180000);
+  assert.equal(custom.job.job.sprint, 'marketing');
 });
 
 t('handoff: agreement reference line, or not recorded', () => {

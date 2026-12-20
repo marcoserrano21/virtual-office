@@ -65,29 +65,29 @@ const richSnap = {
     { id: 'm2', title: 'Intro sent', who: 'Acme Florist', channel: 'Email', status: 'Sent', updated: '2026-12-10', by: 'Yor', test: false, source: 'brief', hasBody: false },
   ],
   projects: [
-    { id: 'pr1', title: 'Old Site', client: 'No Invoice Co', stage: 'Delivered', updated: '2026-12-10', value: 1500, test: false, source: 'brief', hasBody: false },
+    { id: 'pr1', title: 'Old Site', client: 'No Invoice Co', stage: 'Delivered', updated: '2026-12-10', value: 900, test: false, source: 'brief', hasBody: false },
   ],
 };
 
 const richProposals = [
-  { id: 1, prospectKey: 'prospect:p1', clientName: 'Alex', company: 'Acme Florist', projectName: 'Discovery Audit', coreProblem: 'Slow', problemDetail: 'Detail', sprint: 'discovery', founding: false, foundingConfirmed: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], date: '2026-12-05', validUntil: '2027-01-04', priceCents: 75000, status: 'approved', createdAt: NOW - 10 * DAY, updatedAt: NOW - 9 * DAY, clientId: null },
-  { id: 2, prospectKey: 'prospect:p3', clientName: 'Sam', company: 'Beta Dental', projectName: '[TBD] Redesign', coreProblem: 'Broken', problemDetail: 'Detail', sprint: 'design', founding: false, foundingConfirmed: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], date: '2026-12-12', validUntil: '2027-01-11', priceCents: 250000, status: 'draft', createdAt: NOW - 4 * DAY, updatedAt: NOW - 4 * DAY, clientId: null },
+  { id: 1, prospectKey: 'prospect:p1', clientName: 'Alex', company: 'Acme Florist', projectName: 'Discovery Audit', coreProblem: 'Slow', problemDetail: 'Detail', sprint: 'discovery', founding: false, foundingConfirmed: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], date: '2026-12-05', validUntil: '2027-01-04', priceCents: 60000, status: 'approved', createdAt: NOW - 10 * DAY, updatedAt: NOW - 9 * DAY, clientId: null },
+  { id: 2, prospectKey: 'prospect:p3', clientName: 'Sam', company: 'Beta Dental', projectName: '[TBD] Redesign', coreProblem: 'Broken', problemDetail: 'Detail', sprint: 'design', founding: false, foundingConfirmed: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], date: '2026-12-12', validUntil: '2027-01-11', priceCents: 150000, status: 'draft', createdAt: NOW - 4 * DAY, updatedAt: NOW - 4 * DAY, clientId: null },
 ];
 
 const richAgreements = [
-  { id: 1, proposalId: 1, prospectKey: 'prospect:p1', client: 'Acme Florist', sprint: 'discovery', priceCents: 75000, status: 'accepted', terms: { scope: '', timeline: '', revision: '', payment: '', ip: '', support: '' }, sentAt: NOW - 9 * DAY, acceptedDate: '2026-12-08', acceptedMethod: 'email', createdAt: NOW - 9 * DAY, updatedAt: NOW - 9 * DAY },
+  { id: 1, proposalId: 1, prospectKey: 'prospect:p1', client: 'Acme Florist', sprint: 'discovery', priceCents: 60000, status: 'accepted', terms: { scope: '', timeline: '', revision: '', payment: '', ip: '', support: '' }, sentAt: NOW - 9 * DAY, acceptedDate: '2026-12-08', acceptedMethod: 'email', createdAt: NOW - 9 * DAY, updatedAt: NOW - 9 * DAY },
 ];
 
 const richJobs = [
   {
-    job: { id: 10, client: 'Acme Florist', prospectKey: 'prospect:p1', proposalId: 1, sprint: 'discovery', phase: 'Delivery', status: 'Delivered', priceCents: 75000, startDate: '2026-12-08', dueDate: '2026-12-18', createdAt: NOW - 10 * DAY, updatedAt: NOW - 1 * DAY, ga4: { measurementId: null, connected: false, events: [] } },
+    job: { id: 10, client: 'Acme Florist', prospectKey: 'prospect:p1', proposalId: 1, sprint: 'discovery', phase: 'Delivery', status: 'Delivered', priceCents: 60000, startDate: '2026-12-08', dueDate: '2026-12-18', createdAt: NOW - 10 * DAY, updatedAt: NOW - 1 * DAY, ga4: { measurementId: null, connected: false, events: [] } },
     tasks: [], deliverables: [], handoffs: [],
     events: [{ id: 1, jobId: 10, prospectKey: 'prospect:p1', kind: 'job.status', label: 'Job status: QA to Delivered', actor: 'Marco', at: NOW - 2 * DAY }],
-    invoices: [{ id: 1, number: 'INV-1', kind: 'deposit', status: 'void', amountCents: 37500 }],
+    invoices: [{ id: 1, number: 'INV-1', kind: 'deposit', status: 'void', amountCents: 30000 }],
     agreement: richAgreements[0],
   },
   {
-    job: { id: 11, client: 'Beta Dental', prospectKey: 'prospect:p3', proposalId: null, sprint: 'launch', phase: 'Copy', status: 'Blocked', priceCents: 150000, startDate: '2026-12-01', dueDate: '2026-12-15', createdAt: NOW - 17 * DAY, updatedAt: NOW - 5 * DAY, ga4: { measurementId: null, connected: false, events: [] } },
+    job: { id: 11, client: 'Beta Dental', prospectKey: 'prospect:p3', proposalId: null, sprint: 'launch', phase: 'Copy', status: 'Blocked', priceCents: 90000, startDate: '2026-12-01', dueDate: '2026-12-15', createdAt: NOW - 17 * DAY, updatedAt: NOW - 5 * DAY, ga4: { measurementId: null, connected: false, events: [] } },
     tasks: [{ id: 1, jobId: 11, title: 'Waiting on logo', owner: 'Marco', status: 'blocked', due: null, note: null, sort: 0, createdAt: NOW - 5 * DAY, updatedAt: NOW - 5 * DAY, completedAt: null }],
     deliverables: [{ id: 1, jobId: 11, type: 'Documentation', title: 'Draft TODO doc', url: null, content: null, version: 1, addedBy: 'Agent', status: 'Draft', createdAt: NOW - 3 * DAY, updatedAt: NOW - 3 * DAY }],
     handoffs: [],
@@ -98,8 +98,8 @@ const richJobs = [
 ];
 
 const richInvoices = [
-  { id: 5, number: 'INV-2026-0005', client: 'Beta Dental', amountCents: 50000, status: 'sent', issuedDate: '2026-12-01', dueDate: '2026-12-10', paidDate: null, createdAt: NOW - 17 * DAY },
-  { id: 6, number: 'INV-2026-0006', client: 'Acme Florist', amountCents: 37500, status: 'paid', issuedDate: '2026-12-08', dueDate: '2026-12-15', paidDate: '2026-12-09', createdAt: NOW - 10 * DAY },
+  { id: 5, number: 'INV-2026-0005', client: 'Beta Dental', amountCents: 45000, status: 'sent', issuedDate: '2026-12-01', dueDate: '2026-12-10', paidDate: null, createdAt: NOW - 17 * DAY },
+  { id: 6, number: 'INV-2026-0006', client: 'Acme Florist', amountCents: 30000, status: 'paid', issuedDate: '2026-12-08', dueDate: '2026-12-15', paidDate: '2026-12-09', createdAt: NOW - 10 * DAY },
 ];
 
 t('mock/test exclusion works and tracks hiddenTestCount', () => {
@@ -130,10 +130,10 @@ t('cycle times, breakdowns, proposals, revenue and goal pace compute accurately'
   assert.equal(j2d.avgDays, 8); // 2026-12-08 -> 2026-12-16
   assert.equal(r.proposals.winRate, 100);
   assert.equal(r.proposals.winRateSmallSample, true);
-  assert.equal(r.proposals.avgValueCents, 162500);
-  assert.equal(r.revenue.collectedCents, 37500);
-  assert.equal(r.revenue.overdueCents, 50000);
-  assert.equal(r.revenue.goal.remainingCents, 162500);
+  assert.equal(r.proposals.avgValueCents, 105000);
+  assert.equal(r.revenue.collectedCents, 30000);
+  assert.equal(r.revenue.overdueCents, 45000);
+  assert.equal(r.revenue.goal.remainingCents, 170000);
   assert.equal(r.revenue.goal.paceStatus, 'tracked');
   assert.equal(r.breakdowns.source[0].label, 'Manual (Marco)');
   assert.equal(r.breakdowns.source[0].count, 3);

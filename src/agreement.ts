@@ -1,6 +1,6 @@
 // 3.1 preview: Serrano Signal agreements. Pure model shared by the page, the Worker
 // and the tests (scripts/test-agreement.mjs). An agreement is the short written
-// agreement the v5.1 proposal promises before work starts, generated from an
+// agreement the v5.2 proposal promises before work starts, generated from an
 // approved/sent proposal's sprint and price. It records where that agreement stands
 // (draft -> sent -> accepted, or void); it never forges a signature. "Accepted" is
 // only ever recorded by Marco, with the date and the method he actually received it
@@ -13,17 +13,12 @@ import {
 
 export type { Result };
 
-/** Marketing Strategy is a fixed $2,000 offer (Marco, Dec 17 2026), not a v5.1
- *  proposal sprint. src/job.ts re-exports this so job code and the page read it
- *  from one place. */
-export const MARKETING_PRICE_CENTS = 200000;
-
-/** Proposal sprints plus Marketing Strategy, so terms can be generated for either. */
+/** Proposal sprints plus Marketing Strategy (internal/unconfirmed workflow template), so terms can be generated for either. */
 export const AGREEMENT_SPRINTS = ['discovery', 'design', 'launch', 'marketing'] as const;
 export type AgreementSprint = (typeof AGREEMENT_SPRINTS)[number];
 export const AGREEMENT_SPRINT_NAMES: Record<AgreementSprint, string> = {
   discovery: 'Discovery Sprint', design: 'Design Sprint',
-  launch: 'Launch Sprint', marketing: 'Marketing Strategy',
+  launch: 'Launch Sprint', marketing: 'Marketing Strategy (internal, unconfirmed)',
 };
 export const isAgreementSprint = (v: unknown): v is AgreementSprint =>
   typeof v === 'string' && (AGREEMENT_SPRINTS as readonly string[]).includes(v);
@@ -86,11 +81,14 @@ const MARKETING_TIMELINE = '14 to 21 calendar days';
 /** The sprint's standard price when the caller does not name one. */
 export function agreementPriceCents(sprint: AgreementSprint): number {
   if (!isAgreementSprint(sprint)) throw new Error(`unknown sprint: ${sprint}`);
-  return sprint === 'marketing' ? MARKETING_PRICE_CENTS : SPRINTS[sprint as SprintId].priceCents;
+  if (sprint === 'marketing') {
+    throw new Error('Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents');
+  }
+  return SPRINTS[sprint as SprintId].priceCents;
 }
 
 /**
- * The six term blocks for a sprint at a price, mirroring the v5.1 proposal terms:
+ * The six term blocks for a sprint at a price, mirroring the v5.2 proposal terms:
  * fixed scope, typical timeline with exact dates confirmed after kickoff, one
  * consolidated revision round, 50/50 through Stripe Invoicing due in 7 days,
  * ownership on final payment, 14-day bug-fix support. The price is the proposal's
@@ -104,7 +102,7 @@ export function agreementTerms(sprint: AgreementSprint, priceCents: number = agr
   const name = AGREEMENT_SPRINT_NAMES[sprint];
   const split = paymentSplit(priceCents);
   const scope = sprint === 'marketing'
-    ? `${name}: a fixed-scope digital marketing strategy engagement. Included: ${MARKETING_SCOPE.join('; ')}. `
+    ? `${name}: an internal, unconfirmed digital marketing strategy workflow template (custom price set by Marco). Included: ${MARKETING_SCOPE.join('; ')}. `
       + 'Not included: paid ad spend or ad budget management, daily community management, ongoing content production or posting, '
       + 'and custom software engineering. Out-of-scope additions are quoted in writing before work begins.'
     : `${name}: ${SPRINTS[sprint].summary} Included: ${SPRINTS[sprint].included.join(' ')} `

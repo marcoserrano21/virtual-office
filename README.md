@@ -1,32 +1,108 @@
-# Domain Expansion
+# Domain Expansion — Virtual Office & Ops Console
 
-Domain Expansion is your private ops console for Serrano Signal. It has two parts:
+![Live 3.4.4](https://img.shields.io/badge/live-3.4.4-2e7d32)
+![Candidate 3.4.5 preview](https://img.shields.io/badge/candidate-3.4.5%20preview-D85A38)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflareworkers&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-141416?logo=threedotjs&logoColor=white)
+![Private app · Public code](https://img.shields.io/badge/access-Private%20app%20%C2%B7%20Public%20code-555)
 
-- **The office** (`/`): a small 3D office where your bots hang out. A bot at its desk is working. A bot with a "waiting" tag needs you. When a bot finishes, it walks a folder to your corner office. One look tells you who is busy, stuck, or waiting on you.
-- **The dashboard** (`/dashboard`): four tabs, Today, Work, Messages and Scorecards. It shows what our team wrote down and synced, plus what you log here.
+**Domain Expansion** is the private 3D bot office and client-operations console built by **Marco Serrano** for **Serrano Signal** (Orlando, FL) on a **$0/month** Cloudflare Workers free-tier stack. One glance at the studio floor shows which bots are working, blocked, or waiting on Marco — and one disciplined console moves work from prospect to paid invoice without ever auto-sending a message.
 
-## What it does for you
+- **Public 3D Office Demo (fictional sample data):** [serranosignal.com/demo/](https://serranosignal.com/demo/)
+- **Public Ops Walkthrough (fictional sample data):** [serranosignal.com/demo-ops](https://serranosignal.com/demo-ops)
+- **Private App (Marco only):** [serranosignal.com/login](https://serranosignal.com/login)
 
-- Shows each bot's latest status, so you don't have to scroll through chats to find who needs you.
-- Keeps prospects, projects, messages and weekly scorecards in one place.
-- Lets you log Sent, Replied, Follow-up, Hours and Paid with one tap, and undo a tap.
-- Never sends a message to anyone. You always send things yourself.
+> **Live:** `3.4.4` (`master` `c56b587`, deployed Dec 19, 2026). Private app; public code repo.
+> **Preview (not deployed):** `3.4.5` on `preview/pricing-v5-2` — Pricing v5.2 candidate in this branch only. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-**Live:** 3.4.4, master `c56b587` (PR #33 merge), deployed Dec 19, 2026, GitHub Actions run 50513344397 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200. What's live and when it shipped is in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). The app is private for Marco. This code repo is public.
+## What It Is
 
-**3.4.4 live:** Raises the shared note text cap (`NOTE_TEXT_MAX`) from 4,000 to 16,000 characters, raises `NOTE_RAW_MAX` to 32,000 so sanitizer expansion is refused rather than silently truncated, and applies a route-only `NOTE_BODY_MAX_BYTES` (`128 * 1024`) JSON body limit to `/api/dashboard/note` while keeping global `MAX_BODY` at 2,048 bytes.
+Domain Expansion brings an AI studio floor and a client-delivery console under one password:
 
-**3.4.3:** Removes the deleted-prospects tombstone list paragraph from Work (and Messages) while keeping backend tombstone protection intact and showing only a collapsed count-only menu entry (`Deleted items (N)`), refines subtitles and helper text across Dashboard, Invoicing and Office to one short sentence each (preserving safety, approval and legal meaning), and adds structured 7-section prospect notes (Context / Evidence / Offer / Exact send script / Follow-up / Objections / Success check) stored additively in existing `item_note` storage with guidance placeholders only and a `Copy script` button.
+- **The 3D Office (`/`):** A live Three.js studio floor for **27 bots + Marco** (**11 active** bots pushing real status, **16 archival scenery** bots). Working bots sit at desks, waiting bots flag Marco, and finished bots walk a folder to Marco's corner office.
+- **The Ops Dashboard & Invoicing (`/dashboard`, `/invoicing`):** Protected by an extra 8-hour step-up unlock, managing prospects, structured notes, proposals, agreements, jobs, deliverables, handoffs, invoicing, Insights, and CSV exports.
 
-**3.4.2 live:** Residual cleanup honest counts/totals: menu test-row count covers sample prospects only (void invoice and legacy scorecards excluded, noted in menu), revenue $0 with only void/draft, no Ready-to-invoice trap, stale sync stated plainly (production token/source needed, not faked). **3.4.1:** Tab/header/bottom-bar breathing space: Dashboard tab tray clear of nav border line, shared Office/Dashboard/Invoicing header and mobile bottom bars padded so buttons never touch edges, corners or lines, select/date arrow padding. **3.4.0:** Cascade prospect delete (removes proposals, agreements, jobs, deliverables, handoffs; invoices stay void-only), job Delete + Close (including QA -> Closed) and Proposal delete with child-listing confirms and toasted failure reasons, void-invoice Ready-to-invoice suppression with explicit Re-issue, Write-message To list covering all prospects and jobs (with stage filter) plus Log message inside prospect/job drawers, single-drawer rule with breadcrumb Back (and search closing bot card in the office), `Replied`/`Proposal`/`Won` stages with forward-only auto-advance, >24h working freshness demotion to No update with last-seen chip, primary-button hover contrast fix, deduped prospect Synced text, Dashboard/Invoicing loading skeletons, and explicit auto follow-up date reasons.
+*Historical local benchmark (v1.0 → v1.3.0, headless Chrome, software WebGL — see [docs/case-study.md](docs/case-study.md)): desktop draw calls cut from 2,820 to 57 and load time from 10.9–13.9 s down to ~0.9 s.*
 
-Everything runs behind one password, except `/demo`, which is public and uses sample data.
+## End-to-End Workflow
 
-**3.3.0:** Approval footers with placeholder lint, same Alerts/Search/Menu header slots on Office, Dashboard and Invoicing, solid drawer with skeleton loading and return-to-origin tab, one counts source, Log as sent (doesn't send) wording everywhere, Messages list-first with compose dialog, Sync now that honestly asks the agent box, jobs from closed prospects and from invoices with next action plus due everywhere, Today overdue, invoicing client picker, line items, live letter preview and collected total tied to Scorecards, alert deep links, global search over invoices, bots and commands, Add Prospect website/contact/next-step fields with board-exact stage groups, plain Virtual Office sign in with show/hide password. Screenshots: `~/workspace/your_files/virtual-office-preview-3-3/`.
+```mermaid
+flowchart LR
+  P["Prospect"] --> N["Notes & Script"]
+  N --> D["Proposal Draft"]
+  D --> M{"Marco Approval"}
+  M --> A["Agreement"]
+  A --> J["Job"]
+  J --> V["Deliverables"]
+  V --> H["Handoff"]
+  H --> I["Invoice"]
+```
 
-## Quick start
+**Human approves and sends at every external step — nothing auto-sends.** Bots and scripts can draft, queue, and report status; they can never approve, email, or bill a client.
 
-Local only, with throwaway values in the gitignored `.dev.vars`:
+## Preview Walkthrough (Fictional Sample Data)
+
+Every screenshot below uses **fictional sample data** — no real client details appear in this repo.
+
+![Approval inbox in demo-ops showing fictional sample clients and explicit Approve, Request changes, and Log as sent buttons](docs/images/demo-ops.png)
+*Fictional sample data (`demo-ops` preview): Approval inbox sorted by money and age, with explicit `Approve`, `Request changes`, and `Log as sent (doesn't send)` controls.*
+
+![Structured 7-section prospect notes drawer for fictional sample prospect FICTIONAL Pricing Salon with Copy script button](docs/images/prospect-notes.png)
+*Fictional sample data (`preview/pricing-v5-2`): Structured 7-section prospect notes (`Context`, `Evidence`, `Offer`, `Exact send script` with `Copy script`, `Follow-up`, `Objections`, `Success check`).*
+
+![Generate Proposal dialog showing Pricing v5.2 Discovery Sprint at $600 and $400 Founding Discovery checkbox for fictional sample prospect](docs/images/generate-proposal.png)
+*Fictional sample data (`preview/pricing-v5-2`): Proposal draft generator using Pricing v5.2 (`$600` Discovery Sprint / `$400` Founding Discovery option for the first 3 clients).*
+
+![New invoice dialog showing a $200 Founding Client Discovery 50/50 deposit line item for fictional sample prospect](docs/images/invoicing.png)
+*Fictional sample data (`preview/pricing-v5-2`): Invoicing console creating a `$200` 50/50 Founding Client Discovery deposit draft.*
+
+## Core Capabilities
+
+| Area | What it does |
+| --- | --- |
+| **3D Virtual Office (`/`)** | 27 bots + Marco (11 active + 16 scenery), live status desks, mutual meetings, handoff walks, >24h freshness demotion, Orlando daylight/after-hours lighting, keyboard search, accessible bot list. |
+| **Dashboard (`/dashboard`)** | Four tabs (`Today`, `Work`, `Messages`, `Scorecards`), 8-hour step-up unlock, single-drawer navigation, one-tap logging with undo (`Log as sent (doesn't send)`). |
+| **Structured Prospect Notes** | 7 sections (`Context`, `Evidence`, `Offer`, `Exact send script`, `Follow-up`, `Objections`, `Success check`), `Copy script`, 16,000-char sanitized cap, placeholders never persisted. |
+| **Proposals, Agreements, Jobs & Handoff** | Fixed-price sprint proposal drafts with placeholder lint, Marco approval gate, written agreements, job workspaces with tasks/deliverables, handoff packets. |
+| **Invoicing (`/invoicing`)** | Sequential invoice numbers (`INV-YYYY-NNNN`), client picker, line items, live print-ready letter preview, `Draft → Sent → Paid` progression, void-only audit trail tied to Scorecards. |
+| **Insights & CSV Export** | Funnel conversion, stage aging, cycle times, 8 deterministic hygiene audits, Money → Time → Energy recommendations; client-side RFC 4180 CSV exports with formula-injection protection and secret stripping. |
+| **International & Remote** | Home/travel timezone auto-detect + picker, dual Marco/client clocks, 9–5 overlap or async guidance, Intl currency formatting (including zero-decimal JPY), currency-grouped totals (never mixed), offline draft queue, PWA manifest. |
+| **Agent API & Runner** | Bearer-scoped status/queue endpoints and `scripts/agent-runner.mjs` dispatcher stub; agents and the runner can poll queues or push status only and can never approve, send, invoice, or record agreements. |
+
+## Pricing v5.2 (3.4.5 Preview Candidate — Not Deployed)
+
+These rates reflect the **`preview/pricing-v5-2` candidate (`3.4.5`, not yet deployed)**.
+
+| Sprint | Price | 50/50 Stripe Split | Timeline | Scope Highlights |
+| --- | --- | --- | --- | --- |
+| **Founding Client Discovery** *(Recommended — first 3 clients)* | `$400` | `$200 / $200` | 7–10 calendar days | Full Discovery Sprint scope; first 3 clients only (Marco-confirmed slot) |
+| **Discovery Sprint** *(Standard)* | `$600` | `$300 / $300` | 7–10 calendar days | Product/flow teardown, prioritized fix list (Now / Next / Later), v1 plan, kickoff & readout calls |
+| **Design Sprint** | `$1,500` | `$750 / $750` | 14–21 calendar days | 1 core user flow (6–8 screens) or 1 landing page (up to 8 sections), clickable Figma prototype, dev handoff |
+| **Launch Sprint** | `$900` | `$450 / $450` | 14 calendar days | Positioning brief, landing page copy, 10 launch post drafts (5 LinkedIn + 5 X), GA4 setup (up to 3 events) |
+
+- **Upgrade credit:** `$400` credit toward a **Design Sprint only**, booked within **30 days** of completing Discovery.
+- **Terms:** 50/50 via Stripe Invoicing; **one consolidated revision round** per sprint; **14-day bug-fix support** window.
+- **Marketing add-on:** Unconfirmed and kept off proposals (no price published).
+
+## Architecture
+
+- **Front end:** Three.js + Vite + TypeScript compiled into `dist/` with strict per-page gzip budgets (Dashboard and Invoicing never load Three.js).
+- **Back end:** Single Cloudflare Worker (`worker/index.ts`, `run_worker_first = true`) protecting all private HTML, JS, CSS, textures, and APIs behind session auth plus the Dashboard step-up cookie.
+- **Persistence:** One SQLite-backed Durable Object (`OfficeState`) storing bot status, history, rate limits, synced snapshots, notes, taps, proposals, agreements, jobs, and invoices.
+- **Heartbeat & Deploy:** 5-minute Cloudflare Cron Trigger (`*/5 * * * *`); manual GitHub Actions workflow (`Deploy Virtual Office`) using `CLOUDFLARE_API_TOKEN`.
+- **Cost:** **$0/month** on Cloudflare Workers free tier (self-hosted open fonts, browser-synthesized audio, zero paid APIs).
+
+## Design Decisions & Guardrails
+
+- **Human-in-the-loop:** Every outbound message, proposal, agreement, handoff, and invoice requires Marco's manual approval and send. Placeholder lint refuses `[TBD]` / bracket leftovers on both client and server.
+- **No invented data:** Missing figures display as unknown or `Insufficient data` — never zeroed, extrapolated, or benchmark-faked. Empty note placeholders are guidance-only and never saved.
+- **Dual-layer privacy & auditability:** Synced text is sanitized twice (sync script + Worker) to strip emails, phones, addresses, cards, tokens, and secrets. Invoices are void-only; deleted prospects cascade cleanly without altering void-only invoice records.
+- **Repo hygiene:** Secrets never go in this repo. **Real-data screenshots never go in this repo** (they go to `/tmp/office-shots/<topic>/`); clearly labeled **fictional-data** README screenshots in `docs/images/` are the sole exception.
+
+## Quick Start (Local Development)
+
+Local only, using throwaway values in a gitignored `.dev.vars`:
 
 ```sh
 npm install
@@ -35,10 +111,27 @@ npx wrangler dev --port 8797 --ip 127.0.0.1 --test-scheduled
 npm run typecheck && npm run test:unit
 ```
 
-Then open http://127.0.0.1:8797.
+Open `http://127.0.0.1:8797`.
 
-## Learn more
+## Documentation
 
-Start with **[docs/CURRENT-STATE.md](docs/CURRENT-STATE.md)**: what is live, how it works, the bot status contract, and how to run, test, deploy and roll it back. Release history is in [docs/CHANGELOG.md](docs/CHANGELOG.md), design decisions in [docs/decisions/](docs/decisions/), and the story in [docs/case-study.md](docs/case-study.md).
+- [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md) — Live vs preview status, endpoints, bot status contract, deploy & rollback
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) — Full release history and dated deploy/perf records
+- [docs/case-study.md](docs/case-study.md) — Engineering story, trade-offs, and historical benchmarks
+- [docs/decisions/](docs/decisions/) — Architecture Decision Records (ADRs)
 
-Secrets never go in a file in this repo. Screenshots never go in the repo either; they go to `/tmp/office-shots/<topic>/`.
+## Current Status & Honest Ceilings
+
+- **Live:** `3.4.4` (`master` `c56b587`, deployed Dec 19, 2026). **Preview (not deployed):** `3.4.5` (`preview/pricing-v5-2`).
+- **Sync source & token:** Dashboard sync files live on the agent box; production sync needs the source and token wired (stale sync is stated plainly, never faked).
+- **Agent runner unscheduled:** `scripts/agent-runner.mjs` is implemented as a queue poller/dispatcher stub, not yet scheduled with a production token and cron host.
+- **No real client results yet:** Public demos, test fixtures, and README screenshots use clearly labeled fictional sample data; no client outcomes or testimonials are claimed.
+- **Stripe live (Dec 19, 2026):** Real Stripe invoices only after a confirmed yes plus written scope; invoice letters show Pay online only with a real HTTPS payment link, never an invented one.
+
+## Contact
+
+**Marco Serrano** — Serrano Signal (Orlando, FL)
+
+- Email: [hello@serranosignal.com](mailto:hello@serranosignal.com)
+- Book a 30-min call: [calendly.com/mhmjay15/30min](https://calendly.com/mhmjay15/30min)
+- Portfolio: [marco-serrano.netlify.app](https://marco-serrano.netlify.app)
