@@ -45,8 +45,9 @@ export type InvoiceKind = 'deposit' | 'final';
 
 export interface Ga4Event { name: string; done: boolean }
 export interface JobGa4 { measurementId: string | null; connected: boolean; events: Ga4Event[] }
+/** GA4 habit defaults: booking and contact conversions first (Marco Dec 20, 2026). */
 export const defaultGa4Events = (): Ga4Event[] => [
-  { name: 'generate_lead', done: false }, { name: 'book_call', done: false }, { name: 'purchase', done: false },
+  { name: 'book_appointment', done: false }, { name: 'contact_submit', done: false }, { name: 'generate_lead', done: false },
 ];
 export interface Job {
   phase: string;
@@ -180,19 +181,19 @@ export interface TimelineExpectation {
 /** Realistic expectations. v5.2 ranges exact; Marketing Strategy is an internal/unconfirmed workflow template, 14 to 21 days. */
 export const TIMELINE_EXPECTATIONS: Record<JobSprint, TimelineExpectation> = {
   discovery: { rangeLabel: '7 to 10 calendar days', minDays: 7, maxDays: 10, estimate: false,
-    clientGets: ['Teardown findings', 'Prioritized fix list', 'Roadmap and readout'],
-    marcoApproves: ['Findings and recommendations', 'Readout before it goes to the client'],
-    agentDoes: ['Research and teardown', 'Draft findings with screenshots'],
+    clientGets: ['Teardown findings', 'Marketing audit with 3 ranked growth moves', 'Clickable working preview of the key fix', 'Prioritized fix list', 'Roadmap and readout'],
+    marcoApproves: ['Findings, growth moves, and preview', 'Readout before it goes to the client'],
+    agentDoes: ['Research, teardown, and local SEO check', 'Funnel leak map and visible-data snapshot (unknowns labeled)', 'Draft findings with screenshots and working preview'],
     deliverables: [{ type: 'Screenshots', dueOffsetDays: 5 }, { type: 'Documentation', dueOffsetDays: 8 }] },
   design: { rangeLabel: '14 to 21 calendar days', minDays: 14, maxDays: 21, estimate: false,
-    clientGets: ['UX flow and wireframes', 'Hi-fi screens or landing page', 'Prototype and dev handoff'],
-    marcoApproves: ['Design direction', 'Prototype and handoff'],
-    agentDoes: ['Flow mapping and wireframes', 'Prototype build and QA checks'],
+    clientGets: ['UX flow and wireframes', 'Hi-fi screens or landing page', 'Prototype and dev handoff', 'GA4 booking/contact event spec with recorded baseline'],
+    marcoApproves: ['Design direction', 'Prototype, GA4 events, and handoff'],
+    agentDoes: ['Flow mapping and wireframes', 'Prototype build and QA checks', 'Record analytics baseline and monthly data snapshot'],
     deliverables: [{ type: 'Figma', dueOffsetDays: 16 }, { type: 'Screenshots', dueOffsetDays: 19 }, { type: 'Documentation', dueOffsetDays: 21 }] },
   launch: { rangeLabel: '14 calendar days', minDays: 14, maxDays: 14, estimate: false,
-    clientGets: ['Positioning and landing copy', '10 launch posts with schedule', 'GA4 with 3 conversion events verified'],
-    marcoApproves: ['Copy and posts', 'GA4 events and publish checklist'],
-    agentDoes: ['Content calendar', 'Draft posts ready to publish'],
+    clientGets: ['Positioning and landing copy', '10 launch posts with schedule', 'GA4 booking/contact conversion events verified', 'Recorded baseline and monthly data snapshot'],
+    marcoApproves: ['Copy and posts', 'GA4 events, baseline, and publish checklist'],
+    agentDoes: ['Content calendar', 'Draft posts ready to publish', 'Record analytics baseline and monthly data snapshot'],
     deliverables: [{ type: 'Documentation', dueOffsetDays: 6 }, { type: 'Content calendar', dueOffsetDays: 9 }] },
   marketing: { rangeLabel: '14 to 21 calendar days', minDays: 14, maxDays: 21, estimate: false,
     clientGets: ['Audience/competitor research', 'Channel/content/campaign strategy', 'GA4 + KPI reporting plan'],
@@ -249,8 +250,12 @@ const SEEDS: Record<JobSprint, readonly SeedTask[]> = {
     { title: 'Kickoff call: goals, audience, current blockers', owner: 'Marco', dueOffsetDays: 0 },
     { title: 'Research: product, workflow, or landing page teardown', owner: 'Agent', dueOffsetDays: 3 },
     { title: 'Audit findings: high-friction steps and where users hesitate', owner: 'Agent', dueOffsetDays: 5 },
+    { title: 'Marketing audit: local SEO check (Google profile, reviews, service-area presence)', owner: 'Agent', dueOffsetDays: 5 },
+    { title: 'Marketing audit: funnel leak map and data snapshot where visible (unknowns labeled)', owner: 'Agent', dueOffsetDays: 6 },
+    { title: 'Marketing audit: 3 ranked growth moves', owner: 'Marco', dueOffsetDays: 7 },
     { title: 'Recommendations: prioritized fix list (Now / Next / Later)', owner: 'Marco', dueOffsetDays: 7 },
     { title: 'Roadmap: v1 redesign or implementation plan', owner: 'Marco', dueOffsetDays: 8 },
+    { title: 'Working preview: clickable preview of the key fix (sample data labeled, not a finished rebuild)', owner: 'Agent', dueOffsetDays: 8 },
     { title: 'Revision round: one consolidated set of feedback on findings', owner: 'Marco', dueOffsetDays: 9 },
     { title: 'Readout call: walk through findings and next steps', owner: 'Marco', dueOffsetDays: 10 },
   ],
@@ -262,6 +267,7 @@ const SEEDS: Record<JobSprint, readonly SeedTask[]> = {
     { title: 'Interactive clickable prototype', owner: 'Agent', dueOffsetDays: 16 },
     { title: 'Copy direction and microcopy: headlines, buttons, forms, friction points', owner: 'Marco', dueOffsetDays: 17 },
     { title: 'QA: prototype interactions, copy, and handoff notes', owner: 'Marco', dueOffsetDays: 19 },
+    { title: 'GA4 habit: booking/contact conversion events specified, baseline recorded, monthly data snapshot in client record', owner: 'Marco', dueOffsetDays: 20 },
     { title: 'Revision round and developer handoff', owner: 'Marco', dueOffsetDays: 21 },
   ],
   launch: [
@@ -270,8 +276,9 @@ const SEEDS: Record<JobSprint, readonly SeedTask[]> = {
     { title: 'Landing page copy document: conversion-focused, wireframe-ready', owner: 'Marco', dueOffsetDays: 6 },
     { title: 'Content calendar and posting schedule', owner: 'Agent', dueOffsetDays: 7 },
     { title: '10 launch posts (5 LinkedIn, 5 X) ready to publish', owner: 'Agent', dueOffsetDays: 9 },
-    { title: 'GA4 setup: 3 core conversion events configured and verified', owner: 'Marco', dueOffsetDays: 11 },
+    { title: 'GA4 setup: 3 core conversion events configured and verified, including booking/contact conversion events', owner: 'Marco', dueOffsetDays: 11 },
     { title: 'Revision round: one consolidated set of feedback on copy and posts', owner: 'Marco', dueOffsetDays: 12 },
+    { title: 'GA4 habit: baseline recorded, monthly data snapshot in client record', owner: 'Agent', dueOffsetDays: 13 },
     { title: 'Publish checklist: final checks before launch', owner: 'Marco', dueOffsetDays: 14 },
   ],
   // Digital Marketing Strategist workflow: standard practice + Marco's Full Sail
