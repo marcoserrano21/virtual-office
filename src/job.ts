@@ -128,6 +128,7 @@ export interface JobInvoiceRef {
   kind: InvoiceKind | null;
   status: string;
   amountCents: number;
+  deletedAt?: number | null;
 }
 
 export interface JobFull {
@@ -760,7 +761,7 @@ ${deliverables.map((d) => `<tr><td>${e(d.title)}</td><td>${e(d.type)}</td><td>v$
   const docs = deliverables.filter((d) => d.type === 'Documentation');
 
   const ref = invoiceRef === undefined
-    ? full.invoices.find((i) => i.kind === 'final') ?? null
+    ? full.invoices.find((i) => i.kind === 'final' && !i.deletedAt) ?? null
     : invoiceRef;
   const invoiceLine = ref === null
     ? 'The final invoice (50% on delivery) is sent through Stripe Invoicing.'

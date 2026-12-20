@@ -71,7 +71,7 @@ export const emptyOps = (): OpsState => ({ snoozes: {}, reviewed: {}, notifRead:
 export interface InvoiceFact {
   id: number; number: string; client: string; amountCents: number;
   status: string; issuedDate: string; dueDate: string; paidDate: string | null;
-  createdAt: number; test?: boolean; currency?:string; country?:string|null; timezone?:string;
+  createdAt: number; test?: boolean; deletedAt?: number | null; currency?:string; country?:string|null; timezone?:string;
 }
 
 // ---------- inbox ordering: money and age ----------

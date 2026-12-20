@@ -196,7 +196,7 @@ export function initBoard(ctx: BoardCtx) {
       const jobs = (d?.jobs ?? []).filter((j) => j.job.prospectKey === key || (j.job.proposalId !== null && propIds.has(j.job.proposalId)));
       const delivs = jobs.reduce((n, j) => n + j.deliverables.length, 0);
       const handoffs = jobs.reduce((n, j) => n + j.handoffs.length, 0);
-      const invs = jobs.reduce((n, j) => n + j.invoices.length, 0);
+      const invs = jobs.reduce((n, j) => n + j.invoices.filter((i) => !i.deletedAt).length, 0);
       const parts: string[] = [];
       if (props.length) parts.push(`${props.length} ${props.length === 1 ? 'proposal' : 'proposals'}`);
       if (agrs.length) parts.push(`${agrs.length} ${agrs.length === 1 ? 'agreement' : 'agreements'}`);
@@ -206,7 +206,7 @@ export function initBoard(ctx: BoardCtx) {
       bodyEl.textContent = `This permanently removes ${delName}`
         + (parts.length ? ` and its linked ${parts.join(', ')}` : '')
         + ', plus everything logged on it. Totals drop to match.'
-        + (invs ? ` ${invs} linked ${invs === 1 ? 'invoice stays' : 'invoices stay'} in Invoicing (void-only by design).` : ' Any invoice records stay in Invoicing (void-only by design).')
+        + (invs ? ` ${invs} linked ${invs === 1 ? 'invoice stays' : 'invoices stay'} in Invoicing (audit record retained).` : ' Any invoice records stay in Invoicing (audit record retained).')
         + " The bots' brief files don't change. You can't undo this.";
     } else {
       bodyEl.textContent = "This removes the item for good, with everything logged on it, not just Paid and Hours. Totals drop to match. The bots' brief files don't change. You can't undo this.";

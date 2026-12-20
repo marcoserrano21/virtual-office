@@ -300,11 +300,13 @@ dialog::backdrop { background: var(--scrim); }
 }
 
 /* 3.3: line items, live letter, next action, deep-link target */
-.line-items { border: 1px solid var(--line, var(--tray)); border-radius: var(--r-md); padding: var(--s-3); display: grid; gap: var(--s-2); }
-.line-row { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: end; }
+.line-items { border: 1px solid var(--line, var(--tray)); border-radius: var(--r-md); padding: 16px; display: grid; gap: 12px; }
+#inv-lines { display: grid; gap: 12px; }
+.line-items .row-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.line-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .line-row .grow { flex: 1 1 180px; }
 .line-qty { width: 76px; } .line-rate { width: 110px; }
-.line-total { min-width: 84px; text-align: right; font-weight: 700; padding-bottom: 10px; }
+.line-total { min-width: 84px; text-align: right; font-weight: 700; padding: 0 4px 10px; }
 .live-letter { margin-top: var(--s-3); }
 .live-letter .letter-sheet { max-height: 420px; overflow: auto; border: 1px solid var(--line, var(--tray)); border-radius: var(--r-md); padding: var(--s-3); }
 .inv-next { font-size: var(--t-sm); color: var(--muted); margin-top: var(--s-1); }
@@ -367,7 +369,7 @@ dialog::backdrop { background: var(--scrim); }
 }
 .void-reissue { background: var(--surface); border-radius: var(--r-md); padding: 0 var(--s-4); }
 .void-reissue > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: var(--t-sm); font-weight: 600; color: var(--muted); }
-.line-row { display: grid; grid-template-columns: minmax(0,1fr) 64px 96px; }
+.line-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 12px; }
 .line-row .line-total { grid-column: 2; }
 .line-row [data-line-del] { grid-column: 3; }
 @media (max-width: 480px) {
@@ -436,3 +438,17 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
   .page-btns { justify-content: center; }
 }
 @media print { .pagination { display: none !important; } }
+
+/* 3.4.9: invoice edit/delete, tombstone audit fold */
+.menu-danger { color: var(--alert-ink); gap: 10px; }
+.menu-danger svg { width: 18px; height: 18px; flex: none; }
+.btn-danger { background: var(--alert-ink); color: var(--bg); padding: 0 16px; }
+.btn-danger:disabled { opacity: .45; cursor: not-allowed; }
+.delete-record { padding: 14px 16px; background: var(--surface-2); border-radius: var(--r-md); line-height: 1.55; overflow-wrap: anywhere; }
+.deleted-invoices { background: var(--surface); border-radius: var(--r-md); padding: 0 var(--s-4) var(--s-3); margin-top: var(--s-3); }
+.deleted-invoices > summary { display: flex; align-items: center; min-height: 44px; padding: 0 12px; cursor: pointer; font-size: var(--t-sm); font-weight: 600; color: var(--muted); }
+.deleted-invoices .note { padding: 0 12px var(--s-2); }
+.deleted-item { grid-template-columns: minmax(0,1fr) auto; color: var(--muted); }
+.letter-sample { margin: 0 0 var(--s-4); padding: 12px 16px; border-radius: var(--r-sm); background: var(--surface-2); font-weight: 700; letter-spacing: .04em; text-align: center; }
+@media (max-width: 560px) { .deleted-item { grid-template-columns: minmax(0,1fr); } .deleted-item .inv-amount { text-align: left; } }
+@media print { .deleted-invoices { display: none !important; } }

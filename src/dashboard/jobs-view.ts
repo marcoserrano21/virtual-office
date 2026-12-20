@@ -60,7 +60,7 @@ function jobCard(full: JobFull): string {
   const id = esc(String(job.id));
   const openSprint = openTasksForCompletion(full.tasks, job.status === 'Closed' ? 'Closed' : 'Delivered').length;
   const hasVoid = (kind: 'deposit' | 'final') =>
-    !full.invoices.some((i) => i.kind === kind && !/void/i.test(i.status)) && full.invoices.some((i) => i.kind === kind && /void/i.test(i.status));
+    !full.invoices.some((i) => i.kind === kind && !i.deletedAt && !/void/i.test(i.status)) && full.invoices.some((i) => i.kind === kind && (!!i.deletedAt || /void/i.test(i.status)));
   const menu = [
     canTransitionJob(job.status, 'QA') ? menuItem(`data-job-act="status:QA" data-job-id="${id}"`, 'Mark QA') : '',
     canTransitionJob(job.status, 'Delivered') ? menuItem(`data-job-act="status:Delivered" data-job-id="${id}"`, 'Mark delivered') : '',
@@ -378,7 +378,7 @@ export function nextAction(full: JobFull): { label: string; detail: string; due:
   if (handoff) return { label: 'Review handoff', detail: handoff.summary || 'Draft handoff is ready', due: jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
   const p = progressOf(full.tasks);
   if (p.next) return { label: p.next.owner === 'Marco' ? 'Your next task' : 'Agent next task', detail: p.next.title, due: p.next.due ?? jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-tasks-h" data-scroll-to="job-tasks-h">Open checklist</a>` };
-  const inv = full.invoices.find((i) => /draft/i.test(i.status));
+  const inv = full.invoices.find((i) => !i.deletedAt && /draft/i.test(i.status));
   if (inv) return { label: 'Log invoice as sent', detail: `${inv.number} · ${moneyCents(inv.amountCents, full.job.currency)} draft`, due: jobDue, act: `<a class="btn btn-sm btn-primary" href="/invoicing#inv-${inv.id}">Open invoicing</a>` };
   if (full.job.status !== 'Closed' && full.job.status !== 'Delivered') {
     return { label: 'Generate handoff', detail: 'Checklist is done. Wrap it up for the client.', due: jobDue, act: `<a class="btn btn-sm btn-primary" href="#job-handoff" data-scroll-to="job-handoff">Open handoff</a>` };
@@ -461,16 +461,16 @@ function moneyChain(full: JobFull): string {
   const split = splitCents(full.job.priceCents);
   const sampleTag = full.job.test ? '<span class="badge test">Sample</span>' : '';
   const hasUncreated = (['deposit', 'final'] as const).some(
-    (k) => !full.invoices.some((i) => i.kind === k && !/void/i.test(i.status)),
+    (k) => !full.invoices.some((i) => i.kind === k && !i.deletedAt && !/void/i.test(i.status)),
   );
   const row = (kind: 'deposit' | 'final', label: string) => {
-    const inv = full.invoices.find((i) => i.kind === kind && !/void/i.test(i.status));
-    const voided = !inv ? full.invoices.find((i) => i.kind === kind && /void/i.test(i.status)) : undefined;
+    const inv = full.invoices.find((i) => i.kind === kind && !i.deletedAt && !/void/i.test(i.status));
+    const voided = !inv ? full.invoices.find((i) => i.kind === kind && (!!i.deletedAt || /void/i.test(i.status))) : undefined;
     const halfCents = kind === 'deposit' ? split.deposit : split.final;
     return `<li class="money-row"><span class="money-kind">${label}</span>${inv
       ? `<span class="money-inv">${esc(inv.number)} · ${moneyCents(inv.amountCents, cur)}</span>${badge(inv.status, /paid/i.test(inv.status) ? 'ok' : /sent/i.test(inv.status) ? 'info' : 'warn')}${sampleTag}<a class="btn btn-sm" href="/invoicing#inv-${inv.id}">Open in Invoicing</a>`
       : voided
-        ? `<span class="money-inv">${esc(voided.number)} · ${moneyCents(voided.amountCents, cur)}</span>${badge('Void', 'plain')}${sampleTag}<button type="button" class="btn btn-sm" data-job-act="reissue:${kind}" data-job-id="${full.job.id}">Re-issue ${label.toLowerCase()} invoice</button>`
+        ? `<span class="money-inv">${esc(voided.number)} · ${moneyCents(voided.amountCents, cur)}</span>${badge(voided.deletedAt ? 'Deleted' : 'Void', 'plain')}${sampleTag}<button type="button" class="btn btn-sm" data-job-act="reissue:${kind}" data-job-id="${full.job.id}">Re-issue ${label.toLowerCase()} invoice</button>`
         : `<span class="money-inv note">Not created yet · ${moneyCents(halfCents, cur)}</span><button type="button" class="btn btn-sm" data-job-act="invoice:${kind}" data-job-id="${full.job.id}">Create ${label.toLowerCase()} invoice</button>`}</li>`;
   };
   const asyncField = hasUncreated

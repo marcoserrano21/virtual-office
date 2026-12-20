@@ -3,6 +3,14 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.9 preview candidate, Dec 20, 2026 (not live)
+
+- **Invoicing edit/delete (Marco Dec 20):** Edit in the invoice 3-dot menu for draft, sent, void and sample/test invoices in any status (auto-filled from the exact record, Sample labeled, number/status/paid fields fixed); real paid stays locked. Delete for every invoice including simulated and void, with an exact-record confirm (number, client, amount/currency, status, Sample, linked job); real sent/paid requires typing the exact invoice number.
+- **Safe tombstone:** additive `deleted_at`; row, number, job link and append-only audit (`deleted` action with before snapshot) retained, number never reused (sequence still counts it), second delete idempotent with no duplicate audit. Deleted invoices leave lists, search, filters, calendar, summary/totals, CSV, dashboard facts and approval inbox; `Deleted invoices (N)` audit fold shows the retained count/records. Deleted job halves stay suppressed from Ready with explicit Re-issue (tombstone link retired, not erased).
+- **Build route:** Antigravity Gemini Pro (`gemini-pro-orchestrator`, verified via `agy models`) quota exhausted 429 (resets about 1h43m), named exception direct implementation with the standard rules block. Preview only, Marco approval before merge/deploy.
+
+## 3.4.8 preview candidate, Dec 20, 2026 (not live)
+
 ## 3.4.8, Dec 20, 2026 (live)
 
 Merged Dec 20, 2026 in PR #37 (`a08de6a`), deployed same day 5:55 PM ET via GitHub Actions run 50691348111 success.

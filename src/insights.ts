@@ -27,8 +27,8 @@ function voidedJobHalves(jobs: readonly JobFull[]): { jobId: number; client: str
   const out: { jobId: number; client: string; invoiceKind: 'deposit' | 'final' }[] = [];
   for (const full of jobs) {
     for (const kind of ['deposit', 'final'] as const) {
-      const hasLive = full.invoices.some((i) => i.kind === kind && i.status !== 'void');
-      const hasVoid = full.invoices.some((i) => i.kind === kind && i.status === 'void');
+      const hasLive = full.invoices.some((i) => i.kind === kind && !i.deletedAt && i.status !== 'void');
+      const hasVoid = full.invoices.some((i) => i.kind === kind && (!!i.deletedAt || i.status === 'void'));
       if (hasVoid && !hasLive) out.push({ jobId: full.job.id, client: full.job.client, invoiceKind: kind });
     }
   }
@@ -937,14 +937,14 @@ export function computeInsights(input: InsightsInput): InsightsReport {
   const missingInvItems: { label: string; href: string }[] = [];
   for (const j of jobs) {
     if (j.job.status === 'Delivered') {
-      const hasLiveFinal = j.invoices.some((i) => i.kind === 'final' && i.status !== 'void');
-      const hasAnyLive = j.invoices.some((i) => i.status !== 'void');
+      const hasLiveFinal = j.invoices.some((i) => i.kind === 'final' && !i.deletedAt && i.status !== 'void');
+      const hasAnyLive = j.invoices.some((i) => !i.deletedAt && i.status !== 'void');
       if (!hasLiveFinal || !hasAnyLive) {
         missingInvItems.push({ label: `Job: ${j.job.client}`, href: `#job:${j.job.id}` });
       }
     }
   }
-  const invoicedClients = new Set(invoices.filter((i) => i.status !== 'void').map((i) => normalizeName(i.client)));
+  const invoicedClients = new Set(invoices.filter((i) => !i.deletedAt && i.status !== 'void').map((i) => normalizeName(i.client)));
   for (const pr of projects) {
     if (pr.stage === 'Delivered' && (!pr.client || !invoicedClients.has(normalizeName(pr.client)))) {
       missingInvItems.push({ label: `Project: ${pr.title}`, href: '/invoicing' });

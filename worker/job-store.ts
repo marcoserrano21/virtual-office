@@ -235,14 +235,14 @@ export function getHandoff(q: Q, id: number): Handoff | null {
 function jobInvoices(q: Q, jobId: number): JobFull['invoices'] {
   const rows = q(
     `SELECT i.id AS id, i.number AS number, ji.kind AS kind, i.status AS status,
-            i.amount_cents AS amount_cents
+            i.amount_cents AS amount_cents, i.deleted_at AS deleted_at
      FROM job_invoice ji JOIN invoice i ON i.id = ji.invoice_id
      WHERE ji.job_id = ?
      ORDER BY CASE ji.kind WHEN 'deposit' THEN 0 ELSE 1 END, i.id`, jobId,
-  ) as { id: number; number: string; kind: string; status: string; amount_cents: number }[];
+  ) as { id: number; number: string; kind: string; status: string; amount_cents: number; deleted_at: number | null }[];
   return rows.map((r) => ({
     id: Number(r.id), number: r.number, kind: r.kind === 'deposit' || r.kind === 'final' ? r.kind : null,
-    status: r.status, amountCents: Number(r.amount_cents),
+    status: r.status, amountCents: Number(r.amount_cents), deletedAt: r.deleted_at === null ? null : Number(r.deleted_at),
   }));
 }
 
@@ -274,7 +274,7 @@ export function listApprovalInvoices(q: Q): ApprovalInvoice[] {
     `SELECT id, number, client, amount_cents, status, created_at, due_date,
             (SELECT test FROM job WHERE id = (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id)) AS job_test
      FROM invoice
-     WHERE status = 'draft' ORDER BY created_at DESC, id DESC`,
+     WHERE status = 'draft' AND deleted_at IS NULL ORDER BY created_at DESC, id DESC`,
   ) as { id: number; number: string; client: string; amount_cents: number; status: string; created_at: number; due_date: string; job_test: number | null }[];
   return rows.map((r) => ({
     id: Number(r.id), number: r.number, client: r.client,
@@ -658,17 +658,18 @@ export function createJobInvoice(
   let reissued = false;
   if (linked) {
     const existing = invoiceById(q, Number(linked.invoice_id));
-    if (existing && existing.status !== 'void') {
+    if (existing && !existing.deletedAt && existing.status !== 'void') {
       return { invoice: existing, duplicate: true, job: getJobFull(q, jobId)! };
     }
-    if (existing && existing.status === 'void' && !reissue) {
+    if (existing && (existing.status === 'void' || existing.deletedAt) && !reissue) {
       return {
-        error: `a void ${kind} invoice (${existing.number}) already exists for this job; use Re-issue to create a replacement`,
+        error: `a ${existing.deletedAt ? 'deleted' : 'void'} ${kind} invoice (${existing.number}) already exists for this job; use Re-issue to create a replacement`,
         voidExists: true,
       };
     }
-    reissued = !!existing && existing.status === 'void';
-    q(`DELETE FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind);
+    reissued = !!existing && (existing.status === 'void' || !!existing.deletedAt);
+    // Keep the tombstone/void link for audit under a retired kind; free the live kind slot.
+    if (existing) q(`UPDATE job_invoice SET kind = ? WHERE job_id = ? AND kind = ?`, `retired:${existing.id}`, jobId, kind);
   }
   let effectiveAsyncNote = job.asyncNote ?? null;
   if (asyncNoteOverride !== undefined) {

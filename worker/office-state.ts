@@ -21,7 +21,7 @@ import { ensureProposalSchema, createProposalDraft as storeProposal, listAllProp
 import { renderProposalHtml, type ProposalInput, type ProposalStatus } from '../src/proposal';
 import { ensureAgreementSchema, listAgreements, createAgreementForProposal, setAgreementStatus } from './agreement-store';
 import type { AgreementStatusInput } from '../src/agreement';
-import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, changeInvoiceStatus, invoiceCsv, readInvoices, invoiceById } from './invoice-store';
+import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, deleteInvoice, changeInvoiceStatus, invoiceCsv, readInvoices, invoiceById } from './invoice-store';
 import { placeholderBlockFields } from '../src/placeholder-lint';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from './ops-store';
 import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
@@ -658,7 +658,7 @@ export class OfficeState extends DurableObject<Env> {
   /** 3.3: create a job from an invoice and link them, or link an existing job. */
   async invoiceJobCreate(rules: Rule[], invoiceId: number, input: JobInput, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
-    const inv=invoiceById(this.q,invoiceId); if(!inv) return {...r,missing:true as const};
+    const inv=invoiceById(this.q,invoiceId); if(!inv||inv.deletedAt) return {...r,missing:true as const};
     if(inv.jobId) return {...r,error:`already linked to job #${inv.jobId}`};
     const created=createJob(this.q,input,now);
     if('error' in created) return {...r,error:created.error};
@@ -667,7 +667,7 @@ export class OfficeState extends DurableObject<Env> {
   }
   async invoiceJobLink(rules: Rule[], invoiceId: number, jobId: number, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
-    const inv=invoiceById(this.q,invoiceId); if(!inv) return {...r,missing:true as const};
+    const inv=invoiceById(this.q,invoiceId); if(!inv||inv.deletedAt) return {...r,missing:true as const};
     if(inv.jobId) return {...r,error:`already linked to job #${inv.jobId}`};
     if(!getJobFull(this.q,jobId)) return {...r,error:'no such job'};
     this.q(`INSERT INTO job_invoice (job_id, invoice_id, kind) VALUES (?, ?, ?)`, jobId, invoiceId, `linked:${invoiceId}`);
@@ -680,6 +680,7 @@ export class OfficeState extends DurableObject<Env> {
     if(input.status==='sent'){const inv=invoiceById(this.q,id); const block=inv?placeholderBlockFields([inv.client,inv.description,...(inv.lineItems??[]).map((l)=>l.description)],'This invoice'):null; if(block) return {...r,error:block};}
     return {...r,...changeInvoiceStatus(this.q,id,input,now)};
   }
+  async invoiceDelete(rules: Rule[], id: number, confirmNumber: string, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...deleteInvoice(this.q,id,confirmNumber,now)}; }
   async invoiceExport(now: number) { return invoiceCsv(this.q, now); }
 
 
