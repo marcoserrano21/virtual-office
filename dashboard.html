@@ -41,14 +41,14 @@
             <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
             <form method="post" action="/logout"><button type="submit" class="menu-act">Sign out on this device</button></form>
             <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
-            <p class="menu-note">Unlocks last 8 hours; log out everywhere signs out all devices.</p>
+            
           </div>
         </details>
       </div>
     </div>
     <div class="wrap">
       <h1 class="sr-only">Dashboard</h1>
-      <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
+      <div class="fresh-row"><p id="fresh" class="fresh" aria-live="polite">Loading…</p><button type="button" class="btn btn-sm" data-sync-today>Sync today</button></div>
       <p id="announce" class="sr-only" aria-live="polite"></p>
     </div>
   </header>
@@ -65,7 +65,8 @@
   <main class="wrap">
     <div id="panel" class="panel-host" role="tabpanel" tabindex="-1"></div>
   </main>
-  <footer class="wrap"><p class="foot">Synced team notes and your logs in local timezones—nothing here ever sends a message.</p></footer>
+  <footer class="wrap"><p class="foot">Nothing here ever sends a message.</p></footer>
+  
 
   <!-- 2.0: item detail. A right-side drawer on desktop, a full-height sheet on phones. -->
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
@@ -90,7 +91,7 @@
         <button type="button" class="btn icon" data-close aria-label="Close notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </header>
       <div class="log-body">
-        <p class="note">In-app alerts for approvals, blocked work, follow-ups and overdue invoices—nothing is pushed or emailed.</p>
+        <p class="note">Nothing is pushed or emailed.</p>
         <div class="row-btns act-row"><button type="button" class="btn btn-sm" id="notif-read-all">Mark all read</button><button type="button" class="btn btn-sm" id="notif-digest">Copy digest</button></div>
         <div id="notif-body"></div>
       </div>
@@ -111,7 +112,7 @@
   <dialog id="goal" class="goal-dialog" aria-labelledby="goal-title">
     <form id="goal-form" class="goal-box" novalidate>
       <h2 id="goal-title">Revenue goal</h2>
-      <p class="note">Stretch target you set, not a forecast; changes are logged in the office.</p>
+      
       <label class="field"><span>Amount in dollars</span><input id="goal-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="goal-amount-h goal-err" /><span class="hint" id="goal-amount-h">Whole dollars, 1 to 1,000,000.</span></label>
       <label class="field"><span>By date</span><input id="goal-date" name="date" type="date" min="2000-01-01" max="2100-12-31" required aria-describedby="goal-err" /></label>
       <p id="goal-err" class="form-err" role="alert"></p>
@@ -134,7 +135,7 @@
   <dialog id="frule" class="goal-dialog" aria-labelledby="frule-title">
     <form id="frule-form" class="goal-box" novalidate>
       <h2 id="frule-title">Follow-up rule</h2>
-      <p class="note">Items logged as sent surface here after this many weekdays without a reply.</p>
+      
       <label class="field"><span>Business days</span><input id="frule-days" name="days" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="frule-h frule-err" /><span class="hint" id="frule-h">Whole number, 1 to 30 (default 5).</span></label>
       <p id="frule-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary">Save rule</button><button type="button" class="btn" data-close>Cancel</button></div>
@@ -156,7 +157,7 @@
   <dialog id="cedit" class="goal-dialog" aria-labelledby="cedit-title">
     <form id="cedit-form" class="goal-box" novalidate>
       <h2 id="cedit-title">Edit</h2>
-      <p class="note">Edits apply immediately, can be undone, and prompt you if the brief file also changes.</p>
+      
       <fieldset id="cedit-prospect" class="stack bare"><legend class="sr-only">Prospect</legend>
         <label class="field"><span>Area</span><input name="area" type="text" maxlength="80" autocomplete="off" /></label>
         <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
@@ -177,7 +178,7 @@
   <dialog id="padd" class="goal-dialog" aria-labelledby="padd-title">
     <form id="padd-form" class="goal-box" novalidate>
       <h2 id="padd-title">Add prospect</h2>
-      <p class="note">Saved right here and kept across every sync.</p>
+      
       <label class="field"><span>Name</span><input name="name" type="text" maxlength="80" autocomplete="off" required /></label>
       <label class="field"><span>Area <span class="hint">optional</span></span><input name="area" type="text" maxlength="80" autocomplete="off" placeholder="Lake Nona, Kissimmee…" /></label>
       <div class="padd-grid">
@@ -219,7 +220,7 @@
   <dialog id="note" class="goal-dialog" aria-labelledby="note-title">
     <form id="note-form" class="goal-box" novalidate>
       <h2 id="note-title">Your note</h2>
-      <p class="note">Saved here across syncs, with emails, phone numbers and secret lines stripped.</p>
+      
       <label class="field"><span>Note</span><textarea id="note-text" rows="8" maxlength="16000" placeholder="What you know, what they need, next step…"></textarea></label>
       <p id="note-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="submit" class="btn btn-primary" id="note-go">Save note</button><button type="button" class="btn btn-quiet" id="note-del">Delete note</button><button type="button" class="btn" data-close>Cancel</button></div>
@@ -242,7 +243,7 @@
       <label class="field"><span>Primary outcome</span><input name="primaryOutcome" required maxlength="300" /></label>
       <label class="field"><span>Operational outcome</span><input name="operationalOutcome" required maxlength="300" /></label>
       <label class="field"><span>Measurement outcome</span><input name="measurementOutcome" required maxlength="300" /></label>
-      <p class="note">Include metrics only when real prospect-provided or published baseline and target numbers exist.</p>
+      
       <div class="padd-grid">
         <label class="field"><span>Metric <span class="hint">optional</span></span><input name="metric" maxlength="80" /></label>
         <label class="field"><span>Measured by</span><input name="measuredBy" maxlength="80" /></label>
@@ -267,7 +268,7 @@
   <dialog id="job-new" class="goal-dialog" aria-labelledby="job-new-title">
     <form id="job-new-form" class="goal-box" novalidate>
       <h2 id="job-new-title">New job</h2>
-      <p class="note">Holds checklist, deliverables, invoices and handoff—nothing is sent to the client.</p>
+      
       <label class="field"><span>Client</span><input name="client" type="text" maxlength="120" autocomplete="off" required /></label>
       <label class="field"><span>Sprint</span><select name="sprint" id="job-new-sprint"><option value="discovery">Discovery Sprint, $600, 7 to 10 days</option><option value="design">Design Sprint, $1,500, 14 to 21 days</option><option value="launch">Launch Sprint, $900, 14 days</option><option value="marketing">Marketing Strategy (internal/unconfirmed), price set by Marco</option></select></label>
       <label class="field" id="job-new-price-row" hidden><span>Price (USD)</span><input name="price" id="job-new-price-input" type="number" min="1" step="1" inputmode="numeric" /></label>

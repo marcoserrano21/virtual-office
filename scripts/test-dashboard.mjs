@@ -204,11 +204,11 @@ t('every tab renders for the example and for an empty snapshot', () => {
   }
   assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /counted for you/);
   assert.match(scorecards(ex, st), /Legacy manual scorecards.*read-only/s, 'manual scorecards are legacy read-only in 3.2');
-  assert.match(noData(), /Nothing synced yet/);
+  assert.match(noData(), /Start here/); assert.match(noData(), /Sync today/);
 });
 t('times read in Eastern time with an ET label', () => {
   assert.equal(fmtTime(Date.UTC(2030, 0, 21, 15, 0)), 'Mon, Jan 21, 10:00 AM ET');
-  assert.equal(freshness({ now: 10, snapshot: null, receivedAt: null }), 'Nothing synced yet');
+  assert.equal(freshness({ now: 10, snapshot: null, receivedAt: null }), 'Ready');
   assert.match(freshness({ now: Date.UTC(2030, 0, 21, 16), snapshot: ex, receivedAt: Date.UTC(2030, 0, 21, 15) }), /^Synced 1 h ago · Mon, Jan 21, 10:00 AM ET$/);
 });
 

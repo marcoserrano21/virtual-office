@@ -9,7 +9,7 @@ import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from 
 import {
   DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, centsToInput, displayStatus,
   etToday, filterInvoices, formatMoney, parseInvoiceEditInput, parseInvoiceInput,
-  invoiceLines, lineTotalCents, parseStatusInput, type DisplayStatus, type Invoice,
+  invoiceLines, lineTotalCents, paginateInvoices, parseStatusInput, type DisplayStatus, type Invoice,
   type InvoicingResponse, type LineItem, type ReadyProject,
 } from '../invoicing-model';
 import type { DashboardResponse } from '../dashboard-model';
@@ -33,7 +33,7 @@ const fmtTime = (ms: number): string =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(ms) + ' ET';
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-type Sort = 'newest' | 'due' | 'amount';
+type Sort = 'newest' | 'oldest' | 'due' | 'amount';
 let data: InvoicingResponse | null = null;
 let loadError = '';
 let locked = false;
@@ -41,6 +41,7 @@ let query = '';
 let statusFilter: DisplayStatus | '' = '';
 let sort: Sort = 'newest';
 let invView: 'list' | 'calendar' = 'list';
+let invPage = 1;
 let invCal: CalendarState | null = null;
 /** The invoice a dialog is acting on; null in the edit dialog means "new". */
 let editing: Invoice | null = null;
@@ -121,14 +122,14 @@ const badge = (inv: Invoice) => {
 
 function summaryHtml(): string {
   const s = data!.summary;
-  const stat = (label: string, cents: number, note: string, cls = '') =>
-    `<li class="card stat ${cls}"><span class="stat-label">${label}</span><span class="stat-value">${formatMoney(cents)}</span><span class="stat-note">${note}</span></li>`;
+  const stat = (label: string, cents: number, cls = '') =>
+    `<li class="card stat ${cls}"><span class="stat-label">${label}</span><span class="stat-value">${formatMoney(cents)}</span></li>`;
   return `<section aria-label="Summary"><ul class="stats">
-    ${stat('Outstanding', s.outstandingCents, plural(s.outstandingCount, 'invoice sent', 'invoices sent'))}
-    ${stat('Overdue', s.overdueCents, s.overdueCount ? `${plural(s.overdueCount, 'invoice', 'invoices')} past due` : 'Nothing past due', s.overdueCount ? 'is-overdue' : '')}
-    ${stat('Paid this month', s.paidMonthCents, plural(s.paidMonthCount, 'invoice', 'invoices'))}
-    ${stat('Paid this year', s.paidYearCents, plural(s.paidYearCount, 'invoice', 'invoices'))}
-    ${stat('Collected, all time', s.collectedCents ?? 0, `${plural(s.collectedCount ?? 0, 'paid invoice', 'paid invoices')} · same total Scorecards counts`)}
+    ${stat('Outstanding', s.outstandingCents)}
+    ${stat('Overdue', s.overdueCents, s.overdueCount ? 'is-overdue' : '')}
+    ${stat('Paid this month', s.paidMonthCents)}
+    ${stat('Paid this year', s.paidYearCents)}
+    ${stat('Collected, all time', s.collectedCents ?? 0)}
   </ul>
   ${(s.byCurrency?.length?`<p class="note">By currency (never mixed): ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
   ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')} (excluded from outstanding).</p>` : ''}
@@ -157,7 +158,7 @@ function readyHtml(): string {
           ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
           : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p>Job deposit/final halves and delivered projects with no invoice yet show up here, in one list.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>Create an invoice</button></div></div>`;
+    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>Create an invoice</button></div></div>`;
   const voidedBox = voided.length
     ? `<details class="void-reissue"><summary>Voided job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
         <ul class="list">${voided.map((r) => `<li class="item ready-item">
@@ -168,7 +169,7 @@ function readyHtml(): string {
         </li>`).join('')}</ul></details>`
     : '';
   return `<section class="section" aria-labelledby="ready-h">
-    <div class="section-head"><h2 id="ready-h">Ready to invoice</h2><span class="aside">Jobs and projects together, biggest first</span></div>
+    <div class="section-head"><h2 id="ready-h">Ready to invoice</h2></div>
     <div class="card">${body}</div>
     ${voidedBox}
   </section>`;
@@ -209,13 +210,26 @@ function invoiceHtml(inv: Invoice): string {
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
-      ${inv.asyncNote ? `<p class="inv-desc">Async note: ${esc(inv.asyncNote)}</p>` : ''}
-      ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
-      <p class="inv-next">${esc(inv.test ? 'Sample invoice: excluded from totals and Scorecards' : next)}${inv.jobId ? ` (job #${inv.jobId})` : ''}.</p>
+            ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
+      ${inv.test ? '<p class="inv-next">Sample. Excluded from totals.</p>' : inv.status === 'void' ? '<p class="inv-next">Void. Excluded from totals.</p>' : ''}
     </div>
-    <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p><p class="item-meta">${esc(inv.country??'')} · ${esc(inv.timezone??'')}</p></div>
+    <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p></div>
     ${actionsHtml(inv)}
   </li>`;
+}
+
+function paginationHtml(page: ReturnType<typeof paginateInvoices<Invoice>>): string {
+  if (page.total <= 10) return '';
+  const nums = Array.from({ length: page.pages }, (_, i) => i + 1)
+    .filter((n) => n === 1 || n === page.pages || Math.abs(n - page.page) <= 1)
+    .reduce<(number | '…')[]>((acc, n) => { if (acc.length && typeof acc[acc.length - 1] === 'number' && n - (acc[acc.length - 1] as number) > 1) acc.push('…'); acc.push(n); return acc; }, []);
+  return `<nav class="pagination" aria-label="Invoice pages">
+    <span class="page-count" aria-live="polite">Showing ${page.from}–${page.to} of ${page.total}</span>
+    <span class="page-btns">
+      <button type="button" class="btn btn-sm" data-inv-page="prev" ${page.page <= 1 ? 'disabled' : ''}>Previous</button>
+      ${nums.map((n) => n === '…' ? '<span class="page-gap" aria-hidden="true">…</span>' : `<button type="button" class="btn btn-sm page-num" data-inv-page="${n}" ${n === page.page ? 'aria-current="page"' : ''} aria-label="Page ${n}">${n}</button>`).join('')}
+      <button type="button" class="btn btn-sm" data-inv-page="next" ${page.page >= page.pages ? 'disabled' : ''}>Next</button>
+    </span></nav>`;
 }
 
 function listHtml(): string {
@@ -227,15 +241,19 @@ function listHtml(): string {
   }
   const chip = (value: DisplayStatus | '', label: string, n: number) =>
     `<button type="button" class="fchip" data-filter="${value}" aria-pressed="${statusFilter === value}">${label}<span class="n">${n}</span></button>`;
-  const shown = filterInvoices(all, { query, status: statusFilter, today: today() }).sort((a, b) =>
+  const filtered = filterInvoices(all, { query, status: statusFilter, today: today() }).sort((a, b) =>
     sort === 'due' ? a.dueDate.localeCompare(b.dueDate) || b.id - a.id
       : sort === 'amount' ? b.amountCents - a.amountCents || b.id - a.id
-        : b.createdAt - a.createdAt || b.id - a.id);
+        : sort === 'oldest' ? a.createdAt - b.createdAt || a.id - b.id
+          : b.createdAt - a.createdAt || b.id - a.id);
+  const page = paginateInvoices(filtered, invPage);
+  invPage = page.page;
+  const shown = page.shown;
   const body = !all.length
-    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p>Create your first draft here, or pick a ready job or delivered project above.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>New invoice</button></div></div>`
+    ? `<div class="empty"><p class="empty-title">No invoices yet</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>New invoice</button></div></div>`
     : !shown.length
-      ? `<div class="empty"><p class="empty-title">Nothing matches</p><p>Try a different search or status filter.</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
-      : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>`;
+      ? `<div class="empty"><p class="empty-title">Nothing matches</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
+      : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>${paginationHtml(page)}`;
   const viewSwitch = `<div class="chips" role="group" aria-label="Invoices view">
     <button type="button" class="fchip" data-inv-view="list" aria-pressed="${invView === 'list'}">List</button>
     <button type="button" class="fchip" data-inv-view="calendar" aria-pressed="${invView === 'calendar'}">Calendar</button>
@@ -246,23 +264,24 @@ function listHtml(): string {
     invCal ??= defaultCalendarState(calToday);
     const events = buildCalendarEvents({ invoices: all }, { scope: 'invoices', showTest: true, today: calToday, tz });
     return `<section class="section" aria-labelledby="list-h">
-      <div class="section-head"><h2 id="list-h">Invoices</h2>${viewSwitch}</div>
+      <div class="section-head inv-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${all.length} ${all.length === 1 ? 'invoice' : 'invoices'}</span></div>
       ${renderCalendarHtml(events, invCal, { scope: 'invoices', today: calToday, tz, linkMode: 'invoicing' })}
     </section>`;
   }
   const sampleCount = all.filter((inv) => inv.test).length;
   const realCount = all.length - sampleCount;
   const sampleNote = sampleCount > 0
-    ? `<p class="note">${realCount} real · ${sampleCount} sample (sample invoices stay labeled Sample and contribute $0 to totals).</p>`
+    ? `<p class="note">${realCount} real · ${sampleCount} sample. Sample contributes $0.</p>`
     : '';
   return `<section class="section" aria-labelledby="list-h">
-    <div class="section-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${shown.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
+    <div class="section-head inv-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${filtered.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
     ${sampleNote}
     <div class="toolbar">
       <div class="toolbar-row">
         <label class="field"><span class="sr-only">Search invoices</span><input id="inv-search" type="search" placeholder="Search number, client, project…" value="${esc(query)}" autocomplete="off" /></label>
         <label class="field"><span class="sr-only">Sort invoices</span><select id="inv-sort">
           <option value="newest"${sort === 'newest' ? ' selected' : ''}>Newest first</option>
+          <option value="oldest"${sort === 'oldest' ? ' selected' : ''}>Oldest first</option>
           <option value="due"${sort === 'due' ? ' selected' : ''}>Due soonest</option>
           <option value="amount"${sort === 'amount' ? ' selected' : ''}>Amount, high to low</option>
         </select></label>
@@ -305,7 +324,7 @@ function render() {
   const search = document.getElementById('inv-search') as HTMLInputElement | null;
   const hadFocus = search !== null && document.activeElement === search;
   const caret = hadFocus ? search.selectionStart : null;
-  panel.innerHTML = summaryHtml() + workflowGuideHtml() + readyHtml() + listHtml();
+  panel.innerHTML = summaryHtml() + readyHtml() + listHtml();
   if (location.hash === '#new') {
     history.replaceState(null, '', '/invoicing');
     openEdit(null);
@@ -566,7 +585,9 @@ function setInvAutofill(summary: string | null) {
 $('panel').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t.closest('[data-open-new-invoice]')) { openEdit(null); return; }
-  if (t.closest('[data-clear-inv-filters]')) { query = ''; statusFilter = ''; render(); return; }
+  if (t.closest('[data-clear-inv-filters]')) { query = ''; statusFilter = ''; invPage = 1; render(); return; }
+  const pageBtn = t.closest<HTMLButtonElement>('[data-inv-page]');
+  if (pageBtn && !pageBtn.disabled) { const v = pageBtn.dataset.invPage!; invPage = v === 'prev' ? invPage - 1 : v === 'next' ? invPage + 1 : Number(v); render(); document.querySelector<HTMLButtonElement>(`[data-inv-page="${v}"]`)?.focus({ preventScroll: true }); return; }
   const invViewBtn = t.closest<HTMLElement>('[data-inv-view]');
   if (invViewBtn) { invView = invViewBtn.dataset.invView as 'list' | 'calendar'; render(); return; }
   const calMode = t.closest<HTMLElement>('[data-cal-mode]');
@@ -617,13 +638,13 @@ $('panel').addEventListener('click', (e) => {
   const calInv = t.closest<HTMLElement>('[data-cal-inv]');
   if (calInv) {
     const id = Number(calInv.dataset.calInv);
-    invView = 'list'; render();
+    invView = 'list'; query = ''; statusFilter = ''; sort = 'newest'; invPage = Math.floor([...(data?.invoices ?? [])].sort((a,b)=>b.createdAt-a.createdAt||b.id-a.id).findIndex((x)=>x.id===id) / 10) + 1; render();
     const el = document.getElementById(`inv-${id}`);
     if (el) { el.classList.add('is-target'); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
     return;
   }
   const chip = t.closest<HTMLElement>('[data-filter]');
-  if (chip) { statusFilter = chip.dataset.filter as DisplayStatus | ''; render(); return; }
+  if (chip) { statusFilter = chip.dataset.filter as DisplayStatus | ''; invPage = 1; render(); return; }
   const readyJob = t.closest<HTMLElement>('[data-ready-job]');
   if (readyJob) {
     const [jobId, kind] = readyJob.dataset.readyJob!.split(':');
@@ -660,11 +681,11 @@ $('panel').addEventListener('click', (e) => {
 });
 $('panel').addEventListener('input', (e) => {
   const t = e.target as HTMLElement;
-  if (t.id === 'inv-search') { query = (t as HTMLInputElement).value; render(); }
+  if (t.id === 'inv-search') { query = (t as HTMLInputElement).value; invPage = 1; render(); }
 });
 $('panel').addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
-  if (t.id === 'inv-sort') { sort = (t as HTMLSelectElement).value as Sort; render(); }
+  if (t.id === 'inv-sort') { sort = (t as HTMLSelectElement).value as Sort; invPage = 1; render(); }
 });
 
 $('new-invoice').addEventListener('click', () => openEdit(null));

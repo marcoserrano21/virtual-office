@@ -153,11 +153,12 @@ export function visible<T extends { test: boolean }>(xs: T[], showTest: boolean)
 // ---------- header bits ----------
 
 export function freshness(res: DashboardResponse): string {
-  if (!res.snapshot || res.receivedAt === null) return COPY.noSync;
-  const ago = Math.max(0, res.now - res.receivedAt);
+  const at = Math.max(res.sync?.todayAt ?? 0, res.receivedAt ?? 0) || null;
+  if (!res.snapshot || at === null) return COPY.noSync;
+  const ago = Math.max(0, res.now - at);
   const h = Math.floor(ago / 3_600_000);
   const rel = ago < 90_000 ? 'just now' : h < 1 ? `${Math.round(ago / 60_000)} min ago` : h < 48 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`;
-  return COPY.synced(rel, fmtTime(res.receivedAt));
+  return COPY.synced(rel, fmtTime(at));
 }
 
 export function exampleBanner(s: DashboardSnapshot | null): string {
@@ -190,7 +191,7 @@ export function noData(): string {
 <h2 id="empty-h">${esc(COPY.noDataTitle)}</h2>
 <p>${esc(COPY.noDataBody)}</p>
 <div class="row-btns act-row"><button type="button" class="btn btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button></div>
-<p class="note">${COPY.noDataCmd}</p>
+
 </section>`;
 }
 
@@ -245,7 +246,7 @@ export function needsYou(comms: Communication[]): Communication[] {
     .sort((a, b) => NEED_ORDER.indexOf(a.status) - NEED_ORDER.indexOf(b.status) || (b.updated ?? '').localeCompare(a.updated ?? ''));
 }
 function stat(label: string, value: string, note: string, href?: string, extra = '', key?: string, unknown = false): string {
-  const inner = `<span class="stat-label">${esc(label)}</span><span class="stat-value${unknown ? ' unk' : ''}">${esc(value)}</span><span class="stat-note">${esc(note)}</span>${extra}`;
+  const inner = `<span class="stat-label">${esc(label)}</span><span class="stat-value${unknown ? ' unk' : ''}">${esc(value)}</span>${extra}`;
   if (key) return `<li><a class="card stat" href="${esc(itemHref(key))}" data-item="${esc(key)}">${inner}</a></li>`;
   return href
     ? `<li><a class="card stat" href="#${href}" data-tab-link="${href}">${inner}</a></li>`
@@ -281,7 +282,7 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
       : `of ${money0(goal.amount)}`;
   const h = latest?.hours;
   const hours = h && h.used !== null
-    ? stat(COPY.hoursWeek, `${h.used} h`, `${CAP}${latest?.hoursTapped ? ', logged by you' : ''}`, 'scorecards', '', latest?.hasBody ? `scorecard:${latest.week}` : undefined)
+    ? stat(COPY.hoursWeek, `${h.used} h · ${CAP}${latest?.hoursTapped ? ' · logged by you' : ''}`, `${CAP}${latest?.hoursTapped ? ', logged by you' : ''}`, 'scorecards', '', latest?.hasBody ? `scorecard:${latest.week}` : undefined)
     : '';
   return `<section class="section" aria-labelledby="kpi-h">
 ${sectionHead('kpi-h', COPY.thisWeek, `<span class="aside">${esc(latest ? COPY.weekOf(fmtDay(latest.week)) : COPY.noScorecard)}</span>`)}
@@ -291,6 +292,7 @@ ${stat(COPY.inPlay, String(counts.prospectsInPlay), COPY.inPlayNote, 'work')}
 ${stat(COPY.openWork, String(openProjects + drafts + counts.openJobs), `${COPY.openWorkNote(openProjects, drafts)}, ${counts.openJobs} ${counts.openJobs === 1 ? 'job' : 'jobs'}`, 'work')}
 ${hours}
 </ul>
+${invFacts.length ? `<p class="note">paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}</p>` : ''}
 <p class="note goal-note">${esc(goalLine(goal))}${goal.isDefault ? '' : esc(COPY.goalSetOn(fmtTime(goal.updatedAt!)))} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
 </section>`;
 }
@@ -302,26 +304,21 @@ export function runnerCard(st: ViewState): string {
   const now = st.now ?? Date.now();
   const runner = res?.ops?.runner ?? null;
   const tok = res?.ops?.botTokens ?? null;
-  const syncAt = Math.max(res?.sync?.postAt ?? 0, res?.sync?.checkAt ?? 0, res?.receivedAt ?? 0) || null;
+  const syncAt = Math.max(res?.sync?.todayAt ?? 0, res?.sync?.postAt ?? 0, res?.receivedAt ?? 0) || null;
+  const externalAt = res?.sync?.externalAt ?? null;
   const stale = syncAt !== null && (now - syncAt > 48 * 3_600_000 || isStale(syncAt, now));
   const requested = res?.ops?.syncRequestedAt ?? null;
-  const oneLiner = `Sync ${syncAt ? ageLabel(syncAt, now) : 'never'} · Runner ${runner?.lastRunAt ? `checked in ${ageLabel(runner.lastRunAt, now)}` : 'not scheduled'} · Queue ${runner ? runner.queueDepth : 'unknown'}${stale ? ' · stale, numbers may be old' : ''}`;
-  const syncNote = stale
-    ? requested
-      ? `Sync requested ${esc(ageLabel(requested, now))}, still waiting (sync source/token missing on agent box — Marco action needed — Numbers as of last sync ${esc(fmtTime(syncAt!))}).`
-      : `Sync is stale (sync source/token missing on agent box — Marco action needed — Numbers as of last sync ${esc(fmtTime(syncAt!))}).`
-    : requested
-      ? `Sync requested ${esc(ageLabel(requested, now))}—numbers update once the agent box picks it up.`
-      : 'Sync pulls briefs from your agent box; runner is optional and not scheduled yet.';
+  const oneLiner = `Sync ${syncAt ? ageLabel(syncAt, now) : 'never'} · Runner ${runner?.lastRunAt ? `checked in ${ageLabel(runner.lastRunAt, now)}` : 'not scheduled'} · Queue ${runner ? runner.queueDepth : 'unknown'}`;
+  const syncNote = externalAt ? `Briefs last imported ${esc(fmtTime(externalAt))}. Sync today refreshes Virtual Office records.` : 'Sync today refreshes Virtual Office records.';
   const row = (label: string, value: string, tone: Tone = 'plain') =>
     `<li class="runner-row"><span>${esc(label)}</span>${badge(value, tone)}</li>`;
   return `<section class="card card-pad section runner" aria-labelledby="runner-h">
-<div class="section-head"><h2 id="runner-h">Sync and runner</h2><button type="button" class="btn btn-sm btn-primary" data-sync-now>Sync now</button></div>
+<div class="section-head"><h2 id="runner-h">Sync and runner</h2><button type="button" class="btn btn-sm btn-primary" data-sync-today>Sync today</button></div>
 <p class="runner-one">${esc(oneLiner)}</p>
 <p class="note" data-sync-note>${syncNote}</p>
 <details class="runner-check"><summary>Details and activation checklist</summary>
 <ul class="runner-list">
-${row('Dashboard sync', syncAt ? (stale ? `Stale · numbers as of last sync (${fmtTime(syncAt)})` : `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}`) : 'Never synced', stale ? 'alert' : syncAt ? 'ok' : 'warn')}
+${row('Dashboard sync', syncAt ? `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}` : 'Tap Sync today', syncAt ? 'ok' : 'warn')}
 ${row('Runner last run', runner?.lastRunAt ? `${ageLabel(runner.lastRunAt, now)} · ${fmtTime(runner.lastRunAt)}` : 'Never checked in', runner?.lastRunAt ? 'ok' : 'warn')}
 ${row('Queue depth', runner ? `${runner.queueDepth} (${runner.researchPending} research, ${runner.agentTasks} agent tasks)` : 'Unknown until first heartbeat', runner && runner.queueDepth ? 'warn' : 'plain')}
 ${row('Runner schedule', 'Not scheduled yet. Needs a production token and a cron you install.', 'warn')}
@@ -363,7 +360,7 @@ export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number 
     step = `Inbox clear—${fu} ${fu === 1 ? 'follow-up is' : 'follow-ups are'} due next.`;
     cta = '<a class="btn btn-sm btn-primary" href="#fu-h" data-scroll-to="fu-h">Open follow-ups</a>';
   } else if (totalProspects === 0 && totalJobs === 0 && counts.openProjects === 0) {
-    step = 'Add your first prospect or sync briefs—nothing here ever emails a client automatically.';
+    step = 'Add your first prospect or tap Sync today.';
     cta = '<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button>';
   } else {
     step = 'You are caught up for today—check Work, log a message, or review Scorecards.';
@@ -496,10 +493,11 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">${esc(COPY.revenue)}</h2>
 <div class="verdict-box"><div class="guide-copy"><p class="verdict-line">${esc(v.verdict)}</p><p class="note">${esc(v.detail)}</p></div>${v.actionHtml}</div>
 <p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
+${invFacts.length ? `<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices (void and draft excluded)</p>` : ''}
 <p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
-<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices (void and draft excluded); auto-counted from your records (No manual scorecard entry).</p>
+
 </section>`;
-  const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `<span class="stat-note">${esc(note)}</span>` : ''}</div></li>`;
+  const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `` : ''}</div></li>`;
   const metrics = [
     { label: 'Prospects found', n: cur.prospects, value: String(cur.prospects), note: '' },
     { label: 'Messages sent', n: cur.sent, value: String(cur.sent), note: '' },
@@ -521,7 +519,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
     );
   const auto = `<section class="section" aria-labelledby="auto-sc-h">
 ${sectionHead('auto-sc-h', 'This week, counted for you', `<span class="aside">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span>`)}
-${autoBody}</section>`;
+${invFacts.length ? `<p class="note">paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}</p>` : ''}${autoBody}</section>`;
   const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.proposals || w.jobsStarted || w.paidCents || w.hours);
   const quietWeeks = weeks.length - activeWeeks.length;
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
@@ -535,12 +533,10 @@ ${autoBody}</section>`;
       cta: '<a class="btn btn-sm" href="#work" data-tab-link="work">Go to Work</a>',
     },
   );
-  const quietNote = activeWeeks.length && quietWeeks > 0
-    ? `<p class="note">Hidden: ${quietWeeks} quiet ${quietWeeks === 1 ? 'week' : 'weeks'} with no recorded activity.</p>`
-    : '';
+  const quietNote = '';
   const legacy = s.scorecards.length
     ? `<details class="legacy-sc"><summary>Legacy manual scorecards (${s.scorecards.length}), read-only</summary>
-<p class="note">Read-only archive of older manual weeks; does not affect the totals above.</p>
+
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
@@ -620,7 +616,7 @@ export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, st
 <label class="field"><span>Sent date</span><input name="sentDate" id="compose-date" type="date" /></label>
 </div>
 <label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(renderTemplate('follow-up', { name: initName }))}</textarea></label>
-<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after outreach (+3 business days after sent date).</p>
+<p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after outreach.</p>
 <p class="form-err" id="compose-err" role="alert"></p>
 <div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button><button type="button" class="btn" data-close>Cancel</button></div>
 </form></dialog>`;

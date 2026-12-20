@@ -255,7 +255,7 @@ t('approval inbox: agreements in the one money+age queue with state primary and 
   const res = { proposals: [], jobs: [], approvalInvoices: [], agreements: [agr('draft'), agr('sent', { id: 8, client: 'Beta' }), agr('accepted', { id: 9, client: 'Gamma' })] };
   const html = approvalInboxHtml(exs, res, false);
   assert.match(html, /Approval inbox/);
-  assert.match(html, /Sorted by money and age/);
+  assert.doesNotMatch(html, /Sorted by money and age/);
   assert.match(html, /data-agreement-status="7:sent">Log as sent \(doesn't send\)</);
   assert.match(html, /data-agreement-accept="8" aria-haspopup="dialog">Record accepted</);
   assert.match(html, /href="#prospect:acme" data-item="prospect:acme">Open prospect</);

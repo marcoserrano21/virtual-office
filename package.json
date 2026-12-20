@@ -1,6 +1,6 @@
 {
   "name": "virtual-office",
-  "version": "3.4.6",
+  "version": "3.4.7",
   "description": "Domain Expansion: a live 3D office for Marco's bot team",
   "scripts": {
     "dev": "npm run build && wrangler dev --test-scheduled",

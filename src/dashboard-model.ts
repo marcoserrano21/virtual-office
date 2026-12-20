@@ -239,7 +239,7 @@ export interface DashboardResponse {
   /** 2.2: the last 10 speed beacons per page */
   vitals?: Record<string, import('./vitals.ts').Vital[]>;
   /** 2.2: last post and check, and open sync asks and guard trips (Needs you) */
-  sync?: { postAt: number | null; checkAt: number | null; open: SyncItem[] };
+  sync?: { postAt: number | null; checkAt: number | null; todayAt?: number | null; externalAt?: number | null; open: SyncItem[] };
   /** 3.0.2: Marco's notes and agent research jobs by item key */
   notes?: Record<string, import('./item-note.ts').ItemNote>;
   research?: Record<string, import('./research.ts').ResearchJob>;

@@ -618,6 +618,13 @@ export default {
       };
       return withHeaders(json(dash), { 'Cache-Control': 'private, no-store' });
     }
+    if (path === '/api/dashboard/sync-today') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      const r = await office(env).syncToday(cardRules, now);
+      if (!r.ok) return limited(r);
+      return json({ ok: true, syncedAt: r.syncedAt, counts: r.counts, externalAt: r.externalAt });
+    }
     // 3.2: Marco's ops writes. Step-up checked above (dashApi); same-origin JSON.
     if (path === '/api/dashboard/ops' || path === '/api/dashboard/message-send') {
       if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });

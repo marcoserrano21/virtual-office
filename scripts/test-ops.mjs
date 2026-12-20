@@ -152,7 +152,7 @@ t('auto-scorecards count records; legacy stays read-only', () => {
   assert.equal(weeks[0].hours, 4);
   const html = scorecards(snap, st);
   assert.match(html, /counted for you/);
-  assert.match(html, /No manual scorecard entry/);
+  assert.doesNotMatch(html, /No manual scorecard entry/);
 });
 t('payment link https validation and invoice input', () => {
   assert.equal(parsePaymentLink('https://invoice.stripe.com/i/acct_1').ok, true);
@@ -216,7 +216,7 @@ t('invoice store: payment_link additive column round-trips', () => {
 });
 t('runner card labels activations honestly', () => {
   const html = today(snap, st);
-  assert.match(html, /stale, numbers may be old/); assert.match(html, /data-sync-now>Sync now</);
+  assert.doesNotMatch(html, /stale, numbers may be old|Nothing synced/); assert.match(html, /data-sync-today>Sync today</);
   assert.match(html, /Not scheduled yet\. Needs a production token/);
   assert.match(html, /Per-bot tokens/);
   assert.match(html, /2 of 9 configured/);
@@ -536,23 +536,12 @@ t('3.4.1 Ready to invoice stays empty for void deposit and void final job halves
   assert.deepEqual(voidedReadyFromJobs([voidBothDelivered]).map((r) => r.invoiceKind), ['deposit', 'final']);
 });
 
-t('3.4.1 stale sync UI plainly states agent box source/token missing and Marco action needed', () => {
-  const staleHtml = runnerCard(st);
-  assert.match(staleHtml, /sync source\/token missing on agent box/i);
-  assert.match(staleHtml, /Marco action needed/);
-  assert.match(staleHtml, /Numbers as of last sync/);
-  assert.match(staleHtml, /Stale · numbers as of last sync/);
-
-  const staleLine = staleNote(res());
-  assert.match(staleLine, /sync source\/token missing on agent box/i);
-  assert.match(staleLine, /Marco action needed/);
-  assert.match(staleLine, /numbers as of last sync/i);
-  assert.match(staleLine, /Data is stale\. Last sync was .*Run the dashboard sync/);
-
-  const freshRes = res({ receivedAt: NOW - 3_600_000, sync: { postAt: NOW - 3_600_000, checkAt: NOW - 3_600_000, open: [] } });
-  const freshHtml = runnerCard({ ...st, res: freshRes });
-  assert.doesNotMatch(freshHtml, /stale|Marco action needed|missing on agent box/i);
-  assert.equal(staleNote(freshRes), '');
+t('3.4.7 Sync today replaces red stale text, external import stays honest', () => {
+  const html = runnerCard(st);
+  assert.match(html, /data-sync-today>Sync today</);
+  assert.doesNotMatch(html, /Nothing synced|Data is stale|sync source\/token missing/);
+  assert.match(html, /Briefs last imported|Sync today refreshes/);
+  assert.equal(staleNote(res()), '');
 });
 
 t('3.4.3 Work and Messages never render deleted-item tombstone lists or names', () => {

@@ -4,6 +4,10 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 20, 2026. **3.4.6 is live** (master `205e3f5`, PR #35 merge, deployed Dec 20, 2026 4:42 PM ET, GitHub Actions run 50683713208 success). Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+## Preview candidate: 3.4.7 (not live)
+
+Sync today, Invoicing pagination, stable List/Calendar header, clean subtitles. Awaiting Marco approval. Live stays 3.4.6.
+
 ## Live: 3.4.6 (Dec 20, 2026)
 
 Merged Dec 20, 2026 in PR #35 (`205e3f5`, preview head `4445b51`), deployed same day 4:42 PM ET via GitHub Actions run 50683713208 success. Production simulation proof (fictional Porchlight Paws, clearly labeled): invoice drafts `INV-2026-0002` and `INV-2026-0003` ($200 halves) saved, invoicing/revenue totals stayed $0, 3 logged messages visible in Sent history, calendar history verified across Work/Messages/Invoices.

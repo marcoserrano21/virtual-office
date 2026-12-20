@@ -101,9 +101,8 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   st.tz = marcoTz();
-  const stale = data ? staleNote(data) : '';
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale + (!stale && lastChecked ? COPY.autoSync(fmtTime(lastChecked)) : '') : COPY.loading;
-  $('fresh').classList.toggle('err', !!loadError || !!stale);
+  $('fresh').textContent = loadError ? loadError : data ? freshness(data) : COPY.loading;
+  $('fresh').classList.toggle('err', !!loadError);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
   const tc = s ? testCount(s, data?.jobs) : 0;
@@ -1439,7 +1438,7 @@ function commands(): Cmd[] {
   cmd('new-job', 'New job…', 'start a job', () => openNewJob());
   cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
   cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
-  cmd('sync', 'Sync now', 'ask the agent box for fresh numbers', () => { location.hash = 'today'; setTimeout(() => document.querySelector<HTMLElement>('[data-sync-now]')?.click(), 50); });
+  cmd('sync', 'Sync today', 'refresh Virtual Office records', () => { document.querySelector<HTMLElement>('[data-sync-today]')?.click(); });
   cmd('files', 'Reference files', 'shelf', () => openFiles());
   cmd('goal', 'Edit revenue goal…', 'stretch target', () => openGoal());
   return out;
@@ -2062,17 +2061,14 @@ document.addEventListener('click', async (e) => {
       'Changes requested. A revision task is on the checklist for the agent.', 'Request not saved');
     return;
   }
-  if (t.closest('[data-sync-now]')) {
-    const btn = t.closest<HTMLButtonElement>('[data-sync-now]')!;
-    btn.disabled = true;
-    const r = await postJson('/api/dashboard/ops', { action: 'sync-request' });
-    if (r?.ok && data) data.ops = (r.body as { ops: typeof data.ops }).ops;
+  if (t.closest('[data-sync-now], [data-sync-today]')) {
+    const btn = t.closest<HTMLButtonElement>('[data-sync-now], [data-sync-today]')!;
+    btn.disabled = true; btn.textContent = 'Syncing…';
+    const r = await postJson('/api/dashboard/sync-today', {});
     await load();
-    const msg = r?.ok
-      ? 'Sync requested and page refreshed. If sync source/token is missing on the agent box, Marco action is needed there — numbers stay as of last sync.'
-      : 'Sync request did not save. Page refreshed with numbers as of last sync.';
+    const msg = r?.ok ? 'Synced today. Dashboard is up to date.' : 'Sync did not finish. Try again.';
     showToast(msg); announce(msg);
-    document.querySelector<HTMLElement>('[data-sync-now]')?.focus();
+    document.querySelectorAll<HTMLButtonElement>('[data-sync-today]').forEach((b)=>{b.disabled=false;b.textContent='Sync today';}); document.querySelector<HTMLButtonElement>('[data-sync-today]')?.focus();
     return;
   }
   const composeOpen = t.closest<HTMLElement>('[data-compose-open]');

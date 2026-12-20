@@ -3,6 +3,15 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.7 preview candidate, Dec 20, 2026 (not live)
+
+- **P0 fixed — Sync today actually syncs:** `POST /api/dashboard/sync-today` rebuilds the snapshot from Virtual Office records (manual prospects merged over last imported briefs), preserves detail bodies, stamps `syncTodayAt`, returns counts. Header and Sync card buttons work end to end; red “Nothing synced / Data is stale” text removed. External brief import time stays separate (`syncExternalAt`) and is shown honestly; no freshness is faked. Exact remaining external input: briefs source + `OFFICE_STATUS_TOKEN` on the agent box for automated brief imports (not required for Sync today).
+- **P1 fixed — Invoicing pagination:** 10 per page, Previous/Next/page numbers, Showing X–Y of Z, newest/oldest/due/amount sort, filters/search/sort preserved, page resets on filter change and clamps on data change, calendar deep link opens the right page.
+- **P1 fixed — List/Calendar shift:** Invoices header is a stable grid with reserved count slot in both views; toggle x-position measured identical desktop/mobile in Playwright audit.
+- **P1 fixed — Clean interface:** little subtitles removed across Dashboard/Invoicing/Office/modals; only safety, approval, sample, money-honesty, error and required guidance remain. Location/timezone under invoice amount removed (stays in invoice letter).
+- **P1 fixed — Tap targets:** small buttons raised to 44px in Dashboard/Invoicing.
+- **P2 deferred:** runner scheduling/production token, automated external brief import schedule, per-stage timestamps, legacy scorecards read-only. No merge/deploy without Marco approval.
+
 ## 3.4.6, Dec 20, 2026 (live)
 
 Merged Dec 20, 2026 in PR #35 (`205e3f5`, preview head `4445b51` from master `38c6a33`), deployed same day 4:42 PM ET via GitHub Actions run 50683713208 success. Production simulation proof: `INV-2026-0002`/`INV-2026-0003` $200 draft halves saved with totals $0, 3 logged messages visible in Sent history, calendar history verified. No file deletions.

@@ -4,10 +4,11 @@
 //   node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-invoicing.mjs
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import * as requireFs from 'node:fs';
 import {
   addDays, applyStatus, canTransition, displayStatus, etToday, filterInvoices, filterReady,
   formatMoney, invoiceNumber, invoicesToCsv, parseInvoiceEditInput, parseInvoiceInput,
-  parseMoneyToCents, parseStatusInput, readyFromProjects, summarize,
+  paginateInvoices, parseMoneyToCents, parseStatusInput, readyFromProjects, summarize,
 } from '../src/invoicing-model.ts';
 import {
   changeInvoiceStatus, createInvoice, ensureInvoiceSchema, invoiceCsv, invoicingPayload,
@@ -383,6 +384,20 @@ t('3.4.6 proof: sample $400 Discovery job creates both $200 drafts with asyncNot
   assert.equal(sum.outstandingCents, 0);
   assert.equal(sum.draftCents, 0);
   assert.deepEqual(sum.byCurrency, []);
+});
+
+t('3.4.7 pagination: 10 per page, clamp, showing range', () => {
+  const items = Array.from({length: 25}, (_,i)=>i+1);
+  assert.deepEqual(paginateInvoices(items,1).shown, items.slice(0,10));
+  assert.deepEqual(paginateInvoices(items,3), {shown:[21,22,23,24,25],page:3,pages:3,total:25,from:21,to:25});
+  assert.equal(paginateInvoices(items,99).page,3);
+  assert.equal(paginateInvoices([],4).from,0);
+});
+t('3.4.7 clean invoicing: no location under amount, stable head, pagination controls', () => {
+  const fs = requireFs;
+  const src = fs.readFileSync(new URL('../src/invoicing/main.ts', import.meta.url),'utf8');
+  assert.doesNotMatch(src, /inv-amount[\s\S]{0,160}inv\.country/);
+  assert.match(src, /inv-head/); assert.match(src, /data-inv-page/); assert.match(src, /Oldest first/);
 });
 
 console.log(`\n${n - fails}/${n} passed`);
