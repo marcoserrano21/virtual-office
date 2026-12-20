@@ -3,20 +3,24 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.4.8 preview candidate, Dec 20, 2026 (not live)
+## 3.4.8, Dec 20, 2026 (live)
+
+Merged Dec 20, 2026 in PR #37 (`a08de6a`), deployed same day 5:55 PM ET via GitHub Actions run 50691348111 success.
 
 - **Discovery includes marketing audit (Marco Dec 20, price unchanged):** proposal defaults, deliverables, agreement scope (via `SPRINTS`), and Discovery job checklist now include local SEO check (Google profile, reviews, service-area presence), funnel leak map, data snapshot where visible (unknowns labeled, never invented), 3 ranked growth moves, and a clickable working preview of the key fix (one core fix/flow, sample data labeled, not a finished rebuild, no production backend/payments/full-site build). Discovery seeds 7 to 11 tasks, all due within 7 to 10 days. Prices unchanged: $400 founding first 3 / $600 standard, Design $1,500, Launch $900, $400 Design credit. Marketing Strategy $2,000 stays off proposal generation/defaults.
 - **GA4 habit in Design/Launch:** proposal scope and job checklists add GA4 analytics with booking/contact conversion events, baseline recorded, and monthly data snapshot in the client record. Design seeds 8 to 9, Launch 8 to 9. Default GA4 events are now `book_appointment`, `contact_submit`, `generate_lead`. Measurement ID only, no secrets, no fake live data.
-- **Build route:** Antigravity Gemini Pro quota exhausted (429, resets about 2h7m), named exception direct implementation with the standard brief rules block and design inspiration file in the brief. Preview only, no merge/deploy without Marco approval.
+- **Build route:** Antigravity Gemini Pro quota exhausted (429, resets about 2h7m), named exception direct implementation with the standard brief rules block and design inspiration file in the brief. Marco approved merge/deploy Dec 20.
 
-## 3.4.7 preview candidate, Dec 20, 2026 (not live)
+## 3.4.7, Dec 20, 2026 (live)
+
+Merged Dec 20, 2026 in PR #36 (`0ceda06`), deployed via GitHub Actions run 50689307878 success. Production Sync today proof verified.
 
 - **P0 fixed — Sync today actually syncs:** `POST /api/dashboard/sync-today` rebuilds the snapshot from Virtual Office records (manual prospects merged over last imported briefs), preserves detail bodies, stamps `syncTodayAt`, returns counts. Header and Sync card buttons work end to end; red “Nothing synced / Data is stale” text removed. External brief import time stays separate (`syncExternalAt`) and is shown honestly; no freshness is faked. Exact remaining external input: briefs source + `OFFICE_STATUS_TOKEN` on the agent box for automated brief imports (not required for Sync today).
 - **P1 fixed — Invoicing pagination:** 10 per page, Previous/Next/page numbers, Showing X–Y of Z, newest/oldest/due/amount sort, filters/search/sort preserved, page resets on filter change and clamps on data change, calendar deep link opens the right page.
 - **P1 fixed — List/Calendar shift:** Invoices header is a stable grid with reserved count slot in both views; toggle x-position measured identical desktop/mobile in Playwright audit.
 - **P1 fixed — Clean interface:** little subtitles removed across Dashboard/Invoicing/Office/modals; only safety, approval, sample, money-honesty, error and required guidance remain. Location/timezone under invoice amount removed (stays in invoice letter).
 - **P1 fixed — Tap targets:** small buttons raised to 44px in Dashboard/Invoicing.
-- **P2 deferred:** runner scheduling/production token, automated external brief import schedule, per-stage timestamps, legacy scorecards read-only. No merge/deploy without Marco approval.
+- **P2 deferred:** runner scheduling/production token, automated external brief import schedule, per-stage timestamps, legacy scorecards read-only. Marco approved merge/deploy Dec 20.
 
 ## 3.4.6, Dec 20, 2026 (live)
 

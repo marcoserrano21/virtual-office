@@ -2,11 +2,11 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 20, 2026. **3.4.6 is live** (master `205e3f5`, PR #35 merge, deployed Dec 20, 2026 4:42 PM ET, GitHub Actions run 50683713208 success). Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 20, 2026. **3.4.8 is live** (master `a08de6a`, PR #37 merge, deployed Dec 20, 2026 5:55 PM ET, GitHub Actions run 50691348111 success; 3.4.7 PR #36 merge `0ceda06`, run 50689307878). Production Sync today proof verified. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Preview candidate: 3.4.8 (not live)
+## Live: 3.4.8 (Dec 20, 2026)
 
-Discovery marketing audit in proposal defaults and job checklist (local SEO, funnel leak map, visible-data snapshot, 3 ranked growth moves, clickable working preview; prices unchanged, Marketing Strategy $2,000 off defaults) plus GA4 habit in Design/Launch (booking/contact events, baseline recorded, monthly data snapshot). Built on 3.4.7 (Sync today, Invoicing pagination, stable List/Calendar header, clean subtitles). Awaiting Marco approval before merge/deploy.
+Discovery marketing audit in proposal defaults and job checklist (local SEO, funnel leak map, visible-data snapshot, 3 ranked growth moves, clickable working preview; prices unchanged, Marketing Strategy $2,000 off defaults) plus GA4 habit in Design/Launch (booking/contact events, baseline recorded, monthly data snapshot). Built on 3.4.7 (Sync today, Invoicing pagination, stable List/Calendar header, clean subtitles). Merged PR #37 (`a08de6a`), deployed Dec 20, 2026 5:55 PM ET, Actions run 50691348111. 3.4.7 merged PR #36 (`0ceda06`), Actions run 50689307878; Sync today verified in production.
 
 ## Live: 3.4.6 (Dec 20, 2026)
 
