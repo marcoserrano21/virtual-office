@@ -3,9 +3,9 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.4.6, Dec 20, 2026 (preview candidate)
+## 3.4.6, Dec 20, 2026 (live)
 
-Branch `preview/porchlight-seams` from master `38c6a33` (live `3.4.5`). **Preview only:** no merge, no deploy, no live data touched, no push, no file deletions.
+Merged Dec 20, 2026 in PR #35 (`205e3f5`, preview head `4445b51` from master `38c6a33`), deployed same day 4:42 PM ET via GitHub Actions run 50683713208 success. Production simulation proof: `INV-2026-0002`/`INV-2026-0003` $200 draft halves saved with totals $0, 3 logged messages visible in Sent history, calendar history verified. No file deletions.
 
 ### 4 Porchlight simulation seams fixed
 - **Seam 1 — Standalone job link & server `prospectKey` validation:** New job dialog adds an optional Prospect picker (`#job-new-prospect`) that links `prospectKey`, prefills client/intl fields, and mirrors `test`. Prospect drawer (`prospectJobSectionHtml`) and proposal list (`proposalHtml`) show `Open job` + status badge when a linked job exists (never duplicate `Create job`), offer `Link existing job` when an unlinked standalone job matches the client name, and show `Create job…` for `Won` prospects (not `Not a fit`/`Dropped`). Added `POST /api/dashboard/job/:id/link-prospect` (`parseJobProspectLink`, `linkJobProspect`) with live-prospect existence checks, `job.linked` timeline event, sample inheritance, and tightened `PROSPECT_KEY` (`/^prospect:[a-z0-9][a-z0-9-]{0,79}$/`).
@@ -56,7 +56,7 @@ Branch `preview/porchlight-seams` from master `38c6a33` (live `3.4.5`). **Previe
 - `npm run test:contrast`: pass (all WCAG AA/AAA text, non-text 3:1, Invoicing pastel row pairs light/dark, and primary-button hover guards).
 - `npm run build` & `npm run test:bundle`: Office `82.09 kB` gzip + three.js `140.64 kB` (budget `95 kB`); Invoicing `36.46 kB` gzip (budget `37 kB`, margin `0.54 kB`, zero three.js); Dashboard `111.57 kB` gzip (budget `112 kB`, margin `0.43 kB`, zero three.js); `dashboard.html` `6,949 B` gzip (cap `7,100 B`, margin `151 B`).
 - Playwright QA (isolated local `wrangler dev`): `33/33` checks passed, including `0px` horizontal overflow at `320px` and `390px` across all tabs/views and zero console/page errors.
-- Additive migrations only (`manual_prospect.test`, `job.test`, `invoice.async_note`, `message_send.body/recipient/send_kind/outcome`); zero live data touched, zero file deletions, zero push/merge/deploy.
+- Additive migrations only (`manual_prospect.test`, `job.test`, `invoice.async_note`, `message_send.body/recipient/send_kind/outcome`); zero file deletions. Merged/deployed Dec 20, 2026 (PR #35, `205e3f5`, Actions run 50683713208); production simulation records labeled, totals $0.
 
 ## 3.4.5, Dec 19, 2026 (live)
 
