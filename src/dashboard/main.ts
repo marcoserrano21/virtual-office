@@ -23,7 +23,7 @@ import { failText, initBoard, newClientId, type Saved } from './board-ui';
 import { approvalFooter, jobWorkspaceHtml, jobsOf, nextLine } from './jobs-view';
 import { placeholderBlock, placeholderBlockFields } from '../placeholder-lint';
 import {
-  MARKETING_ADDON_NOTE, MARKETING_OPTION_LABEL, MARKETING_PRICE_CENTS,
+  MARKETING_OPTION_LABEL,
   agreementForProposal, agreementSectionHtml, agreementsOf, marketingDeliverables,
 } from './agreement-view';
 import { etToday } from '../proposal';
@@ -459,7 +459,7 @@ function updateProposalPrice() {
   const sprint = (form.elements.namedItem('sprint') as HTMLSelectElement).value;
   const founding = (form.elements.namedItem('founding') as HTMLInputElement).checked;
   ($('proposal-founding-confirm-row') as HTMLElement).hidden = !founding;
-  const price = sprint === 'discovery' ? (founding ? 500 : 750) : sprint === 'design' ? 2500 : 1500;
+  const price = sprint === 'discovery' ? (founding ? 400 : 600) : sprint === 'design' ? 1500 : 900;
   const days = sprint === 'discovery' ? '7 to 10 days' : sprint === 'design' ? '14 to 21 days' : '14 days';
   const cur=currencyOr((form.elements.namedItem('currency') as HTMLSelectElement|null)?.value); const tz=(form.elements.namedItem('timezone') as HTMLInputElement|null)?.value||'America/New_York'; $('proposal-price').textContent = `Total ${formatCurrencyMinor(price*100,cur)} ${cur} (${days}, 50/50) · 8:00 PM yours = ${convertWallTime(etToday(Date.now()),20,0,marcoTz(),tz)} client (${overlapLabel(Date.now(),marcoTz(),tz)}).`;
 }
@@ -986,9 +986,8 @@ jobWs.addEventListener('submit', async (e) => {
 });
 
 // manual New job dialog
-// Marketing Strategy is the $2,000 add-on sprint (14-21 days, 50/50). The label, the
-// deliverables block and the proposal-dialog note are set here so dashboard.html and
-// the v5.1 proposal sprint options stay exactly as they are.
+// Marketing Strategy is an internal/unconfirmed workflow template (no default price,
+// kept completely off proposals). Marco must enter an agreed price in New job.
 function setupMarketingUi() {
   const option = document.querySelector<HTMLOptionElement>('#job-new-sprint option[value="marketing"]');
   if (option) option.textContent = MARKETING_OPTION_LABEL;
@@ -997,15 +996,8 @@ function setupMarketingUi() {
     block.id = 'job-new-marketing';
     block.className = 'marketing-addon';
     block.hidden = true;
-    block.innerHTML = `<p class="note"><strong>Add-on sprint.</strong> Deliverables:</p><ul>${marketingDeliverables().map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
+    block.innerHTML = `<p class="note"><strong>Internal/unconfirmed workflow:</strong> enter Marco's agreed price above; deliverables:</p><ul>${marketingDeliverables().map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
     $('job-new-price-row').after(block);
-  }
-  if (!$('proposal-marketing-note')) {
-    const note = document.createElement('p');
-    note.id = 'proposal-marketing-note';
-    note.className = 'note';
-    note.textContent = MARKETING_ADDON_NOTE;
-    $('proposal-price').after(note);
   }
 }
 setupMarketingUi();
@@ -1039,8 +1031,8 @@ function setupJargonAndProposalUi() {
   };
   attachAfter('#padd-form select[name="status"]', 'Stage tracks pipeline position; Confidence rates fit from low to high.');
   attachAfter('#cedit-form select[name="confidence"]', 'Confidence rates fit based on the brief (low to high), not a guarantee.');
-  attachAfter('#proposal-founding', 'Founding slot: $500 rate reserved for the first 3 clients only.');
-  attachAfter('#job-new-founding', 'Founding slot: $500 rate reserved for the first 3 clients only.');
+  attachAfter('#proposal-founding', 'Founding slot: $400 rate reserved for the first 3 clients only (regular $600).');
+  attachAfter('#job-new-founding', 'Founding slot: $400 rate reserved for the first 3 clients only (regular $600).');
   const palQEl = document.getElementById('palette-q') as HTMLInputElement | null;
   if (palQEl) palQEl.placeholder = 'Search items or type > for commands (Add prospect, Generate proposal, New invoice, Log message)';
   const palFoot = document.querySelector('.palette-foot');
@@ -1059,11 +1051,14 @@ function jobNewPrice() {
   if (addon) addon.hidden = sprint !== 'marketing';
   const priceInput = form.elements.namedItem('price') as HTMLInputElement;
   const custom = Math.round(Number(priceInput.value) * 100);
-  // Blank means the standard $2,000 add-on price; Marco can still type his own.
-  const cents = sprint === 'marketing' ? (priceInput.value.trim() && Number.isFinite(custom) ? custom : MARKETING_PRICE_CENTS)
-    : sprint === 'discovery' ? (founding ? 50000 : 75000) : sprint === 'design' ? 250000 : 150000;
+  // Marketing Strategy is internal/unconfirmed and has no default price.
+  const cents = sprint === 'marketing'
+    ? (priceInput.value.trim() && Number.isFinite(custom) && custom > 0 ? custom : 0)
+    : sprint === 'discovery' ? (founding ? 40000 : 60000) : sprint === 'design' ? 150000 : 90000;
   $('job-new-price').textContent = sprint === 'marketing'
-    ? `Total $${(cents / 100).toLocaleString()}, 14-21 days, 50% upfront and 50% on delivery via Stripe Invoicing.`
+    ? (cents > 0
+      ? `Total $${(cents / 100).toLocaleString()} (internal/unconfirmed), 14-21 days, 50% upfront and 50% on delivery via Stripe Invoicing.`
+      : "Internal/unconfirmed workflow—enter Marco's agreed price in USD (no default price).")
     : `Total $${(cents / 100).toLocaleString()}, 50% upfront and 50% on delivery via Stripe Invoicing.`;
   return cents;
 }
@@ -1080,10 +1075,6 @@ function openNewJob(prefill?: { client?: string; prospectKey?: string }) {
   (form.elements.namedItem('client') as HTMLInputElement).focus();
 }
 $('job-new-sprint').addEventListener('change', () => {
-  const form = $<HTMLFormElement>('job-new-form');
-  const sprint = (form.elements.namedItem('sprint') as HTMLSelectElement).value;
-  const priceInput = form.elements.namedItem('price') as HTMLInputElement;
-  if (sprint === 'marketing' && !priceInput.value.trim()) priceInput.value = String(MARKETING_PRICE_CENTS / 100);
   jobNewPrice();
 });
 $('job-new-founding').addEventListener('change', jobNewPrice);
@@ -1096,7 +1087,7 @@ $('job-new-form').addEventListener('submit', async (e) => {
   const err = $('job-new-err');
   if (!client) { err.textContent = 'Name the client.'; return; }
   if (!fd.get('startDate')) { err.textContent = 'Pick a start date.'; return; }
-  if (jobNewPrice() <= 0) { err.textContent = 'Set a price above $0, or clear the field for the standard $2,000.'; return; }
+  if (jobNewPrice() <= 0) { err.textContent = 'Enter a price above $0 (Marketing Strategy has no default price).'; return; }
   const go = $<HTMLButtonElement>('job-new-go');
   go.disabled = true;
   try {

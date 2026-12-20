@@ -553,7 +553,7 @@ export interface JobLike {
  * unless Marco explicitly chooses Re-issue. Amounts are the 50/50 split.
  */
 const SPRINT_TITLES: Record<string, string> = {
-  discovery: 'Discovery Sprint', design: 'Design Sprint', launch: 'Launch Sprint', marketing: 'Marketing Strategy',
+  discovery: 'Discovery Sprint', design: 'Design Sprint', launch: 'Launch Sprint', marketing: 'Marketing Strategy (internal, unconfirmed)',
 };
 export function readyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
   const out: ReadyProject[] = [];

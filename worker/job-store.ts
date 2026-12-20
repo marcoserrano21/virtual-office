@@ -12,7 +12,7 @@ import {
   type DeliverableStatus, type DeliverableType, type Handoff, type HandoffInput,
   type HandoffStatus, type InvoiceKind, type Job, type JobFull, type JobInput,
   type Ga4Input, type JobSprint, type JobStatus, type JobTask, type Owner, type TaskInput, type TaskStatus,
-  defaultGa4Events, defaultPhase, isJobPhase, MARKETING_PRICE_CENTS,
+  defaultGa4Events, defaultPhase, isJobPhase,
 } from '../src/job';
 import { SPRINTS, addDays, etToday } from '../src/proposal';
 import { createInvoice, ensureInvoiceSchema, invoiceById } from './invoice-store';
@@ -293,8 +293,9 @@ export type CreateJobResult =
  * an accepted agreement: without one the create is refused with
  * agreementRequired unless Marco set agreementOverride, which is logged as an
  * agreement.override client event. Manual jobs (no proposal) have no gate.
- * Manual create defaults the price to the sprint price (founding Discovery $500
- * when founding is set, Marketing Strategy $2,000 flat).
+ * Manual create defaults the price to the v5.2 sprint price (Discovery $600,
+ * founding Discovery $400 when founding is set, Design $1,500, Launch $900).
+ * Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents.
  */
 export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Marco'): CreateJobResult {
   let { client, prospectKey, sprint, priceCents } = input;
@@ -326,7 +327,10 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
     return { error: 'the founding rate only applies to the Discovery Sprint' };
   }
   if (priceCents === null) {
-    priceCents = input.founding ? SPRINTS.discovery.foundingPriceCents! : sprint === 'marketing' ? MARKETING_PRICE_CENTS : SPRINTS[sprint].priceCents;
+    if (sprint === 'marketing') {
+      return { error: 'Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents' };
+    }
+    priceCents = input.founding ? SPRINTS.discovery.foundingPriceCents! : SPRINTS[sprint].priceCents;
   }
   const dueDate = input.dueDate ?? sprintDueDate(sprint, input.startDate);
   const id = Number(q(
@@ -560,7 +564,7 @@ export type JobInvoiceResult =
 
 /**
  * Create the job's deposit or final invoice (50/50 split, odd cent on final) as a
- * draft in the existing invoice store, due in 7 days per v5.1. One live invoice
+ * draft in the existing invoice store, due in 7 days per v5.2. One live invoice
  * per kind: a repeat returns the existing one (duplicate). If a void invoice exists
  * for this job+kind, it is suppressed unless Marco explicitly chooses Re-issue
  * (`reissue: true`); void invoice rows always stay in `invoice` (void-only by design).

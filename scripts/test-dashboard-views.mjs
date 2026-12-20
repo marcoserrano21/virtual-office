@@ -9,7 +9,7 @@ import { parseIngest, parseSnapshot, parseGoalInput, upgradeStored, GOAL_DEFAULT
 import { renderBody, itemInfo, noBodyHtml } from '../src/dashboard/detail.ts';
 import { today, kpis, work, filesHtml, scorecards, tabBody, tabCounts, TABS, funnel } from '../src/dashboard/view.ts';
 import { snapshotFrom, toV1, isOldOffice } from './sync-dashboard.mjs';
-import { agreementCardHtml, agreementSectionHtml, MARKETING_ADDON_NOTE, MARKETING_OPTION_LABEL, MARKETING_PRICE_CENTS, marketingDeliverables } from '../src/dashboard/agreement-view.ts';
+import { agreementCardHtml, agreementSectionHtml, MARKETING_OPTION_LABEL, marketingDeliverables } from '../src/dashboard/agreement-view.ts';
 import { approvalInboxHtml } from '../src/dashboard/jobs-view.ts';
 
 let n = 0, fails = 0;
@@ -226,7 +226,7 @@ t('sync before the 2.0 deploy: a 1.8.x office gets the same rows as version 1, a
 // ---------- 3.1: agreements + Marketing Strategy add-on ----------
 const agr = (status, over = {}) => ({
   id: 7, proposalId: 3, prospectKey: 'prospect:acme', client: 'Acme <b>Co</b>', sprint: 'discovery',
-  priceCents: 75000, status,
+  priceCents: 60000, status,
   terms: { scope: 'Scope text', timeline: '7 to 10 days', revision: 'One round', payment: '50/50', ip: 'Yours on final payment', support: '14 days' },
   sentAt: status === 'draft' ? null : 1766000000000,
   acceptedDate: status === 'accepted' ? '2026-12-17' : null,
@@ -273,12 +273,21 @@ t('job workspace agreement card: reference, accepted record, missing states', ()
   assert.doesNotMatch(agreementCardHtml(full(null, null)), /data-agreement-create/, 'a manual job has no proposal to create from');
   assert.match(agreementCardHtml({ job: { id: 1, client: 'Acme', proposalId: 3 } }), /not in this data yet/, 'older data says so instead of guessing');
 });
-t('Marketing Strategy: $2,000 add-on label, deliverables, proposal note keeps v5.1 sprints', () => {
-  assert.equal(MARKETING_PRICE_CENTS, 200000);
-  assert.equal(MARKETING_OPTION_LABEL, 'Marketing Strategy — $2,000 add-on sprint, 14-21 days, 50/50');
+t('Marketing Strategy: internal/unconfirmed, no $2,000 default, off proposal dialog', () => {
+  assert.match(MARKETING_OPTION_LABEL, /Marketing Strategy/);
+  assert.match(MARKETING_OPTION_LABEL, /internal\/unconfirmed/);
+  assert.match(MARKETING_OPTION_LABEL, /Marco/);
+  assert.doesNotMatch(MARKETING_OPTION_LABEL, /\$?2,?000/);
   assert.deepEqual(marketingDeliverables(), ['Strategy doc', 'Audience research', 'Content calendar', 'Campaign plan', 'Analytics report']);
-  assert.match(MARKETING_ADDON_NOTE, /\$2,000, 14-21 days/);
-  assert.match(MARKETING_ADDON_NOTE, /not one of the three v5\.1 proposal sprints/);
+  const dashHtml = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+  const mainSrc = readFileSync(new URL('../src/dashboard/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(mainSrc, /proposal-marketing-note/);
+  assert.doesNotMatch(mainSrc, /MARKETING_PRICE_CENTS|MARKETING_ADDON_NOTE/);
+  assert.match(dashHtml, /Discovery Sprint, \$600, 7 to 10 days/);
+  assert.match(dashHtml, /Founding Discovery, \$400, first 3 clients/);
+  assert.match(dashHtml, /Design Sprint, \$1,500, 14 to 21 days/);
+  assert.match(dashHtml, /Launch Sprint, \$900, 14 days/);
+  assert.match(dashHtml, /Marketing Strategy \(internal\/unconfirmed\), price set by Marco/);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

@@ -37,7 +37,7 @@ function freshDb() {
 const jobInput = (over = {}) => parseJobInput(
   { client: 'Sample Studio', sprint: 'discovery', startDate: '2026-12-17', ...over }, NOW).value;
 
-t('seed: each sprint seeds its exact v5.1 scope, offsets inside the timeline', () => {
+t('seed: each sprint seeds its exact v5.2 scope, offsets inside the timeline', () => {
   const titles = (s) => seedTasks(s, '2026-12-17').map((x) => x.title.toLowerCase()).join(' | ');
   const discovery = titles('discovery');
   for (const k of ['kickoff', 'research', 'audit', 'findings', 'recommendations', 'roadmap', 'readout']) {
@@ -76,9 +76,11 @@ t('progress: done/total/percent, next open task, blocked list', () => {
 });
 
 t('split: 50/50, odd cent lands on the final half', () => {
-  assert.deepEqual(splitCents(75000), { deposit: 37500, final: 37500 });
-  assert.deepEqual(splitCents(50000), { deposit: 25000, final: 25000 });
-  assert.deepEqual(splitCents(75001), { deposit: 37500, final: 37501 });
+  assert.deepEqual(splitCents(60000), { deposit: 30000, final: 30000 });
+  assert.deepEqual(splitCents(40000), { deposit: 20000, final: 20000 });
+  assert.deepEqual(splitCents(150000), { deposit: 75000, final: 75000 });
+  assert.deepEqual(splitCents(90000), { deposit: 45000, final: 45000 });
+  assert.deepEqual(splitCents(60001), { deposit: 30000, final: 30001 });
   assert.deepEqual(splitCents(1), { deposit: 0, final: 1 });
   assert.throws(() => splitCents(-5), /priceCents/);
   assert.throws(() => splitCents(10.5), /priceCents/);
@@ -164,7 +166,7 @@ t('store: manual create seeds tasks, defaults price and due date, logs the event
   const r = createJob(q, jobInput(), NOW);
   assert.ok(r.job, r.error);
   assert.equal(r.job.job.status, 'Active');
-  assert.equal(r.job.job.priceCents, 75000);
+  assert.equal(r.job.job.priceCents, 60000);
   assert.equal(r.job.job.dueDate, '2026-12-27');
   assert.equal(r.job.tasks.length, seedTasks('discovery', '2026-12-17').length);
   assert.equal(r.job.tasks[0].due, '2026-12-17');
@@ -172,8 +174,12 @@ t('store: manual create seeds tasks, defaults price and due date, logs the event
   assert.equal(r.job.events[0].kind, 'job.created');
   assert.equal(r.job.events[0].actor, 'Marco');
   const founding = createJob(q, jobInput({ founding: true }), NOW);
-  assert.equal(founding.job.job.priceCents, 50000);
-  assert.equal(listJobs(q).length, 2);
+  assert.equal(founding.job.job.priceCents, 40000);
+  const design = createJob(q, jobInput({ sprint: 'design' }), NOW);
+  assert.equal(design.job.job.priceCents, 150000);
+  const launch = createJob(q, jobInput({ sprint: 'launch' }), NOW);
+  assert.equal(launch.job.job.priceCents, 90000);
+  assert.equal(listJobs(q).length, 4);
 });
 
 t('store: proposal create needs approved/sent and takes price, sprint, client', () => {
@@ -207,7 +213,7 @@ t('store: proposal create needs approved/sent and takes price, sprint, client', 
   assert.ok(r.job, r.error);
   assert.equal(r.job.job.client, 'Sample Studio');
   assert.equal(r.job.job.sprint, 'discovery');
-  assert.equal(r.job.job.priceCents, 50000); // founding price from the proposal
+  assert.equal(r.job.job.priceCents, 40000); // founding price from the proposal
   assert.equal(r.job.job.prospectKey, 'prospect:sample-studio');
   assert.equal(r.job.job.dueDate, '2026-12-28');
   assert.equal(r.job.agreement.status, 'accepted');
@@ -255,20 +261,23 @@ t('store: agent claim/complete/block, done is final', () => {
 
 t('store: deposit/final invoices split 50/50, duplicate guard, approvals queue', () => {
   const q = freshDb();
-  const job = createJob(q, jobInput({ priceCents: 75001 }), NOW).job;
+  const job = createJob(q, jobInput({ priceCents: 60001 }), NOW).job;
   const deposit = createJobInvoice(q, job.job.id, 'deposit', NOW);
-  assert.equal(deposit.invoice.amountCents, 37500);
+  assert.equal(deposit.invoice.amountCents, 30000);
   assert.equal(deposit.invoice.status, 'draft'); // never auto-sent
-  assert.equal(deposit.invoice.dueDate, '2026-12-24'); // 7 days, v5.1 terms
+  assert.equal(deposit.invoice.dueDate, '2026-12-24'); // 7 days, v5.2 terms
   const again = createJobInvoice(q, job.job.id, 'deposit', NOW + 1);
   assert.equal(again.duplicate, true);
   assert.equal(again.invoice.id, deposit.invoice.id);
   const final = createJobInvoice(q, job.job.id, 'final', NOW);
-  assert.equal(final.invoice.amountCents, 37501); // odd cent on final
+  assert.equal(final.invoice.amountCents, 30001); // odd cent on final
   assert.deepEqual(final.job.invoices.map((i) => [i.kind, i.amountCents]),
-    [['deposit', 37500], ['final', 37501]]);
+    [['deposit', 30000], ['final', 30001]]);
   assert.deepEqual(listApprovalInvoices(q).map((i) => i.id).sort(),
     [deposit.invoice.id, final.invoice.id].sort());
+  const founding = createJob(q, jobInput({ founding: true }), NOW).job;
+  assert.equal(createJobInvoice(q, founding.job.id, 'deposit', NOW).invoice.amountCents, 20000);
+  assert.equal(createJobInvoice(q, founding.job.id, 'final', NOW).invoice.amountCents, 20000);
   assert.equal(createJobInvoice(q, 999, 'deposit', NOW).missing, true);
 });
 

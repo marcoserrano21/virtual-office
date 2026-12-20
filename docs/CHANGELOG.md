@@ -3,6 +3,16 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.5, Dec 19, 2026 (preview candidate, not deployed)
+
+Branch `preview/pricing-v5-2` from `3d81bd6` (live 3.4.4). Not merged, deployed, or committed; no live data touched.
+
+- Updated Serrano Signal pricing from v5.1 to v5.2 across `src/proposal.ts`, `src/agreement.ts`, `src/job.ts`, `worker/job-store.ts`, `src/invoicing-model.ts`, `src/ops.ts`, `dashboard.html`, `invoicing.html`, `src/dashboard/agreement-view.ts`, `src/dashboard/copy.ts`, `src/dashboard/jobs-view.ts`, and `src/dashboard/main.ts`: Discovery `$600` (`$400` Founding Client Discovery for first 3, recommended start, 7 to 10 days), Design `$1,500` (14 to 21 days), Launch `$900` (14 days), `$400` upgrade credit toward Design only within 30 days, 50/50 Stripe Invoicing (`$200/$200`, `$300/$300`, `$750/$750`, `$450/$450`). Revision, 14-day bug-fix, call, and async terms unchanged.
+- Removed the unconfirmed `$2,000` Marketing Strategy default (`MARKETING_PRICE_CENTS`) and labels everywhere, and removed `MARKETING_ADDON_NOTE` / `#proposal-marketing-note` so Marketing Strategy stays completely off proposals. Internal job/agreement workflow template is labeled `internal/unconfirmed` and requires a Marco-entered `priceCents`.
+- Updated fictional Serrano offer pricing in `demo-ops.html` (`$1,500` Design, `$600` Discovery, `$300` half, `$750.00` outstanding) and Serrano offer test fixtures across `scripts/test-proposal.mjs`, `scripts/test-agreement.mjs`, `scripts/test-job.mjs`, `scripts/test-dashboard-views.mjs`, `scripts/test-ops.mjs`, `scripts/test-note-research.mjs`, `scripts/test-insights.mjs`, `scripts/test-csv-export.mjs`, and `scripts/test-invoicing.mjs`. Preserved historical docs and generic money-math tests.
+- Bundles (Dec 20, 2026): Office `81.78 kB` gzip + three.js `140.64 kB` (budget `95 kB`), Invoicing `26.26 kB` gzip (budget `27 kB`), Dashboard `93.99 kB` gzip (budget `95 kB`, margin `1.01 kB`), `dashboard.html` `6,887 B` gzip (cap `7,100 B`, margin `213 B`).
+- Zero schema or live-data changes.
+
 ## 3.4.4, Dec 19, 2026 (live)
 
 Merged Dec 19, 2026 in PR #33 (`c56b587`), deployed same day via GitHub Actions run 50513344397 success. Live checks: `/` 302, `/demo/` 200, `/demo-ops` 200, `/api/state` 401, `/login` 200.

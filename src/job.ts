@@ -1,12 +1,12 @@
 // 3.1 preview: Serrano Signal jobs. Pure model shared by the page, the Worker and
 // the tests (scripts/test-job.mjs). A job is one sold sprint for one client: seeded
-// tasks from the v5.1 scope, a deliverable vault, 50/50 invoices and a handoff doc.
+// tasks from the v5.2 scope, a deliverable vault, 50/50 invoices and a handoff doc.
 // Human in the loop throughout: anything an agent submits lands as Draft, and only
 // Marco approves or sends. Nothing here sends anything.
 //
 // Rules that live here and nowhere else:
 // - Money is integer cents; splitCents is 50/50 with the odd cent on the final half.
-// - Seed tasks are the exact v5.1 sprint scope, nothing invented beyond kickoff/readout.
+// - Seed tasks are the exact v5.2 sprint scope, nothing invented beyond kickoff/readout.
 // - A deliverable only counts toward the handoff when Approved or Delivered; a Draft
 //   from an agent never satisfies a requirement by itself.
 // - renderHandoffHtml escapes every piece of user text, links only https URLs, carries
@@ -19,13 +19,10 @@ import type { Agreement } from './agreement.ts';
 import { cleanIntl, type Currency } from './intl.ts';
 
 export type { Result, SprintId, Agreement };
-/** Marketing Strategy fixed price: $2,000 flat (Marco, Dec 17 2026). Defined in
- *  src/agreement.ts so agreement terms and job pricing can never disagree. */
-export { MARKETING_PRICE_CENTS } from './agreement.ts';
-/** 3.1: job workflows: the three v5.1 sprints plus Marketing Strategy (Marco's Digital Marketing Strategist workflow, internal template, $2,000 flat, not a v5.1 proposal sprint; v5.1 proposal sprints unchanged). */
+/** 3.1/3.4.5: job workflows: the three v5.2 sprints plus Marketing Strategy (internal/unconfirmed Digital Marketing Strategist workflow template; requires a Marco-entered price, not a v5.2 proposal sprint). */
 export const JOB_SPRINTS = [...SPRINT_IDS, 'marketing'] as const;
 export type JobSprint = (typeof JOB_SPRINTS)[number];
-export const JOB_SPRINT_NAMES: Record<JobSprint,string> = { discovery:'Discovery Sprint', design:'Design Sprint', launch:'Launch Sprint', marketing:'Marketing Strategy' };
+export const JOB_SPRINT_NAMES: Record<JobSprint,string> = { discovery:'Discovery Sprint', design:'Design Sprint', launch:'Launch Sprint', marketing:'Marketing Strategy (internal, unconfirmed)' };
 export const isJobSprint=(v:unknown):v is JobSprint=>typeof v==='string'&&(JOB_SPRINTS as readonly string[]).includes(v);
 const err = (error: string): Result<never> => ({ ok: false, error });
 
@@ -155,7 +152,7 @@ export interface ApprovalInvoice {
   dueDate: string;
 }
 
-/** Typical sprint length in calendar days (the long end of the v5.1 timeline). */
+/** Typical sprint length in calendar days (the long end of the v5.2 timeline). */
 export const SPRINT_DAYS: Record<JobSprint, number> = { discovery: 10, design: 21, launch: 14, marketing: 21 };
 export const sprintDueDate = (sprint: JobSprint, startDate: string): string =>
   addDays(startDate, SPRINT_DAYS[sprint]);
@@ -177,7 +174,7 @@ export interface TimelineExpectation {
   clientGets: string[]; marcoApproves: string[]; agentDoes: string[];
   deliverables: { type: DeliverableType; dueOffsetDays: number }[];
 }
-/** Realistic expectations. v5.1 ranges exact; Marketing Strategy is a fixed offer, 14 to 21 days. */
+/** Realistic expectations. v5.2 ranges exact; Marketing Strategy is an internal/unconfirmed workflow template, 14 to 21 days. */
 export const TIMELINE_EXPECTATIONS: Record<JobSprint, TimelineExpectation> = {
   discovery: { rangeLabel: '7 to 10 calendar days', minDays: 7, maxDays: 10, estimate: false,
     clientGets: ['Teardown findings', 'Prioritized fix list', 'Roadmap and readout'],
@@ -236,7 +233,7 @@ export function parseGa4Input(raw: unknown): Result<Ga4Input> {
 export const FOLLOWUP_TASK_TITLE = 'Review / follow-up with client';
 export const FOLLOWUP_DAYS = 7;
 
-// ---------- seed tasks: the exact v5.1 scope ----------
+// ---------- seed tasks: the exact v5.2 scope ----------
 
 export interface SeedTask { title: string; owner: Owner; dueOffsetDays: number }
 
@@ -321,7 +318,7 @@ export function jobProgress(tasks: readonly JobTask[]): JobProgress {
   };
 }
 
-/** 50/50, odd cent on the final half: splitCents(75001) -> { deposit: 37500, final: 37501 }. */
+/** 50/50, odd cent on the final half: splitCents(60001) -> { deposit: 30000, final: 30001 }. */
 export function splitCents(priceCents: number): { deposit: number; final: number } {
   if (!Number.isInteger(priceCents) || priceCents < 0) throw new Error(`priceCents must be a non-negative whole number of cents: ${priceCents}`);
   const deposit = Math.floor(priceCents / 2);
@@ -338,7 +335,7 @@ const REQUIRED: Record<JobSprint, readonly DeliverableType[]> = {
 };
 
 /** The deliverable types a sprint must hand over. Brand kit items stay optional:
- *  v5.1 works from the client's existing brand, it does not sell a logo package. */
+ *  v5.2 works from the client's existing brand, it does not sell a logo package. */
 export function requiredDeliverables(sprint: JobSprint): DeliverableType[] {
   if (!isJobSprint(sprint)) throw new Error(`unknown sprint: ${sprint}`);
   return [...REQUIRED[sprint]];
@@ -463,7 +460,7 @@ export interface JobInput {
   sprint: JobSprint | null;
   /** Null means the sprint price (or the proposal price, or founding when set). */
   priceCents: number | null;
-  /** The $500 founding Discovery rate, manual jobs only. Ignored with a proposal. */
+  /** The $400 founding Discovery rate, manual jobs only. Ignored with a proposal. */
   founding: boolean;
   /** Marco starts a proposal job without an accepted agreement anyway. The store
    *  refuses without it (agreementRequired) and logs the override when used. */
@@ -507,8 +504,9 @@ export function parseJobInput(raw: unknown, now: number = Date.now()): Result<Jo
   if (founding && sprint && sprint !== 'discovery') return err('the founding rate only applies to the Discovery Sprint');
   const agreementOverride = raw.agreementOverride === undefined ? false : raw.agreementOverride;
   if (typeof agreementOverride !== 'boolean') return err('agreementOverride must be true or false');
-  // Marketing Strategy is $2,000 flat: priceCents stays optional and the store
-  // fills MARKETING_PRICE_CENTS when it is omitted.
+  if (sprint === 'marketing' && !proposalId.value && priceCents.value === null) {
+    return err('Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents');
+  }
   if (founding && priceCents.value !== null) return err('set either founding or priceCents, not both');
   const start = dayField(raw, 'startDate');
   if (!start.ok) return start;

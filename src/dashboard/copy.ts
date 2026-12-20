@@ -29,7 +29,7 @@ export const COPY = {
   glossary: [
     ['Stage', 'Where a prospect or project sits in your pipeline, from New through Won, Delivered or Closed.'],
     ['Confidence', 'How strong a fit a prospect looks based on the brief (low to high). Not a guarantee they will buy.'],
-    ['Founding slot', 'One of the first 3 clients eligible for the $500 Founding Discovery Sprint instead of $750.'],
+    ['Founding slot', 'One of the first 3 clients eligible for the $400 Founding Client Discovery Sprint instead of $600.'],
     ['Step-up unlock', 'An extra password check (8 hours) that protects client names, drafts and invoicing beyond the office sign-in.'],
     ['Sync', 'Copies briefs, drafts and scorecards from your agent box into this dashboard. Source files live on that box.'],
     ['Runner', 'An optional background script that checks research and agent queues. It is not scheduled yet and never approves or sends.'],

@@ -1,4 +1,4 @@
-// 3.0.2: Serrano Signal proposals. Pure model (v5.1 prices, founding gate, validation,
+// 3.0.2: Serrano Signal proposals. Pure model (v5.2 prices, founding gate, validation,
 // selected-sprint-only rendering, metrics table, escaping, placeholder failure) plus the
 // additive store against node:sqlite, the same statements the Durable Object runs.
 //   node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-proposal.mjs
@@ -35,17 +35,19 @@ const base = (over = {}) => ({
 const draft = (over = {}) => createProposalDraft(parseProposalInput(base(over), NOW).value);
 const html = (over = {}) => renderProposalHtml(draft(over));
 
-t('price: v5.1 fixed prices, founding Discovery, 50/50 split, formatting', () => {
-  assert.equal(proposalPriceCents('discovery', false), 75000);
-  assert.equal(proposalPriceCents('discovery', true), 50000);
-  assert.equal(proposalPriceCents('design', false), 250000);
-  assert.equal(proposalPriceCents('launch', false), 150000);
+t('price: v5.2 fixed prices, founding Discovery, 50/50 split, formatting', () => {
+  assert.equal(proposalPriceCents('discovery', false), 60000);
+  assert.equal(proposalPriceCents('discovery', true), 40000);
+  assert.equal(proposalPriceCents('design', false), 150000);
+  assert.equal(proposalPriceCents('launch', false), 90000);
   assert.throws(() => proposalPriceCents('design', true), /founding rate only applies/);
   assert.throws(() => proposalPriceCents('launch', true), /founding rate only applies/);
-  assert.deepEqual(paymentSplit(75000), { upfrontCents: 37500, deliveryCents: 37500 });
-  assert.deepEqual(paymentSplit(50000), { upfrontCents: 25000, deliveryCents: 25000 });
-  assert.equal(formatProposalPrice(250000), '$2,500');
-  assert.equal(formatProposalPrice(50000), '$500');
+  assert.deepEqual(paymentSplit(60000), { upfrontCents: 30000, deliveryCents: 30000 });
+  assert.deepEqual(paymentSplit(40000), { upfrontCents: 20000, deliveryCents: 20000 });
+  assert.deepEqual(paymentSplit(150000), { upfrontCents: 75000, deliveryCents: 75000 });
+  assert.deepEqual(paymentSplit(90000), { upfrontCents: 45000, deliveryCents: 45000 });
+  assert.equal(formatProposalPrice(150000), '$1,500');
+  assert.equal(formatProposalPrice(40000), '$400');
   assert.equal(SPRINTS.discovery.timeline, '7 to 10 calendar days');
   assert.equal(SPRINTS.design.timeline, '14 to 21 calendar days');
   assert.equal(SPRINTS.launch.timeline, '14 calendar days');
@@ -58,14 +60,16 @@ t('founding: needs Marco confirmation, Discovery only, no stray confirmation', (
   assert.equal(parseProposalInput(base({ founding: true, foundingConfirmed: false }), NOW).ok, false);
   const ok = parseProposalInput(base({ founding: true, foundingConfirmed: true }), NOW);
   assert.equal(ok.ok, true, ok.error);
-  assert.equal(createProposalDraft(ok.value).priceCents, 50000);
+  assert.equal(createProposalDraft(ok.value).priceCents, 40000);
   assert.equal(parseProposalInput(base({ sprint: 'design', founding: true, foundingConfirmed: true }), NOW).ok, false);
   assert.equal(parseProposalInput(base({ sprint: 'launch', founding: true, foundingConfirmed: true }), NOW).ok, false);
   assert.equal(parseProposalInput(base({ foundingConfirmed: true }), NOW).ok, false);
   assert.equal(parseProposalInput(base({ founding: 'yes' }), NOW).ok, false);
-  assert.match(html({ founding: true, foundingConfirmed: true }), /Selected sprint total: \$500/);
-  assert.match(html({ founding: true, foundingConfirmed: true }), /Founding client rate: \$500 for the first 3/);
-  assert.match(html(), /Selected sprint total: \$750/);
+  assert.match(html({ founding: true, foundingConfirmed: true }), /Selected sprint total: \$400/);
+  assert.match(html({ founding: true, foundingConfirmed: true }), /Founding client rate: \$400 for the first 3/);
+  assert.match(html({ founding: true, foundingConfirmed: true }), /50% \(\$200\) upfront/);
+  assert.match(html({ founding: true, foundingConfirmed: true }), /50% \(\$200\) on delivery/);
+  assert.match(html(), /Selected sprint total: \$600/);
 });
 
 t('validation: required fields, strict keys, sprint, date, prospect key, lengths', () => {
@@ -100,7 +104,7 @@ t('placeholder: parse refuses bracket text, render throws if one survives', () =
   assert.ok(!/\[[^\]\n]+\]/.test(html()));
 });
 
-t('render: complete standalone document, v5.1 terms, dates valid 30 days', () => {
+t('render: complete standalone document, v5.2 terms, dates valid 30 days', () => {
   const out = html();
   assert.ok(out.startsWith('<!doctype html>'));
   assert.ok(out.includes('<style>') && out.includes('@media print') && out.includes('@page'));
@@ -109,15 +113,19 @@ t('render: complete standalone document, v5.1 terms, dates valid 30 days', () =>
     'Serrano Signal', 'Proposal: Booking flow Discovery Sprint', 'Sample Owner / Sample Studio',
     'December 17, 2026', 'January 16, 2027', 'good for 30 days',
     'Discovery Sprint', 'Design Sprint', 'Launch Sprint', // comparison table keeps all three
-    '$750 ($500 founding rate for the first 3 clients)', '$2,500', '$1,500',
+    '$600 ($400 founding rate for the first 3 clients)', '$1,500', '$900',
     '7 to 10 calendar days', '14 to 21 calendar days', '14 calendar days',
-    '50% ($375) upfront', '50% ($375) on delivery', 'Stripe Invoicing',
-    'one consolidated revision round', '$500 credit', 'within 30 days of completing a Discovery Sprint',
+    '50% ($300) upfront', '50% ($300) on delivery', 'Stripe Invoicing',
+    'one consolidated revision round', '$400 credit', 'Design Sprint ($1,500)', 'within 30 days of completing a Discovery Sprint',
     'Sundays and Mondays, plus Tuesdays through Saturdays after 8:00 PM ET, by appointment',
     'Async work runs Tuesdays through Saturdays, and I reply within 1 business day',
     'hello@serranosignal.com', 'calendly.com/mhmjay15/30min',
     'Demo Drive Hub', 'Independence note', 'not affiliated with, sponsored by, or endorsed by',
   ]) assert.ok(out.includes(s), s);
+  // Marketing Strategy is unconfirmed and must stay completely off proposals.
+  assert.ok(!/Marketing Strategy/i.test(out), 'Marketing Strategy leaked into proposal');
+  assert.ok(!out.includes('$2,000'), '$2,000 leaked into proposal');
+  assert.ok(!out.includes('$2,500'), 'old $2,500 leaked into proposal');
   // No advisor count anywhere (Marco has not picked 12 vs 15).
   assert.ok(!/\b\d+ advisors\b/.test(out), 'advisor count leaked');
   assert.ok(!out.includes('12 advisors') && !out.includes('15 advisors'));
@@ -142,8 +150,12 @@ t('selected-only: exactly one detail section, the other sprints stay in the tabl
   }
   assert.ok(html({ sprint: 'design' }).includes('up to 8 sections'));
   assert.ok(html({ sprint: 'launch' }).includes('up to 3 core conversion events'));
-  assert.match(html({ sprint: 'design' }), /Selected sprint total: \$2,500/);
-  assert.match(html({ sprint: 'launch' }), /Selected sprint total: \$1,500/);
+  assert.match(html({ sprint: 'design' }), /Selected sprint total: \$1,500/);
+  assert.match(html({ sprint: 'design' }), /50% \(\$750\) upfront/);
+  assert.match(html({ sprint: 'design' }), /50% \(\$750\) on delivery/);
+  assert.match(html({ sprint: 'launch' }), /Selected sprint total: \$900/);
+  assert.match(html({ sprint: 'launch' }), /50% \(\$450\) upfront/);
+  assert.match(html({ sprint: 'launch' }), /50% \(\$450\) on delivery/);
 });
 
 t('metrics: table omitted when empty, included with real rows, all fields required', () => {
@@ -207,17 +219,17 @@ t('store: create/list/get, price recomputed, newest first, by prospect', () => {
   const q = freshDb();
   const a = storeCreate(q, input(), NOW).draft;
   assert.deepEqual([a.id, a.status, a.priceCents, a.validUntil, a.createdAt, a.updatedAt],
-    [1, 'draft', 75000, '2027-01-16', NOW, NOW]);
+    [1, 'draft', 60000, '2027-01-16', NOW, NOW]);
   const b = storeCreate(q, input({ sprint: 'design', projectName: 'Booking flow redesign' }), NOW + 1000).draft;
   const c = storeCreate(q, input({ prospectKey: 'prospect:other', founding: true, foundingConfirmed: true }), NOW + 2000).draft;
-  assert.equal(b.priceCents, 250000);
-  assert.equal(c.priceCents, 50000);
+  assert.equal(b.priceCents, 150000);
+  assert.equal(c.priceCents, 40000);
   assert.deepEqual(listAllProposals(q).map((d) => d.id), [c.id, b.id, a.id]);
   assert.deepEqual(listProposalsByProspect(q, 'prospect:sample-studio').map((d) => d.id), [b.id, a.id]);
   assert.deepEqual(listProposalsByProspect(q, 'prospect:nobody'), []);
   assert.equal(getProposalDraft(q, a.id).clientName, 'Sample Owner');
   assert.equal(getProposalDraft(q, 999), null);
-  assert.ok(renderProposalHtml(getProposalDraft(q, c.id)).includes('Selected sprint total: $500'));
+  assert.ok(renderProposalHtml(getProposalDraft(q, c.id)).includes('Selected sprint total: $400'));
 });
 
 t('store: clientId retry returns the first draft, reuse with new input conflicts', () => {

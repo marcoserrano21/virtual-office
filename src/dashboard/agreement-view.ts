@@ -9,18 +9,15 @@
 // Types and the price come from the backend contract (src/agreement.ts, re-exported
 // by src/job.ts). Rendering stays defensive: an older response with no agreements
 // list reads as none, and a job with no agreement field says so instead of guessing.
-import { JOB_SPRINT_NAMES, MARKETING_PRICE_CENTS, requiredDeliverables, type JobFull, type JobSprint } from '../job';
+import { JOB_SPRINT_NAMES, requiredDeliverables, type JobFull, type JobSprint } from '../job';
 import type { Agreement, AgreementStatus } from '../agreement';
 import type { DashboardResponse } from '../dashboard-model';
 import type { ProposalDraft } from '../proposal';
 import { badge, esc, fmtDay, fmtTime, type Tone } from './view';
 
 export type { Agreement, AgreementStatus };
-export { MARKETING_PRICE_CENTS };
 
-export const MARKETING_OPTION_LABEL = 'Marketing Strategy — $2,000 add-on sprint, 14-21 days, 50/50';
-export const MARKETING_ADDON_NOTE =
-  'Marketing Strategy add-on ($2,000, 14-21 days, 50/50) is not one of the three v5.1 proposal sprints—create it from New job once agreed.';
+export const MARKETING_OPTION_LABEL = 'Marketing Strategy (internal/unconfirmed) — Marco sets price, 14-21 days, 50/50';
 export const marketingDeliverables = (): string[] => requiredDeliverables('marketing');
 
 export const agreementsOf = (res: DashboardResponse | null | undefined): Agreement[] =>

@@ -32,7 +32,7 @@ const snap = {
   projects: [], shelf: [],
 };
 const job = (over = {}) => ({
-  job: { id: 1, client: 'Acme', prospectKey: 'prospect:acme', proposalId: 3, sprint: 'discovery', priceCents: 75000, status: 'Active', phase: 'Findings', ga4: { measurementId: null, connected: false, events: [{ name: 'a', done: false }, { name: 'b', done: false }, { name: 'c', done: false }] }, startDate: '2026-12-10', dueDate: '2026-12-20', createdAt: NOW - 7 * DAY, updatedAt: NOW - DAY, ...over },
+  job: { id: 1, client: 'Acme', prospectKey: 'prospect:acme', proposalId: 3, sprint: 'discovery', priceCents: 60000, status: 'Active', phase: 'Findings', ga4: { measurementId: null, connected: false, events: [{ name: 'a', done: false }, { name: 'b', done: false }, { name: 'c', done: false }] }, startDate: '2026-12-10', dueDate: '2026-12-20', createdAt: NOW - 7 * DAY, updatedAt: NOW - DAY, ...over },
   tasks: [
     { id: 1, jobId: 1, title: 'Kickoff', owner: 'Marco', status: 'done', due: null, note: null, sort: 0, createdAt: NOW - 7 * DAY, updatedAt: NOW - 6 * DAY, completedAt: NOW - 6 * DAY },
     { id: 2, jobId: 1, title: 'Findings report', owner: 'Agent', status: 'blocked', due: null, note: null, sort: 1, createdAt: NOW - 7 * DAY, updatedAt: NOW - 2 * DAY, completedAt: null },
@@ -43,8 +43,8 @@ const job = (over = {}) => ({
 });
 const res = (over = {}) => ({
   now: NOW, snapshot: snap, receivedAt: NOW - 10 * DAY, goal: { amount: 5000, date: '2027-06-30', updatedAt: null, isDefault: true },
-  proposals: [{ id: 3, prospectKey: 'prospect:acme', clientName: 'Acme', company: null, projectName: 'Acme Discovery', coreProblem: 'x', problemDetail: 'y', sprint: 'discovery', founding: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], status: 'draft', priceCents: 250000, date: '2026-12-14', validUntil: '2027-01-13', createdAt: NOW - 3 * DAY, updatedAt: NOW - 3 * DAY }],
-  agreements: [], jobs: [job()], approvalInvoices: [{ id: 4, number: 'INV-2026-0004', client: 'Beta', amountCents: 37500, status: 'draft', createdAt: NOW - 5 * 3_600_000, dueDate: '2026-12-31' }],
+  proposals: [{ id: 3, prospectKey: 'prospect:acme', clientName: 'Acme', company: null, projectName: 'Acme Design', coreProblem: 'x', problemDetail: 'y', sprint: 'design', founding: false, successOutcome: 'a', primaryOutcome: 'b', operationalOutcome: 'c', measurementOutcome: 'd', metrics: [], status: 'draft', priceCents: 150000, date: '2026-12-14', validUntil: '2027-01-13', createdAt: NOW - 3 * DAY, updatedAt: NOW - 3 * DAY }],
+  agreements: [], jobs: [job()], approvalInvoices: [{ id: 4, number: 'INV-2026-0004', client: 'Beta', amountCents: 30000, status: 'draft', createdAt: NOW - 5 * 3_600_000, dueDate: '2026-12-31' }],
   invoices: [{ id: 5, number: 'INV-2026-0005', client: 'Gamma', amountCents: 100000, status: 'sent', issuedDate: '2026-11-20', dueDate: '2026-12-04', paidDate: null, createdAt: NOW - 27 * DAY }],
   ops: { snoozes: {}, reviewed: {}, notifRead: {}, sends: [], runner: null, botTokens: { sharedTokenSet: true, perBotConfigured: 2, perBotTotal: 9, requireBotTokens: false } },
   sync: { postAt: NOW - 10 * DAY, checkAt: null, open: [] },
@@ -54,9 +54,9 @@ const st = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTe
 
 t('inbox sorts by money and age, not type', () => {
   const items = inboxItems(snap, res(), false, NOW);
-  assert.equal(items[0].key, 'proposal:3', '$2,500 proposal first');
-  assert.ok(inboxScore(250000, NOW - DAY, NOW) > inboxScore(50000, NOW - 7 * DAY, NOW));
-  assert.ok(inboxScore(0, NOW - 101 * DAY, NOW) > inboxScore(250000, NOW, NOW), 'old $0 rows eventually surface');
+  assert.equal(items[0].key, 'proposal:3', '$1,500 proposal first');
+  assert.ok(inboxScore(150000, NOW - DAY, NOW) > inboxScore(40000, NOW - 7 * DAY, NOW));
+  assert.ok(inboxScore(0, NOW - 101 * DAY, NOW) > inboxScore(150000, NOW, NOW), 'old $0 rows eventually surface');
   assert.equal(ageLabel(NOW - 3 * DAY, NOW), '3 days old');
 });
 t('deliverables dedupe to latest version with context', () => {
@@ -141,14 +141,14 @@ t('notifications: approval, blocked 24h, follow-up, overdue; digest', () => {
 t('auto-scorecards count records; legacy stays read-only', () => {
   const weeks = autoScorecards({
     prospects: snap.prospects, proposals: res().proposals, agreements: [],
-    jobs: [job()], invoices: [{ id: 1, number: 'I', client: 'A', amountCents: 37500, status: 'paid', issuedDate: '2026-12-14', dueDate: '2026-12-28', paidDate: '2026-12-16', createdAt: NOW }],
+    jobs: [job()], invoices: [{ id: 1, number: 'I', client: 'A', amountCents: 30000, status: 'paid', issuedDate: '2026-12-14', dueDate: '2026-12-28', paidDate: '2026-12-16', createdAt: NOW }],
     taps: [{ id: 1, key: 'project:x', kind: 'hours', value: { hours: 4, week: '2026-12-14' }, at: NOW, undoneAt: null }],
     sends: [{ id: 1, key: 'comm:m1', channel: 'Email', sentDate: '2026-12-16', replyDue: '2026-12-21', template: null, createdAt: NOW }],
   }, NOW);
   assert.equal(weeks[0].week, '2026-12-14');
   assert.equal(weeks[0].prospects, 1);
   assert.equal(weeks[0].sent, 1);
-  assert.equal(weeks[0].paidCents, 37500);
+  assert.equal(weeks[0].paidCents, 30000);
   assert.equal(weeks[0].hours, 4);
   const html = scorecards(snap, st);
   assert.match(html, /counted for you/);
@@ -173,7 +173,7 @@ t('ready unified: job halves + projects, biggest first', () => {
   ]);
   assert.equal(ready[0].source, 'project');
   assert.equal(ready[1].invoiceKind, 'final');
-  assert.equal(ready[1].amountCents, 37500);
+  assert.equal(ready[1].amountCents, 30000);
   const active = readyFromJobs([job()]);
   assert.deepEqual(active.map((r) => r.invoiceKind), ['deposit'], 'final not ready until delivered');
 });
@@ -220,7 +220,7 @@ t('runner card labels activations honestly', () => {
   assert.match(html, /Not scheduled yet\. Needs a production token/);
   assert.match(html, /Per-bot tokens/);
   assert.match(html, /2 of 9 configured/);
-  assert.match(html, /activate Stripe/);
+  assert.match(html, /Stripe is live/);
   assert.doesNotMatch(html, /push notification|email notification/i);
 });
 
@@ -374,6 +374,13 @@ t('3.4 polish: copy and markup guards across demo-ops, invoicing, office and log
   const demoOps = readFileSync(new URL('../demo-ops.html', import.meta.url), 'utf8');
   assert.doesNotMatch(demoOps, />Mark sent</);
   assert.match(demoOps, /Log as sent \(doesn't send\)/);
+  for (const okPrice of ['$1,500', '$600', '$300', '$750.00']) assert.ok(demoOps.includes(okPrice), `demo-ops missing ${okPrice}`);
+  assert.doesNotMatch(demoOps, /\$2,500|\$375|\$1,250\.00/);
+  const dashHtml = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+  for (const okPrice of ['$600', '$400', '$1,500', '$900']) assert.ok(dashHtml.includes(okPrice), `dashboard.html missing ${okPrice}`);
+  assert.doesNotMatch(dashHtml, /\$750|\$2,500|\$500|\$2,000/);
+  const copySrc = readFileSync(new URL('../src/dashboard/copy.ts', import.meta.url), 'utf8');
+  assert.match(copySrc, /\$400 Founding Client Discovery Sprint instead of \$600/);
   const invHtml = readFileSync(new URL('../invoicing.html', import.meta.url), 'utf8');
   assert.match(invHtml, /id="inv-bbar"/);
   assert.match(invHtml, /id="inv-jump-preview"/);
@@ -408,9 +415,9 @@ t('3.3 sync-request ops action persists and heartbeat hands it off once', () => 
   assert.equal(readOps(q, NOW + 1000).syncRequestedAt, null);
 });
 t('3.3 line items validate, total, and collected summary', () => {
-  const lines = parseLineItems([{ description: 'Discovery', qty: 1, rateCents: 37500 }, { description: 'Hours', qty: 2.5, rateCents: 10000 }]);
+  const lines = parseLineItems([{ description: 'Discovery', qty: 1, rateCents: 30000 }, { description: 'Hours', qty: 2.5, rateCents: 10000 }]);
   assert.equal(lines.ok, true);
-  assert.equal(lineTotalCents(lines.value), 62500);
+  assert.equal(lineTotalCents(lines.value), 55000);
   assert.equal(parseLineItems([{ description: 'x', qty: 0, rateCents: 1 }]).ok, false);
   assert.deepEqual(invoiceLines({ description: 'Old', amountCents: 500, lineItems: null }), [{ description: 'Old', qty: 1, rateCents: 500 }]);
   const sum = summarize([{ status: 'paid', amountCents: 700, paidDate: '2025-01-01', dueDate: '2025-01-02' }], '2026-12-17');
@@ -422,9 +429,9 @@ t('3.3 invoice store round-trips line items and job link', () => {
   const q = (sql, ...args) => db.prepare(sql).all(...args);
   ensureInvoiceSchema(q);
   const made = createInvoice(q, {
-    client: 'A', projectKey: null, projectTitle: null, description: 'Work', amountCents: 62500,
+    client: 'A', projectKey: null, projectTitle: null, description: 'Work', amountCents: 55000,
     issuedDate: '2026-12-17', dueDate: '2026-12-31', status: 'draft', notes: null, paymentLink: null,
-    lineItems: [{ description: 'Discovery', qty: 1, rateCents: 37500 }, { description: 'Hours', qty: 2.5, rateCents: 10000 }],
+    lineItems: [{ description: 'Discovery', qty: 1, rateCents: 30000 }, { description: 'Hours', qty: 2.5, rateCents: 10000 }],
     clientId: null,
   }, NOW);
   assert.equal(readInvoices(q)[0].lineItems.length, 2);
@@ -451,7 +458,7 @@ t('3.4.1 testCount excludes void invoices and legacy read-only scorecards', () =
     ...snap,
     prospects: [...snap.prospects, ...sampleProspects],
     scorecards: [legacyScorecard],
-    invoices: [{ id: 99, number: 'INV-VOID-1', client: 'Void Co', amountCents: 75000, status: 'void' }],
+    invoices: [{ id: 99, number: 'INV-VOID-1', client: 'Void Co', amountCents: 60000, status: 'void' }],
   };
   const b = testRowBreakdown(s);
   assert.deepEqual(b, { prospects: 5, messages: 0, projects: 0, files: 0, total: 5 });
@@ -474,18 +481,18 @@ t('3.4.1 testCount excludes void invoices and legacy read-only scorecards', () =
 
 t('3.4.1 Today and Scorecards revenue reads $0 when invoices exist but are only void/draft', () => {
   const voidOnly = [
-    { id: 1, number: 'INV-2026-0001', client: 'Alpha', amountCents: 75000, status: 'void', issuedDate: '2026-12-10', dueDate: '2026-12-24', paidDate: null, createdAt: NOW - DAY },
+    { id: 1, number: 'INV-2026-0001', client: 'Alpha', amountCents: 60000, status: 'void', issuedDate: '2026-12-10', dueDate: '2026-12-24', paidDate: null, createdAt: NOW - DAY },
   ];
   const voidAndDraft = [
     ...voidOnly,
-    { id: 2, number: 'INV-2026-0002', client: 'Beta', amountCents: 50000, status: 'draft', issuedDate: '2026-12-11', dueDate: '2026-12-25', paidDate: null, createdAt: NOW - DAY },
+    { id: 2, number: 'INV-2026-0002', client: 'Beta', amountCents: 40000, status: 'draft', issuedDate: '2026-12-11', dueDate: '2026-12-25', paidDate: null, createdAt: NOW - DAY },
   ];
   const legacySc = {
     week: '2026-12-07',
     funnel: {
       prospects: { week: 1, total: 1 }, qualified: { week: 0, total: 0 }, approved: { week: 0, total: 0 },
       sent: { week: 0, total: 0 }, discovery: { week: 0, total: 0 }, proposals: { week: 0, total: 0 },
-      clients: { week: 0, total: 0 }, delivered: { week: 0, total: 0 }, revenue: { week: 2500, total: 2500 },
+      clients: { week: 0, total: 0 }, delivered: { week: 0, total: 0 }, revenue: { week: 1500, total: 1500 },
     },
     hours: { used: null, planned: null, max: null }, blocker: null, next: null, source: null, hasBody: false,
   };
@@ -498,14 +505,14 @@ t('3.4.1 Today and Scorecards revenue reads $0 when invoices exist but are only 
       const kpiHtml = kpis(s, viewSt);
       assert.match(kpiHtml, /stat-value">\$0</);
       assert.match(kpiHtml, /paid invoices only \(void excluded\)/);
-      assert.doesNotMatch(kpiHtml, /Unknown|\$750|\$500|\$2,500/);
+      assert.doesNotMatch(kpiHtml, /Unknown|\$600|\$400|\$1,500/);
       const todayHtml = today(s, viewSt);
       assert.match(todayHtml, /paid invoices only \(void excluded\)/);
-      assert.doesNotMatch(todayHtml, /\$2,500/);
+      assert.doesNotMatch(todayHtml, /\$1,500/);
       const scHtml = scorecards(s, viewSt);
       assert.match(scHtml, /<p class="big">\$0 /);
       assert.match(scHtml, /Collected total \$0\.00 from paid invoices \(void and draft excluded\)/);
-      assert.doesNotMatch(scHtml, /<p class="big">\$2,500/);
+      assert.doesNotMatch(scHtml, /<p class="big">\$1,500/);
     }
   }
   const auto = autoScorecards({

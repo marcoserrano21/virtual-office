@@ -238,7 +238,7 @@ t('3.4.3 prospect notes: full 7-section serialize -> sanitize -> SQLite -> parse
   const input = {
     context: 'Local florist in Lake Nona found on search.',
     evidence: 'Site shows phone-only orders; email sam@florist.example.com and token abc should strip.',
-    offer: 'Discovery Sprint ($750, 7 to 10 days).',
+    offer: 'Discovery Sprint ($600, 7 to 10 days; $400 founding rate for first 3).',
     script: 'Hi Alex,\n\nI saw orders are phone-only on your site.\nWould a quick 15-minute call next week help?',
     followup: 'Check back in 3 business days.',
     objections: 'Already busy -> focus on reducing missed calls.',
@@ -316,7 +316,7 @@ t('3.4.4 prospect notes: detailed 7-section note (>4000 and <=16000) round-trips
   const input = {
     context: 'Context detail. '.repeat(60).trim(),
     evidence: 'Observed site finding. '.repeat(60).trim(),
-    offer: 'Discovery Sprint ($750, 7 to 10 days). '.repeat(35).trim(),
+    offer: 'Discovery Sprint ($600, 7 to 10 days). '.repeat(35).trim(),
     script: 'Hi Alex,\n\nSharing observed findings from your public site. '.repeat(30).trim(),
     followup: 'Follow up in 3 business days with one concrete question. '.repeat(25).trim(),
     objections: 'Timing concern -> propose a short 15-minute review call. '.repeat(25).trim(),
