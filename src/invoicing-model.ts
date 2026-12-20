@@ -629,6 +629,16 @@ export function unifyReady(ready: readonly ReadyProject[]): ReadyProject[] {
 }
 
 /** Search (number, client, project, description, payRef) plus a display-status filter. */
+export const INVOICE_PAGE_SIZE = 10;
+export function paginateInvoices<T>(items: T[], page: number, pageSize = INVOICE_PAGE_SIZE) {
+  const total = items.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  const start = total ? (current - 1) * pageSize : 0;
+  const shown = items.slice(start, start + pageSize);
+  return { shown, page: current, pages, total, from: total ? start + 1 : 0, to: start + shown.length };
+}
+
 export function filterInvoices(
   invoices: readonly Invoice[],
   opts: { query?: string; status?: DisplayStatus | ''; today: string },

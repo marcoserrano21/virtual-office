@@ -6,10 +6,10 @@ export const COPY = {
   tabs: { today: 'Today', work: 'Work', messages: 'Messages', scorecards: 'Scorecards' },
 
   // header line
-  noSync: 'Nothing synced yet',
+  noSync: 'Ready',
   synced: (rel: string, at: string) => `Synced ${rel} · ${at}`,
-  stale: (at: string) => ` Data is stale. Last sync was ${at} — numbers as of last sync. Sync source/token missing on agent box (Marco action needed). Run the dashboard sync before you act on these numbers.`,
-  autoSync: (at: string) => ` · Auto-sync on, checked ${at}`,
+  stale: (_at: string) => '',
+  autoSync: (_at: string) => '',
   refreshFailed: "Couldn't refresh. You're looking at the last copy.",
   unreachable: "Can't reach the office.",
   loading: 'Loading…',
@@ -19,9 +19,9 @@ export const COPY = {
   tryAgain: 'Try again',
 
   example: 'Example data. Every name and number is fictional until the first real sync replaces it.',
-  noDataTitle: 'Nothing synced yet',
-  noDataBody: 'Add a prospect here or sync from your agent box—nothing here ever sends a message.',
-  noDataCmd: 'Check the counts with <code>node scripts/sync-dashboard.mjs</code>, then add <code>--post --remote</code> to send it.',
+  noDataTitle: 'Start here',
+  noDataBody: 'Add a prospect or tap Sync today.',
+  noDataCmd: '',
 
   // First-timer onboarding & plain-English glossary (single column)
   guideAria: 'Where to start',

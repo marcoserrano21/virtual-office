@@ -38,7 +38,7 @@
                 <button type="button" class="menu-act" data-inv-export="messages">Messages CSV</button>
                 <button type="button" class="menu-act" data-inv-export="scorecards">Scorecards CSV</button>
                 <button type="button" class="menu-act" data-inv-export="all">Export all CSVs</button>
-                <p class="menu-note">Excludes test/MOCK rows and omits payment links and secrets.</p>
+                
               </div>
             </details>
             <button type="button" class="menu-act" id="print-list">Print list</button>
@@ -52,7 +52,7 @@
             <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
             <form method="post" action="/logout"><button type="submit" class="menu-act">Sign out on this device</button></form>
             <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
-            <p class="menu-note">Unlocks last 8 hours; log out everywhere signs out all devices.</p>
+            
           </div>
         </details>
       </div>
@@ -63,7 +63,7 @@
     <div class="page-head">
       <div>
         <h1>Invoicing</h1>
-        <p class="note">Track balances and billable work in local timezones with currency totals never mixed.</p>
+        
         <p id="fresh" class="fresh" aria-live="polite">Loading…</p>
       </div>
       <div class="page-acts">
@@ -82,7 +82,7 @@
   <dialog id="inv-edit" class="inv-dialog" aria-labelledby="inv-edit-title">
     <form id="inv-form" class="goal-box" novalidate>
       <h2 id="inv-edit-title">New invoice</h2>
-      <p class="note" id="inv-edit-note">Numbers are assigned in order when you save, like INV-2026-0001.</p>
+      
       <div class="row-btns"><button type="button" class="btn btn-sm" id="inv-jump-preview">Preview letter ↓</button></div>
       <label class="field"><span>Pick a client <span class="hint">from prospects, projects and jobs, or type below</span></span><select id="inv-client-pick"><option value="">Type a client instead</option></select></label>
       <label class="field"><span>Client</span><input name="client" type="text" maxlength="80" autocomplete="off" required /></label>

@@ -250,7 +250,7 @@ export class OfficeState extends DurableObject<Env> {
       for (const b of bodies) this.sql.exec(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES (?, ?, ?, ?, ?)`, b.key, b.title, b.source, b.text, JSON.stringify(b.links));
       for (const b of keep) if (!bodies.some((x)=>x.key===b.key)) this.sql.exec(`INSERT INTO dashboard_body (key, title, source, text, links) VALUES (?, ?, ?, ?, ?)`, b.key, b.title, b.source, b.text, b.links);
       if (hash) this.setMeta('syncHash', hash);
-      this.setMeta('syncPostAt', String(now));
+      this.setMeta('syncPostAt', String(now)); this.setMeta('syncExternalAt', String(now));
       closeAsks(this.q, now);
     });
     return r;
@@ -307,6 +307,27 @@ export class OfficeState extends DurableObject<Env> {
     return { ...r, prospect };
   }
 
+  /** 3.4.7: Sync today. Rebuilds the dashboard snapshot from records already in
+   * Virtual Office (manual prospects merged over the last imported briefs) and
+   * stamps a fresh sync time. Detail bodies are preserved. External brief
+   * import time stays separate (syncExternalAt) so freshness is never faked. */
+  async syncToday(rules: Rule[], now: number): Promise<RateResult & { syncedAt?: number; counts?: Counts; externalAt?: number | null }> {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    const merged = this.mergedSnapshot(this.storedSnapshot());
+    const snap: DashboardSnapshot = merged
+      ? { ...merged, generatedAt: now }
+      : { version: 2 as DashboardSnapshot['version'], generatedAt: now, example: false, scorecards: [], prospects: [], communications: [], projects: [], shelf: [] };
+    const live = this.liveSnapshot(snap).snapshot;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(`INSERT INTO dashboard (id, body, received_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, received_at = excluded.received_at`, JSON.stringify(live), now);
+      this.setMeta('syncTodayAt', String(now));
+      this.setMeta('syncPostAt', String(now));
+      this.setMeta('syncCheckAt', String(now));
+    });
+    return { ...r, syncedAt: now, counts: countsOf(live), externalAt: numOrNull(this.getMeta('syncExternalAt')) };
+  }
+
   /**
    * 2.2: POST /api/dashboard/check (the sync script, shared token). Records the check time; when the
    * hash differs from the last post, opens (or returns) the one "data changed, OK to sync?" ask.
@@ -359,7 +380,7 @@ export class OfficeState extends DurableObject<Env> {
   }
 
   private syncState() {
-    return { postAt: numOrNull(this.getMeta('syncPostAt')), checkAt: numOrNull(this.getMeta('syncCheckAt')), open: openAsks(this.q) };
+    return { postAt: numOrNull(this.getMeta('syncPostAt')), checkAt: numOrNull(this.getMeta('syncCheckAt')), todayAt: numOrNull(this.getMeta('syncTodayAt')), externalAt: numOrNull(this.getMeta('syncExternalAt')), open: openAsks(this.q) };
   }
 
   /** 2.0: one detail body, or null when none was synced for that key. */

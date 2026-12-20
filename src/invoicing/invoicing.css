@@ -106,7 +106,7 @@ h1, h2, h3, p { margin: 0; }
 @media (hover: hover) { .btn.btn-primary:hover, .btn.btn-dark:hover, .btn-primary:hover, .btn-dark:hover { filter: brightness(1.15); background: var(--ink); color: var(--bg); } }
 .btn:active { filter: brightness(0.92); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn-sm { min-height: 36px; min-width: 0; padding: 0 12px; }
+.btn-sm { min-height: 44px; min-width: 0; padding: 0 12px; }
 
 /* page head */
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; padding: var(--s-5) 0 var(--s-4); }
@@ -418,3 +418,21 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 .field textarea{padding:var(--s-3)}
 
 .bbar{align-items:center}.bbar>*{height:48px;box-sizing:border-box}
+
+/* 3.4.7: stable Invoices header + pagination */
+.inv-head { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(9ch,auto); align-items: center; }
+.inv-head .chips { overflow: visible; padding: 0; }
+.inv-head .count { text-align: right; white-space: nowrap; }
+.pagination { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); }
+.page-count { font-size: var(--t-sm); color: var(--muted); }
+.page-btns { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.page-btns .btn { min-height: 44px; padding: 0 14px; }
+.page-num[aria-current="page"] { background: var(--ink); color: var(--bg); }
+.page-gap { padding: 0 2px; color: var(--muted); }
+@media (max-width: 560px) {
+  .inv-head { grid-template-columns: minmax(0,1fr) auto; }
+  .inv-head .count { grid-column: 1 / -1; text-align: left; min-height: 1.2em; }
+  .pagination { justify-content: center; text-align: center; }
+  .page-btns { justify-content: center; }
+}
+@media print { .pagination { display: none !important; } }
