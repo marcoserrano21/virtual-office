@@ -46,5 +46,25 @@ t('store: insert, read, clientId retry lookup, delete', () => {
   assert.equal(readManual(q).length, 0);
 });
 
+t('3.4.6 seam 2: persisted test flag defaults false, ignores name prefix, rejects non-boolean', () => {
+  assert.equal(parseProspectInput({ name: 'TEST Prefix Business' }, NOW).value.test, false, 'name prefix never flips test flag');
+  assert.equal(parseProspectInput({ name: 'Porchlight Bakery', test: true }, NOW).value.test, true);
+  assert.equal(parseProspectInput({ name: 'Bad Flag', test: 'yes' }, NOW).ok, false);
+  const db = new DatabaseSync(':memory:');
+  const q = (s, ...a) => db.prepare(s).all(...a);
+  // Simulate pre-3.4.6 table without test column
+  q(`CREATE TABLE manual_prospect (id TEXT PRIMARY KEY, name TEXT NOT NULL, area TEXT, status TEXT NOT NULL, confidence TEXT, note TEXT, found TEXT NOT NULL, created_at INTEGER NOT NULL, client_id TEXT, input TEXT)`);
+  q(`INSERT INTO manual_prospect (id, name, status, found, created_at) VALUES ('old-row', 'Old Shop', 'New', '2026-12-01', 1)`);
+  ensureManualSchema(q);
+  assert.equal(readManual(q)[0].test, false, 'existing row migrates to test = false');
+  const inp = parseProspectInput({ name: 'Porchlight Cafe', test: true }, NOW).value;
+  insertManual(q, { id: 'porchlight-cafe', name: inp.name, area: inp.area, status: inp.status, confidence: inp.confidence, note: inp.note, found: inp.found, test: inp.test, website: null, contact: null, nextStep: null, nextStepDue: null, country: inp.country, timezone: inp.timezone, currency: inp.currency, language: inp.language, phoneCode: inp.phoneCode, addressCountry: inp.addressCountry, asyncNote: inp.asyncNote }, null, prospectSig(inp), NOW);
+  const rows = readManual(q);
+  const cafe = rows.find((r) => r.id === 'porchlight-cafe');
+  assert.equal(cafe.test, true);
+  assert.equal(manualToProspect(cafe).test, true);
+  assert.notEqual(prospectSig({ ...inp, test: false }), prospectSig({ ...inp, test: true }));
+});
+
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

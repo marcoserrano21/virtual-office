@@ -28,10 +28,10 @@ import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
 import { readyFromJobs, readyFromProjects, voidedReadyFromJobs, unifyReady, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
 import {
-  ensureJobSchema, listJobs, listApprovalInvoices, createJob, setJobStatus, setJobPhase, setJobGa4, addTask,
+  ensureJobSchema, listJobs, listApprovalInvoices, createJob, linkJobProspect, setJobStatus, setJobPhase, setJobGa4, addTask,
   updateTask, agentTaskAction, addDeliverable, setDeliverableStatus, createJobInvoice,
   createHandoff, setHandoffStatus, getHandoff, getJobFull, getJob, logEvent,
-  deleteJobCascade, deleteProspectCascade, type TaskPatch, type AgentTaskAction, type ProspectCascadeCounts, type DeleteJobResult,
+  deleteJobCascade, deleteProspectCascade, type TaskPatch, type AgentTaskAction, type ProspectCascadeCounts, type DeleteJobResult, type SetJobStatusOptions,
 } from './job-store';
 import {
   parseTaskInput, renderHandoffHtml, type DeliverableInput, type DeliverableStatus,
@@ -302,7 +302,7 @@ export class OfficeState extends DurableObject<Env> {
     const base = slugOf(input.name);
     let id = base, n = 2;
     while (taken.has(id)) id = `${base}-${n++}`;
-    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found, website: input.website, contact: input.contact, nextStep: input.nextStep, nextStepDue: input.nextStepDue, country:input.country, timezone:input.timezone, currency:input.currency, language:input.language, phoneCode:input.phoneCode, addressCountry:input.addressCountry, asyncNote:input.asyncNote }, input.clientId, prospectSig(input), now);
+    const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found, test: input.test, website: input.website, contact: input.contact, nextStep: input.nextStep, nextStepDue: input.nextStepDue, country:input.country, timezone:input.timezone, currency:input.currency, language:input.language, phoneCode:input.phoneCode, addressCountry:input.addressCountry, asyncNote:input.asyncNote }, input.clientId, prospectSig(input), now);
     enqueueResearch(this.q, `prospect:${id}`, input.name, now);
     return { ...r, prospect };
   }
@@ -346,7 +346,7 @@ export class OfficeState extends DurableObject<Env> {
       const status = f.kind === 'quiet' || f.kind === 'none' ? 'no update' : f.kind === 'history' ? 'idle' : f.kind === 'stale' ? 'working (stale)' : f.kind;
       return { key: m.key, name: m.shortName, title: m.title, status, updatedAt: r?.updated_at ?? null, lastSeen: r?.updated_at ? agoLabel(Math.max(0, now - r.updated_at)) : null };
     });
-    const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
+    const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
@@ -459,10 +459,15 @@ export class OfficeState extends DurableObject<Env> {
     return { ...r, tap: inserted };
   }
 
-  /** 3.4: merged + live (undeleted) snapshot helper for auto-advance lookups. */
+  /** 3.4: merged + live (undeleted) + card_log overlay snapshot for consistent reads. */
   private liveMerged(): DashboardSnapshot | null {
     const stored = this.mergedSnapshot(this.storedSnapshot());
-    return stored ? this.liveSnapshot(stored).snapshot : null;
+    if (!stored) return null;
+    return applyCards(this.liveSnapshot(stored).snapshot, readCards(this.q)).snapshot;
+  }
+  private findLiveProspect(key: string) {
+    if (!key.startsWith('prospect:') || isDeleted(this.q, key)) return null;
+    return this.liveMerged()?.prospects.find((p) => `prospect:${p.id}` === key) ?? null;
   }
 
   /** Undo one tap (marks it, never deletes). Undoing twice is fine and keeps the first time. */
@@ -618,17 +623,16 @@ export class OfficeState extends DurableObject<Env> {
   }
   async researchFail(rules: Rule[], id: number, error: string, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; const job=failResearch(this.q,id,error,now); return job?{...r,job}:{...r,missing:true}; }
   async invoicing(now: number) {
-    const snap=this.mergedSnapshot(this.storedSnapshot());
-    const live=snap?this.liveSnapshot(snap).snapshot:null;
+    const live=this.liveMerged();
     const projects=(live?.projects??[]).map((p)=>({id:p.id,title:p.title,client:p.client,value:p.value,stage:p.stage,updated:p.updated,test:p.test}));
     const jobs=listJobs(this.q);
     const payload=invoicingPayload(this.q, [...readyFromJobs(jobs as never), ...readyFromProjects(projects as never)], now);
-    const seen=new Set<string>(); const clients: {name:string;source:'prospect'|'project'|'job';projectKey:string|null;projectTitle:string|null;jobId:number|null}[]=[];
+    const seen=new Set<string>(); const clients: {name:string;source:'prospect'|'project'|'job';projectKey:string|null;projectTitle:string|null;jobId:number|null;currency?:string;country?:string|null;timezone?:string;language?:string;phoneCode?:string|null;addressCountry?:string|null;asyncNote?:string|null;sprint?:string|null;priceCents?:number|null}[]=[];
     const add=(c:typeof clients[number])=>{const k=`${c.source}:${c.name.toLowerCase()}:${c.projectKey??c.jobId??''}`; if(c.name&&!seen.has(k)){seen.add(k);clients.push(c);}};
-    for(const j of jobs) add({name:j.job.client,source:'job',projectKey:null,projectTitle:null,jobId:j.job.id});
-    for(const p of live?.projects??[]) if(p.client) add({name:p.client,source:'project',projectKey:`project:${p.id}`,projectTitle:p.title,jobId:null});
-    for(const p of live?.prospects??[]) if(!p.test) add({name:p.name,source:'prospect',projectKey:null,projectTitle:null,jobId:null});
-    return {...payload, voidedReady: unifyReady(voidedReadyFromJobs(jobs as never)), clients: clients.slice(0,300), jobs: jobs.map((j)=>({id:j.job.id,client:j.job.client,sprint:j.job.sprint,status:j.job.status,priceCents:j.job.priceCents}))};
+    for(const j of jobs) if(!j.job.test) add({name:j.job.client,source:'job',projectKey:null,projectTitle:null,jobId:j.job.id,currency:j.job.currency,country:j.job.country,timezone:j.job.timezone,language:j.job.language,phoneCode:j.job.phoneCode,addressCountry:j.job.addressCountry,asyncNote:j.job.asyncNote,sprint:j.job.sprint,priceCents:j.job.priceCents});
+    for(const p of live?.projects??[]) if(p.client&&!p.test) add({name:p.client,source:'project',projectKey:`project:${p.id}`,projectTitle:p.title,jobId:null,priceCents:typeof p.value==='number'&&p.value>0?Math.round(p.value*100):null});
+    for(const p of live?.prospects??[]) if(!p.test) add({name:p.name,source:'prospect',projectKey:null,projectTitle:null,jobId:null,currency:p.currency,country:p.country,timezone:p.timezone,language:p.language,phoneCode:p.phoneCode,addressCountry:p.addressCountry,asyncNote:p.asyncNote});
+    return {...payload, voidedReady: unifyReady(voidedReadyFromJobs(jobs as never)), clients: clients.slice(0,300), jobs: jobs.filter((j)=>!j.job.test).map((j)=>({id:j.job.id,client:j.job.client,sprint:j.job.sprint,status:j.job.status,priceCents:j.job.priceCents}))};
   }
   /** 3.3: create a job from an invoice and link them, or link an existing job. */
   async invoiceJobCreate(rules: Rule[], invoiceId: number, input: JobInput, now: number) {
@@ -684,7 +688,23 @@ export class OfficeState extends DurableObject<Env> {
   // ---------- 3.1 preview: jobs ----------
   // Marco's writes come through the step-up dashboard routes; agents only ever get
   // the shared-token routes (list, claim/complete/block, Draft deliverables).
-  async jobCreate(rules: Rule[], input: JobInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJob(this.q,input,now)}; }
+  async jobCreate(rules: Rule[], input: JobInput, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const targetKey=input.prospectKey ?? (input.proposalId !== null ? getProposalDraft(this.q, input.proposalId)?.prospectKey ?? null : null);
+    if(input.prospectKey !== null && !this.findLiveProspect(input.prospectKey)) {
+      return {...r, error:`no such prospect: ${input.prospectKey}`, missingProspect: true as const};
+    }
+    const targetProspect=targetKey ? this.findLiveProspect(targetKey) : null;
+    const prospectTest=targetProspect?.test === true;
+    const prospectAsyncNote=targetProspect?.asyncNote ?? null;
+    return {...r,...createJob(this.q,input,now,'Marco',{prospectTest,prospectAsyncNote})};
+  }
+  async jobLinkProspect(rules: Rule[], jobId: number, prospectKey: string, now: number) {
+    const r=this.rate(rules,now); if(!r.ok)return r;
+    const prospect=this.findLiveProspect(prospectKey);
+    if(!prospect) return {...r, error:`no such prospect: ${prospectKey}`, missingProspect: true as const};
+    return {...r,...linkJobProspect(this.q,jobId,prospectKey,now,{prospectName:prospect.name,prospectTest:prospect.test})};
+  }
   async jobDelete(rules: Rule[], id: number, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
     let res: DeleteJobResult = { missing: true };
@@ -694,7 +714,7 @@ export class OfficeState extends DurableObject<Env> {
     });
     return {...r,...(res as DeleteJobResult)};
   }
-  async jobStatus(rules: Rule[], id: number, status: JobStatus, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobStatus(this.q,id,status,now)}; }
+  async jobStatus(rules: Rule[], id: number, status: JobStatus, now: number, opts?: SetJobStatusOptions) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobStatus(this.q,id,status,now,'Marco',opts)}; }
   async jobPhase(rules: Rule[], id: number, phase: string, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobPhase(this.q,id,phase,now)}; }
   async jobGa4(rules: Rule[], id: number, input: Ga4Input, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...setJobGa4(this.q,id,input,now)}; }
   async jobTaskCreate(rules: Rule[], jobId: number, input: Parameters<typeof addTask>[2], now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...addTask(this.q,jobId,input,now)}; }
@@ -720,7 +740,7 @@ export class OfficeState extends DurableObject<Env> {
     if(status==='Approved'){const d=getJobFull(this.q,jobId)?.deliverables.find((x)=>x.id===deliverableId); const block=d?placeholderBlockFields([d.title,d.content],'This deliverable'):null; if(block) return {...r,error:block};}
     return {...r,...setDeliverableStatus(this.q,jobId,deliverableId,status,now)};
   }
-  async jobInvoiceCreate(rules: Rule[], jobId: number, kind: InvoiceKind, now: number, reissue = false) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJobInvoice(this.q,jobId,kind,now,'Marco',reissue)}; }
+  async jobInvoiceCreate(rules: Rule[], jobId: number, kind: InvoiceKind, now: number, reissue = false, asyncNote?: string | null) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createJobInvoice(this.q,jobId,kind,now,'Marco',reissue,asyncNote)}; }
   async jobHandoffCreate(rules: Rule[], jobId: number, input: HandoffInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r,...createHandoff(this.q,jobId,input,now)}; }
   async handoffStatus(rules: Rule[], id: number, status: HandoffStatus, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
@@ -740,11 +760,24 @@ export class OfficeState extends DurableObject<Env> {
   async opsAction(rules: Rule[], input: OpsAction, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, ops: applyOpsAction(this.q, input, now)}; }
   async messageSend(rules: Rule[], input: SendInput, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
-    const send=recordSend(this.q, input, now);
+    const live=this.liveMerged();
+    let recipient=input.recipient??null;
+    if(!recipient){
+      if(input.key.startsWith('prospect:')) recipient=live?.prospects.find((p)=>`prospect:${p.id}`===input.key)?.name??null;
+      else if(input.key.startsWith('job:')) recipient=getJob(this.q,Number(input.key.slice(4)))?.client??null;
+      else if(input.key.startsWith('comm:')) { const c=live?.communications.find((x)=>`comm:${x.id}`===input.key); recipient=c?(c.who??c.title):null; }
+    }
+    const send=recordSend(this.q, {...input, recipient}, now);
     if(input.key.startsWith('job:')) {
       const jobId=Number(input.key.slice(4));
       const job=getJob(this.q,jobId);
-      if(job) logEvent(this.q,jobId,job.prospectKey,'message.sent',`Message logged as sent via ${send.channel} (${send.sentDate}; follow-up ${send.replyDue}, +3 business days after outreach)`,'Marco',now);
+      if(job) {
+        const label = send.sendKind === 'reply' ? 'Reply logged' : send.sendKind === 'actually-sent' ? 'Message sent (confirmed)' : 'Message logged as sent';
+        logEvent(this.q,jobId,job.prospectKey,'message.sent',`${label} via ${send.channel} (${send.sentDate}${send.outcome?`; ${send.outcome}`:''}; follow-up ${send.replyDue}, +3 business days after outreach)`,'Marco',now);
+      }
+    }
+    if(input.sendKind==='reply' && input.key.startsWith('prospect:')) {
+      autoAdvanceProspect(this.q, live, input.key, 'Replied', now);
     }
     return {...r, send};
   }
@@ -935,7 +968,7 @@ export interface BoardChanges {
   note: string;
   ops: { id: number; key: string; title: string | null; op: string; value: Fields; fileBefore: Fields; at: number; undone: boolean }[];
   deleted: { key: string; title: string; at: number }[];
-  conflicts: { key: string; fields: { field: string; mine: string | number | null; file: string | number | null }[] }[];
+  conflicts: { key: string; fields: { field: string; mine: string | number | boolean | null; file: string | number | boolean | null }[] }[];
 }
 
 /** Stored `with` back to an object. Only ever written by setStatus after validation. */

@@ -2,7 +2,7 @@
 // reads, the runner heartbeat as JSON) and message_send (Marco's own send
 // records). A sync never touches them; older code ignores them; rollback is
 // safe because nothing existing is altered.
-import { replyDueFor, type MessageSend, type OpsAction, type OpsState, type RunnerStatus, type SendInput } from '../src/ops';
+import { replyDueFor, SEND_KINDS, type MessageSend, type OpsAction, type OpsState, type RunnerStatus, type SendInput, type SendKind } from '../src/ops';
 import type { Q } from './tap-store';
 
 export function ensureOpsSchema(q: Q): void {
@@ -21,6 +21,11 @@ export function ensureOpsSchema(q: Q): void {
     created_at INTEGER NOT NULL
   )`);
   q(`CREATE INDEX IF NOT EXISTS message_send_item ON message_send (item_key, id DESC)`);
+  // 3.4.6 additive: exact logged copy, resolved recipient, send kind and outcome.
+  const sendCols = (q(`PRAGMA table_info(message_send)`) as { name: string }[]).map((c) => c.name);
+  for (const col of ['body', 'recipient', 'send_kind', 'outcome']) {
+    if (!sendCols.includes(col)) q(`ALTER TABLE message_send ADD COLUMN ${col} TEXT`);
+  }
 }
 
 const getJson = <T>(q: Q, key: string, fallback: T): T => {
@@ -44,12 +49,16 @@ function prune(map: Record<string, number>, now: number, keepFuture = false): Re
 
 export function readOps(q: Q, now: number): OpsState {
   const sends = (q(
-    `SELECT id, item_key, channel, sent_date, reply_due, template, created_at
+    `SELECT id, item_key, channel, sent_date, reply_due, template, body, recipient, send_kind, outcome, created_at
      FROM message_send ORDER BY id DESC LIMIT 500`,
-  ) as { id: number; item_key: string; channel: string; sent_date: string; reply_due: string; template: string | null; created_at: number }[])
+  ) as { id: number; item_key: string; channel: string; sent_date: string; reply_due: string; template: string | null; body: string | null; recipient: string | null; send_kind: string | null; outcome: string | null; created_at: number }[])
     .map((r): MessageSend => ({
       id: Number(r.id), key: r.item_key, channel: r.channel, sentDate: r.sent_date,
-      replyDue: r.reply_due, template: r.template, createdAt: Number(r.created_at),
+      replyDue: r.reply_due, template: r.template,
+      body: r.body ?? null, recipient: r.recipient ?? null,
+      sendKind: (r.send_kind && (SEND_KINDS as readonly string[]).includes(r.send_kind) ? r.send_kind : 'log-as-sent') as SendKind,
+      outcome: r.outcome ?? null,
+      createdAt: Number(r.created_at),
     }));
   return {
     snoozes: prune(getJson(q, 'snoozes', {}), now, true),
@@ -85,12 +94,16 @@ export function applyOpsAction(q: Q, input: OpsAction, now: number): OpsState {
 
 export function recordSend(q: Q, input: SendInput, now: number): MessageSend {
   const replyDue = replyDueFor(input.sentDate);
+  const body = input.body ?? null;
+  const recipient = input.recipient ?? null;
+  const sendKind: SendKind = input.sendKind ?? 'log-as-sent';
+  const outcome = input.outcome ?? null;
   const id = Number(q(
-    `INSERT INTO message_send (item_key, channel, sent_date, reply_due, template, created_at)
-     VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
-    input.key, input.channel, input.sentDate, replyDue, input.template, now,
+    `INSERT INTO message_send (item_key, channel, sent_date, reply_due, template, body, recipient, send_kind, outcome, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    input.key, input.channel, input.sentDate, replyDue, input.template, body, recipient, sendKind, outcome, now,
   )[0].id);
-  return { id, key: input.key, channel: input.channel, sentDate: input.sentDate, replyDue, template: input.template, createdAt: now };
+  return { id, key: input.key, channel: input.channel, sentDate: input.sentDate, replyDue, template: input.template, body, recipient, sendKind, outcome, createdAt: now };
 }
 
 export function recordHeartbeat(q: Q, beat: Omit<RunnerStatus, 'lastRunAt'>, now: number): RunnerStatus & { syncRequestedAt: number | null } {

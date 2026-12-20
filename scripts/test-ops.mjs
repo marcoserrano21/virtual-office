@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { ageLabel, autoScorecards, inboxScore, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
-import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, jobsSectionHtml, nextAction } from '../src/dashboard/jobs-view.ts';
+import { approvalInboxHtml, inboxCount, inboxItems, jobWorkspaceHtml, jobsSectionHtml, nextAction, overdueCount, prospectJobSectionHtml } from '../src/dashboard/jobs-view.ts';
+import { ageLabel, autoScorecards, inboxScore, outstandingCents, paidTotalCents, parseHeartbeat, parseOpsInput, parseSendInput, renderTemplate, replyDueFor } from '../src/ops.ts';
 import { collectedRevenueDollars, dashboardCounts, digestText, kpis, notifications, runnerCard, tabCounts, testBreakdownNote, testCount, testRowBreakdown, today, work, scorecards, scorecardVerdict, startGuideHtml, messages, projects, noData, composeRecipientsHtml, dashboardSkeletonHtml, rankPaletteCommands } from '../src/dashboard/view.ts';
 import { dedupeSyncedText, infoHtml, itemInfo } from '../src/dashboard/detail.ts';
 import { followupSection } from '../src/dashboard/taps-view.ts';
@@ -618,6 +618,56 @@ t('3.4.3 helper text one-sentence audit preserves safety, approval and legal mea
   assert.match(officeHtml, /real bot status is never changed/i);
   assert.match(approvalInboxHtml(snap, res(), false, NOW), /No bulk approve/i);
   assert.match(messages({ ...snap, communications: [] }, st), /nothing ever sends automatically/i);
+});
+
+t('3.4.6 seam 1+2+3 UI: drawer job link/open/create states, sample job badge/$400 sample and $0 exclusions', () => {
+  const linkedJob = job({ id: 10, client: 'Porchlight', prospectKey: 'prospect:pl', status: 'Active', test: true, priceCents: 40000 });
+  const standaloneJob = job({ id: 11, client: 'Solo Shop', prospectKey: null, status: 'Active', test: false, priceCents: 60000 });
+  // Linked prospect shows Open job + status, not Create job
+  const linkedHtml = prospectJobSectionHtml('prospect:pl', 'prospect', { name: 'Porchlight', status: 'Won' }, [linkedJob], []);
+  assert.match(linkedHtml, /Open job/);
+  assert.match(linkedHtml, /Active/);
+  assert.match(linkedHtml, /Sample/);
+  assert.doesNotMatch(linkedHtml, /Create job/);
+  // Unlinked same-name standalone job offers Link existing job
+  const linkHtml = prospectJobSectionHtml('prospect:solo', 'prospect', { name: 'Solo Shop', status: 'Recommended' }, [standaloneJob], []);
+  assert.match(linkHtml, /Link existing job/);
+  assert.match(linkHtml, /data-job-link="11:prospect:solo"/);
+  assert.doesNotMatch(linkHtml, /Create job/);
+  // Not a fit / Dropped never offer Create job
+  assert.equal(prospectJobSectionHtml('prospect:nf', 'prospect', { name: 'No Fit', status: 'Not a fit' }, [], []), '');
+  assert.equal(prospectJobSectionHtml('prospect:dr', 'prospect', { name: 'Dropped Co', status: 'Dropped' }, [], []), '');
+  assert.match(prospectJobSectionHtml('prospect:won', 'prospect', { name: 'Won Co', status: 'Won' }, [], []), /Create job…/);
+
+  // Sample job hidden by default, shows Sample + $400 sample when showTest is on
+  const sampleRes = res({
+    jobs: [linkedJob],
+    proposals: [{ ...res().proposals[0], prospectKey: 'prospect:pl', priceCents: 40000 }],
+    approvalInvoices: [{ id: 99, number: 'INV-S', client: 'Porchlight', amountCents: 20000, status: 'draft', test: true, createdAt: NOW, dueDate: '2026-12-31' }],
+    invoices: [{ id: 99, number: 'INV-S', client: 'Porchlight', amountCents: 20000, status: 'paid', issuedDate: '2026-12-10', dueDate: '2026-12-24', paidDate: '2026-12-12', test: true, createdAt: NOW }],
+  });
+  const sampleSnap = { ...snap, prospects: [...snap.prospects, { ...snap.prospects[0], id: 'pl', name: 'Porchlight', test: true }] };
+  assert.doesNotMatch(jobsSectionHtml(sampleRes, false), /Porchlight/);
+  const shownJobs = jobsSectionHtml(sampleRes, true);
+  assert.match(shownJobs, /Sample/);
+  assert.match(shownJobs, /\$400 sample/);
+  assert.equal(testCount(sampleSnap, [linkedJob]), 2);
+  assert.match(testBreakdownNote(sampleSnap, [linkedJob]), /1 sample job/);
+  // $0 money contribution everywhere
+  assert.equal(paidTotalCents(sampleRes.invoices), 0);
+  assert.equal(outstandingCents(sampleRes.invoices), 0);
+  assert.equal(collectedRevenueDollars(sampleSnap, sampleRes.invoices), 0);
+  assert.equal(overdueCount(res({ jobs: [job({ dueDate: '2026-12-01', test: true })] }), NOW, false), 0);
+  assert.equal(inboxItems(sampleSnap, sampleRes, false, NOW).some((x) => x.key === 'invoice:99' || x.key === 'proposal:3'), false);
+  assert.equal(inboxItems(sampleSnap, sampleRes, true, NOW).find((x) => x.key === 'invoice:99').valueCents, 0);
+  const auto = autoScorecards({
+    prospects: sampleSnap.prospects, proposals: sampleRes.proposals, agreements: [], jobs: [linkedJob],
+    invoices: sampleRes.invoices, taps: [], sends: [],
+  }, NOW);
+  assert.equal(auto[0].jobsStarted, 0);
+  assert.equal(auto[0].paidCents, 0);
+  assert.equal(auto[0].proposals, 0);
+  assert.match(composeRecipientsHtml(sampleSnap, sampleRes, false, ''), /value="job:10"[^>]*>Porchlight · Discovery Sprint \(Sample\)/);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

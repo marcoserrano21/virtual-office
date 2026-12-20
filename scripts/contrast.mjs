@@ -204,6 +204,9 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
     ['accent on base', 'accent-ink', 'bg', 4.5], ['alert on card', 'alert-ink', 'surface', 4.5],
     ['field border', 'control-line', 'surface', 3], ['info dot', 'info-dot', 'surface', 3],
     ['ok dot', 'ok-dot', 'surface', 3], ['alert dot', 'alert-dot', 'surface', 3],
+    ['warn pastel row', 'warn-ink', 'warn-bg', 4.5], ['alert pastel row', 'alert-ink', 'alert-bg', 4.5],
+    ['ok pastel row', 'ok-ink', 'ok-bg', 4.5], ['info pastel row', 'info-ink', 'info-bg', 4.5],
+    ['plain pastel row', 'plain-ink', 'plain-bg', 4.5],
   ];
   for (const [theme, raw] of [['inv light', invLight], ['inv dark', invDark]]) {
     const vars = resolveInv(raw);

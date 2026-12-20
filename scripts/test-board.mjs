@@ -68,6 +68,14 @@ await t('parseCardInput: moves need a real stage, edits only editable fields, re
   assert.equal(parseCardInput({ key: 'prospect:A B', op: 'move', status: 'New' }).ok, false);
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { status: 'New' } }).ok, false, 'status is a move, not an edit');
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { value: 5 } }).ok, false, 'value is a project field');
+  assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { test: true } }).ok, true, 'test flag editable on prospect');
+  assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { test: false } }).ok, true, 'test flag can be cleared');
+  assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { test: 'yes' } }).ok, false, 'test must be boolean');
+  const sTest = snap([P('a', 'New', { test: false })]);
+  const toggled = applyCards(sTest, [{ id: 1, key: 'prospect:a', op: 'edit', value: { test: true }, base: { test: false }, at: 1, undoneAt: null, title: 'Biz a' }]);
+  assert.equal(toggled.snapshot.prospects[0].test, true);
+  const cleared = applyCards(toggled.snapshot, [{ id: 2, key: 'prospect:a', op: 'edit', value: { test: false }, base: { test: true }, at: 2, undoneAt: null, title: 'Biz a' }]);
+  assert.equal(cleared.snapshot.prospects[0].test, false);
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { confidence: 'sure' } }).ok, false);
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: {} }).ok, false);
   assert.deepEqual(parseCardInput({ key: 'project:x', op: 'edit', fields: { value: '$1,200', client: '' } }).value.fields, { value: 1200, client: null });

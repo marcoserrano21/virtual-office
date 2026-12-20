@@ -201,6 +201,18 @@ t('insightsSectionHtml renders accessible bars, tables, no inline style=, and es
   assert.doesNotMatch(html, /style="/);
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html, /\bminor\b/i, 'byCurrency formats money instead of printing raw minor units');
+});
+
+t('3.4.6 seam 3: job.test and inv.test contribute $0 even without MOCK name prefix', () => {
+  const sampleJob = { ...richJobs[0], job: { ...richJobs[0].job, id: 77, client: 'Porchlight Studio', prospectKey: null, test: true } };
+  const sampleInv = { id: 77, number: 'INV-2026-0077', client: 'Porchlight Studio', amountCents: 40000, status: 'paid', issuedDate: '2026-12-10', dueDate: '2026-12-17', paidDate: '2026-12-11', test: true, createdAt: NOW };
+  const r = computeInsights({
+    snapshot: emptySnap, receivedAt: NOW, jobs: [sampleJob], invoices: [sampleInv], now: NOW, includeTest: false,
+  });
+  assert.equal(r.jobs.total, 0);
+  assert.equal(r.revenue.collectedCents, 0);
+  assert.equal(r.hiddenTestCount, 2);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

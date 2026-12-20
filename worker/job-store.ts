@@ -7,12 +7,12 @@
 // or Agent; agent submissions are always Draft, and nothing here sends anything.
 import {
   FOLLOWUP_DAYS, FOLLOWUP_TASK_TITLE, canTransitionDeliverable, canTransitionHandoff,
-  JOB_SPRINT_NAMES, canTransitionJob, missingDeliverables, seedTasks, splitCents, sprintDueDate,
+  JOB_SPRINT_NAMES, canTransitionJob, missingDeliverables, openTasksForCompletion, seedTasks, splitCents, sprintDueDate,
   type ApprovalInvoice, type ClientEvent, type Deliverable, type DeliverableInput,
   type DeliverableStatus, type DeliverableType, type Handoff, type HandoffInput,
   type HandoffStatus, type InvoiceKind, type Job, type JobFull, type JobInput,
   type Ga4Input, type JobSprint, type JobStatus, type JobTask, type Owner, type TaskInput, type TaskStatus,
-  defaultGa4Events, defaultPhase, isJobPhase,
+  defaultGa4Events, defaultPhase, finalPhase, isJobPhase,
 } from '../src/job';
 import { SPRINTS, addDays, etToday } from '../src/proposal';
 import { createInvoice, ensureInvoiceSchema, invoiceById } from './invoice-store';
@@ -48,6 +48,7 @@ export function ensureJobSchema(q: Q): void {
   if (!jobCols.includes('ga4_connected')) q(`ALTER TABLE job ADD COLUMN ga4_connected INTEGER NOT NULL DEFAULT 0`);
   if (!jobCols.includes('ga4_events')) q(`ALTER TABLE job ADD COLUMN ga4_events TEXT`);
   for(const col of ['country','timezone','currency','language','phone_code','address_country','async_note']) if(!jobCols.includes(col)) q(`ALTER TABLE job ADD COLUMN ${col} TEXT`);
+  if (!jobCols.includes('test')) q(`ALTER TABLE job ADD COLUMN test INTEGER NOT NULL DEFAULT 0`);
   q(`CREATE INDEX IF NOT EXISTS job_status ON job (status, created_at DESC, id DESC)`);
   q(`CREATE INDEX IF NOT EXISTS job_proposal ON job (proposal_id) WHERE proposal_id IS NOT NULL`);
   q(`CREATE TABLE IF NOT EXISTS job_task (
@@ -112,10 +113,10 @@ export function ensureJobSchema(q: Q): void {
 // ---------- row shapes ----------
 
 const JOB_COLS = `id, client, prospect_key, proposal_id, sprint, price_cents, status,
-  start_date, due_date, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note`;
+  start_date, due_date, test, created_at, updated_at, phase, ga4_measurement_id, ga4_connected, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note`;
 type JobRow = {
   id: number; client: string; prospect_key: string | null; proposal_id: number | null;
-  sprint: string; price_cents: number; status: string; start_date: string; due_date: string;
+  sprint: string; price_cents: number; status: string; start_date: string; due_date: string; test: number;
   created_at: number; updated_at: number;
   phase: string | null; ga4_measurement_id: string | null; ga4_connected: number; ga4_events: string | null; country:string|null; timezone:string|null; currency:string|null; language:string|null; phone_code:string|null; address_country:string|null; async_note:string|null;
 };
@@ -129,7 +130,7 @@ const toJob = (r: JobRow): Job => ({
   id: Number(r.id), client: r.client, prospectKey: r.prospect_key,
   proposalId: r.proposal_id === null ? null : Number(r.proposal_id),
   sprint: r.sprint as JobSprint, priceCents: Number(r.price_cents), status: r.status as JobStatus,
-  startDate: r.start_date, dueDate: r.due_date,
+  startDate: r.start_date, dueDate: r.due_date, test: Number(r.test) === 1,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), country:r.country??'United States', timezone:timeZoneOr(r.timezone), currency:currencyOr(r.currency), language:r.language??'en', phoneCode:r.phone_code??'+1', addressCountry:r.address_country??r.country??'United States', asyncNote:r.async_note??null,
 });
 
@@ -270,12 +271,15 @@ export function listJobs(q: Q): JobFull[] {
 /** Draft invoices waiting on Marco, newest first. Drafts are never auto-sent. */
 export function listApprovalInvoices(q: Q): ApprovalInvoice[] {
   const rows = q(
-    `SELECT id, number, client, amount_cents, status, created_at, due_date FROM invoice
+    `SELECT id, number, client, amount_cents, status, created_at, due_date,
+            (SELECT test FROM job WHERE id = (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id)) AS job_test
+     FROM invoice
      WHERE status = 'draft' ORDER BY created_at DESC, id DESC`,
-  ) as { id: number; number: string; client: string; amount_cents: number; status: string; created_at: number; due_date: string }[];
+  ) as { id: number; number: string; client: string; amount_cents: number; status: string; created_at: number; due_date: string; job_test: number | null }[];
   return rows.map((r) => ({
     id: Number(r.id), number: r.number, client: r.client,
     amountCents: Number(r.amount_cents), status: r.status,
+    test: Number(r.job_test) === 1,
     createdAt: Number(r.created_at), dueDate: r.due_date,
   }));
 }
@@ -297,8 +301,10 @@ export type CreateJobResult =
  * founding Discovery $400 when founding is set, Design $1,500, Launch $900).
  * Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents.
  */
-export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Marco'): CreateJobResult {
+export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Marco', opts: { prospectTest?: boolean; prospectAsyncNote?: string | null } = {}): CreateJobResult {
   let { client, prospectKey, sprint, priceCents } = input;
+  let { country, timezone, currency, language, phoneCode, addressCountry, asyncNote } = input;
+  if (!asyncNote && opts.prospectAsyncNote) asyncNote = opts.prospectAsyncNote;
   let agreementOverridden = false;
   if (input.proposalId !== null) {
     const proposal = getProposalDraft(q, input.proposalId);
@@ -308,6 +314,9 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
     }
     if (sprint && sprint !== proposal.sprint) {
       return { error: `sprint ${sprint} does not match the proposal sprint ${proposal.sprint}` };
+    }
+    if (prospectKey && prospectKey !== proposal.prospectKey) {
+      return { error: `prospectKey ${prospectKey} does not match the proposal prospect ${proposal.prospectKey}` };
     }
     sprint = proposal.sprint;
     priceCents = proposal.priceCents;
@@ -320,6 +329,13 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
     }
     prospectKey = prospectKey ?? proposal.prospectKey;
     client = client ?? proposal.company ?? proposal.clientName;
+    if (proposal.country && country === 'United States') country = proposal.country;
+    if (proposal.timezone && timezone === 'America/New_York') timezone = proposal.timezone;
+    if (proposal.currency && currency === 'USD') currency = proposal.currency;
+    if (proposal.language && language === 'en') language = proposal.language;
+    if (proposal.phoneCode && phoneCode === '+1') phoneCode = proposal.phoneCode;
+    if (proposal.addressCountry && addressCountry === 'United States') addressCountry = proposal.addressCountry;
+    if (proposal.asyncNote && !asyncNote) asyncNote = proposal.asyncNote;
   }
   if (!sprint) return { error: 'sprint is required' };
   if (!client) return { error: 'client is required' };
@@ -332,13 +348,14 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
     }
     priceCents = input.founding ? SPRINTS.discovery.foundingPriceCents! : SPRINTS[sprint].priceCents;
   }
+  const isTest = input.test === true || opts.prospectTest === true;
   const dueDate = input.dueDate ?? sprintDueDate(sprint, input.startDate);
   const id = Number(q(
     `INSERT INTO job (client, prospect_key, proposal_id, sprint, price_cents, status,
-       start_date, due_date, created_at, updated_at, phase, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note)
-     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+       start_date, due_date, test, created_at, updated_at, phase, ga4_events, country, timezone, currency, language, phone_code, address_country, async_note)
+     VALUES (?, ?, ?, ?, ?, 'Active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     client, prospectKey, input.proposalId, sprint, priceCents,
-    input.startDate, dueDate, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()), input.country, input.timezone, input.currency, input.language, input.phoneCode, input.addressCountry, input.asyncNote,
+    input.startDate, dueDate, isTest ? 1 : 0, now, now, defaultPhase(sprint), JSON.stringify(defaultGa4Events()), country, timezone, currency, language, phoneCode, addressCountry, asyncNote,
   )[0].id);
   seedTasks(sprint, input.startDate).forEach((t, i) => {
     q(`INSERT INTO job_task (job_id, title, owner, status, due, note, sort, created_at, updated_at, completed_at)
@@ -346,7 +363,7 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
       id, t.title, t.owner, addDays(input.startDate, t.dueOffsetDays), i, now, now);
   });
   logEvent(q, id, prospectKey, 'job.created',
-    `Job created for ${client}: ${JOB_SPRINT_NAMES[sprint]}, due ${dueDate}`, actor, now);
+    `Job created for ${client}: ${JOB_SPRINT_NAMES[sprint]}, due ${dueDate}${isTest ? ' (sample)' : ''}`, actor, now);
   if (agreementOverridden && input.agreementOverride) {
     logEvent(q, id, prospectKey, 'agreement.override',
       `Job created without an accepted agreement for proposal #${input.proposalId} (Marco override)`,
@@ -355,25 +372,85 @@ export function createJob(q: Q, input: JobInput, now: number, actor: Owner = 'Ma
   return { job: getJobFull(q, id)! };
 }
 
+export type LinkJobProspectResult =
+  | { job: JobFull; alreadyLinked?: boolean }
+  | { missing: true }
+  | { error: string };
+
+const PROSPECT_KEY_RE = /^prospect:[a-z0-9][a-z0-9-]{0,79}$/;
+
+/** Link an unlinked standalone job to a prospect; inherits sample flag when the prospect is a sample. */
+export function linkJobProspect(
+  q: Q, jobId: number, prospectKey: string, now: number,
+  opts: { prospectName?: string; prospectTest?: boolean; actor?: Owner } = {},
+): LinkJobProspectResult {
+  if (!PROSPECT_KEY_RE.test(prospectKey)) return { error: 'prospectKey must look like prospect:<id>' };
+  const job = getJob(q, jobId);
+  if (!job) return { missing: true };
+  if (job.prospectKey === prospectKey) return { job: getJobFull(q, jobId)!, alreadyLinked: true };
+  if (job.prospectKey && job.prospectKey !== prospectKey) {
+    return { error: `job #${jobId} is already linked to ${job.prospectKey}` };
+  }
+  const markSample = opts.prospectTest === true && !job.test;
+  q(`UPDATE job SET prospect_key = ?, test = CASE WHEN ? = 1 THEN 1 ELSE test END, updated_at = ? WHERE id = ?`,
+    prospectKey, opts.prospectTest ? 1 : 0, now, jobId);
+  logEvent(q, jobId, prospectKey, 'job.linked',
+    `Linked to prospect ${opts.prospectName ?? prospectKey}${markSample ? ' (marked sample)' : ''}`,
+    opts.actor ?? 'Marco', now);
+  return { job: getJobFull(q, jobId)! };
+}
+
 // ---------- job status ----------
 
-export type JobStatusResult = { job: JobFull } | { missing: true } | { error: string };
+export interface SetJobStatusOptions { autoCompleteTasks?: boolean }
+export type JobStatusResult =
+  | { job: JobFull; autoCompletedTasks?: number }
+  | { missing: true }
+  | { error: string; openTasks?: { id: number; title: string; status: TaskStatus; owner: Owner }[] };
 
 /**
- * Move a job along the model's transitions. Landing on Delivered spawns the
- * review/follow-up task due 7 days out, once, however often the job is delivered.
+ * Move a job along the model's transitions. Marking Delivered/Closed with open tasks
+ * is blocked unless Marco explicitly opts into autoCompleteTasks (recorded as an event).
+ * Landing on Delivered/Closed aligns phase to the sprint's final phase. Landing on
+ * Delivered spawns the review/follow-up task due 7 days out, once.
  */
 export function setJobStatus(
-  q: Q, id: number, status: JobStatus, now: number, actor: Owner = 'Marco',
+  q: Q, id: number, status: JobStatus, now: number, actor: Owner = 'Marco', opts: SetJobStatusOptions = {},
 ): JobStatusResult {
   const before = getJob(q, id);
   if (!before) return { missing: true };
   if (!canTransitionJob(before.status, status)) {
     return { error: `a ${before.status} job cannot become ${status}` };
   }
-  q(`UPDATE job SET status = ?, updated_at = ? WHERE id = ?`, status, now, id);
+  let autoCompletedTasks = 0;
+  if (status === 'Delivered' || status === 'Closed') {
+    const open = openTasksForCompletion(listTasks(q, id), status);
+    if (open.length > 0 && !opts.autoCompleteTasks) {
+      return {
+        error: `cannot mark ${status} with ${open.length} open ${open.length === 1 ? 'task' : 'tasks'}; complete them first or confirm auto-complete remaining`,
+        openTasks: open.map((t) => ({ id: t.id, title: t.title, status: t.status, owner: t.owner })),
+      };
+    }
+    if (open.length > 0 && opts.autoCompleteTasks) {
+      for (const task of open) {
+        q(`UPDATE job_task SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ? AND job_id = ?`,
+          now, now, task.id, id);
+      }
+      autoCompletedTasks = open.length;
+      const summary = open.slice(0, 5).map((t) => t.title).join('; ') + (open.length > 5 ? ` (+${open.length - 5} more)` : '');
+      logEvent(q, id, before.prospectKey, 'tasks.autocompleted',
+        `Auto-completed ${open.length} remaining ${open.length === 1 ? 'task' : 'tasks'} on marking ${status}: ${summary}`,
+        actor, now);
+    }
+  }
+  const endPhase = status === 'Delivered' || status === 'Closed' ? finalPhase(before.sprint) : before.phase;
+  q(`UPDATE job SET status = ?, phase = ?, updated_at = ? WHERE id = ?`, status, endPhase, now, id);
   logEvent(q, id, before.prospectKey, 'job.status',
     `Job status: ${before.status} to ${status}`, actor, now);
+  if (endPhase !== before.phase) {
+    logEvent(q, id, before.prospectKey, 'job.phase',
+      `Job phase: ${before.phase} to ${endPhase} (aligned with ${status})`, actor, now);
+  }
   if (status === 'Delivered') {
     const have = q(`SELECT id FROM job_task WHERE job_id = ? AND title = ?`, id, FOLLOWUP_TASK_TITLE);
     if (!have.length) {
@@ -386,7 +463,7 @@ export function setJobStatus(
         `Follow-up task added: ${FOLLOWUP_TASK_TITLE} (due ${due})`, actor, now);
     }
   }
-  return { job: getJobFull(q, id)! };
+  return { job: getJobFull(q, id)!, ...(autoCompletedTasks ? { autoCompletedTasks } : {}) };
 }
 
 export function setJobPhase(q: Q, id: number, phase: string, now: number, actor: Owner = 'Marco'): JobStatusResult {
@@ -571,7 +648,7 @@ export type JobInvoiceResult =
  * Nothing is sent; Marco sends from invoicing.
  */
 export function createJobInvoice(
-  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco', reissue = false,
+  q: Q, jobId: number, kind: InvoiceKind, now: number, actor: Owner = 'Marco', reissue = false, asyncNoteOverride?: string | null,
 ): JobInvoiceResult {
   const job = getJob(q, jobId);
   if (!job) return { missing: true };
@@ -593,6 +670,11 @@ export function createJobInvoice(
     reissued = !!existing && existing.status === 'void';
     q(`DELETE FROM job_invoice WHERE job_id = ? AND kind = ?`, jobId, kind);
   }
+  let effectiveAsyncNote = job.asyncNote ?? null;
+  if (asyncNoteOverride !== undefined) {
+    effectiveAsyncNote = asyncNoteOverride;
+    q(`UPDATE job SET async_note = ?, updated_at = ? WHERE id = ?`, effectiveAsyncNote, now, jobId);
+  }
   const split = splitCents(job.priceCents);
   const amountCents = kind === 'deposit' ? split.deposit : split.final;
   const sprintName = JOB_SPRINT_NAMES[job.sprint];
@@ -609,7 +691,7 @@ export function createJobInvoice(
     dueDate: addDays(issuedDate, 7),
     status: 'draft',
     paymentLink: null, lineItems: null,
-    notes: `Job #${job.id} ${kind} invoice. Add a payment link in Invoicing when ready.`, currency:job.currency??'USD', country:job.country??null, timezone:job.timezone??'America/New_York', language:job.language??'en', phoneCode:job.phoneCode??null, addressCountry:job.addressCountry??null, taxNote:null, paymentNote:null,
+    notes: `Job #${job.id} ${kind} invoice. Add a payment link in Invoicing when ready.`, currency:job.currency??'USD', country:job.country??null, timezone:job.timezone??'America/New_York', language:job.language??'en', phoneCode:job.phoneCode??null, addressCountry:job.addressCountry??null, asyncNote:effectiveAsyncNote, taxNote:null, paymentNote:null,
     clientId: null,
   }, now);
   if (!('invoice' in created)) return { error: 'invoice create conflicted; try again' };
@@ -618,7 +700,7 @@ export function createJobInvoice(
   logEvent(q, jobId, job.prospectKey, 'invoice.created',
     `${reissued ? 'Re-issued ' : ''}${kind === 'deposit' ? 'Deposit' : 'Final'} invoice drafted: ${created.invoice.number}`,
     actor, now);
-  return { invoice: created.invoice, job: getJobFull(q, jobId)! };
+  return { invoice: invoiceById(q, created.invoice.id)!, job: getJobFull(q, jobId)! };
 }
 
 // ---------- handoffs ----------
@@ -626,24 +708,34 @@ export function createJobInvoice(
 export type HandoffResult =
   | { handoff: Handoff; job: JobFull }
   | { missing: true }
-  | { missingDeliverables: DeliverableType[] }
+  | { missingDeliverables: DeliverableType[]; openTasks?: string[] }
   | { error: string };
 
 /**
  * Create a Draft handoff. Required deliverables still missing (Drafts never count)
- * refuse the create unless Marco overrides; either way the missing list is recorded
- * on the handoff. Empty summary/nextSteps get plain defaults naming the job.
+ * or open sprint tasks refuse the create unless Marco overrides; either way the
+ * missing list is recorded on the handoff. Empty summary/nextSteps get plain defaults.
  */
 export function createHandoff(
   q: Q, jobId: number, input: HandoffInput, now: number, actor: Owner = 'Marco',
 ): HandoffResult {
   const job = getJob(q, jobId);
   if (!job) return { missing: true };
+  const tasks = listTasks(q, jobId);
   const missing = missingDeliverables(job.sprint, listDeliverables(q, jobId));
-  if (missing.length && !input.override) return { missingDeliverables: missing };
+  const openTasks = openTasksForCompletion(tasks, 'Delivered');
+  if ((missing.length || openTasks.length) && !input.override) {
+    return {
+      missingDeliverables: missing,
+      ...(openTasks.length ? { openTasks: openTasks.map((t) => t.title) } : {}),
+    };
+  }
   const sprintName = JOB_SPRINT_NAMES[job.sprint];
+  const doneCount = tasks.filter((t) => t.status === 'done').length;
   const summary = input.summary
-    || `Handoff for ${job.client}: the ${sprintName} is wrapped up. Everything delivered is listed below with links and versions.`;
+    || (openTasks.length
+      ? `Handoff draft for ${job.client}: ${sprintName} (${doneCount}/${tasks.length} checklist tasks completed; ${openTasks.length} still open).`
+      : `Handoff for ${job.client}: the ${sprintName} is wrapped up. Everything delivered is listed below with links and versions.`);
   const nextSteps = input.nextSteps
     || 'Review the deliverables below and reply with any questions. If anything delivered looks broken, tell me within 14 days of handoff and I will fix it.';
   const id = Number(q(
@@ -651,8 +743,12 @@ export function createHandoff(
      VALUES (?, 'Draft', ?, ?, ?, ?, ?, ?) RETURNING id`,
     jobId, summary, nextSteps, JSON.stringify(missing), input.override ? 1 : 0, now, now,
   )[0].id);
+  const overrideNotes = [
+    missing.length ? `missing deliverables: ${missing.join(', ')}` : '',
+    openTasks.length ? `${openTasks.length} open ${openTasks.length === 1 ? 'task' : 'tasks'}` : '',
+  ].filter(Boolean).join('; ');
   logEvent(q, jobId, job.prospectKey, 'handoff.created',
-    `Handoff drafted${missing.length ? ` with override (missing: ${missing.join(', ')})` : ''}`,
+    `Handoff drafted${overrideNotes ? ` with override (${overrideNotes})` : ''}`,
     actor, now);
   return { handoff: getHandoff(q, id)!, job: getJobFull(q, jobId)! };
 }

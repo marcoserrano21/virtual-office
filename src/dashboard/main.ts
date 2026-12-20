@@ -20,7 +20,9 @@ import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from 
 import { applyCards, rowOf, type BoardKind } from '../board';
 import { cardDrawer, checkFact, staleNote } from './board-view';
 import { failText, initBoard, newClientId, type Saved } from './board-ui';
-import { approvalFooter, jobWorkspaceHtml, jobsOf, nextLine } from './jobs-view';
+import { approvalFooter, jobWorkspaceHtml, jobsOf, nextLine, prospectJobSectionHtml } from './jobs-view';
+import { openTasksForCompletion } from '../job';
+import { normalizeName } from '../manual-prospect';
 import { placeholderBlock, placeholderBlockFields } from '../placeholder-lint';
 import {
   MARKETING_OPTION_LABEL,
@@ -28,6 +30,9 @@ import {
 } from './agreement-view';
 import { etToday } from '../proposal';
 import type { CsvEntity } from '../csv-export';
+import { autofillJob, autofillMessage, autofillNotes, autofillProposal } from '../autofill';
+import { todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId, type CalendarScope } from '../calendar-model';
+import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState } from '../calendar-ui';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
@@ -35,7 +40,10 @@ initTheme(); initRemote();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
-const st: ViewState = { tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {} };
+const st: ViewState = {
+  tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
+  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'newest', msgPage: 1, msgView: 'list', tz: marcoTz(),
+};
 let data: DashboardResponse | null = null;
 let loadError = '';
 /** 3.0.2: when the page last checked the office (auto-sync every 60 s, on focus, on show). */
@@ -92,19 +100,20 @@ function render(focusPanel = false) {
   st.orphans = applied?.orphans ?? [];
   st.taps = data?.taps ?? [];
   st.now = now;
+  st.tz = marcoTz();
   const stale = data ? staleNote(data) : '';
   $('fresh').textContent = loadError ? loadError : data ? freshness(data) + stale + (!stale && lastChecked ? COPY.autoSync(fmtTime(lastChecked)) : '') : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError || !!stale);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
-  const tc = s ? testCount(s) : 0;
+  const tc = s ? testCount(s, data?.jobs) : 0;
   $('test-toggle').hidden = !tc;
   $<HTMLInputElement>('show-test').checked = st.showTest;
   $('test-n').textContent = String(tc);
   const testNote = document.getElementById('test-note');
   if (testNote) {
     testNote.hidden = !tc;
-    testNote.textContent = s && tc ? testBreakdownNote(s) : '';
+    testNote.textContent = s && tc ? testBreakdownNote(s, data?.jobs) : '';
   }
   const expNote = document.getElementById('export-note');
   if (expNote) {
@@ -122,10 +131,18 @@ function render(focusPanel = false) {
   if (!data && !loadError) panel.innerHTML = dashboardSkeletonHtml(st.tab);
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">${esc(COPY.loadFailedTitle)}</p><p>${esc(COPY.loadFailedBody)}</p><button type="button" class="btn" id="retry">${esc(COPY.tryAgain)}</button></div>` : noData();
   else {
+    // Preserve focus/caret on #msg-search across live typing re-renders.
+    const msgSearch = document.getElementById('msg-search') as HTMLInputElement | null;
+    const msgHadFocus = msgSearch !== null && document.activeElement === msgSearch;
+    const msgCaret = msgHadFocus ? msgSearch.selectionStart : null;
     // Avoid duplicate #compose ids when Messages tab mounts its own compose dialog.
     if (st.tab === 'messages') composeHost.innerHTML = '';
     panel.innerHTML = exampleBanner(s) + tabBody(s, st);
     for (const el of panel.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
+    if (msgHadFocus) {
+      const nextSearch = document.getElementById('msg-search') as HTMLInputElement | null;
+      if (nextSearch) { nextSearch.focus(); if (msgCaret !== null) nextSearch.setSelectionRange(msgCaret, msgCaret); }
+    }
   }
   // 3.2: bell badge counts unread in-app notifications
   const unread = s ? notifications(s, st).filter((n) => !n.read).length : 0;
@@ -139,12 +156,36 @@ function render(focusPanel = false) {
   if (focusPanel) panel.focus({ preventScroll: true });
 }
 
+function setAutofillBanner(containerId: string, anchor: HTMLElement | null, summary: string | null) {
+  let el = document.getElementById(containerId);
+  if (!el && anchor) {
+    el = document.createElement('p');
+    el.id = containerId;
+    el.className = 'autofill-banner';
+    anchor.after(el);
+  }
+  if (!el) return;
+  if (!summary) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = `<span class="autofill-mark">Auto-filled</span><span>${esc(summary)}</span>`;
+}
+
 function syncComposeBody() {
   const to = document.getElementById('compose-to') as HTMLSelectElement | null;
-  const opt = to?.selectedOptions[0];
+  const key = to?.value ?? '';
+  const s = eff();
+  const prospect = key.startsWith('prospect:') ? s?.prospects.find((p) => `prospect:${p.id}` === key) ?? null : null;
+  const job = key.startsWith('job:') ? jobsOf(data).find((j) => `job:${j.job.id}` === key)?.job ?? null : null;
+  const comm = key.startsWith('comm:') ? s?.communications.find((c) => `comm:${c.id}` === key) ?? null : null;
+  const noteKey = prospect ? `prospect:${prospect.id}` : job?.prospectKey ?? null;
+  const noteText = noteKey ? data?.notes?.[noteKey]?.text ?? null : null;
   const tpl = (document.getElementById('compose-template') as HTMLSelectElement | null)?.value ?? 'follow-up';
+  const af = autofillMessage({ key, prospect, job, comm, noteText, templateId: tpl });
   const body = document.getElementById('compose-body') as HTMLTextAreaElement | null;
-  if (body) body.value = renderTemplate(tpl, { name: opt?.dataset.name || undefined, project: opt?.dataset.project || undefined });
+  if (body) body.value = af.values.body;
+  const ch = document.getElementById('compose-channel') as HTMLSelectElement | null;
+  if (ch && af.values.channel) ch.value = af.values.channel;
+  setAutofillBanner('compose-autofill', document.querySelector('#compose-form .note'), af.summary);
 }
 
 // ---------- routing: #tab or #<kind>:<id> ----------
@@ -340,7 +381,10 @@ function noteHtml(key: string): string {
   const note = data?.notes?.[key];
   const job = data?.research?.[key];
   const badge = job && job.status !== 'done' ? `<p class="note"><span class="badge ${job.status === 'failed' ? 'bad' : 'warn'}">${job.status === 'pending' ? 'Research queued' : job.status === 'researching' ? 'Researching…' : 'Research failed'}</span>${job.error ? ` ${esc(job.error)}` : ' Our team is researching this one.'}</p>` : '';
-  if (key.startsWith('prospect:')) return `${badge}${prospectNoteHtml(key, note, editingProspectNoteKey === key)}`;
+  if (key.startsWith('prospect:')) {
+    const editing = editingProspectNoteKey === key;
+    return `${badge}${prospectNoteHtml(key, note, editing, editing ? prospectNotePrefill(key) : null)}`;
+  }
   return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet.</p>'}</section>`;
 }
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
@@ -408,25 +452,41 @@ document.addEventListener('item-log', (e) => openLog((e as CustomEvent<string>).
 
 function proposalHtml(key: string): string {
   const drafts = (data?.proposals ?? []).filter((d) => d.prospectKey === key);
+  const jobs = jobsOf(data);
   const rows = drafts.map((d) => {
-    const existing = d.id === null ? undefined : jobsOf(data).find((j) => j.job.proposalId === d.id);
+    const existing = jobs.find((j) => (d.id !== null && j.job.proposalId === d.id) || j.job.prospectKey === key);
+    const standalone = !existing
+      ? jobs.find((j) => !j.job.prospectKey && normalizeName(j.job.client) === normalizeName(d.company ?? d.clientName))
+      : undefined;
     const jobBtn = existing
-      ? `<button type="button" class="btn btn-sm btn-primary" data-job-open="${existing.job.id}" aria-haspopup="dialog">Open job</button>`
-      : d.status === 'approved' || d.status === 'sent'
-        ? `<button type="button" class="btn btn-sm btn-primary" data-proposal-job="${d.id}" data-client="${esc(d.clientName)}" data-sprint="${esc(d.sprint)}" data-prospect-key="${esc(d.prospectKey)}" data-price-cents="${d.priceCents}">Create job</button>`
-        : '';
+      ? `<span class="badge">${esc(existing.job.status)}</span><button type="button" class="btn btn-sm btn-primary" data-job-open="${existing.job.id}" aria-haspopup="dialog">Open job</button>`
+      : standalone
+        ? `<button type="button" class="btn btn-sm btn-primary" data-job-link="${standalone.job.id}:${esc(key)}">Link existing job</button>`
+        : d.status === 'approved' || d.status === 'sent'
+          ? `<button type="button" class="btn btn-sm btn-primary" data-proposal-job="${d.id}" data-client="${esc(d.clientName)}" data-sprint="${esc(d.sprint)}" data-prospect-key="${esc(d.prospectKey)}" data-price-cents="${d.priceCents}">Create job</button>`
+          : '';
     return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status === 'changes-requested' ? 'Changes requested' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · ${formatCurrencyMinor(d.priceCents,currencyOr((d as any).currency))} ${currencyOr((d as any).currency)} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Log as sent (doesn't send)</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${d.status === 'draft' || d.status === 'changes-requested' ? approvalFooter(`data-proposal-status="${d.id}:approved"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`) : ''}${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
   }).join('');
   return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet.</p>'}</section>`;
 }
 let proposalKey = '';
 function fillProposalFormFor(key: string) {
-  const p = eff()?.prospects.find((x) => `prospect:${x.id}` === key);
+  const p = eff()?.prospects.find((x) => `prospect:${x.id}` === key) ?? null;
+  const noteText = key ? data?.notes?.[key]?.text ?? null : null;
+  const af = autofillProposal(p, noteText);
   const form = $('proposal-form') as HTMLFormElement;
-  const set = (n: string, v: string) => { (form.elements.namedItem(n) as HTMLInputElement).value = v; };
-  set('clientName', p?.name ?? ''); set('company', p?.name ?? '');
-  set('projectName', p ? `${p.name} Discovery Sprint` : '');
-  set('coreProblem', ''); set('problemDetail', p?.note ?? ''); for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote'] as const){const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((p as any)?.[k]??'')}
+  const set = (n: string, v: string) => { const el = form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null; if (el) el.value = v; };
+  set('clientName', af.values.clientName);
+  set('company', af.values.company);
+  set('projectName', af.values.projectName);
+  set('sprint', af.values.sprint);
+  set('coreProblem', af.values.coreProblem);
+  set('problemDetail', af.values.problemDetail);
+  set('operationalOutcome', af.values.operationalOutcome);
+  for (const k of ['country', 'timezone', 'currency', 'language', 'phoneCode', 'addressCountry', 'asyncNote'] as const) {
+    set(k, af.values[k] || (k === 'currency' ? 'USD' : ''));
+  }
+  setAutofillBanner('proposal-autofill', form.querySelector('h2'), af.summary);
 }
 function openProposal(key: string) {
   const prospects = eff()?.prospects ?? [];
@@ -815,17 +875,34 @@ document.addEventListener('click', async (e) => {
   const open = t.closest<HTMLElement>('[data-job-open]');
   if (open) { openJob(Number(open.dataset.jobOpen), open.dataset.jobFocus === 'handoff'); return; }
   if (t.closest('[data-job-new]')) { openNewJob(); return; }
+  const jobLink = t.closest<HTMLElement>('[data-job-link]');
+  if (jobLink) {
+    const sep = jobLink.dataset.jobLink!.indexOf(':');
+    const jid = Number(jobLink.dataset.jobLink!.slice(0, sep));
+    const pkey = jobLink.dataset.jobLink!.slice(sep + 1);
+    const r = await postJson(`/api/dashboard/job/${jid}/link-prospect`, { prospectKey: pkey });
+    if (!r) return;
+    if (!r.ok) { const msg = failText(r, 'Job not linked'); showToast(msg); announce(msg); return; }
+    await load();
+    if (openKey) void openItem(openKey, true);
+    showToast('Job linked to prospect.');
+    announce('Job linked to prospect.');
+    return;
+  }
   const fromClosed = t.closest<HTMLElement>('[data-job-from]');
-  if (fromClosed) { openNewJob({ client: fromClosed.dataset.client, prospectKey: fromClosed.dataset.jobFrom }); return; }
+  if (fromClosed) { openNewJob({ client: fromClosed.dataset.client, prospectKey: fromClosed.dataset.jobFrom || undefined }); return; }
   const fromProposal = t.closest<HTMLElement>('[data-proposal-job]');
   if (fromProposal) {
     if (fromProposal.getAttribute('aria-disabled') === 'true') return;
     fromProposal.setAttribute('aria-disabled', 'true');
+    const pid = Number(fromProposal.dataset.proposalJob);
+    const prop = (data?.proposals ?? []).find((x) => x.id === pid);
     try {
       await createJob({
         client: fromProposal.dataset.client, prospectKey: fromProposal.dataset.prospectKey,
-        proposalId: Number(fromProposal.dataset.proposalJob), sprint: fromProposal.dataset.sprint,
+        proposalId: pid, sprint: fromProposal.dataset.sprint,
         priceCents: Number(fromProposal.dataset.priceCents), startDate: etToday(Date.now()),
+        ...(prop ? { country: prop.country ?? null, timezone: prop.timezone, currency: prop.currency, language: prop.language, phoneCode: prop.phoneCode ?? null, addressCountry: prop.addressCountry ?? null, asyncNote: prop.asyncNote ?? null } : {}),
       }, null);
     } finally { fromProposal.removeAttribute('aria-disabled'); }
     return;
@@ -836,32 +913,53 @@ document.addEventListener('click', async (e) => {
     const id = act.dataset.jobId;
     if (kind === 'handoff') { openJob(Number(id), true); return; }
     if (kind === 'status') {
-      if (value === 'Closed') {
-        const full = jobsOf(data).find((j) => j.job.id === Number(id));
-        const yes = await confirmAction({
-          title: `Close ${full ? `${full.job.client} job` : 'this job'}?`,
-          body: 'It moves to Closed and leaves active counts. Its tasks, deliverables, invoices and handoffs stay on record.',
-          confirmLabel: 'Close job',
-        });
-        if (!yes) return;
+      const full = jobsOf(data).find((j) => j.job.id === Number(id));
+      let autoCompleteTasks = false;
+      if (value === 'Closed' || value === 'Delivered') {
+        const open = full ? openTasksForCompletion(full.tasks, value) : [];
+        if (open.length > 0) {
+          const items = open.slice(0, 8).map((x) => `${x.title} (${x.status})`);
+          if (open.length > 8) items.push(`…and ${open.length - 8} more open tasks`);
+          const yes = await confirmAction({
+            title: `${open.length} open ${open.length === 1 ? 'task remains' : 'tasks remain'}. Mark ${value}?`,
+            body: `Completing this job requires finishing all tasks or auto-completing the remaining ones (recorded on the timeline).`,
+            items,
+            confirmLabel: `Auto-complete ${open.length} & mark ${value}`,
+          });
+          if (!yes) return;
+          autoCompleteTasks = true;
+        } else if (value === 'Closed') {
+          const yes = await confirmAction({
+            title: `Close ${full ? `${full.job.client} job` : 'this job'}?`,
+            body: 'It moves to Closed and leaves active counts. Its tasks, deliverables, invoices and handoffs stay on record.',
+            confirmLabel: 'Close job',
+          });
+          if (!yes) return;
+        } else {
+          const yes = await confirmAction({
+            title: 'Mark this job delivered?',
+            body: 'A review / follow-up task will be auto-scheduled for +7 days after delivery.',
+            confirmLabel: 'Mark delivered',
+          });
+          if (!yes) return;
+        }
       }
-      if (value === 'Delivered') {
-        const yes = await confirmAction({
-          title: 'Mark this job delivered?',
-          body: 'A review / follow-up task will be auto-scheduled for +7 days after delivery.',
-          confirmLabel: 'Mark delivered',
-        });
-        if (!yes) return;
-      }
-      await jobMutate(`/api/dashboard/job/${id}/status`, { status: value },
+      await jobMutate(`/api/dashboard/job/${id}/status`, { status: value, ...(autoCompleteTasks ? { autoCompleteTasks: true } : {}) },
         value === 'Closed' ? 'Job closed.' : `Job marked ${value}.`,
         value === 'Closed' ? 'Job not closed' : 'Job status not saved');
       return;
     }
     if (kind === 'invoice' || kind === 'reissue') {
       const reissue = kind === 'reissue';
-      await jobMutate(`/api/dashboard/job/${id}/invoice`, { kind: value, ...(reissue ? { reissue: true } : {}) },
-        `${reissue ? 'Re-issued ' : ''}${value === 'deposit' ? 'Deposit' : 'Final'} invoice created as a draft. Approve it from Today or Invoicing.`, 'Invoice not created');
+      const full = jobsOf(data).find((j) => j.job.id === Number(id));
+      const asyncEl = jobWs.open ? document.getElementById('job-invoice-async-note') as HTMLTextAreaElement | null : null;
+      const asyncPayload = asyncEl ? { asyncNote: asyncEl.value.trim() || null } : {};
+      const label = value === 'deposit' ? 'Deposit' : 'Final';
+      const doneMsg = full?.job.test
+        ? `${reissue ? 'Re-issued ' : ''}${label} sample invoice created as a draft ($0 revenue impact). Open Invoicing to view.`
+        : `${reissue ? 'Re-issued ' : ''}${label} invoice created as a draft. Approve it from Today or Invoicing.`;
+      await jobMutate(`/api/dashboard/job/${id}/invoice`, { kind: value, ...(reissue ? { reissue: true } : {}), ...asyncPayload },
+        doneMsg, 'Invoice not created');
       return;
     }
   }
@@ -959,19 +1057,25 @@ jobWs.addEventListener('submit', async (e) => {
         { override: fd.get('override') === 'on', summary: val('summary'), nextSteps: val('nextSteps') });
       if (!r) return;
       if (r.status === 409) {
-        const missing = (r.body as { missing?: string[] }).missing ?? [];
-        err.textContent = missing.length
-          ? `Not generated. Missing deliverables: ${missing.join(', ')}. Add them above, or tick the override and generate on purpose.`
-          : 'Not generated. Deliverables are missing. Add them above, or tick the override.';
+        const body = r.body as { missing?: string[]; openTasks?: string[] };
+        const missing = body.missing ?? [];
+        const openTasks = body.openTasks ?? [];
+        const parts = [
+          missing.length ? `missing deliverables (${missing.join(', ')})` : '',
+          openTasks.length ? `${openTasks.length} open ${openTasks.length === 1 ? 'task' : 'tasks'}` : '',
+        ].filter(Boolean).join(' and ');
+        err.textContent = parts
+          ? `Not generated: ${parts}—resolve them above or tick the override.`
+          : 'Not generated. Deliverables or tasks are still open. Resolve them above, or tick the override.';
         const sect = form.closest('.job-sect');
         let warn = sect?.querySelector<HTMLElement>('[data-handoff-missing]');
-        if (!warn && sect && missing.length) {
+        if (!warn && sect && parts) {
           warn = document.createElement('p');
           warn.className = 'job-blocked';
           warn.dataset.handoffMissing = '';
           form.before(warn);
         }
-        if (warn && missing.length) warn.textContent = `Missing deliverables: ${missing.join(', ')}.`;
+        if (warn && parts) warn.textContent = `Handoff blocked: ${parts}.`;
         form.querySelector<HTMLInputElement>('input[name="override"]')?.focus();
         return;
       }
@@ -1006,6 +1110,25 @@ setupMarketingUi();
  * into existing dialogs via TS so dashboard.html stays comfortably under its 6,500 B cap.
  */
 function setupJargonAndProposalUi() {
+  const jForm = $('job-new-form') as HTMLFormElement;
+  if (!document.getElementById('job-new-prospect-row')) {
+    const row = document.createElement('label');
+    row.id = 'job-new-prospect-row';
+    row.className = 'field';
+    row.innerHTML = '<span>Prospect <span class="hint">optional, links this job and prefills client</span></span><select id="job-new-prospect" name="prospectKey"></select>';
+    const clientField = jForm.querySelector('.field');
+    if (clientField) clientField.before(row);
+    row.querySelector('select')?.addEventListener('change', (e) => {
+      applyNewJobProspect((e.target as HTMLSelectElement).value || null);
+    });
+  }
+  if (!document.getElementById('job-new-test-row')) {
+    const testRow = document.createElement('label');
+    testRow.id = 'job-new-test-row';
+    testRow.className = 'switch job-check';
+    testRow.innerHTML = '<input type="checkbox" name="test" id="job-new-test" /> <span>Sample / test job (excluded from revenue, insights, scorecards and invoicing)</span>';
+    $('job-new-founding-row').after(testRow);
+  }
   const pForm = $('proposal-form') as HTMLFormElement;
   if (!document.getElementById('proposal-prospect-row')) {
     const row = document.createElement('label');
@@ -1063,10 +1186,39 @@ function jobNewPrice() {
   return cents;
 }
 let newJobProspectKey: string | null = null;
+function applyNewJobProspect(pkey: string | null) {
+  newJobProspectKey = pkey;
+  const form = $<HTMLFormElement>('job-new-form');
+  if (!pkey) { setAutofillBanner('job-new-autofill', form.querySelector('h2'), null); return; }
+  const p = eff()?.prospects.find((x) => `prospect:${x.id}` === pkey) ?? null;
+  if (!p) return;
+  const noteText = data?.notes?.[pkey]?.text ?? null;
+  const af = autofillJob({ prospect: p, noteText, today: etToday(Date.now()) });
+  (form.elements.namedItem('client') as HTMLInputElement).value = af.values.client;
+  const sprintEl = form.elements.namedItem('sprint') as HTMLSelectElement | null;
+  if (sprintEl && af.sources.sprint) sprintEl.value = af.values.sprint;
+  for (const k of ['country', 'timezone', 'currency', 'language', 'phoneCode', 'addressCountry', 'asyncNote'] as const) {
+    const el = form.elements.namedItem(k) as HTMLInputElement | null;
+    if (el && af.values[k]) el.value = String(af.values[k]);
+  }
+  const testEl = document.getElementById('job-new-test') as HTMLInputElement | null;
+  if (testEl) testEl.checked = af.values.test;
+  setAutofillBanner('job-new-autofill', form.querySelector('h2'), af.summary);
+  jobNewPrice();
+}
 function openNewJob(prefill?: { client?: string; prospectKey?: string }) {
   const form = $<HTMLFormElement>('job-new-form');
   form.reset();
   newJobProspectKey = prefill?.prospectKey ?? null;
+  const sel = document.getElementById('job-new-prospect') as HTMLSelectElement | null;
+  if (sel) {
+    const all = eff()?.prospects ?? [];
+    const list = all.filter((p) => st.showTest || !p.test || `prospect:${p.id}` === newJobProspectKey);
+    sel.innerHTML = '<option value="">None (standalone job)</option>' + list.map((p) =>
+      `<option value="prospect:${esc(p.id)}">${esc(p.name)}${p.test ? ' (Sample)' : ''} · ${esc(p.status)}</option>`).join('');
+    sel.value = newJobProspectKey ?? '';
+  }
+  if (newJobProspectKey) applyNewJobProspect(newJobProspectKey);
   if (prefill?.client) (form.elements.namedItem('client') as HTMLInputElement).value = prefill.client;
   (form.elements.namedItem('startDate') as HTMLInputElement).value = etToday(Date.now());
   $('job-new-err').textContent = '';
@@ -1091,16 +1243,23 @@ $('job-new-form').addEventListener('submit', async (e) => {
   const go = $<HTMLButtonElement>('job-new-go');
   go.disabled = true;
   try {
-    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate'), country:fd.get('country')||null,timezone:fd.get('timezone')||undefined,currency:fd.get('currency')||'USD',language:fd.get('language')||undefined,phoneCode:fd.get('phoneCode')||null,addressCountry:fd.get('addressCountry')||null,asyncNote:fd.get('asyncNote')||null, ...(newJobProspectKey ? { prospectKey: newJobProspectKey } : {}) }, err);
+    const testChecked = (document.getElementById('job-new-test') as HTMLInputElement | null)?.checked === true;
+    await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate'), test: testChecked, country:fd.get('country')||null,timezone:fd.get('timezone')||undefined,currency:fd.get('currency')||'USD',language:fd.get('language')||undefined,phoneCode:fd.get('phoneCode')||null,addressCountry:fd.get('addressCountry')||null,asyncNote:fd.get('asyncNote')||null, ...(newJobProspectKey ? { prospectKey: newJobProspectKey } : {}) }, err);
   } finally { go.disabled = false; }
 });
 
 // ---------- Marco's note ----------
 let noteKey = '';
 let editingProspectNoteKey: string | null = null;
+function prospectNotePrefill(key: string) {
+  if (!key.startsWith('prospect:')) return null;
+  const p = eff()?.prospects.find((x) => `prospect:${x.id}` === key) ?? null;
+  return p ? autofillNotes(p, data?.notes?.[key]?.text).values : null;
+}
 function rerenderProspectNotes(key: string) {
   const el = document.querySelector<HTMLElement>(`#drawer-body [data-pnote-root="${CSS.escape(key)}"]`);
-  if (el) el.outerHTML = prospectNoteHtml(key, data?.notes?.[key], editingProspectNoteKey === key);
+  const editing = editingProspectNoteKey === key;
+  if (el) el.outerHTML = prospectNoteHtml(key, data?.notes?.[key], editing, editing ? prospectNotePrefill(key) : null);
 }
 function readProspectNoteForm(form: HTMLFormElement): string | null {
   const fd = new FormData(form);
@@ -1247,15 +1406,17 @@ function commands(): Cmd[] {
     for (const f of vis(s.shelf ?? [])) out.push(item(`file:${f.id}`, f.title, `File · ${f.group}`, f.source ?? ''));
   }
   for (const full of jobsOf(data)) {
+    if (!st.showTest && full.job.test) continue;
     const blocked = full.tasks.some((t) => t.status === 'blocked') || full.job.status === 'Blocked';
-    out.push({ id: `job:${full.job.id}`, label: `${full.job.client} job`, hint: `Job · ${full.job.status} · ${nextLine(full)}`,
-      hay: `${full.job.client} job ${full.job.sprint} ${full.job.status}`, live: blocked ? 3 : full.job.status !== 'Closed' ? 1 : 0,
+    out.push({ id: `job:${full.job.id}`, label: `${full.job.client} job${full.job.test ? ' (Sample)' : ''}`, hint: `Job · ${full.job.status} · ${nextLine(full)}`,
+      hay: `${full.job.client} job ${full.job.sprint} ${full.job.status}${full.job.test ? ' sample test' : ''}`, live: blocked ? 3 : full.job.status !== 'Closed' ? 1 : 0,
       run: () => openJob(full.job.id) });
   }
   for (const inv of data?.invoices ?? []) {
+    if (!st.showTest && inv.test) continue;
     const overdue = inv.status === 'sent' && inv.dueDate < etToday(Date.now());
-    out.push({ id: `invoice:${inv.id}`, label: `${inv.number} · ${inv.client}`, hint: `Invoice · ${inv.status} · $${(inv.amountCents / 100).toLocaleString()} · due ${fmtDay(inv.dueDate)}`,
-      hay: `${inv.number} ${inv.client} invoice ${inv.status}`, live: overdue ? 3 : inv.status === 'draft' ? 2 : 0,
+    out.push({ id: `invoice:${inv.id}`, label: `${inv.number} · ${inv.client}${inv.test ? ' (Sample)' : ''}`, hint: `Invoice · ${inv.status} · $${(inv.amountCents / 100).toLocaleString()} · due ${fmtDay(inv.dueDate)}`,
+      hay: `${inv.number} ${inv.client} invoice ${inv.status}${inv.test ? ' sample test' : ''}`, live: overdue ? 3 : inv.status === 'draft' ? 2 : 0,
       run: () => { location.href = `/invoicing#inv-${inv.id}`; } });
   }
   for (const b of data?.bots ?? []) {
@@ -1408,15 +1569,8 @@ function drawerCard(key: string): string {
   const f = eff() ? rowOf(eff()!, key) : null;
   if (!f) return '';
   const chk = f.kind === 'prospect' && (f.row as { check?: unknown }).check ? checkFact(f.row as never) : null;
-  // 3.3: a closed prospect/project can start or open its job from here.
   const row = f.row as { status?: string; stage?: string; name?: string; title?: string; client?: string | null };
-  const closed = f.kind === 'prospect' ? (row.status === 'Won' || row.status === 'Not a fit' || row.status === 'Dropped') : (row.stage === 'Closed' || row.stage === 'Delivered');
-  const linked = jobsOf(data).find((j) => j.job.prospectKey === key);
-  const jobHtml = linked
-    ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">${esc(nextLine(linked))}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-open="${linked.job.id}" aria-haspopup="dialog">Open job</button></div></section>`
-    : closed
-      ? `<section class="marco-note"><strong class="sect-label">Job</strong><p class="note">Start a job here to keep checklist, deliverables, invoices and handoff together.</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-job-from="${esc(key)}" data-client="${esc(row.name ?? row.client ?? row.title ?? '')}" aria-haspopup="dialog">Create job…</button></div></section>`
-      : '';
+  const jobHtml = prospectJobSectionHtml(key, f.kind, row, jobsOf(data), data?.proposals ?? []);
   const sends = (data?.ops?.sends ?? []).filter((x) => x.key === key);
   const sendsHtml = sends.length
     ? `<section class="marco-note"><details class="drawer-fold"${sends.length <= 2 ? ' open' : ''}><summary>Logged messages (${sends.length})</summary><div class="drawer-fold-body"><ul class="tap-list">${sends.slice(0, 6).map((x) => `<li class="tap-row"><span class="tap-what">Sent via ${esc(x.channel)} · ${esc(fmtDay(x.sentDate))}<span class="tap-when">Auto follow-up ${esc(fmtDay(x.replyDue))} (+3 business days after outreach)</span></span></li>`).join('')}</ul></div></details></section>`
@@ -1651,9 +1805,69 @@ panel.addEventListener('click', (e) => {
   const c = t.closest<HTMLButtonElement>('[data-cstatus]');
   const k = t.closest<HTMLAnchorElement>('[data-tab-link]');
   if (p) { st.prospectStatus = p.dataset.pstatus ?? ''; render(); panel.querySelector<HTMLButtonElement>(`[data-pstatus="${CSS.escape(st.prospectStatus)}"]`)?.focus(); }
-  else if (c) { st.commStatus = c.dataset.cstatus ?? ''; render(); panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(st.commStatus)}"]`)?.focus(); }
+  else if (c) { st.commStatus = c.dataset.cstatus ?? ''; st.msgPage = 1; render(); panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(st.commStatus)}"]`)?.focus(); }
   else if (k && k.dataset.tabLink === 'communications') { st.commStatus = ''; }
   else if (t.id === 'retry') void load();
+  const msgViewBtn = t.closest<HTMLButtonElement>('[data-msg-view]');
+  if (msgViewBtn) { st.msgView = msgViewBtn.dataset.msgView as 'list' | 'calendar'; render(); return; }
+  const msgPageBtn = t.closest<HTMLButtonElement>('[data-msg-page]');
+  if (msgPageBtn && !msgPageBtn.disabled) { st.msgPage = Number(msgPageBtn.dataset.msgPage); render(); panel.querySelector<HTMLElement>('.msg-pager')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (t.closest('[data-msg-clear-filters]')) { st.commStatus = ''; st.msgProspect = ''; st.msgChannel = ''; st.msgDate = ''; st.msgQuery = ''; st.msgPage = 1; render(); return; }
+  if (t.closest('[data-export-messages]')) { void runExport('messages'); return; }
+  const calMode = t.closest<HTMLButtonElement>('[data-cal-mode]');
+  if (calMode) {
+    const [sc, md] = calMode.dataset.calMode!.split(':') as [CalendarScope, CalendarMode];
+    const today = todayInTz(Date.now(), marcoTz());
+    const cur = sc === 'messages' ? (st.msgCal ??= defaultCalendarState(today)) : (st.workCal ??= defaultCalendarState(today));
+    cur.mode = md; render(); return;
+  }
+  const calNav = t.closest<HTMLButtonElement>('[data-cal-nav]');
+  if (calNav) {
+    const [sc, dir] = calNav.dataset.calNav!.split(':') as [CalendarScope, 'prev' | 'today' | 'next'];
+    const today = todayInTz(Date.now(), marcoTz());
+    const cur = sc === 'messages' ? (st.msgCal ?? defaultCalendarState(today)) : (st.workCal ?? defaultCalendarState(today));
+    const next = applyCalendarNav(cur, dir, today);
+    if (sc === 'messages') st.msgCal = next; else st.workCal = next;
+    render(); return;
+  }
+  const calDay = t.closest<HTMLButtonElement>('[data-cal-day]');
+  if (calDay) {
+    const [sc, day] = calDay.dataset.calDay!.split(':') as [CalendarScope, string];
+    const today = todayInTz(Date.now(), marcoTz());
+    const cur = sc === 'messages' ? (st.msgCal ?? defaultCalendarState(today)) : (st.workCal ?? defaultCalendarState(today));
+    const next = applyCalendarDay(cur, day, today);
+    if (sc === 'messages') st.msgCal = next; else st.workCal = next;
+    render(); return;
+  }
+  const calPreset = t.closest<HTMLButtonElement>('[data-cal-preset]');
+  if (calPreset) {
+    const [sc, presetId] = calPreset.dataset.calPreset!.split(':') as [CalendarScope, CalendarPresetId];
+    const today = todayInTz(Date.now(), marcoTz());
+    const rail = panel.querySelector<HTMLElement>('.cal-presets');
+    const sx = rail?.scrollLeft ?? 0, sy = rail?.scrollTop ?? 0;
+    const cur = sc === 'messages' ? (st.msgCal ?? defaultCalendarState(today)) : (st.workCal ?? defaultCalendarState(today));
+    const next = applyCalendarPreset(cur, presetId, today);
+    if (sc === 'messages') st.msgCal = next; else st.workCal = next;
+    render();
+    const nextRail = panel.querySelector<HTMLElement>('.cal-presets');
+    if (nextRail) { nextRail.scrollLeft = sx; nextRail.scrollTop = sy; }
+    panel.querySelector<HTMLButtonElement>(`[data-cal-preset="${sc}:${presetId}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const calAdd = t.closest<HTMLButtonElement>('[data-cal-add]');
+  if (calAdd) {
+    const [sc, day] = calAdd.dataset.calAdd!.split(':') as [CalendarScope, string];
+    if (sc === 'messages') openCompose(undefined, day);
+    else boardApi.openAddProspect(day);
+    return;
+  }
+  const calKind = t.closest<HTMLButtonElement>('[data-cal-kind]');
+  if (calKind) {
+    const [sc, kd] = calKind.dataset.calKind!.split(':') as [CalendarScope, CalendarEventKind | ''];
+    const today = todayInTz(Date.now(), marcoTz());
+    const cur = sc === 'messages' ? (st.msgCal ??= defaultCalendarState(today)) : (st.workCal ??= defaultCalendarState(today));
+    cur.kindFilter = kd; render(); return;
+  }
   const bk = t.closest<HTMLElement>('[data-board]'), sg = t.closest<HTMLElement>('[data-stage]'), sy = t.closest<HTMLButtonElement>('[data-sync]');
   const vw = t.closest<HTMLElement>('[data-view]'), pg = t.closest<HTMLButtonElement>('[data-col-page]');
   if (t.closest('[data-work-board]')) { st.boardKind = 'prospect'; st.workView = 'board'; }
@@ -1735,7 +1949,11 @@ async function runExport(kind: CsvEntity | 'all') {
     legacyScorecards: s.scorecards,
   };
   if (kind === 'all') {
-    const files = mod.buildAllCsvs(input, opts);
+    const files = mod.buildAllCsvs(input, opts).map((f) =>
+      f.entity === 'messages'
+        ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs, includeSampleSends: true })
+        : f,
+    );
     mod.downloadAllCsvs(files);
     const total = files.reduce((n, f) => n + f.rowCount, 0);
     const msg = `Exported ${files.length} CSV files (${total} rows).`;
@@ -1744,7 +1962,7 @@ async function runExport(kind: CsvEntity | 'all') {
   }
   const file = kind === 'prospects' ? mod.buildProspectsCsv(input.prospects, opts)
     : kind === 'jobs' ? mod.buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects })
-    : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs })
+    : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs, includeSampleSends: true })
     : kind === 'invoices' ? mod.buildInvoicesCsv(input.invoices, opts)
     : mod.buildScorecardsCsv(input, opts);
   mod.downloadCsv(file);
@@ -1863,7 +2081,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-function openCompose(prefillKey?: string) {
+function openCompose(prefillKey?: string, prefillDate?: string) {
   let dlg = document.getElementById('compose') as HTMLDialogElement | null;
   if (!dlg) {
     composeHost.innerHTML = composeDialogHtml(eff(), st);
@@ -1878,7 +2096,7 @@ function openCompose(prefillKey?: string) {
     if (prefillKey) to.value = prefillKey;
   }
   const dateEl = document.getElementById('compose-date') as HTMLInputElement | null;
-  if (dateEl && !dateEl.value) dateEl.value = etToday(Date.now());
+  if (dateEl && (prefillDate || !dateEl.value)) dateEl.value = prefillDate || etToday(Date.now());
   const errEl = document.getElementById('compose-err');
   if (errEl) errEl.textContent = '';
   syncComposeBody();
@@ -1987,6 +2205,17 @@ document.addEventListener('click', async (e) => {
   try { await navigator.clipboard.writeText(body.value); showToast('Message copied. Send it your way, then log it as sent here.'); }
   catch { body.select(); showToast('Copy was blocked. The message is selected, copy it manually.'); }
 });
+panel.addEventListener('input', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.id === 'msg-search') { st.msgQuery = (t as HTMLInputElement).value; st.msgPage = 1; render(); }
+});
+panel.addEventListener('change', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.id === 'msg-prospect') { st.msgProspect = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
+  else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
+  else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
+  else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.msgPage = 1; render(); }
+});
 document.addEventListener('submit', async (e) => {
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('#compose-form');
   if (!form) return;
@@ -1995,17 +2224,27 @@ document.addEventListener('submit', async (e) => {
   const err = document.getElementById('compose-err')!;
   const key = String(fd.get('key') ?? '');
   if (!key) { err.textContent = 'Pick who this is for first.'; return; }
+  const to = document.getElementById('compose-to') as HTMLSelectElement | null;
+  const selOpt = to?.selectedOptions[0];
+  const recipient = selOpt?.dataset.recipient?.trim() || (selOpt?.textContent ?? '').split('·')[0]?.replace(/\s*\(Sample\)\s*$/i, '').trim() || null;
   const r = await postJson('/api/dashboard/message-send', {
-    key, channel: String(fd.get('channel') ?? 'Email'),
-    sentDate: String(fd.get('sentDate') ?? ''), template: String(fd.get('template') ?? ''),
+    key,
+    channel: String(fd.get('channel') ?? 'Email'),
+    sentDate: String(fd.get('sentDate') ?? ''),
+    template: String(fd.get('template') ?? ''),
+    body: String(fd.get('body') ?? '').trim() || null,
+    recipient,
+    sendKind: String(fd.get('sendKind') ?? 'log-as-sent'),
+    outcome: String(fd.get('outcome') ?? '').trim() || null,
   });
   if (!r) return;
   if (!r.ok) { err.textContent = failText(r, 'Not recorded'); return; }
-  const send = (r.body as { send: { channel: string; sentDate: string; replyDue: string } }).send;
+  const send = (r.body as { send: { channel: string; sentDate: string; replyDue: string; sendKind?: string } }).send;
   err.textContent = '';
   (document.getElementById('compose') as HTMLDialogElement | null)?.close();
   await load();
-  const msg = `Logged as sent via ${send.channel} on ${fmtDay(send.sentDate)}. Auto follow-up ${fmtDay(send.replyDue)} (+3 business days after outreach).`;
+  const label = send.sendKind === 'reply' ? 'Reply logged' : send.sendKind === 'actually-sent' ? 'Marked actually sent' : 'Logged as sent';
+  const msg = `${label} via ${send.channel} on ${fmtDay(send.sentDate)}. Auto follow-up ${fmtDay(send.replyDue)} (+3 business days after outreach).`;
   showToast(msg);
   announce(msg);
 });
@@ -2055,7 +2294,7 @@ async function load(background = false) {
   if (openJobId !== null && jobWs.open) renderWorkspaceBody();
   // a deep link (#comm:...) waits for the data so it opens over the right tab
   const { item } = parseHash();
-  if (item && !openKey) route(false);
+  if (item && !openKey && !(openJobId !== null && jobWs.open)) route(false);
   else if (openKey) void openItem(openKey);
 }
 

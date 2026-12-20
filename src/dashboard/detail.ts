@@ -234,19 +234,32 @@ export function noBodyHtml(info: ItemInfo | null): string {
 }
 
 /** 3.4.3: structured 7-section prospect notes (read/edit). Guidance placeholders only; never saved or sent. */
-export function prospectNoteHtml(key: string, note?: ItemNote | null, editing = false): string {
+export function prospectNoteHtml(
+  key: string,
+  note?: ItemNote | null,
+  editing = false,
+  prefill?: Partial<Record<'context' | 'followup', string>> | null,
+): string {
   const parsed = parseProspectNote(note?.text);
   if (editing) {
-    const count = (serializeProspectNote(parsed) ?? '').length;
+    const prefilled: Record<string, string> = {};
+    if (prefill?.context && !parsed.context.trim()) prefilled.context = prefill.context;
+    if (prefill?.followup && !parsed.followup.trim()) prefilled.followup = prefill.followup;
+    const hasPrefill = Boolean(prefilled.context || prefilled.followup);
+    const merged = hasPrefill ? { ...parsed, ...prefilled } : parsed;
+    const count = (serializeProspectNote(merged) ?? '').length;
     const legacyField = parsed.legacy
       ? `<label class="field"><span>Existing note <span class="hint">preserved from earlier note</span></span><textarea name="legacy" rows="3">${esc(parsed.legacy)}</textarea></label>`
       : '';
+    const prefillBanner = hasPrefill
+      ? '<p class="autofill-banner"><span class="autofill-mark">Auto-filled</span><span>Pre-filled empty sections from verified prospect record (save to keep, edit optional).</span></p>'
+      : '';
     const fields = PROSPECT_NOTE_SECTIONS.map((s) =>
-      `<label class="field"><span>${esc(s.label)}</span><textarea name="${s.key}" rows="${s.key === 'script' ? 5 : 2}" placeholder="${esc(s.placeholder)}">${esc(parsed[s.key])}</textarea></label>`).join('');
+      `<label class="field"><span>${esc(s.label)}</span><textarea name="${s.key}" rows="${s.key === 'script' ? 5 : 2}" placeholder="${esc(s.placeholder)}">${esc(prefilled[s.key] ?? parsed[s.key])}</textarea></label>`).join('');
     return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}"><form class="pnote-form" data-pnote-form="${esc(key)}" novalidate>
 <div class="row-btns act-row"><strong>Edit prospect notes</strong></div>
 <p class="note">Saved here across syncs with emails, phones and secret lines stripped.</p>
-${legacyField}${fields}
+${prefillBanner}${legacyField}${fields}
 <p class="note" data-pnote-count>${count} / ${NOTE_TEXT_MAX} characters</p>
 <p class="form-err" data-pnote-err role="alert"></p>
 <div class="row-btns act-row"><button type="submit" class="btn btn-sm btn-primary">Save notes</button><button type="button" class="btn btn-sm" data-copy-script-form${parsed.script ? '' : ' disabled aria-disabled="true"'}>Copy script</button>${note ? '<button type="button" class="btn btn-sm btn-quiet" data-pnote-clear>Clear notes</button>' : ''}<button type="button" class="btn btn-sm" data-pnote-cancel>Cancel</button></div>
