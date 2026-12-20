@@ -851,11 +851,11 @@ document.addEventListener('click', async (e) => {
       `${full.handoffs.length} ${full.handoffs.length === 1 ? 'handoff' : 'handoffs'}`,
       `${full.events.length} timeline ${full.events.length === 1 ? 'event' : 'events'}`,
     ] : [`Job #${id} and all its tasks, deliverables and handoffs`];
-    const invCount = full?.invoices.length ?? 0;
+    const invCount = full?.invoices.filter((i) => !i.deletedAt).length ?? 0;
     const yes = await confirmAction({
       title: `Delete ${full ? `${full.job.client} job` : `job #${id}`}?`,
       body: 'This permanently removes the job and its children.'
-        + (invCount ? ` ${invCount} linked ${invCount === 1 ? 'invoice stays' : 'invoices stay'} in Invoicing (void-only by design).` : ' Any invoice records stay in Invoicing (void-only by design).')
+        + (invCount ? ` ${invCount} linked ${invCount === 1 ? 'invoice stays' : 'invoices stay'} in Invoicing (audit record retained).` : ' Any invoice records stay in Invoicing (audit record retained).')
         + " You can't undo this.",
       items,
       confirmLabel: 'Delete job',

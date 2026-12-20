@@ -7,7 +7,7 @@ import { initTheme } from '../theme';
 import { initRemote, marcoTz } from '../remote';
 import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from '../intl';
 import {
-  DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, centsToInput, displayStatus,
+  DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, canEditInvoice, centsToInput, deleteNeedsTypedNumber, displayStatus,
   etToday, filterInvoices, formatMoney, parseInvoiceEditInput, parseInvoiceInput,
   invoiceLines, lineTotalCents, paginateInvoices, parseStatusInput, type DisplayStatus, type Invoice,
   type InvoicingResponse, type LineItem, type ReadyProject,
@@ -160,11 +160,11 @@ function readyHtml(): string {
       </li>`).join('')}</ul>`
     : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>Create an invoice</button></div></div>`;
   const voidedBox = voided.length
-    ? `<details class="void-reissue"><summary>Voided job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
+    ? `<details class="void-reissue"><summary>Void/deleted job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
         <ul class="list">${voided.map((r) => `<li class="item ready-item">
           <p class="item-title">${esc(r.projectTitle)} <span class="badge">Voided</span></p>
           <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span> (50% half)` : ''}</p>
-          <p class="item-meta">Suppressed because a void invoice exists for this job half.</p>
+          <p class="item-meta">Suppressed because a void or deleted invoice exists for this job half.</p>
           <button type="button" class="btn btn-sm" data-reissue-job="${r.jobId}:${r.invoiceKind}">Re-issue ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>
         </li>`).join('')}</ul></details>`
     : '';
@@ -184,11 +184,12 @@ function actionsHtml(inv: Invoice): string {
   const canReissue = inv.status === 'void' && inv.jobId && inv.jobKind
     && (data?.voidedReady ?? []).some((r) => r.jobId === inv.jobId && r.invoiceKind === inv.jobKind);
   const menuItems = [
-    inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="edit" data-id="${inv.id}">Edit</button>` : '',
+    canEditInvoice(inv) ? `<button type="button" class="menu-act" data-act="edit" data-id="${inv.id}">Edit</button>` : '',
     canReissue ? `<button type="button" class="menu-act" data-reissue-job="${inv.jobId}:${inv.jobKind}">Re-issue ${inv.jobKind} invoice</button>` : '',
     inv.jobId ? `<a class="menu-act" href="/dashboard#job:${inv.jobId}">Open linked job</a>` : `<button type="button" class="menu-act" data-act="job" data-id="${inv.id}">Create or link job…</button>`,
     `<button type="button" class="menu-act" data-act="print" data-id="${inv.id}">Print letter</button>`,
     inv.status === 'draft' || inv.status === 'sent' ? `<button type="button" class="menu-act" data-act="void" data-id="${inv.id}">Void</button>` : '',
+    `<button type="button" class="menu-act menu-danger" data-act="delete" data-id="${inv.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Delete</button>`,
   ].join('');
   return `<div class="inv-acts">${primary}${btn('letter', 'Preview letter')}<details class="act-menu"><summary class="btn icon kmenu" aria-label="Actions for ${esc(name)}" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${menuItems}</div></details></div>`;
 }
@@ -232,6 +233,17 @@ function paginationHtml(page: ReturnType<typeof paginateInvoices<Invoice>>): str
     </span></nav>`;
 }
 
+function deletedHtml(): string {
+  const deleted = data!.deletedInvoices ?? [];
+  if (!deleted.length) return '';
+  return `<details class="deleted-invoices"><summary>Deleted invoices (${deleted.length})</summary>
+    <p class="note">Audit record retained. Numbers are never reused; deleted invoices stay out of lists, calendar, CSV and totals.</p>
+    <ul class="list">${deleted.map((inv) => `<li class="item deleted-item">
+      <span><strong>${esc(inv.number)}</strong> · ${esc(inv.client)}${inv.test ? ' <span class="badge test">Sample</span>' : ''}<br><span class="item-meta">${STATUS_LABEL[inv.status]} · Deleted ${fmtDay(new Date(inv.deletedAt).toISOString().slice(0, 10))}${inv.jobId ? ` · Job #${inv.jobId}` : ''}</span></span>
+      <span class="inv-amount">${formatMoney(inv.amountCents, currencyOr(inv.currency))} ${currencyOr(inv.currency)}</span>
+    </li>`).join('')}</ul></details>`;
+}
+
 function listHtml(): string {
   const all = data!.invoices;
   const counts = new Map<DisplayStatus, number>();
@@ -266,6 +278,7 @@ function listHtml(): string {
     return `<section class="section" aria-labelledby="list-h">
       <div class="section-head inv-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${all.length} ${all.length === 1 ? 'invoice' : 'invoices'}</span></div>
       ${renderCalendarHtml(events, invCal, { scope: 'invoices', today: calToday, tz, linkMode: 'invoicing' })}
+      ${deletedHtml()}
     </section>`;
   }
   const sampleCount = all.filter((inv) => inv.test).length;
@@ -292,6 +305,7 @@ function listHtml(): string {
       </div>
     </div>
     <div class="card">${body}</div>
+    ${deletedHtml()}
   </section>`;
 }
 
@@ -421,7 +435,7 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject, prefillDue?: string
   $('inv-err').textContent = '';
   $('inv-edit-title').textContent = inv ? `Edit ${inv.number}` : 'New invoice';
   $('inv-edit-note').textContent = inv
-    ? 'Number and status stay fixed; paid and void invoices cannot be edited.'
+    ? `Number and status stay fixed.${inv.test ? ' Sample invoice, excluded from totals.' : ''}${inv.status === 'void' ? ' Void stays void.' : ''}`
     : 'Numbers are assigned in order when you save, like INV-2026-0001.';
   $('inv-save').textContent = inv ? 'Save changes' : 'Save invoice';
   $('inv-status-field').hidden = inv !== null;
@@ -436,7 +450,7 @@ function openEdit(inv: Invoice | null, ready?: ReadyProject, prefillDue?: string
   field(form, 'dueDate').value = inv?.dueDate ?? prefillDue ?? af?.values.dueDate ?? addDays(t, 14);
   field(form, 'notes').value = inv?.notes ?? '';
   field(form, 'paymentLink').value = inv?.paymentLink ?? ''; for(const k of ['country','timezone','currency','language','phoneCode','addressCountry','asyncNote','taxNote','paymentNote']) { const el=form.elements.namedItem(k) as HTMLInputElement|null; if(el) el.value=String((inv as any)?.[k]??(af?.values as any)?.[k]??(k==='currency'?'USD':k==='timezone'?'America/New_York':k==='language'?'en':'')); }
-  setInvAutofill(af?.summary ?? null);
+  setInvAutofill(inv ? `Auto-filled from ${inv.number}. Review, then Save changes.` : af?.summary ?? null);
   if (!inv) createClientId = crypto.randomUUID().replace(/-/g, '');
   form.dataset.projectKey = inv?.projectKey ?? af?.values.projectKey ?? '';
   fillClientPicker();
@@ -487,7 +501,7 @@ function openPaid(inv: Invoice) {
   form.reset();
   $('paid-err').textContent = '';
   $('inv-paid-title').textContent = `Mark ${inv.number} paid`;
-  $('paid-note').textContent = `${formatMoney(inv.amountCents,currencyOr(inv.currency))} from ${inv.client}—marking paid is final and cannot be edited or voided.`;
+  $('paid-note').textContent = `${formatMoney(inv.amountCents,currencyOr(inv.currency))} from ${inv.client}—marking paid is final. Real paid invoices cannot be edited or voided.`;
   field(form, 'paidDate').value = today();
   openDialog('inv-paid');
   field(form, 'paidDate').focus();
@@ -524,6 +538,28 @@ function openVoid(inv: Invoice) {
   $('void-cancel').focus();
 }
 
+function openDelete(inv: Invoice) {
+  acting = inv;
+  $('delete-err').textContent = '';
+  $('inv-delete-title').textContent = `Delete ${inv.number}?`;
+  const cur = currencyOr(inv.currency);
+  const typed = deleteNeedsTypedNumber(inv);
+  $('inv-delete-body').innerHTML =
+    `<strong>${esc(inv.number)}</strong> · ${esc(inv.client)} · ${formatMoney(inv.amountCents, cur)} ${cur} · ${STATUS_LABEL[displayStatus(inv, today())]}${inv.test ? ' · <span class="badge test">Sample</span>' : ''}${inv.jobId ? ` · Job #${inv.jobId}${inv.jobKind ? ` ${inv.jobKind}` : ''}` : ''}<br>` +
+    `It leaves lists, calendar, CSV and totals. The audit record and number stay retained and are never reused.` +
+    (inv.jobId ? ' This job half stays suppressed from Ready unless you re-issue it.' : '');
+  const fieldWrap = $('delete-confirm-field');
+  fieldWrap.hidden = !typed;
+  const input = $('delete-confirm') as HTMLInputElement;
+  input.value = '';
+  input.placeholder = inv.number;
+  const go = $('delete-go') as HTMLButtonElement;
+  go.disabled = typed;
+  go.textContent = `Delete ${inv.number}`;
+  openDialog('inv-delete');
+  $('delete-cancel').focus();
+}
+
 // ---------- print one invoice ----------
 
 export function letterHtml(inv: Invoice, todayStr: string): string {
@@ -531,7 +567,7 @@ export function letterHtml(inv: Invoice, todayStr: string): string {
   const stamp = STATUS_LABEL[s].toUpperCase();
   const due = inv.status === 'paid' ? '0.00' : null;
   return `
-  <div class="letter">
+  <div class="letter">${inv.test ? '<p class="letter-sample">SAMPLE — SIMULATION ONLY — DO NOT PAY</p>' : ''}
     <div class="letter-head">
       <div class="letter-brand"><svg class="letter-mark" viewBox="0 0 48 24" aria-hidden="true"><path d="M2 18 L12 6 L18 14 L26 4 L34 16 L46 8" fill="none" stroke="#d85a38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <p class="letter-name">Serrano Signal</p><p class="letter-from">Marco Serrano<br>Orlando, FL<br>hello@serranosignal.com</p></div>
@@ -668,9 +704,11 @@ $('panel').addEventListener('click', (e) => {
   const inv = byId(Number(actBtn.dataset.id));
   if (!inv) return;
   const act = actBtn.dataset.act;
+  actBtn.closest<HTMLDetailsElement>('.act-menu')?.removeAttribute('open');
   if (act === 'edit') openEdit(inv);
   else if (act === 'paid') openPaid(inv);
   else if (act === 'void') openVoid(inv);
+  else if (act === 'delete') openDelete(inv);
   else if (act === 'print') printInvoice(inv);
   else if (act === 'letter') openLetter(inv);
   else if (act === 'job') openJobForInvoice(inv);
@@ -868,5 +906,16 @@ $('void-go').addEventListener('click', () => {
 addEventListener('focus', () => { if (data) void load(true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && data) void load(true); });
 
+$('delete-confirm').addEventListener('input', () => {
+  const input = $('delete-confirm') as HTMLInputElement;
+  ($('delete-go') as HTMLButtonElement).disabled = !acting || input.value.trim() !== acting.number;
+});
+$('delete-go').addEventListener('click', () => {
+  if (!acting) return;
+  const go = $('delete-go') as HTMLButtonElement;
+  go.disabled = true;
+  void write(`/api/invoicing/${acting.id}/delete`, 'POST', { confirmNumber: acting.number }, `${acting.number} deleted. Audit record retained.`)
+    .then((ok) => { go.disabled = false; if (ok) ($('inv-delete') as HTMLDialogElement).close(); });
+});
 render();
 void load();

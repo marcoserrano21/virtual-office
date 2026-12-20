@@ -1,12 +1,12 @@
 // 3.0.2: the invoice tables' SQL, kept pure like tap-store/manual-store so node can run the
 // same statements against node:sqlite (scripts/test-invoicing.mjs) that the Durable Object
 // runs. Additive tables only: invoice + invoice_audit. A sync never touches them, older code
-// ignores them, and nothing here deletes: void is a status, the audit log is append only.
+// ignores them. Delete is a soft-delete tombstone (3.4.9): row, number, link and audit stay.
 // Every change writes one invoice_audit row with actor Marco and the before/after invoice.
 import {
   applyStatus, changedFields, etToday, filterReady, invoiceNumber, invoiceSig, invoicesToCsv, unifyReady,
   summarize, type Invoice, type InvoiceEditInput, type InvoiceInput, type InvoicingResponse,
-  type PayMethod, type ReadyProject, type StatusInput,
+  type DeletedInvoiceSummary, type PayMethod, type ReadyProject, type StatusInput,
 } from '../src/invoicing-model';
 import type { Q } from './tap-store';
 import { currencyOr, timeZoneOr } from '../src/intl';
@@ -43,6 +43,8 @@ export function ensureInvoiceSchema(q: Q): void {
   // 3.3 additive: billed line items as JSON. Older code ignores them.
   if (!invCols.includes('line_items')) q(`ALTER TABLE invoice ADD COLUMN line_items TEXT`);
   for(const col of ['currency','country','timezone','language','phone_code','address_country','async_note','tax_note','payment_note']) if(!invCols.includes(col)) q(`ALTER TABLE invoice ADD COLUMN ${col} TEXT`);
+  // 3.4.9 additive: soft-delete tombstone. Older code ignores it.
+  if (!invCols.includes('deleted_at')) q(`ALTER TABLE invoice ADD COLUMN deleted_at INTEGER`);
   // Link table shared with job-store (same shape); created here too so the
   // invoicing payload can read job links whichever schema ran first.
   q(`CREATE TABLE IF NOT EXISTS job_invoice (
@@ -63,7 +65,7 @@ export function ensureInvoiceSchema(q: Q): void {
 
 const BASE_COLS = `invoice.id, number, client, project_key, project_title, description, amount_cents,
   issued_date, due_date, status, paid_date, pay_method, pay_ref, payment_link, line_items, notes, currency, country, timezone, language, phone_code, address_country, async_note, tax_note, payment_note,
-  invoice.created_at, invoice.updated_at,
+  invoice.created_at, invoice.updated_at, invoice.deleted_at,
   (SELECT job_id FROM job_invoice WHERE invoice_id = invoice.id) AS job_id,
   (SELECT kind FROM job_invoice WHERE invoice_id = invoice.id) AS job_kind`;
 
@@ -77,7 +79,7 @@ type Row = {
   id: number; number: string; client: string; project_key: string | null; project_title: string | null;
   description: string; amount_cents: number; issued_date: string; due_date: string; status: string;
   paid_date: string | null; pay_method: string | null; pay_ref: string | null; payment_link: string | null; line_items: string | null; notes: string | null;
-  created_at: number; updated_at: number; job_id: number | null; job_kind: string | null; job_test: number | null; currency:string|null; country:string|null; timezone:string|null; language:string|null; phone_code:string|null; address_country:string|null; async_note:string|null; tax_note:string|null; payment_note:string|null;
+  created_at: number; updated_at: number; deleted_at: number | null; job_id: number | null; job_kind: string | null; job_test: number | null; currency:string|null; country:string|null; timezone:string|null; language:string|null; phone_code:string|null; address_country:string|null; async_note:string|null; tax_note:string|null; payment_note:string|null;
 };
 const parseLines = (raw: string | null) => {
   try { const v = JSON.parse(raw ?? ''); return Array.isArray(v) && v.length ? v : null; } catch { return null; }
@@ -91,11 +93,22 @@ const toInvoice = (r: Row): Invoice => ({
   lineItems: parseLines(r.line_items), jobId: r.job_id === null || r.job_id === undefined ? null : Number(r.job_id),
   jobKind: r.job_kind === 'deposit' || r.job_kind === 'final' ? r.job_kind : null,
   test: Number(r.job_test) === 1,
-  notes: r.notes, currency:currencyOr(r.currency), country:r.country??'United States', timezone:timeZoneOr(r.timezone), language:r.language??'en', phoneCode:r.phone_code??'+1', addressCountry:r.address_country??r.country??'United States', asyncNote:r.async_note??null, taxNote:r.tax_note??null, paymentNote:r.payment_note??null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  notes: r.notes, currency:currencyOr(r.currency), country:r.country??'United States', timezone:timeZoneOr(r.timezone), language:r.language??'en', phoneCode:r.phone_code??'+1', addressCountry:r.address_country??r.country??'United States', asyncNote:r.async_note??null, taxNote:r.tax_note??null, paymentNote:r.payment_note??null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deletedAt: r.deleted_at === null || r.deleted_at === undefined ? null : Number(r.deleted_at),
 });
 
 /** Every invoice, newest first (the page re-sorts; the CSV re-sorts oldest first). */
 export const readInvoices = (q: Q): Invoice[] =>
+  (q(`SELECT ${colsFor(q)} FROM invoice WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC`) as Row[]).map(toInvoice);
+
+/** Tombstones for the audit count/list. Never in lists, totals, calendar or CSV. */
+export function readDeletedInvoices(q: Q): DeletedInvoiceSummary[] {
+  return readAllInvoices(q).filter((i) => i.deletedAt).map((i) => ({
+    id: i.id, number: i.number, client: i.client, amountCents: i.amountCents,
+    currency: currencyOr(i.currency), status: i.status, test: i.test === true,
+    jobId: i.jobId, deletedAt: i.deletedAt!,
+  })).sort((a, b) => b.deletedAt - a.deletedAt || b.id - a.id);
+}
+export const readAllInvoices = (q: Q): Invoice[] =>
   (q(`SELECT ${colsFor(q)} FROM invoice ORDER BY created_at DESC, id DESC`) as Row[]).map(toInvoice);
 
 export function invoiceById(q: Q, id: number): Invoice | null {
@@ -106,7 +119,7 @@ export function invoiceById(q: Q, id: number): Invoice | null {
 export interface InvoiceAuditEntry {
   id: number;
   invoiceId: number;
-  action: 'created' | 'updated' | 'status';
+  action: 'created' | 'updated' | 'status' | 'deleted';
   actor: string;
   at: number;
   /** Parsed detail: { after } on create, { changed, before, after } on edit, { from, to, before, after } on status. */
@@ -147,7 +160,7 @@ export type CreateResult =
 export function createInvoice(q: Q, input: InvoiceInput, now: number): CreateResult {
   if (input.clientId) {
     const prev = (q(`SELECT ${colsFor(q)}, input FROM invoice WHERE client_id = ?`, input.clientId) as (Row & { input: string })[])[0];
-    if (prev) return prev.input === invoiceSig(input) ? { invoice: toInvoice(prev), duplicate: true } : { conflict: true };
+    if (prev) return prev.deleted_at ? { conflict: true } : prev.input === invoiceSig(input) ? { invoice: toInvoice(prev), duplicate: true } : { conflict: true };
   }
   const year = Number(input.issuedDate.slice(0, 4));
   const seq = Number(q(`SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM invoice WHERE year = ?`, year)[0].next);
@@ -172,11 +185,11 @@ export type UpdateResult =
   | { missing: true }
   | { locked: Invoice['status'] };
 
-/** Edit the editable fields. Paid and void invoices are locked; a no-op edit writes nothing. */
+/** Edit editable fields. Void and sample invoices edit; real paid locks. No-op writes nothing. */
 export function updateInvoice(q: Q, id: number, edit: InvoiceEditInput, now: number): UpdateResult {
   const before = invoiceById(q, id);
-  if (!before) return { missing: true };
-  if (before.status === 'paid' || before.status === 'void') return { locked: before.status };
+  if (!before || before.deletedAt) return { missing: true };
+  if (before.status === 'paid' && !before.test) return { locked: before.status };
   const changed = changedFields(before, edit);
   if (!changed.length) return { invoice: before, unchanged: true };
   q(`UPDATE invoice SET client = ?, project_key = ?, project_title = ?, description = ?,
@@ -197,7 +210,7 @@ export type StatusResult =
 /** Move an invoice along draft -> sent -> paid (or to void). Legality is the model's call. */
 export function changeInvoiceStatus(q: Q, id: number, input: StatusInput, now: number): StatusResult {
   const before = invoiceById(q, id);
-  if (!before) return { missing: true };
+  if (!before || before.deletedAt) return { missing: true };
   const applied = applyStatus(before, input, etToday(now));
   if (!applied.ok) return { error: applied.error };
   const next = applied.value;
@@ -209,13 +222,35 @@ export function changeInvoiceStatus(q: Q, id: number, input: StatusInput, now: n
   return { invoice };
 }
 
+export type DeleteResult =
+  | { invoice: Invoice; deleted: true; alreadyDeleted?: boolean }
+  | { missing: true }
+  | { error: string };
+
+/**
+ * Soft-delete: stamp deleted_at, keep row/number/job link, append audit with the exact
+ * before snapshot. Sequence MAX(seq) still sees the row, so the number is never reused.
+ * Confirm number must match exactly; a second delete is idempotent, no second audit row.
+ */
+export function deleteInvoice(q: Q, id: number, confirmNumber: string, now: number): DeleteResult {
+  const before = invoiceById(q, id);
+  if (!before) return { missing: true };
+  if (before.number !== confirmNumber) return { error: `confirmNumber must match ${before.number} exactly` };
+  if (before.deletedAt) return { invoice: before, deleted: true, alreadyDeleted: true };
+  q(`UPDATE invoice SET deleted_at = ?, updated_at = ? WHERE id = ?`, now, now, id);
+  const invoice = invoiceById(q, id)!;
+  audit(q, id, 'deleted', now, { before, after: invoice, numberRetained: before.number });
+  return { invoice, deleted: true };
+}
+
 /**
  * The GET /api/invoicing payload. `ready` is the completed projects the caller pulled from
  * the dashboard snapshot (readyFromProjects); ones with a live invoice drop out here.
  */
 export function invoicingPayload(q: Q, ready: readonly ReadyProject[], now: number): InvoicingResponse {
   const invoices = readInvoices(q);
-  return { now, invoices, ready: unifyReady(filterReady(ready, invoices)), summary: summarize(invoices, etToday(now)) };
+  const deletedInvoices = readDeletedInvoices(q);
+  return { now, invoices, deletedInvoices, deletedCount: deletedInvoices.length, ready: unifyReady(filterReady(ready, invoices)), summary: summarize(invoices, etToday(now)) };
 }
 
 /** The GET /api/invoicing/export.csv body. */

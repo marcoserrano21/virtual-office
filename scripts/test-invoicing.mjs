@@ -6,15 +6,15 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import * as requireFs from 'node:fs';
 import {
-  addDays, applyStatus, canTransition, displayStatus, etToday, filterInvoices, filterReady,
+  addDays, applyStatus, canEditInvoice, canTransition, deleteNeedsTypedNumber, displayStatus, etToday, filterInvoices, filterReady,
   formatMoney, invoiceNumber, invoicesToCsv, parseInvoiceEditInput, parseInvoiceInput,
-  paginateInvoices, parseMoneyToCents, parseStatusInput, readyFromProjects, summarize,
+  paginateInvoices, parseInvoiceDeleteInput, parseMoneyToCents, parseStatusInput, readyFromJobs, readyFromProjects, summarize, voidedReadyFromJobs,
 } from '../src/invoicing-model.ts';
 import {
-  changeInvoiceStatus, createInvoice, ensureInvoiceSchema, invoiceCsv, invoicingPayload,
-  readInvoiceAudit, readInvoices, updateInvoice,
+  changeInvoiceStatus, createInvoice, deleteInvoice, ensureInvoiceSchema, invoiceCsv, invoicingPayload,
+  readAllInvoices, readDeletedInvoices, readInvoiceAudit, readInvoices, updateInvoice,
 } from '../worker/invoice-store.ts';
-import { createJob, createJobInvoice, ensureJobSchema } from '../worker/job-store.ts';
+import { createJob, createJobInvoice, ensureJobSchema, getJobFull, listApprovalInvoices } from '../worker/job-store.ts';
 import { parseJobInput } from '../src/job.ts';
 
 let n = 0, fails = 0;
@@ -220,7 +220,7 @@ t('store: clientId retry returns the first invoice, reuse with new input conflic
   assert.equal(readInvoiceAudit(q).length, 1); // the retry wrote no second audit row
 });
 
-t('store: edit audits changed fields, no-op writes nothing, paid/void locked', () => {
+t('store: edit audits changed fields, no-op writes nothing, real paid locked', () => {
   const q = freshDb();
   const a = create(q).invoice;
   const edit = parseInvoiceEditInput(base({ amountCents: 80000 }), NOW).value;
@@ -264,7 +264,7 @@ t('store: payload shape, ready filtering, summary and csv', () => {
   assert.equal(payload.now, NOW);
   assert.deepEqual(payload.ready.map((r) => r.projectKey), ['project:beta']);
   assert.deepEqual([payload.summary.outstandingCents, payload.summary.overdueCount], [60000, 1]);
-  assert.deepEqual(Object.keys(payload).sort(), ['invoices', 'now', 'ready', 'summary']);
+  assert.deepEqual(Object.keys(payload).sort(), ['deletedCount', 'deletedInvoices', 'invoices', 'now', 'ready', 'summary']);
   const csv = invoiceCsv(q, NOW);
   assert.ok(csv.includes('INV-2026-0001') && csv.includes(',overdue,'), csv);
 });
@@ -398,6 +398,74 @@ t('3.4.7 clean invoicing: no location under amount, stable head, pagination cont
   const src = fs.readFileSync(new URL('../src/invoicing/main.ts', import.meta.url),'utf8');
   assert.doesNotMatch(src, /inv-amount[\s\S]{0,160}inv\.country/);
   assert.match(src, /inv-head/); assert.match(src, /data-inv-page/); assert.match(src, /Oldest first/);
+});
+
+t('3.4.9 edit: void and sample paid edit, real paid locked, status/number fixed', () => {
+  const q = freshDb(); ensureJobSchema(q);
+  const v = create(q, { client: 'Void Co' }).invoice;
+  changeInvoiceStatus(q, v.id, parseStatusInput({ status: 'void' }, NOW).value, NOW);
+  assert.equal(canEditInvoice({ status: 'void', test: false }), true);
+  const editedVoid = updateInvoice(q, v.id, parseInvoiceEditInput(base({ client: 'Void Co Fixed', amountCents: 12300 }), NOW).value, NOW + 1).invoice;
+  assert.deepEqual([editedVoid.number, editedVoid.status, editedVoid.client, editedVoid.amountCents], [v.number, 'void', 'Void Co Fixed', 12300]);
+  const job = createJob(q, parseJobInput({ client: 'Sample Co', sprint: 'discovery', priceCents: 40000, startDate: TODAY, test: true }, NOW).value, NOW).job.job;
+  const sample = createJobInvoice(q, job.id, 'deposit', NOW).invoice;
+  changeInvoiceStatus(q, sample.id, parseStatusInput({ status: 'sent' }, NOW).value, NOW);
+  changeInvoiceStatus(q, sample.id, parseStatusInput({ status: 'paid', payMethod: 'other' }, NOW).value, NOW);
+  assert.equal(sample.test, true);
+  assert.equal(canEditInvoice({ status: 'paid', test: true }), true);
+  assert.equal(canEditInvoice({ status: 'paid', test: false }), false);
+  const editedSample = updateInvoice(q, sample.id, parseInvoiceEditInput(base({ client: 'Sample Co', description: 'Sample deposit fixed', amountCents: 20000 }), NOW).value, NOW + 2).invoice;
+  assert.deepEqual([editedSample.status, editedSample.description, editedSample.test], ['paid', 'Sample deposit fixed', true]);
+  assert.equal(deleteNeedsTypedNumber({ status: 'paid', test: true }), false);
+  assert.equal(deleteNeedsTypedNumber({ status: 'paid', test: false }), true);
+  assert.equal(deleteNeedsTypedNumber({ status: 'sent', test: false }), true);
+  assert.equal(deleteNeedsTypedNumber({ status: 'void', test: false }), false);
+});
+
+t('3.4.9 delete: tombstone counts/totals/sequence/audit, exact confirm, idempotent', () => {
+  const q = freshDb(); ensureJobSchema(q);
+  const a = create(q, { client: 'Alpha', status: 'sent' }).invoice;
+  const b = create(q, { client: 'Beta' }).invoice;
+  assert.equal(parseInvoiceDeleteInput({ confirmNumber: a.number }).ok, true);
+  assert.equal(parseInvoiceDeleteInput({ confirmNumber: 'nope' }).ok, false);
+  assert.match(deleteInvoice(q, a.id, b.number, NOW).error, /exactly/);
+  const del = deleteInvoice(q, a.id, a.number, NOW + 10);
+  assert.equal(del.deleted, true);
+  assert.equal(del.invoice.deletedAt, NOW + 10);
+  assert.deepEqual(readInvoices(q).map((i) => i.number), [b.number]);
+  assert.equal(readAllInvoices(q).length, 2);
+  assert.deepEqual(readDeletedInvoices(q).map((i) => [i.number, i.client, i.status]), [[a.number, 'Alpha', 'sent']]);
+  const payload = invoicingPayload(q, [], NOW);
+  assert.equal(payload.deletedCount, 1);
+  assert.equal(payload.summary.outstandingCents, 0);
+  assert.equal(invoiceCsv(q, NOW).includes(a.number), false);
+  assert.equal(create(q, { client: 'Gamma' }).invoice.number, 'INV-2026-0003', 'deleted number never reused');
+  const again = deleteInvoice(q, a.id, a.number, NOW + 20);
+  assert.equal(again.alreadyDeleted, true);
+  assert.deepEqual(readInvoiceAudit(q, a.id).map((x) => x.action), ['created', 'deleted']);
+  assert.equal(readInvoiceAudit(q, a.id)[1].detail.before.number, a.number);
+  assert.equal(updateInvoice(q, a.id, parseInvoiceEditInput(base(), NOW).value, NOW).missing, true);
+  assert.equal(changeInvoiceStatus(q, a.id, parseStatusInput({ status: 'void' }, NOW).value, NOW).missing, true);
+});
+
+t('3.4.9 delete job invoice: approvals/ready suppressed, re-issue keeps tombstone link', () => {
+  const q = freshDb(); ensureJobSchema(q);
+  const job = createJob(q, parseJobInput({ client: 'Real Co', sprint: 'discovery', priceCents: 60000, startDate: TODAY }, NOW).value, NOW).job.job;
+  const dep = createJobInvoice(q, job.id, 'deposit', NOW).invoice;
+  assert.equal(listApprovalInvoices(q).length, 1);
+  deleteInvoice(q, dep.id, dep.number, NOW + 1);
+  assert.equal(listApprovalInvoices(q).length, 0);
+  let full = getJobFull(q, job.id);
+  assert.equal(full.invoices[0].deletedAt, NOW + 1);
+  assert.deepEqual(readyFromJobs([full]), []);
+  assert.deepEqual(voidedReadyFromJobs([full]).map((r) => r.invoiceKind), ['deposit']);
+  assert.match(createJobInvoice(q, job.id, 'deposit', NOW).error, /deleted deposit invoice/);
+  const re = createJobInvoice(q, job.id, 'deposit', NOW + 2, 'Marco', true).invoice;
+  assert.notEqual(re.number, dep.number);
+  full = getJobFull(q, job.id);
+  assert.equal(full.invoices.filter((i) => i.deletedAt).length, 1, 'tombstone link retained');
+  assert.equal(full.invoices.filter((i) => !i.deletedAt && i.kind === 'deposit').length, 1);
+  assert.equal(readDeletedInvoices(q)[0].jobId, job.id);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

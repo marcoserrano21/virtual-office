@@ -4,6 +4,12 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 20, 2026. **3.4.8 is live** (master `a08de6a`, PR #37 merge, deployed Dec 20, 2026 5:55 PM ET, GitHub Actions run 50691348111 success; 3.4.7 PR #36 merge `0ceda06`, run 50689307878). Production Sync today proof verified. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+## Preview candidate: 3.4.9 (not live)
+
+Invoicing edit/delete built on 3.4.8 (`a08de6a`): edit draft/sent/void/sample invoices (real paid locked), delete any invoice including simulated/void via exact-record confirm (typed number for real sent/paid), soft-delete tombstone with audit/number retention, deleted count fold, totals/calendar/CSV/dashboard exclusion, Ready suppression with re-issue. Awaiting Marco approval before merge/deploy.
+
+## Preview candidate: 3.4.8 (not live)
+
 ## Live: 3.4.8 (Dec 20, 2026)
 
 Discovery marketing audit in proposal defaults and job checklist (local SEO, funnel leak map, visible-data snapshot, 3 ranked growth moves, clickable working preview; prices unchanged, Marketing Strategy $2,000 off defaults) plus GA4 habit in Design/Launch (booking/contact events, baseline recorded, monthly data snapshot). Built on 3.4.7 (Sync today, Invoicing pagination, stable List/Calendar header, clean subtitles). Merged PR #37 (`a08de6a`), deployed Dec 20, 2026 5:55 PM ET, Actions run 50691348111. 3.4.7 merged PR #36 (`0ceda06`), Actions run 50689307878; Sync today verified in production.

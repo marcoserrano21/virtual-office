@@ -603,7 +603,7 @@ t('3.4.3 helper text one-sentence audit preserves safety, approval and legal mea
   }
   assert.match(dashHtml, /nothing here ever sends a message/i);
   assert.match(dashHtml, /nothing is pushed or emailed/i);
-  assert.match(invHtml, /void-only/i);
+  assert.match(invHtml, /audit tombstone/i);
   assert.match(officeHtml, /real bot status is never changed/i);
   assert.match(approvalInboxHtml(snap, res(), false, NOW), /No bulk approve/i);
   assert.match(messages({ ...snap, communications: [] }, st), /nothing ever sends automatically/i);

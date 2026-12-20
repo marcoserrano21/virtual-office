@@ -72,6 +72,8 @@ export interface Invoice {
   currency?: Currency; country?: string|null; timezone?: string; language?: string; phoneCode?: string|null; addressCountry?: string|null; asyncNote?: string|null; taxNote?: string|null; paymentNote?: string|null;
   createdAt: number;
   updatedAt: number;
+  /** 3.4.9: soft-delete tombstone; row, number and audit stay, lists/totals exclude it. */
+  deletedAt?: number | null;
 }
 
 /** A delivered project with no live invoice yet: the page's "Ready to invoice" list. */
@@ -127,9 +129,17 @@ export interface ClientOption {
 }
 
 /** What GET /api/invoicing returns. No audit log: that stays in the office. */
+export interface DeletedInvoiceSummary {
+  id: number; number: string; client: string; amountCents: number; currency: Currency;
+  status: InvoiceStatus; test: boolean; jobId: number | null; deletedAt: number;
+}
+
 export interface InvoicingResponse {
   now: number;
   invoices: Invoice[];
+  /** 3.4.9: tombstones retained for audit/sequence integrity, excluded everywhere else. */
+  deletedInvoices?: DeletedInvoiceSummary[];
+  deletedCount?: number;
   ready: ReadyProject[];
   summary: InvoiceSummary;
   /** 3.3: client picker options + jobs for create/link. Older offices omit them. */
@@ -208,6 +218,22 @@ export const displayStatus = (inv: Pick<Invoice, 'status' | 'dueDate'>, today: s
 export const STATUS_LABEL: Record<DisplayStatus, string> = {
   draft: 'Draft', sent: 'Sent', overdue: 'Overdue', paid: 'Paid', void: 'Void',
 };
+
+/** 3.4.9: draft/sent/void and sample invoices are editable; real paid is locked. */
+export const canEditInvoice = (inv: Pick<Invoice, 'status' | 'test' | 'deletedAt'>): boolean =>
+  !inv.deletedAt && (inv.test === true || inv.status !== 'paid');
+/** Real sent/paid deletion needs the exact number typed; sample/draft/void confirm once. */
+export const deleteNeedsTypedNumber = (inv: Pick<Invoice, 'status' | 'test'>): boolean =>
+  inv.test !== true && (inv.status === 'sent' || inv.status === 'paid');
+export function parseInvoiceDeleteInput(raw: unknown): Result<{ confirmNumber: string }> {
+  if (!isObj(raw)) return err('body must be a JSON object');
+  const unknown = noUnknown(raw, ['confirmNumber']);
+  if (unknown) return err(unknown);
+  if (typeof raw.confirmNumber !== 'string' || !/^INV-\d{4}-\d{4,}$/.test(raw.confirmNumber)) {
+    return err('confirmNumber must be the exact invoice number');
+  }
+  return { ok: true, value: { confirmNumber: raw.confirmNumber } };
+}
 
 /** INV-2026-0007. Past 9999 the number just grows a digit; it never wraps or reuses. */
 export const invoiceNumber = (year: number, seq: number): string => `INV-${year}-${String(seq).padStart(4, '0')}`;
@@ -498,7 +524,7 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
   };
   const month = today.slice(0, 7), year = today.slice(0, 4);
   for (const inv of invoices) {
-    if (inv.test) continue;
+    if (inv.deletedAt || inv.test) continue;
     if (inv.status === 'sent') {
       s.outstandingCents += inv.amountCents;
       s.outstandingCount++;
@@ -514,7 +540,7 @@ export function summarize(invoices: readonly Invoice[], today: string): InvoiceS
     }
     // void counts nowhere
   }
-  const groups=new Map<Currency,any>(); for(const inv of invoices){if(inv.status==='void'||inv.test)continue;const c=currencyOr(inv.currency);const g=groups.get(c)||{currency:c,outstandingMinor:0,collectedMinor:0,draftMinor:0,count:0};g.count++;if(inv.status==='sent')g.outstandingMinor+=inv.amountCents;if(inv.status==='paid')g.collectedMinor+=inv.amountCents;if(inv.status==='draft')g.draftMinor+=inv.amountCents;groups.set(c,g)} s.byCurrency=[...groups.values()];
+  const groups=new Map<Currency,any>(); for(const inv of invoices){if(inv.deletedAt||inv.status==='void'||inv.test)continue;const c=currencyOr(inv.currency);const g=groups.get(c)||{currency:c,outstandingMinor:0,collectedMinor:0,draftMinor:0,count:0};g.count++;if(inv.status==='sent')g.outstandingMinor+=inv.amountCents;if(inv.status==='paid')g.collectedMinor+=inv.amountCents;if(inv.status==='draft')g.draftMinor+=inv.amountCents;groups.set(c,g)} s.byCurrency=[...groups.values()];
   return s;
 }
 
@@ -548,14 +574,14 @@ export function readyFromProjects(projects: readonly ProjectLike[]): ReadyProjec
 
 /** Drop ready projects that already have a live (non-void) invoice. Voiding frees the project. */
 export function filterReady(ready: readonly ReadyProject[], invoices: readonly Invoice[]): ReadyProject[] {
-  const invoiced = new Set(invoices.filter((i) => i.status !== 'void' && i.projectKey).map((i) => i.projectKey));
+  const invoiced = new Set(invoices.filter((i) => !i.deletedAt && i.status !== 'void' && i.projectKey).map((i) => i.projectKey));
   return ready.filter((r) => r.source === 'job' || !invoiced.has(r.projectKey));
 }
 
 /** The slice of a job the ready list needs (structural, no job import). */
 export interface JobLike {
   job: { id: number; client: string; sprint: string; priceCents: number; status: string; updatedAt: number; test?: boolean };
-  invoices: { kind: 'deposit' | 'final' | null; status: string }[];
+  invoices: { kind: 'deposit' | 'final' | null; status: string; deletedAt?: number | null }[];
 }
 
 /**
@@ -606,8 +632,8 @@ export function voidedReadyFromJobs(jobs: readonly JobLike[]): ReadyProject[] {
       { kind: 'final', amountCents: job.priceCents - deposit },
     ];
     for (const h of halves) {
-      const hasLive = full.invoices.some((i) => i.kind === h.kind && i.status !== 'void');
-      const hasVoid = full.invoices.some((i) => i.kind === h.kind && i.status === 'void');
+      const hasLive = full.invoices.some((i) => i.kind === h.kind && !i.deletedAt && i.status !== 'void');
+      const hasVoid = full.invoices.some((i) => i.kind === h.kind && (i.status === 'void' || !!i.deletedAt));
       if (!hasVoid || hasLive) continue;
       out.push({
         projectKey: `job:${job.id}:${h.kind}`,
@@ -645,6 +671,7 @@ export function filterInvoices(
 ): Invoice[] {
   const q = (opts.query ?? '').trim().toLowerCase();
   return invoices.filter((inv) => {
+    if (inv.deletedAt) return false;
     if (opts.status && displayStatus(inv, opts.today) !== opts.status) return false;
     if (!q) return true;
     const hay = [inv.number, inv.client, inv.projectTitle ?? '', inv.description, inv.payRef ?? '', inv.notes ?? '']
@@ -670,7 +697,7 @@ function csvCell(v: string | number | null): string {
 
 /** The export: one row per invoice, oldest first, display status (overdue spelled out). */
 export function invoicesToCsv(invoices: readonly Invoice[], today: string): string {
-  const rows = [...invoices]
+  const rows = invoices.filter((inv) => !inv.deletedAt)
     .sort((a, b) => a.id - b.id)
     .map((inv) => [
       inv.number, inv.client, inv.projectKey, inv.projectTitle, inv.description,

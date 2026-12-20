@@ -7,7 +7,7 @@ import { parseProspectInput } from '../src/manual-prospect';
 import { NOTE_BODY_MAX_BYTES, parseNoteInput } from '../src/item-note';
 import { parseResearchComplete, parseResearchFail } from '../src/research';
 import { cleanIntl } from '../src/intl';
-import { parseInvoiceInput, parseInvoiceEditInput, parseStatusInput } from '../src/invoicing-model';
+import { parseInvoiceInput, parseInvoiceEditInput, parseInvoiceDeleteInput, parseStatusInput } from '../src/invoicing-model';
 import { parseProposalInput, PROPOSAL_STATUSES, type ProposalStatus } from '../src/proposal';
 import { parseAgreementInput, parseAgreementStatusInput } from '../src/agreement';
 import {
@@ -819,7 +819,7 @@ export default {
       }
       return withHeaders(json({ error: 'method not allowed' }, 405), { Allow: 'POST, GET' });
     }
-    if (path === '/api/invoicing' || path === '/api/invoicing/export.csv' || /^\/api\/invoicing\/\d+(\/(status|job|link-job))?$/.test(path)) {
+    if (path === '/api/invoicing' || path === '/api/invoicing/export.csv' || /^\/api\/invoicing\/\d+(\/(status|job|link-job|delete))?$/.test(path)) {
       if (path === '/api/invoicing/export.csv') {
         if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
         return withHeaders(new Response(await office(env).invoiceExport(now), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="invoices.csv"' } }), { 'Cache-Control': 'private, no-store' });
@@ -832,7 +832,7 @@ export default {
         if ('conflict' in r) return json({ error: 'that clientId was already used for a different invoice' }, 409);
         return json({ ok: true, invoice: r.invoice, ...(r.duplicate ? { duplicate: true } : {}) });
       }
-      const m = path.match(/^\/api\/invoicing\/(\d+)(\/(status|job|link-job))?$/);
+      const m = path.match(/^\/api\/invoicing\/(\d+)(\/(status|job|link-job|delete))?$/);
       if (m && m[3] === 'job' && req.method === 'POST') {
         const p = parseJobInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
         const r = await office(env).invoiceJobCreate(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
@@ -851,8 +851,15 @@ export default {
         const p = parseInvoiceEditInput(body, now); if (!p.ok) return json({ error: p.error }, 400);
         const r = await office(env).invoiceUpdate(cardRules, Number(m[1]), p.value, now); if (!r.ok) return limited(r);
         if ('missing' in r) return json({ error: 'no such invoice' }, 404);
-        if ('locked' in r) return json({ error: `a ${r.locked} invoice cannot be edited` }, 409);
+        if ('locked' in r) return json({ error: `a real ${r.locked} invoice cannot be edited` }, 409);
         return json({ ok: true, invoice: r.invoice });
+      }
+      if (m && m[3] === 'delete' && req.method === 'POST') {
+        const p = parseInvoiceDeleteInput(body); if (!p.ok) return json({ error: p.error }, 400);
+        const r = await office(env).invoiceDelete(cardRules, Number(m[1]), p.value.confirmNumber, now); if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such invoice' }, 404);
+        if ('error' in r) return json({ error: r.error }, 409);
+        return json({ ok: true, deleted: true, alreadyDeleted: r.alreadyDeleted === true, invoice: r.invoice });
       }
       if (m && m[3] === 'status' && req.method === 'POST') {
         const p = parseStatusInput(body, now); if (!p.ok) return json({ error: p.error }, 400);

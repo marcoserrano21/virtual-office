@@ -161,7 +161,7 @@ export function buildJobsCsv(
         centsToUsd(j.job.priceCents), j.job.startDate, j.job.dueDate,
         j.job.prospectKey ?? '', j.job.proposalId ?? '', j.agreement?.status ?? '',
         tasksDone, j.tasks.length, delivApproved, j.deliverables.length,
-        handoffStatus, j.invoices.length,
+        handoffStatus, j.invoices.filter((i) => !i.deletedAt).length,
         isoOrEmpty(j.job.createdAt), isoOrEmpty(j.job.updatedAt), j.job.country??'',j.job.timezone??'',j.job.currency??'USD',j.job.language??'en',j.job.phoneCode??'',j.job.addressCountry??'',j.job.asyncNote??'',j.job.priceCents,
       ];
     });
@@ -259,6 +259,7 @@ export function buildInvoicesCsv(
   const rows = [...invoices]
     .sort((a, b) => a.id - b.id)
     .filter((inv) => {
+      if ('deletedAt' in inv && inv.deletedAt) return false;
       if (includeTest) return true;
       const notes = 'notes' in inv ? inv.notes : null;
       return inv.test !== true && !isMockOrTest({ text: [inv.client, inv.number, notes] });

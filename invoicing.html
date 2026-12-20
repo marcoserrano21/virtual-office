@@ -73,7 +73,7 @@
     <p id="announce" class="sr-only" aria-live="polite"></p>
     <div id="panel" class="stack"></div>
   </main>
-  <footer class="wrap"><p class="foot">Invoices are logged in the office and void-only (numbers stay on record, nothing sends itself).</p></footer>
+  <footer class="wrap"><p class="foot">Deleted invoices keep an audit tombstone, their number is never reused, and nothing sends itself.</p></footer>
 
   <!-- One invoice, laid out for paper. Filled by main.ts when a row's Print is tapped. -->
   <section id="print-sheet" aria-hidden="true"></section>
@@ -82,6 +82,7 @@
   <dialog id="inv-edit" class="inv-dialog" aria-labelledby="inv-edit-title">
     <form id="inv-form" class="goal-box" novalidate>
       <h2 id="inv-edit-title">New invoice</h2>
+      <p class="note" id="inv-edit-note"></p>
       
       <div class="row-btns"><button type="button" class="btn btn-sm" id="inv-jump-preview">Preview letter ↓</button></div>
       <label class="field"><span>Pick a client <span class="hint">from prospects, projects and jobs, or type below</span></span><select id="inv-client-pick"><option value="">Type a client instead</option></select></label>
@@ -143,6 +144,16 @@
       <p class="note" id="inv-void-body"></p>
       <p id="void-err" class="form-err" role="alert"></p>
       <div class="goal-actions"><button type="button" class="btn" data-close id="void-cancel">Keep it</button><button type="button" class="btn btn-dark" id="void-go">Void invoice</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="inv-delete" class="inv-dialog" role="alertdialog" aria-labelledby="inv-delete-title" aria-describedby="inv-delete-body">
+    <div class="goal-box">
+      <h2 id="inv-delete-title">Delete this invoice?</h2>
+      <p class="note delete-record" id="inv-delete-body"></p>
+      <label class="field" id="delete-confirm-field" hidden><span>Type the invoice number to confirm</span><input id="delete-confirm" type="text" autocomplete="off" spellcheck="false" /></label>
+      <p id="delete-err" class="form-err" role="alert"></p>
+      <div class="goal-actions"><button type="button" class="btn" data-close id="delete-cancel">Keep it</button><button type="button" class="btn btn-danger" id="delete-go">Delete invoice</button></div>
     </div>
   </dialog>
 
