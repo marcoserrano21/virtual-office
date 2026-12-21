@@ -184,10 +184,10 @@ t('buildScorecardsCsv builds 12 auto weeks plus legacy rows and respects include
   assert.equal(incl.rowCount, 13);
 });
 
-t('buildAllCsvs returns 5 dated files and handles empty input cleanly', () => {
+t('buildAllCsvs returns 6 dated files and handles empty input cleanly', () => {
   const files = buildAllCsvs({ prospects: [], jobs: [], communications: [], sends: [], invoices: [], proposals: [], agreements: [], taps: [] }, { now: NOW });
-  assert.equal(files.length, 5);
-  assert.deepEqual(files.map((f) => f.entity), ['prospects', 'jobs', 'messages', 'invoices', 'scorecards']);
+  assert.equal(files.length, 6);
+  assert.deepEqual(files.map((f) => f.entity), ['prospects', 'jobs', 'messages', 'activity', 'invoices', 'scorecards']);
   for (const f of files) {
     assert.ok(f.csv.startsWith(UTF8_BOM));
     assert.ok(f.filename.endsWith('-2026-12-18.csv'));

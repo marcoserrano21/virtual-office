@@ -5,6 +5,8 @@
 import type { DashboardResponse, DashboardSnapshot } from './dashboard-model.ts';
 import type { Invoice } from './invoicing-model.ts';
 import type { InvoiceFact } from './ops.ts';
+const ACTIVITY_TYPE_LABELS: Record<string,string> = { post:'Post', outreach:'Outreach', reply:'Reply', matching:'Matching intro', 'business-event':'Business event', note:'Note' };
+const ACTIVITY_STATUS_LABELS: Record<string,string> = { draft:'Draft', scheduled:'Scheduled', sent:'Sent', published:'Published', replied:'Replied', completed:'Completed', cancelled:'Cancelled' };
 
 const invDisplayStatus = (status: string, dueDate: string, today: string): string =>
   status === 'sent' && dueDate < today ? 'overdue' : status;
@@ -57,7 +59,8 @@ export type CalendarEventKind =
   | 'message-followup'
   | 'message-sent'
   | 'invoice-due'
-  | 'invoice-paid';
+  | 'invoice-paid'
+  | 'activity';
 export type CalendarTone = 'plain' | 'warn' | 'alert' | 'ok' | 'info';
 
 export const CALENDAR_KIND_LABEL: Record<CalendarEventKind, string> = {
@@ -69,6 +72,7 @@ export const CALENDAR_KIND_LABEL: Record<CalendarEventKind, string> = {
   'message-sent': 'Message sent',
   'invoice-due': 'Invoice due',
   'invoice-paid': 'Invoice paid',
+  activity: 'Activity',
 };
 
 export interface CalendarEvent {
@@ -83,6 +87,7 @@ export interface CalendarEvent {
   itemKey?: string;
   jobId?: number;
   invoiceId?: number;
+  activityId?: number;
   status: string;
   timeLabel?: string;
   isPast: boolean;
@@ -357,6 +362,25 @@ export function buildCalendarEvents(
           test: isTest,
         });
       }
+    }
+  }
+
+  // 3.4.11 Messages calendar: activity/content log entries on their entered day.
+  if (res && want('messages')) {
+    for (const e of res.activity ?? []) {
+      if (e.deletedAt || !isCalendarDay(e.date)) continue;
+      if (e.test && !showTest) continue;
+      const tone: CalendarTone = e.status === 'replied' || e.status === 'published' || e.status === 'completed' ? 'ok'
+        : e.status === 'scheduled' ? 'warn' : e.status === 'cancelled' ? 'alert' : 'info';
+      out.push({
+        id: `activity:${e.id}:${e.date}`, day: e.date, kind: 'activity', scope: 'messages',
+        title: `${ACTIVITY_TYPE_LABELS[e.type]}: ${e.title}`,
+        sub: `${e.channel} · ${ACTIVITY_STATUS_LABELS[e.status]}${e.relatedLabel ? ` · ${e.relatedLabel}` : ''}${e.response ? ` · ${e.response}` : ''}`,
+        tone, href: `#activity:${e.id}`, activityId: e.id,
+        status: ACTIVITY_STATUS_LABELS[e.status],
+        ...(e.time ? { timeLabel: e.time } : {}),
+        isPast: e.date < today, isOverdue: false, test: e.test,
+      });
     }
   }
 

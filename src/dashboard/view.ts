@@ -22,6 +22,10 @@ import { etToday } from '../proposal';
 import type { JobFull } from '../job';
 import { buildMessageRecords, filterMessages, MESSAGE_STATUS_KINDS, MESSAGE_STATUS_LABELS, paginateMessages, sortMessages, type MessageRecord } from '../messages-model';
 import { buildCalendarEvents, todayInTz } from '../calendar-model';
+import {
+  ACTIVITY_CHANNELS, ACTIVITY_STATUSES, ACTIVITY_STATUS_LABELS, ACTIVITY_TYPES, ACTIVITY_TYPE_LABELS,
+  filterActivity, sortActivity, type ActivityEntry, type ActivityStatus,
+} from '../activity-log';
 import { defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
 
 export const TABS = [
@@ -70,7 +74,9 @@ export interface ViewState {
   msgQuery?: string;
   msgSort?: 'newest' | 'oldest';
   msgPage?: number;
-  msgView?: 'list' | 'calendar';
+  msgView?: 'list' | 'activity' | 'calendar';
+  actQuery?: string; actType?: string; actStatus?: string; actChannel?: string;
+  actSort?: 'newest' | 'oldest'; actPage?: number; actHighlight?: number;
   tz?: string;
   workCal?: CalendarState;
   msgCal?: CalendarState;
@@ -622,6 +628,93 @@ export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, st
 </form></dialog>`;
 }
 
+
+// ---------- 3.4.11 activity/content log ----------
+const ACTIVITY_TONE: Record<ActivityStatus, Tone> = {
+  draft: 'plain', scheduled: 'warn', sent: 'info', published: 'ok', replied: 'ok', completed: 'ok', cancelled: 'alert',
+};
+export function activityDialogHtml(s: DashboardSnapshot | null, st: ViewState): string {
+  const related = composeRecipientsHtml(s, st.res, st.showTest);
+  return `<dialog id="activity" class="goal-dialog activity-dialog" aria-labelledby="activity-h">
+<form id="activity-form" class="goal-box" novalidate>
+<h2 id="activity-h">Log activity</h2>
+<p class="note">Records what happened, nothing sends or publishes from here.</p>
+<input type="hidden" id="activity-id" />
+<div class="compose-grid activity-grid">
+<label class="field"><span>Date</span><input id="activity-date" type="date" required /></label>
+<label class="field"><span>Time <span class="hint">optional</span></span><input id="activity-time" type="time" /></label>
+<label class="field"><span>Type</span><select id="activity-type">${ACTIVITY_TYPES.map((t) => `<option value="${t}">${ACTIVITY_TYPE_LABELS[t]}</option>`).join('')}</select></label>
+<label class="field"><span>Status</span><select id="activity-status">${ACTIVITY_STATUSES.map((t) => `<option value="${t}">${ACTIVITY_STATUS_LABELS[t]}</option>`).join('')}</select></label>
+<label class="field"><span>Channel</span><select id="activity-channel">${ACTIVITY_CHANNELS.map((c) => `<option>${c}</option>`).join('')}</select></label>
+<label class="field"><span>Related record <span class="hint">optional</span></span><select id="activity-related"><option value="">General business activity</option>${related}</select></label>
+</div>
+<label class="field"><span>Title</span><input id="activity-title" maxlength="180" placeholder="What happened?" required /></label>
+<label class="field"><span>Related label <span class="hint">optional, kept if the record is renamed</span></span><input id="activity-related-label" maxlength="180" placeholder="Client, prospect, campaign, or event" /></label>
+<div class="compose-grid activity-grid">
+<label class="field"><span>Live link <span class="hint">optional</span></span><input id="activity-link" type="url" inputmode="url" placeholder="https://…" /></label>
+<label class="field"><span>Preview / screenshot link <span class="hint">optional</span></span><input id="activity-preview-url" type="url" inputmode="url" placeholder="https://…" /></label>
+</div>
+<label class="field"><span>Preview note <span class="hint">what the screenshot or preview shows</span></span><textarea id="activity-preview-note" rows="2" maxlength="1000"></textarea></label>
+<label class="field"><span>Response / outcome</span><textarea id="activity-response" rows="2" maxlength="2000" placeholder="No reply yet, replied, booked, declined…"></textarea></label>
+<label class="field"><span>Details</span><textarea id="activity-details" rows="4" maxlength="8000" placeholder="Exact copy, who it went to, and anything future-you needs."></textarea></label>
+<label class="check-row activity-sample"><input id="activity-test" type="checkbox" /> <span>Sample / test entry</span></label>
+<p class="form-err" id="activity-err" role="alert"></p>
+<div class="row-btns act-row activity-actions"><button type="submit" class="btn btn-primary" id="activity-save">Save activity</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>`;
+}
+function activityCard(e: ActivityEntry, st: ViewState): string {
+  const audit = (st.res?.activityAudit ?? []).filter((a) => a.activityId === e.id);
+  const links = [
+    e.link ? `<a class="btn btn-sm" href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">Live link</a>` : '',
+    e.previewUrl ? `<a class="btn btn-sm" href="${esc(e.previewUrl)}" target="_blank" rel="noopener noreferrer">Preview</a>` : '',
+    e.relatedKey?.startsWith('job:') ? `<button type="button" class="btn btn-sm" data-job-open="${esc(e.relatedKey.slice(4))}">Open job</button>`
+      : e.relatedKey ? `<a class="btn btn-sm" href="#${esc(e.relatedKey)}" data-item="${esc(e.relatedKey)}">Open related</a>` : '',
+  ].filter(Boolean).join('');
+  return `<li class="msg-card activity-card${st.actHighlight === e.id ? ' activity-highlight' : ''}" id="activity-${e.id}">
+    <div class="msg-card-head">
+      <div class="activity-title-wrap"><p class="msg-card-title">${esc(e.title)}</p>
+      <p class="item-sub">${esc(ACTIVITY_TYPE_LABELS[e.type])} · ${esc(e.channel)}${e.relatedLabel ? ` · ${esc(e.relatedLabel)}` : ''}</p></div>
+      <div class="title-badges">${badge(ACTIVITY_STATUS_LABELS[e.status], ACTIVITY_TONE[e.status])}${sampleBadge(e)}</div>
+    </div>
+    <div class="msg-card-meta"><span>${esc(fmtDay(e.date))}${e.time ? ` · ${esc(e.time)}` : ''}</span><span>Updated ${esc(fmtTime(e.updatedAt))}</span></div>
+    ${e.response ? `<p class="activity-block"><strong>Response:</strong> ${esc(e.response)}</p>` : ''}
+    ${e.previewNote ? `<p class="activity-block"><strong>Preview:</strong> ${esc(e.previewNote)}</p>` : ''}
+    ${e.details ? `<blockquote class="msg-copy activity-details">${esc(e.details)}</blockquote>` : ''}
+    <div class="row-btns act-row activity-card-actions">${links}<button type="button" class="btn btn-sm" data-activity-edit="${e.id}">Edit</button><button type="button" class="btn btn-sm del-btn" data-activity-delete="${e.id}">Delete</button></div>
+    ${audit.length ? `<details class="drawer-fold activity-audit"><summary>History (${audit.length})</summary><div class="drawer-fold-body"><ul class="tap-list">${audit.map((a) => `<li class="tap-row"><span class="tap-what">${esc(a.summary)}<span class="tap-when">${esc(fmtTime(a.at))}</span></span></li>`).join('')}</ul></div></details>` : ''}
+  </li>`;
+}
+export function activityLogHtml(s: DashboardSnapshot, st: ViewState): string {
+  const all = (st.res?.activity ?? []).filter((e) => !e.deletedAt);
+  const filtered = sortActivity(filterActivity(all, {
+    query: st.actQuery, type: st.actType, status: st.actStatus, channel: st.actChannel,
+  }), st.actSort ?? 'newest');
+  const paged = paginateMessages(filtered, st.actPage ?? 1, 10);
+  const channels = [...new Set([...ACTIVITY_CHANNELS, ...all.map((e) => e.channel)])];
+  const filterBar = `<div class="msg-toolbar"><div class="msg-filters activity-filters">
+    <label class="field"><span class="sr-only">Search activity</span><input id="activity-search" type="search" placeholder="Search title, channel, response…" value="${esc(st.actQuery ?? '')}" autocomplete="off" /></label>
+    <label class="field"><span class="sr-only">Filter by type</span><select id="activity-type-filter"><option value="">All types</option>${ACTIVITY_TYPES.map((t) => `<option value="${t}"${st.actType === t ? ' selected' : ''}>${ACTIVITY_TYPE_LABELS[t]}</option>`).join('')}</select></label>
+    <label class="field"><span class="sr-only">Filter by status</span><select id="activity-status-filter"><option value="">All statuses</option>${ACTIVITY_STATUSES.map((t) => `<option value="${t}"${st.actStatus === t ? ' selected' : ''}>${ACTIVITY_STATUS_LABELS[t]}</option>`).join('')}</select></label>
+    <label class="field"><span class="sr-only">Filter by channel</span><select id="activity-channel-filter"><option value="">All channels</option>${channels.map((c) => `<option${st.actChannel === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <label class="field"><span class="sr-only">Sort activity</span><select id="activity-sort"><option value="newest"${(st.actSort ?? 'newest') === 'newest' ? ' selected' : ''}>Newest first</option><option value="oldest"${st.actSort === 'oldest' ? ' selected' : ''}>Oldest first</option></select></label>
+  </div></div>`;
+  let body = '';
+  if (!all.length) {
+    body = emptyBox('No activity logged yet', 'Log posts, outreach, replies, matching intros, and business events here with their date, channel, live link, preview, status, and response.',
+      '<button type="button" class="btn btn-sm btn-primary" data-activity-open aria-haspopup="dialog">Log activity</button>');
+  } else if (!filtered.length) {
+    body = emptyBox('Nothing matches', 'Try a different search or clear the activity filters.',
+      '<button type="button" class="btn btn-sm" data-activity-clear>Show all activity</button>');
+  } else {
+    body = `<ul class="msg-list" aria-label="Activity log">${paged.items.map((e) => activityCard(e, st)).join('')}</ul>
+    <nav class="msg-pager" aria-label="Activity pagination"><span class="msg-pager-info" aria-live="polite">Showing ${paged.start}–${paged.end} of ${paged.total}</span>
+    <div class="msg-pager-btns"><button type="button" class="btn btn-sm" data-activity-page="${paged.page - 1}"${paged.hasPrev ? '' : ' disabled'}>Previous</button>
+    ${paged.pageNumbers.map((pn) => `<button type="button" class="btn btn-sm" data-activity-page="${pn}"${pn === paged.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
+    <button type="button" class="btn btn-sm" data-activity-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button></div></nav>`;
+  }
+  return `${filterBar}${body}`;
+}
+
 const C_COLS: Col[] = [{ label: 'To' }, { label: 'Message' }, { label: 'Channel' }, { label: 'Status', status: true }, { label: 'Updated', num: true }, { label: 'By' }, LOG_COL];
 export function messages(s: DashboardSnapshot, st: ViewState): string {
   const { records: allRecords, realCount, sampleCount, hiddenSampleCount } = buildMessageRecords(s, st.res, st.showTest);
@@ -637,14 +730,21 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
     `<button type="button" class="fchip" data-cstatus="${esc(v)}" aria-pressed="${st.commStatus === v}">${esc(label)} <span class="n">${n}</span></button>`;
   const viewSwitch = `<div class="chips" role="group" aria-label="Messages view">
     <button type="button" class="fchip" data-msg-view="list" aria-pressed="${msgView === 'list'}">Sent &amp; list</button>
+    <button type="button" class="fchip" data-msg-view="activity" aria-pressed="${msgView === 'activity'}">Activity</button>
     <button type="button" class="fchip" data-msg-view="calendar" aria-pressed="${msgView === 'calendar'}">Calendar</button>
   </div>`;
-  const topBar = `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm" data-export-messages>Export CSV</button><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div></div>`;
+  const topBar = msgView === 'activity'
+    ? `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm" data-export-activity>Export CSV</button><button type="button" class="btn btn-sm btn-primary" data-activity-open aria-haspopup="dialog">Log activity</button></div></div>`
+    : `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm" data-export-messages>Export CSV</button><button type="button" class="btn btn-sm" data-activity-open aria-haspopup="dialog">Log activity</button><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div></div>`;
 
   if (msgView === 'calendar') {
     const events = buildCalendarEvents({ snapshot: s, res: st.res }, { scope: 'messages', showTest: true, today, tz });
     const calSt = st.msgCal ?? defaultCalendarState(today);
-    return `<div class="stack">${topBar}${renderCalendarHtml(events, calSt, { scope: 'messages', today, tz, linkMode: 'dashboard' })}${composeDialogHtml(s, st)}</div>`;
+    return `<div class="stack">${topBar}${renderCalendarHtml(events, calSt, { scope: 'messages', today, tz, linkMode: 'dashboard' })}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
+  }
+
+  if (msgView === 'activity') {
+    return `<div class="stack">${topBar}${activityLogHtml(s, st)}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
   }
 
   const recipientOpts = [...new Set(allRecords.map((r) => r.recipient).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -703,7 +803,7 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
     bodyHtml = `${commRowsHtml}${sendCardsHtml}${pagerHtml}`;
   }
 
-  return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}</div>`;
+  return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
 }
 function commRecordRow(r: MessageRecord): string {
   const c = r.comm!;

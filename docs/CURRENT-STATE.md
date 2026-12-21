@@ -4,6 +4,10 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 20, 2026. **3.4.10 is live** (master `7107022`, PR #39 merge, deployed Dec 20, 2026 8:27 PM ET, GitHub Actions run 50707619967 success; 3.4.9 PR #38 merge `5d8b063`, run 50694871432). Editable prospect name and next step live; UB Hair Salon, Maid To Clean, and Lam's Detailing renamed to real business names (FRBJJ/Deeply Rooted keep sample labels until outreach). Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+## Preview candidate: 3.4.11 (not live)
+
+Activity/content log inside Messages: posts, outreach, replies, matching intros, business events and notes with entered date/time, channel, related prospect/job/message or general label, live link, preview/screenshot link and note, status, response/outcome, details and sample flag. Create/edit/delete with append-only audit and tombstone; search/filters/pagination, global search deep link, Messages calendar events, Activity CSV and Export all. Nothing sends or publishes from the log. After Marco approves merge/deploy, migrate the Dec 21 general log out of the UB Hair Salon note visibly into Activity entries.
+
 ## Live: 3.4.10 (Dec 20, 2026)
 
 Editable prospect Name and Next step/due in Edit dialog, shown in prospect header; ID/key, notes, links, status, proposals, jobs, messages and history preserved; duplicate-name guard and rename/next-step audit history. Merged in PR #39 (`7107022`) and deployed Dec 20, 2026 8:27 PM ET, Actions run 50707619967 success. UB Hair Salon, Maid To Clean, and Lam's Detailing renamed visibly after deploy; FRBJJ and Deeply Rooted keep sample labels until their outreach.

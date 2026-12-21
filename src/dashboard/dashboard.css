@@ -1265,3 +1265,27 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 @media (forced-colors: active) { .pnote-sect { border: 1px solid CanvasText; } }
 
 .fresh-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 0 8px}.fresh-row .fresh{padding:0}.fresh-row .btn{min-height:36px;padding:0 14px}
+
+/* 3.4.11 activity/content log: measured breathing space, no highlighted borders */
+.activity-dialog { width: min(720px, calc(100vw - 32px)); }
+.activity-dialog .goal-box { display: grid; gap: var(--s-3); }
+.activity-dialog .field { min-width: 0; }
+.activity-dialog textarea { min-height: 72px; }
+.activity-sample { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; font-weight: 600; }
+.activity-sample input { width: 20px; height: 20px; flex: none; }
+.activity-actions, .activity-card-actions { gap: 12px; flex-wrap: wrap; }
+.activity-actions .btn, .activity-card-actions .btn { min-height: 44px; padding-left: 16px; padding-right: 16px; }
+.activity-title-wrap { min-width: 0; flex: 1 1 240px; }
+.activity-block { margin: 0; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.activity-details { white-space: pre-wrap; overflow-wrap: anywhere; }
+.activity-highlight { background: var(--surface-2); }
+.activity-audit > summary { min-height: 44px; padding: 0 12px; }
+@media (max-width: 719px) {
+  .activity-dialog { width: calc(100vw - 16px); }
+  .activity-card-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .messages-bar { flex-wrap: wrap; gap: 12px; }
+  .messages-bar .act-row { flex-wrap: wrap; gap: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .activity-card { transition: background-color 160ms ease-out; }
+}

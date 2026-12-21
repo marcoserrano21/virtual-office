@@ -257,6 +257,9 @@ export interface DashboardResponse {
   invoices?: import('./ops.ts').InvoiceFact[];
   /** 3.3: live bot roster slice for global search (name/title/status only). 3.4: freshness-classified status + lastSeen. */
   bots?: { key: string; name: string; title: string; status: string; updatedAt: number | null; lastSeen?: string | null }[];
+  /** 3.4.11: proper activity/content log entries (deleted excluded) + audit history. */
+  activity?: import('./activity-log.ts').ActivityEntry[];
+  activityAudit?: import('./activity-log.ts').ActivityAudit[];
 }
 /** 2.2: one "data changed, OK to sync?" ask or one drop-guard trip. */
 export interface SyncItem { id: number; kind: 'ask' | 'trip'; counts: Record<string, number>; prev: Record<string, number> | null; at: number; decision: 'ok' | 'no' | null }

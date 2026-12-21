@@ -1,5 +1,6 @@
 import { BOT_IDS, ACTIVE_BOT_IDS, ACTIVE_TEAM, BOT_STATES, LEAD_IDS, LINE_MAX, ROSTER, TEAM, type BotState } from '../src/team';
 import { parseHeartbeat, parseOpsInput, parseSendInput } from '../src/ops';
+import { parseActivityInput } from '../src/activity-log';
 import { parseWith, formatWith, withStateError } from '../src/with';
 import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
@@ -639,6 +640,29 @@ export default {
       const r = await office(env).messageSend(cardRules, parsed.value, now);
       if (!r.ok) return limited(r);
       return json({ ok: true, send: r.send });
+    }
+
+    // 3.4.11: activity/content log. Step-up checked above; same-origin JSON.
+    if (path === '/api/dashboard/activity' || /^\/api\/dashboard\/activity\/\d+(\/delete)?$/.test(path)) {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await pageJson(req, url, 32 * 1024); if (body instanceof Response) return body;
+      const m = path.match(/^\/api\/dashboard\/activity\/(\d+)(\/delete)?$/);
+      if (m && m[2]) {
+        const r = await office(env).activityDelete(cardRules, Number(m[1]), now);
+        if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such activity entry' }, 404);
+        return json({ ok: true, entry: r.entry });
+      }
+      const parsed = parseActivityInput(body); if (!parsed.ok) return json({ error: parsed.error }, 400);
+      if (m) {
+        const r = await office(env).activityUpdate(cardRules, Number(m[1]), parsed.value, now);
+        if (!r.ok) return limited(r);
+        if ('missing' in r) return json({ error: 'no such activity entry' }, 404);
+        return json({ ok: true, entry: r.entry });
+      }
+      const r = await office(env).activityCreate(cardRules, parsed.value, now);
+      if (!r.ok) return limited(r);
+      return json({ ok: true, entry: r.entry });
     }
 
     if (path === '/api/dashboard/note') {

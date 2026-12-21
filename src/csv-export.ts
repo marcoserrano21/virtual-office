@@ -14,6 +14,7 @@ import type { JobFull } from './job.ts';
 import type { ProposalDraft } from './proposal.ts';
 import type { Agreement } from './agreement.ts';
 import type { Invoice } from './invoicing-model.ts';
+import type { ActivityEntry } from './activity-log.ts';
 
 const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 const etDay = (ms: number): string => ET_DAY_FMT.format(ms);
@@ -25,7 +26,7 @@ function weekOf(day: string): string {
 }
 
 export const UTF8_BOM = '\uFEFF';
-export const CSV_ENTITIES = ['prospects', 'jobs', 'messages', 'invoices', 'scorecards'] as const;
+export const CSV_ENTITIES = ['prospects', 'jobs', 'messages', 'activity', 'invoices', 'scorecards'] as const;
 export type CsvEntity = (typeof CSV_ENTITIES)[number];
 
 export interface CsvFile {
@@ -394,6 +395,19 @@ export function buildScorecardsCsv(input: ScorecardExportInput, opts: CsvExportO
   };
 }
 
+
+export const ACTIVITY_CSV_HEADERS = [
+  'id','date','time','type','title','channel','related_key','related_label','status',
+  'link','preview_url','preview_note','response','details','sample','created_at','updated_at',
+] as const;
+export function buildActivityCsv(entries: readonly ActivityEntry[], opts: CsvExportOptions): CsvFile {
+  const rows = entries
+    .filter((e) => !e.deletedAt && (opts.includeTest || !isMockOrTest({ test: e.test, text: [e.title] })))
+    .map((e) => [e.id,e.date,e.time,e.type,e.title,e.channel,e.relatedKey,e.relatedLabel,e.status,
+      e.link,e.previewUrl,e.previewNote,e.response,e.details,e.test,isoOrEmpty(e.createdAt),isoOrEmpty(e.updatedAt)]);
+  return { entity: 'activity', filename: csvFilename('activity', opts.now), csv: toCsv(ACTIVITY_CSV_HEADERS, rows), rowCount: rows.length };
+}
+
 export interface AllExportInput {
   prospects: readonly Prospect[];
   jobs: readonly JobFull[];
@@ -404,6 +418,7 @@ export interface AllExportInput {
   agreements: readonly Agreement[];
   taps: readonly Tap[];
   legacyScorecards?: readonly Scorecard[];
+  activity?: readonly ActivityEntry[];
 }
 
 export function buildAllCsvs(input: AllExportInput, opts: CsvExportOptions): CsvFile[] {
@@ -411,6 +426,7 @@ export function buildAllCsvs(input: AllExportInput, opts: CsvExportOptions): Csv
     buildProspectsCsv(input.prospects, opts),
     buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects }),
     buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs }),
+    buildActivityCsv(input.activity ?? [], opts),
     buildInvoicesCsv(input.invoices, opts),
     buildScorecardsCsv({
       prospects: input.prospects,
