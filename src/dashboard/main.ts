@@ -11,6 +11,7 @@ import { convertWallTime, currencyOr, dualTime, formatCurrencyMinor, overlapLabe
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testBreakdownNote, testCount, type TabId, type ViewState, type WorkView } from './view';
 import { renderTemplate, replyDueFor } from '../ops';
+import { ACTIVITY_STATUS_LABELS, ACTIVITY_TYPE_LABELS, parseActivityInput, type ActivityEntry } from '../activity-log';
 import { COPY } from './copy';
 import { dedupeSyncedText, infoHtml, itemInfo, noBodyHtml, prospectNoteHtml, renderBody } from './detail';
 import { NOTE_TEXT_MAX } from '../item-note';
@@ -42,7 +43,7 @@ initTheme(); initRemote();
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = {
   tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
-  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'newest', msgPage: 1, msgView: 'list', tz: marcoTz(),
+  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'newest', msgPage: 1, msgView: 'list', actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
 };
 let data: DashboardResponse | null = null;
 let loadError = '';
@@ -54,10 +55,12 @@ let openKey: string | null = null;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number; activity?: number } {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === 'alerts') return { tab: 'today', item: null, alerts: true };
   if (h === 'search') return { tab: null, item: null, search: true };
+  const am = /^activity:(\d+)$/.exec(h);
+  if (am) return { tab: 'messages', item: null, activity: Number(am[1]) };
   const jm = /^job:(\d+)$/.exec(h);
   if (jm) return { tab: 'work', item: null, job: Number(jm[1]) };
   if (h === 'shelf') return { tab: null, item: null, files: true };
@@ -131,7 +134,7 @@ function render(focusPanel = false) {
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">${esc(COPY.loadFailedTitle)}</p><p>${esc(COPY.loadFailedBody)}</p><button type="button" class="btn" id="retry">${esc(COPY.tryAgain)}</button></div>` : noData();
   else {
     // Preserve focus/caret on #msg-search across live typing re-renders.
-    const msgSearch = document.getElementById('msg-search') as HTMLInputElement | null;
+    const msgSearch = (document.getElementById('msg-search') ?? document.getElementById('activity-search')) as HTMLInputElement | null;
     const msgHadFocus = msgSearch !== null && document.activeElement === msgSearch;
     const msgCaret = msgHadFocus ? msgSearch.selectionStart : null;
     // Avoid duplicate #compose ids when Messages tab mounts its own compose dialog.
@@ -139,7 +142,7 @@ function render(focusPanel = false) {
     panel.innerHTML = exampleBanner(s) + tabBody(s, st);
     for (const el of panel.querySelectorAll<HTMLElement>('[data-w]')) el.style.width = `${el.dataset.w}%`;
     if (msgHadFocus) {
-      const nextSearch = document.getElementById('msg-search') as HTMLInputElement | null;
+      const nextSearch = document.getElementById(msgSearch.id) as HTMLInputElement | null;
       if (nextSearch) { nextSearch.focus(); if (msgCaret !== null) nextSearch.setSelectionRange(msgCaret, msgCaret); }
     }
   }
@@ -219,6 +222,14 @@ function route(fromHashChange: boolean) {
     history.replaceState(null, '', `#${st.tab}`);
     render(fromHashChange);
     openFiles();
+    return;
+  }
+  if (parsed.activity) {
+    if (openKey) closeDrawer(false);
+    st.tab = 'messages'; st.msgView = 'activity'; st.actHighlight = parsed.activity;
+    st.actQuery = ''; st.actType = ''; st.actStatus = ''; st.actChannel = ''; st.actPage = 1;
+    render();
+    document.getElementById(`activity-${parsed.activity}`)?.scrollIntoView({ block: 'center' });
     return;
   }
   if (tab) {
@@ -1425,16 +1436,26 @@ function commands(): Cmd[] {
   }
   const cmd = (id: string, label: string, hint: string, run: () => void, quick = false) =>
     out.push({ id: `cmd:${id}`, label, hint: `Command · ${hint}`, hay: `${label} ${hint} command`, live: 0, quick, run });
+  for (const e of data?.activity ?? []) {
+    if (e.deletedAt || (!st.showTest && e.test)) continue;
+    out.push({ id: `activity:${e.id}`, label: e.title,
+      hint: `Activity · ${ACTIVITY_TYPE_LABELS[e.type]} · ${e.channel} · ${ACTIVITY_STATUS_LABELS[e.status]} · ${fmtDay(e.date)}`,
+      hay: `${e.title} activity ${ACTIVITY_TYPE_LABELS[e.type]} ${e.channel} ${ACTIVITY_STATUS_LABELS[e.status]} ${e.relatedLabel ?? ''} ${e.response ?? ''} ${e.details ?? ''}${e.test ? ' sample test' : ''}`,
+      live: e.status === 'scheduled' || e.status === 'draft' ? 1 : 0,
+      run: () => { location.hash = `activity:${e.id}`; } });
+  }
   cmd('add-prospect', 'Add prospect…', 'create a new prospect', () => { boardApi.openAddProspect(); }, true);
   cmd('generate-proposal', 'Generate proposal…', 'draft a sprint proposal for a prospect', () => { openProposal(openKey?.startsWith('prospect:') ? openKey : ''); }, true);
   cmd('new-invoice', 'New invoice…', 'open invoicing and start a draft', () => { location.href = '/invoicing#new'; }, true);
   cmd('log-message', 'Log message…', 'write or record a sent message', () => { openCompose(openKey ?? undefined); }, true);
+  cmd('log-activity', 'Log activity…', 'post, outreach, reply, matching intro, business event', () => openActivity(), true);
   cmd('today', 'Go to Today', 'approval inbox', () => { location.hash = 'today'; });
   cmd('work', 'Go to Work', 'prospects, projects, jobs', () => { location.hash = 'work'; });
-  cmd('messages', 'Go to Messages', 'client messages', () => { location.hash = 'messages'; });
+  cmd('messages', 'Go to Messages', 'client messages', () => { st.msgView = 'list'; location.hash = 'messages'; });
+  cmd('activity', 'Go to Activity log', 'posts, outreach, replies, matching, business events', () => { st.tab = 'messages'; st.msgView = 'activity'; if (location.hash === '#messages') render(); else location.hash = 'messages'; });
   cmd('scorecards', 'Go to Scorecards', 'revenue and weeks', () => { location.hash = 'scorecards'; });
   cmd('insights', 'Go to Insights & strategy', 'funnel, audits and recommendations', () => { location.hash = 'scorecards'; });
-  cmd('export-all-csv', 'Export all CSVs', 'prospects, jobs, messages, invoices, scorecards', () => { void runExport('all'); });
+  cmd('export-all-csv', 'Export all CSVs', 'prospects, jobs, messages, activity, invoices, scorecards', () => { void runExport('all'); });
   cmd('new-job', 'New job…', 'start a job', () => openNewJob());
   cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
   cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
@@ -1812,8 +1833,17 @@ panel.addEventListener('click', (e) => {
   else if (c) { st.commStatus = c.dataset.cstatus ?? ''; st.msgPage = 1; render(); panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(st.commStatus)}"]`)?.focus(); }
   else if (k && k.dataset.tabLink === 'communications') { st.commStatus = ''; }
   else if (t.id === 'retry') void load();
+  if (t.closest('[data-activity-open]')) { openActivity(); return; }
+  const actEdit = t.closest<HTMLButtonElement>('[data-activity-edit]');
+  if (actEdit) { const entry = (data?.activity ?? []).find((e) => e.id === Number(actEdit.dataset.activityEdit)); if (entry) openActivity(entry); return; }
+  const actDelete = t.closest<HTMLButtonElement>('[data-activity-delete]');
+  if (actDelete) { void deleteActivityEntry(Number(actDelete.dataset.activityDelete)); return; }
+  const actPage = t.closest<HTMLButtonElement>('[data-activity-page]');
+  if (actPage && !actPage.disabled) { st.actPage = Number(actPage.dataset.activityPage); render(); return; }
+  if (t.closest('[data-activity-clear]')) { st.actQuery = ''; st.actType = ''; st.actStatus = ''; st.actChannel = ''; st.actPage = 1; render(); return; }
+  if (t.closest('[data-export-activity]')) { void runExport('activity'); return; }
   const msgViewBtn = t.closest<HTMLButtonElement>('[data-msg-view]');
-  if (msgViewBtn) { st.msgView = msgViewBtn.dataset.msgView as 'list' | 'calendar'; render(); return; }
+  if (msgViewBtn) { st.msgView = msgViewBtn.dataset.msgView as 'list' | 'activity' | 'calendar'; render(); return; }
   const msgPageBtn = t.closest<HTMLButtonElement>('[data-msg-page]');
   if (msgPageBtn && !msgPageBtn.disabled) { st.msgPage = Number(msgPageBtn.dataset.msgPage); render(); panel.querySelector<HTMLElement>('.msg-pager')?.scrollIntoView({ block: 'nearest' }); return; }
   if (t.closest('[data-msg-clear-filters]')) { st.commStatus = ''; st.msgProspect = ''; st.msgChannel = ''; st.msgDate = ''; st.msgQuery = ''; st.msgPage = 1; render(); return; }
@@ -1861,7 +1891,7 @@ panel.addEventListener('click', (e) => {
   const calAdd = t.closest<HTMLButtonElement>('[data-cal-add]');
   if (calAdd) {
     const [sc, day] = calAdd.dataset.calAdd!.split(':') as [CalendarScope, string];
-    if (sc === 'messages') openCompose(undefined, day);
+    if (sc === 'messages') openActivity(undefined, day);
     else boardApi.openAddProspect(day);
     return;
   }
@@ -1951,6 +1981,7 @@ async function runExport(kind: CsvEntity | 'all') {
     agreements: data?.agreements ?? [],
     taps: data?.taps ?? [],
     legacyScorecards: s.scorecards,
+    activity: data?.activity ?? [],
   };
   if (kind === 'all') {
     const files = mod.buildAllCsvs(input, opts).map((f) =>
@@ -1967,6 +1998,7 @@ async function runExport(kind: CsvEntity | 'all') {
   const file = kind === 'prospects' ? mod.buildProspectsCsv(input.prospects, opts)
     : kind === 'jobs' ? mod.buildJobsCsv(input.jobs, { ...opts, prospects: input.prospects })
     : kind === 'messages' ? mod.buildMessagesCsv(input.communications, input.sends, { ...opts, prospects: input.prospects, jobs: input.jobs, includeSampleSends: true })
+    : kind === 'activity' ? mod.buildActivityCsv(input.activity, opts)
     : kind === 'invoices' ? mod.buildInvoicesCsv(input.invoices, opts)
     : mod.buildScorecardsCsv(input, opts);
   mod.downloadCsv(file);
@@ -1983,6 +2015,7 @@ async function runExport(kind: CsvEntity | 'all') {
       <button type="button" class="menu-act" data-export-csv="prospects">Prospects CSV</button>
       <button type="button" class="menu-act" data-export-csv="jobs">Jobs CSV</button>
       <button type="button" class="menu-act" data-export-csv="messages">Messages CSV</button>
+      <button type="button" class="menu-act" data-export-csv="activity">Activity CSV</button>
       <button type="button" class="menu-act" data-export-csv="invoices">Invoices CSV</button>
       <button type="button" class="menu-act" data-export-csv="scorecards">Scorecards CSV</button>
       <button type="button" class="menu-act" data-export-csv="all">Export all CSVs</button>
@@ -2105,6 +2138,106 @@ function openCompose(prefillKey?: string, prefillDate?: string) {
   if (!dlg.open) { dlg.showModal(); (prefillKey ? document.getElementById('compose-channel') : to)?.focus(); }
 }
 
+
+// ---------- 3.4.11 activity/content log ----------
+function activityField<T extends HTMLElement>(id: string): T | null { return document.getElementById(id) as T | null; }
+function openActivity(entry?: ActivityEntry, prefillDate?: string) {
+  if (st.tab !== 'messages' || st.msgView === 'list') { st.tab = 'messages'; st.msgView = 'activity'; }
+  if (!document.getElementById('activity')) render();
+  const dlg = activityField<HTMLDialogElement>('activity');
+  if (!dlg) return;
+  const set = (id: string, value: string) => { const el = activityField<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(id); if (el) el.value = value; };
+  set('activity-id', entry ? String(entry.id) : '');
+  set('activity-date', entry?.date ?? prefillDate ?? etToday(Date.now()));
+  set('activity-time', entry?.time ?? '');
+  set('activity-type', entry?.type ?? 'post');
+  set('activity-status', entry?.status ?? 'published');
+  set('activity-channel', entry?.channel ?? 'Instagram');
+  const related = activityField<HTMLSelectElement>('activity-related');
+  if (related) {
+    related.innerHTML = `<option value="">General business activity</option>${composeRecipientsHtml(eff(), data, st.showTest)}`;
+    related.value = entry?.relatedKey ?? '';
+    if (entry?.relatedKey && related.value !== entry.relatedKey) {
+      const opt = document.createElement('option');
+      opt.value = entry.relatedKey;
+      opt.textContent = entry.relatedLabel ?? entry.relatedKey;
+      related.append(opt);
+      related.value = entry.relatedKey;
+    }
+  }
+  set('activity-title', entry?.title ?? '');
+  set('activity-related-label', entry?.relatedLabel ?? '');
+  set('activity-link', entry?.link ?? '');
+  set('activity-preview-url', entry?.previewUrl ?? '');
+  set('activity-preview-note', entry?.previewNote ?? '');
+  set('activity-response', entry?.response ?? '');
+  set('activity-details', entry?.details ?? '');
+  const sample = activityField<HTMLInputElement>('activity-test');
+  if (sample) sample.checked = entry?.test ?? false;
+  const head = activityField('activity-h'); if (head) head.textContent = entry ? 'Edit activity' : 'Log activity';
+  const save = activityField('activity-save'); if (save) save.textContent = entry ? 'Save changes' : 'Save activity';
+  const err = activityField('activity-err'); if (err) err.textContent = '';
+  if (!dlg.open) dlg.showModal();
+  activityField<HTMLInputElement>('activity-title')?.focus();
+}
+async function deleteActivityEntry(id: number) {
+  const entry = (data?.activity ?? []).find((e) => e.id === id);
+  if (!entry) return;
+  const yes = await confirmAction({
+    title: `Delete “${entry.title}”?`,
+    body: `${fmtDay(entry.date)}${entry.time ? ` ${entry.time}` : ''} · ${ACTIVITY_TYPE_LABELS[entry.type]} · ${entry.channel} · ${ACTIVITY_STATUS_LABELS[entry.status]}. It leaves the log, calendar, search, and CSV. Audit history stays on the server.`,
+    confirmLabel: 'Delete activity',
+  });
+  if (!yes) return;
+  const r = await postJson(`/api/dashboard/activity/${id}/delete`, {});
+  if (!r) return;
+  if (!r.ok) { showToast(failText(r, 'Activity not deleted')); return; }
+  await load();
+  showToast('Activity deleted.');
+  announce('Activity deleted.');
+}
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.id !== 'activity-related') return;
+  const sel = t as HTMLSelectElement;
+  const label = activityField<HTMLInputElement>('activity-related-label');
+  const recipient = sel.selectedOptions[0]?.dataset.recipient?.trim();
+  if (label && recipient && !label.value.trim()) label.value = recipient;
+});
+document.addEventListener('submit', async (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('#activity-form');
+  if (!form) return;
+  e.preventDefault();
+  const val = (id: string) => activityField<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(id)?.value.trim() ?? '';
+  const related = activityField<HTMLSelectElement>('activity-related');
+  const relatedLabel = val('activity-related-label') || related?.selectedOptions[0]?.dataset.recipient?.trim() || null;
+  const parsed = parseActivityInput({
+    date: val('activity-date'), time: val('activity-time') || null,
+    type: val('activity-type'), status: val('activity-status'), channel: val('activity-channel'),
+    relatedKey: related?.value || null, relatedLabel,
+    title: val('activity-title'), link: val('activity-link') || null,
+    previewUrl: val('activity-preview-url') || null, previewNote: val('activity-preview-note') || null,
+    response: val('activity-response') || null, details: val('activity-details') || null,
+    test: activityField<HTMLInputElement>('activity-test')?.checked ?? false,
+  });
+  const err = activityField('activity-err');
+  if (!parsed.ok) { if (err) err.textContent = parsed.error; return; }
+  const id = val('activity-id');
+  const save = activityField<HTMLButtonElement>('activity-save');
+  if (save) save.disabled = true;
+  const r = await postJson(id ? `/api/dashboard/activity/${id}` : '/api/dashboard/activity', parsed.value);
+  if (save) save.disabled = false;
+  if (!r) return;
+  if (!r.ok) { if (err) err.textContent = failText(r, 'Activity not saved'); return; }
+  const entry = (r.body as { entry: ActivityEntry }).entry;
+  activityField<HTMLDialogElement>('activity')?.close();
+  st.tab = 'messages'; st.msgView = 'activity'; st.actHighlight = entry.id; st.actPage = 1;
+  await load();
+  const msg = id ? 'Activity updated.' : 'Activity logged.';
+  showToast(msg); announce(msg);
+  document.getElementById(`activity-${entry.id}`)?.scrollIntoView({ block: 'center' });
+});
+
 // ---------- 3.2: ops (snooze, reviewed, notifications, message sends) ----------
 async function opsPost(body: unknown, msg: string) {
   const r = await postJson('/api/dashboard/ops', body);
@@ -2209,6 +2342,7 @@ document.addEventListener('click', async (e) => {
 panel.addEventListener('input', (e) => {
   const t = e.target as HTMLElement;
   if (t.id === 'msg-search') { st.msgQuery = (t as HTMLInputElement).value; st.msgPage = 1; render(); }
+  if (t.id === 'activity-search') { st.actQuery = (t as HTMLInputElement).value; st.actPage = 1; render(); }
 });
 panel.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
@@ -2216,6 +2350,10 @@ panel.addEventListener('change', (e) => {
   else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.msgPage = 1; render(); }
+  else if (t.id === 'activity-type-filter') { st.actType = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
+  else if (t.id === 'activity-status-filter') { st.actStatus = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
+  else if (t.id === 'activity-channel-filter') { st.actChannel = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
+  else if (t.id === 'activity-sort') { st.actSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.actPage = 1; render(); }
 });
 document.addEventListener('submit', async (e) => {
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('#compose-form');
@@ -2306,6 +2444,7 @@ applyLegacy(first);
 let openFilesOnLoad = !!first.files;
 if ((first.legacy || first.files) && (first.tab || first.files)) history.replaceState(null, '', `#${first.tab ?? 'today'}`);
 st.tab = first.tab ?? 'today';
+if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity; }
 render();
 void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60_000);

@@ -78,19 +78,19 @@ const fmtMonth = (day: string): string => fmtUtc(`${day.slice(0, 7)}-01`, { mont
 
 const SCOPE_KINDS: Record<CalendarScope, readonly CalendarEventKind[]> = {
   work: ['prospect-step', 'job-due', 'job-task', 'proposal-valid'],
-  messages: ['message-followup', 'message-sent', 'prospect-step'],
+  messages: ['activity', 'message-followup', 'message-sent', 'prospect-step'],
   invoices: ['invoice-due', 'invoice-paid'],
 };
 
 const SCOPE_EMPTY: Record<CalendarScope, string> = {
   work: 'No dated work items yet — add a prospect next-step due date, job due date, task due date, or proposal.',
-  messages: 'No sent messages or follow-up dates logged yet — log a message to populate this timeline.',
+  messages: 'No activity, sent messages, or follow-up dates logged yet — log activity to populate this timeline.',
   invoices: 'No invoice due dates or paid dates recorded yet — create an invoice to populate this calendar.',
 };
 
 const SCOPE_ADD_LABEL: Record<CalendarScope, string> = {
   work: 'Add prospect for this date',
-  messages: 'Log message for this date',
+  messages: 'Log activity for this date',
   invoices: 'New invoice for this date',
 };
 

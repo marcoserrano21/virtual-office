@@ -121,6 +121,7 @@ Open `http://127.0.0.1:8797`.
 ## Current Status & Honest Ceilings
 
 - **Live:** `3.4.10` (`master` `7107022`, PR #39, deployed Dec 20, 2026 8:27 PM ET, Actions run 50707619967; 3.4.9 PR #38 `5d8b063`, run 50694871432). Editable prospect name/next step live; UB Hair Salon, Maid To Clean, and Lam's Detailing renamed.
+- **Preview candidate:** `3.4.11` activity/content log in Messages (posts, outreach, replies, matching intros, business events with date/time, channel, related record, live link, preview, status, response, edit/delete audit, search, calendar, CSV). Not live until Marco approves merge/deploy.
 - **Sync source & token:** Dashboard sync files live on the agent box; production sync needs the source and token wired (stale sync is stated plainly, never faked).
 - **Agent runner unscheduled:** `scripts/agent-runner.mjs` is implemented as a queue poller/dispatcher stub, not yet scheduled with a production token and cron host.
 - **No real client results yet:** Public demos, test fixtures, and README screenshots use clearly labeled fictional sample data; no client outcomes or testimonials are claimed.

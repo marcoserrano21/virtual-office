@@ -24,6 +24,8 @@ import type { AgreementStatusInput } from '../src/agreement';
 import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, deleteInvoice, changeInvoiceStatus, invoiceCsv, readInvoices, invoiceById } from './invoice-store';
 import { placeholderBlockFields } from '../src/placeholder-lint';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from './ops-store';
+import { ensureActivitySchema, readActivity, createActivity, updateActivity, deleteActivity } from './activity-store';
+import type { ActivityInput } from '../src/activity-log';
 import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
 import { readyFromJobs, readyFromProjects, voidedReadyFromJobs, unifyReady, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
 import { GOAL_DEFAULT, upgradeStored, type DashboardResponse, type DashboardSnapshot, type Goal, type GoalChange, type ItemBody, type ItemResponse } from '../src/dashboard-model';
@@ -173,7 +175,7 @@ export class OfficeState extends DurableObject<Env> {
     ensureManualSchema(this.q);
     ensureNoteSchema(this.q); ensureResearchSchema(this.q); ensureInvoiceSchema(this.q); ensureProposalSchema(this.q);
     // 3.1 preview: jobs (sold sprints), tasks, deliverable vault, handoffs, client events.
-    ensureJobSchema(this.q); ensureAgreementSchema(this.q); ensureOpsSchema(this.q);
+    ensureJobSchema(this.q); ensureAgreementSchema(this.q); ensureOpsSchema(this.q); ensureActivitySchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -367,7 +369,8 @@ export class OfficeState extends DurableObject<Env> {
       const status = f.kind === 'quiet' || f.kind === 'none' ? 'no update' : f.kind === 'history' ? 'idle' : f.kind === 'stale' ? 'working (stale)' : f.kind;
       return { key: m.key, name: m.shortName, title: m.title, status, updatedAt: r?.updated_at ?? null, lastSeen: r?.updated_at ? agoLabel(Math.max(0, now - r.updated_at)) : null };
     });
-    const extra = { bots, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
+    const activity = readActivity(this.q);
+    const extra = { bots, activity: activity.entries, activityAudit: activity.audit, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
@@ -785,6 +788,9 @@ export class OfficeState extends DurableObject<Env> {
   // 3.2: Marco's ops writes (snooze/reviewed/notification reads, message sends)
   // and the agent runner heartbeat. Additive tables only (worker/ops-store.ts).
   async opsAction(rules: Rule[], input: OpsAction, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, ops: applyOpsAction(this.q, input, now)}; }
+  async activityCreate(rules: Rule[], input: ActivityInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; return {...r, entry: createActivity(this.q, input, now)}; }
+  async activityUpdate(rules: Rule[], id: number, input: ActivityInput, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; const entry=updateActivity(this.q,id,input,now); return entry ? {...r, entry} : {...r, missing:true}; }
+  async activityDelete(rules: Rule[], id: number, now: number) { const r=this.rate(rules,now); if(!r.ok)return r; const entry=deleteActivity(this.q,id,now); return entry ? {...r, entry} : {...r, missing:true}; }
   async messageSend(rules: Rule[], input: SendInput, now: number) {
     const r=this.rate(rules,now); if(!r.ok)return r;
     const live=this.liveMerged();
