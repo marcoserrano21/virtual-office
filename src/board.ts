@@ -42,7 +42,7 @@ export function nextAutoStage(current: string, target: AutoAdvanceStage): AutoAd
 }
 
 /** Fields the dashboard may set. `status` is the stage (a project's `stage`). */
-export const FIELDS: Record<BoardKind, readonly string[]> = { prospect: ['status', 'area', 'confidence', 'note', 'test'], project: ['status', 'client', 'value'] };
+export const FIELDS: Record<BoardKind, readonly string[]> = { prospect: ['status', 'name', 'nextStep', 'nextStepDue', 'area', 'confidence', 'note', 'test'], project: ['status', 'client', 'value'] };
 export type Val = string | number | boolean | null;
 export type Fields = Record<string, Val>;
 export const CARD_KEY = /^(prospect|project):[a-z0-9][a-z0-9-]{0,79}$/;
@@ -54,7 +54,7 @@ export interface CardInput { key: string; op: 'move' | 'edit' | 'resolve'; field
 
 /** A file row's editable values. */
 export function fileFields(kind: BoardKind, row: Prospect | Project): Fields {
-  if (kind === 'prospect') { const p = row as Prospect; return { status: p.status, area: p.area, confidence: p.confidence, note: p.note, test: p.test === true }; }
+  if (kind === 'prospect') { const p = row as Prospect; return { status: p.status, name: p.name, nextStep: p.nextStep ?? null, nextStepDue: p.nextStepDue ?? null, area: p.area, confidence: p.confidence, note: p.note, test: p.test === true }; }
   const p = row as Project;
   return { status: p.stage, client: p.client, value: p.value };
 }
@@ -69,15 +69,16 @@ export const rowOf = (s: DashboardSnapshot, key: string): { kind: BoardKind; row
 function cleanField(kind: BoardKind, f: string, v: unknown): Result<Val> {
   const bad = (e: string) => ({ ok: false as const, error: e });
   if (f === 'test') return typeof v === 'boolean' ? { ok: true, value: v } : bad('test must be true or false');
-  if (v === null || v === '') return f === 'status' ? bad('status is required') : { ok: true, value: null };
+  if (v === null || v === '') return f === 'status' || f === 'name' ? bad(`${f} is required`) : { ok: true, value: null };
   if (f === 'status') return typeof v === 'string' && STATUSES[kind].includes(v) && columnOf(kind, v) ? { ok: true, value: v } : bad(`status must be one of ${STATUSES[kind].join(', ')}`);
+  if (f === 'nextStepDue') return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) ? { ok: true, value: v } : bad('nextStepDue must be a date like 2026-12-20');
   if (f === 'confidence') return typeof v === 'string' && (CONFIDENCE as readonly string[]).includes(v) ? { ok: true, value: v } : bad(`confidence must be one of ${CONFIDENCE.join(', ')}`);
   if (f === 'value') {
     const n = typeof v === 'string' && /^\s*\$?[\d,]+\s*$/.test(v) ? Number(v.replace(/[\s$,]/g, '')) : v;
     return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1_000_000 ? { ok: true, value: n } : bad('value must be a whole number of dollars up to 1,000,000');
   }
-  if (typeof v !== 'string' || v.length > (f === 'note' ? NOTE_MAX : 80) * 2) return bad(`${f} is too long`);
-  return { ok: true, value: cleanText(v, f === 'note' ? NOTE_MAX : 80) };
+  if (typeof v !== 'string' || v.length > (f === 'note' ? NOTE_MAX : f === 'name' || f === 'nextStep' ? 160 : 80) * 2) return bad(`${f} is too long`);
+  return { ok: true, value: cleanText(v, f === 'note' ? NOTE_MAX : f === 'name' || f === 'nextStep' ? 160 : 80) };
 }
 
 /** Check a card op from the page. The Worker adds the base from the latest sync. */

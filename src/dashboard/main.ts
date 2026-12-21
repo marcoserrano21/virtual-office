@@ -1578,7 +1578,12 @@ function drawerCard(key: string): string {
 }
 function drawerLogHtml(key: string, name: string): string {
   const onBoard = key.startsWith('prospect:') || key.startsWith('project:');
-  return drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name, !onBoard);
+  const auditRows = (data?.cards ?? []).filter((o) => o.key === key && !o.undoneAt).flatMap((o) => [
+    ...('name' in o.value ? [`${String(o.base.name ?? o.title ?? 'Previous name')} → ${String(o.value.name)}`] : []),
+    ...('nextStep' in o.value || 'nextStepDue' in o.value ? [`Next step: ${String(o.base.nextStep ?? 'None')} → ${String(o.value.nextStep ?? o.base.nextStep ?? 'None')}${o.value.nextStepDue ? ` (due ${String(o.value.nextStepDue)})` : ''}`] : []),
+  ].map((label) => ({ label, at: o.at })));
+  const audit = auditRows.length ? `<section class="marco-note"><strong>Prospect history</strong><ul class="tap-list">${auditRows.map((o) => `<li class="tap-row"><span class="tap-what">${esc(o.label)}<span class="tap-when">${esc(fmtTime(o.at))} · ID and links unchanged</span></span></li>`).join('')}</ul></section>` : '';
+  return audit + drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name, !onBoard);
 }
 function refreshOpenViews() {
   render();

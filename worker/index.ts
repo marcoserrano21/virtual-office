@@ -978,6 +978,7 @@ export default {
       if (r.conflict) return json({ error: 'that clientId was already used for a different change' }, 409);
       if (r.missing) return json({ error: 'that item is not in the latest sync' }, 404);
       if (r.nothing) return json({ error: 'nothing to resolve on that item' }, 409);
+      if (r.duplicateName) return json({ error: `a prospect named ${r.duplicateName} already exists`, duplicateName: r.duplicateName }, 409);
       return json({ ok: true, op: r.op, ...(r.duplicate ? { duplicate: true } : {}) });
     }
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);

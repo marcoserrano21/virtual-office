@@ -76,6 +76,10 @@ await t('parseCardInput: moves need a real stage, edits only editable fields, re
   assert.equal(toggled.snapshot.prospects[0].test, true);
   const cleared = applyCards(toggled.snapshot, [{ id: 2, key: 'prospect:a', op: 'edit', value: { test: false }, base: { test: true }, at: 2, undoneAt: null, title: 'Biz a' }]);
   assert.equal(cleared.snapshot.prospects[0].test, false);
+  assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { name: 'UB Hair Salon' } }).ok, true, 'prospect name editable');
+  assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { name: '' } }).ok, false, 'name required');
+  const renamed = applyCards(snap([P('ub-hair-salon-sample-spec','Contacted',{name:'UB Hair Salon (sample/spec)',note:'keep'})]), [{id:9,key:'prospect:ub-hair-salon-sample-spec',op:'edit',value:{name:'UB Hair Salon'},base:{name:'UB Hair Salon (sample/spec)'},at:9,undoneAt:null,title:'UB Hair Salon (sample/spec)'}]).snapshot.prospects[0];
+  assert.deepEqual([renamed.id,renamed.name,renamed.status,renamed.note],['ub-hair-salon-sample-spec','UB Hair Salon','Contacted','keep'],'rename preserves id/status/note');
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: { confidence: 'sure' } }).ok, false);
   assert.equal(parseCardInput({ key: 'prospect:a', op: 'edit', fields: {} }).ok, false);
   assert.deepEqual(parseCardInput({ key: 'project:x', op: 'edit', fields: { value: '$1,200', client: '' } }).value.fields, { value: 1200, client: null });
