@@ -159,6 +159,9 @@
       <h2 id="cedit-title">Edit</h2>
       
       <fieldset id="cedit-prospect" class="stack bare"><legend class="sr-only">Prospect</legend>
+        <label class="field"><span>Name</span><input name="name" type="text" maxlength="120" required autocomplete="off" /></label>
+        <label class="field"><span>Next step</span><input name="nextStep" type="text" maxlength="160" autocomplete="off" placeholder="Send Discovery intro" /></label>
+        <label class="field"><span>Next step due</span><input name="nextStepDue" type="date" /></label>
         <label class="field"><span>Area</span><input name="area" type="text" maxlength="80" autocomplete="off" /></label>
         <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
         <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="200"></textarea></label>

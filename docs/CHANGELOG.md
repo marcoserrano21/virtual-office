@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.10 preview candidate, Dec 20, 2026 (not live)
+
+- Editable prospect Name and Next step/due in Edit dialog, shown in prospect header; ID/key, notes, links, status and history preserved; card_log rename audit and drawer Name history; normalized duplicate-name guard server and UI. After Marco merge/deploy approval, rename UB Hair Salon, Maid To Clean and Lam's Detailing visibly; FRBJJ/Deeply Rooted keep sample labels until outreach.
+
 ## 3.4.9, Dec 20, 2026 (live)
 
 Merged in PR #38 (`5d8b063`), deployed Dec 20, 2026 6:29 PM ET via GitHub Actions run 50694871432 success. Includes Marco spacing fix: 12px line-item gaps (total/Remove, Add line/text).

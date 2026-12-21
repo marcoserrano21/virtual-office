@@ -371,7 +371,7 @@ export class OfficeState extends DurableObject<Env> {
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
-    const live = this.liveSnapshot(stored);
+    const live = this.liveSnapshot(stored!);
     const bodyKeys = new Set(this.sql.exec<{key:string}>(`SELECT key FROM dashboard_body`).toArray().map((r)=>r.key));
     for (const p of live.snapshot.prospects) if (bodyKeys.has(`prospect:${p.id}`)) p.hasBody = true;
     for (const p of live.snapshot.projects) if (bodyKeys.has(`project:${p.id}`)) p.hasBody = true;
@@ -484,7 +484,7 @@ export class OfficeState extends DurableObject<Env> {
   private liveMerged(): DashboardSnapshot | null {
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) return null;
-    return applyCards(this.liveSnapshot(stored).snapshot, readCards(this.q)).snapshot;
+    return applyCards(this.liveSnapshot(stored!).snapshot, readCards(this.q)).snapshot;
   }
   private findLiveProspect(key: string) {
     if (!key.startsWith('prospect:') || isDeleted(this.q, key)) return null;
@@ -534,7 +534,7 @@ export class OfficeState extends DurableObject<Env> {
     if (!r.ok) return r;
     // 2.2: deleted items are gone, and board moves count (the same merge the page runs)
     const stored = this.mergedSnapshot(this.storedSnapshot());
-    const snapshot = stored ? applyCards(this.liveSnapshot(stored).snapshot, readCards(this.q)).snapshot : null;
+    const snapshot = stored ? applyCards(this.liveSnapshot(stored!).snapshot, readCards(this.q)).snapshot : null;
     const taps = readListed(this.q);
     return { ...r, snapshot, taps, tapsOlder: readOlder(this.q, taps), rule: this.readFollowupRule() };
   }
@@ -547,7 +547,7 @@ export class OfficeState extends DurableObject<Env> {
    * sync check (an item not in the latest sync, or deleted, is missing). The base is the file's
    * value from the latest sync, taken here, never from the page.
    */
-  async addCard(rules: Rule[], input: CardInput, now: number): Promise<RateResult & { op?: CardOp; missing?: boolean; duplicate?: boolean; conflict?: boolean; nothing?: boolean }> {
+  async addCard(rules: Rule[], input: CardInput, now: number): Promise<RateResult & { op?: CardOp; missing?: boolean; duplicate?: boolean; conflict?: boolean; nothing?: boolean; duplicateName?: string }> {
     const r = this.rate(rules, now);
     if (!r.ok) return r;
     if (input.clientId) {
@@ -557,6 +557,11 @@ export class OfficeState extends DurableObject<Env> {
     const stored = this.mergedSnapshot(this.storedSnapshot());
     const found = stored && !isDeleted(this.q, input.key) ? rowOf(stored, input.key) : null;
     if (!found) return { ...r, missing: true };
+    if (found.kind === 'prospect' && input.op === 'edit' && typeof input.fields.name === 'string') {
+      const effective = applyCards(this.liveSnapshot(stored!).snapshot, readCards(this.q)).snapshot;
+      const dupe = effective.prospects.find((x) => `prospect:${x.id}` !== input.key && normalizeName(x.name) === normalizeName(input.fields.name as string));
+      if (dupe) return { ...r, duplicateName: dupe.name };
+    }
     const file = fileFields(found.kind, found.row);
     let value: Fields = input.fields;
     if (input.op === 'resolve') {
@@ -811,7 +816,7 @@ export class OfficeState extends DurableObject<Env> {
     if (!r.ok) return r;
     const ops = readCards(this.q, 500);
     const stored = this.mergedSnapshot(this.storedSnapshot());
-    const conflicts = stored ? applyCards(this.liveSnapshot(stored).snapshot, ops).conflicts.map((c) => ({ key: c.key, fields: c.conflicts })) : [];
+    const conflicts = stored ? applyCards(this.liveSnapshot(stored!).snapshot, ops).conflicts.map((c) => ({ key: c.key, fields: c.conflicts })) : [];
     return { ...r, changes: {
       now,
       note: 'Marco moved or edited these on the dashboard. Update the brief files to match; conflicts wait for Marco. Never contact a client from this.',

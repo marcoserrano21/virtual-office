@@ -172,8 +172,8 @@ export function initBoard(ctx: BoardCtx) {
     if (!Object.keys(fields).length) { edit.close(); return; }
     $('cedit-err').textContent = 'Saving…';
     const name = nameOf(f.row);
-    edit.close();
-    await save({ key: editKey, op: 'edit', fields }, `${name} updated.`, `Couldn't save ${name}`);
+    const ok = await save({ key: editKey, op: 'edit', fields }, `${String(fields.name ?? name)} updated.`, `Couldn't save ${name}`);
+    if (ok) edit.close(); else $('cedit-err').textContent = 'Not saved. Check the name for a duplicate, then try again.';
   });
 
   // ---------- permanent delete ----------
