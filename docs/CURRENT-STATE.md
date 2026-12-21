@@ -2,7 +2,11 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 20, 2026. **3.4.9 is live** (master `5d8b063`, PR #38 merge, deployed Dec 20, 2026 6:29 PM ET, GitHub Actions run 50694871432 success; 3.4.8 PR #37 merge `a08de6a`, run 50691348111). Invoicing edit/delete with audit tombstone and 12px line-item spacing live. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 20, 2026. **3.4.10 is live** (master `7107022`, PR #39 merge, deployed Dec 20, 2026 8:27 PM ET, GitHub Actions run 50707619967 success; 3.4.9 PR #38 merge `5d8b063`, run 50694871432). Editable prospect name and next step live; UB Hair Salon, Maid To Clean, and Lam's Detailing renamed to real business names (FRBJJ/Deeply Rooted keep sample labels until outreach). Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+
+## Live: 3.4.10 (Dec 20, 2026)
+
+Editable prospect Name and Next step/due in Edit dialog, shown in prospect header; ID/key, notes, links, status, proposals, jobs, messages and history preserved; duplicate-name guard and rename/next-step audit history. Merged in PR #39 (`7107022`) and deployed Dec 20, 2026 8:27 PM ET, Actions run 50707619967 success. UB Hair Salon, Maid To Clean, and Lam's Detailing renamed visibly after deploy; FRBJJ and Deeply Rooted keep sample labels until their outreach.
 
 ## Live: 3.4.9 (Dec 20, 2026)
 

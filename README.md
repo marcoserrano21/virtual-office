@@ -1,6 +1,6 @@
 # Domain Expansion — Virtual Office & Ops Console
 
-![Live 3.4.9](https://img.shields.io/badge/live-3.4.9-2e7d32)
+![Live 3.4.10](https://img.shields.io/badge/live-3.4.10-2e7d32)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflareworkers&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-141416?logo=threedotjs&logoColor=white)
@@ -12,7 +12,7 @@
 - **Public Ops Walkthrough (fictional sample data):** [serranosignal.com/demo-ops](https://serranosignal.com/demo-ops)
 - **Private App (Marco only):** [serranosignal.com/login](https://serranosignal.com/login)
 
-> **Live:** `3.4.9` (`master` `5d8b063`, merged in PR #38 and deployed Dec 20, 2026 at 6:29 PM ET via GitHub Actions run 50694871432; 3.4.8 merged in PR #37 `a08de6a`, run 50691348111). Invoicing edit/delete with audit tombstone and 12px line-item spacing are live, plus Sync today, Invoicing pagination, clean interface, Discovery marketing audit, and GA4 habit. Private app; public code repo. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+> **Live:** `3.4.10` (`master` `7107022`, merged in PR #39 and deployed Dec 20, 2026 at 8:27 PM ET via GitHub Actions run 50707619967; 3.4.9 merged in PR #38 `5d8b063`, run 50694871432). Editable prospect name and next step are live, with UB Hair Salon, Maid To Clean, and Lam's Detailing renamed to their real business names; plus Invoicing edit/delete, Sync today, Invoicing pagination, clean interface, Discovery marketing audit, and GA4 habit. Private app; public code repo. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## What It Is
 
@@ -68,9 +68,9 @@ Every screenshot below uses **fictional sample data** — no real client details
 | **International & Remote** | Home/travel timezone auto-detect + picker, dual Marco/client clocks, 9–5 overlap or async guidance, Intl currency formatting (including zero-decimal JPY), currency-grouped totals (never mixed), offline draft queue, PWA manifest. |
 | **Agent API & Runner** | Bearer-scoped status/queue endpoints and `scripts/agent-runner.mjs` dispatcher stub; agents and the runner can poll queues or push status only and can never approve, send, invoice, or record agreements. |
 
-## Pricing v5.2 (Live in 3.4.9)
+## Pricing v5.2 (Live in 3.4.10)
 
-These are the live Serrano Signal rates in Virtual Office `3.4.9`.
+These are the live Serrano Signal rates in Virtual Office `3.4.10`.
 
 | Sprint | Price | 50/50 Stripe Split | Timeline | Scope Highlights |
 | --- | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ Open `http://127.0.0.1:8797`.
 
 ## Current Status & Honest Ceilings
 
-- **Live:** `3.4.9` (`master` `5d8b063`, PR #38, deployed Dec 20, 2026 6:29 PM ET, Actions run 50694871432; 3.4.8 PR #37 `a08de6a`, run 50691348111). Invoicing edit/delete live.
+- **Live:** `3.4.10` (`master` `7107022`, PR #39, deployed Dec 20, 2026 8:27 PM ET, Actions run 50707619967; 3.4.9 PR #38 `5d8b063`, run 50694871432). Editable prospect name/next step live; UB Hair Salon, Maid To Clean, and Lam's Detailing renamed.
 - **Sync source & token:** Dashboard sync files live on the agent box; production sync needs the source and token wired (stale sync is stated plainly, never faked).
 - **Agent runner unscheduled:** `scripts/agent-runner.mjs` is implemented as a queue poller/dispatcher stub, not yet scheduled with a production token and cron host.
 - **No real client results yet:** Public demos, test fixtures, and README screenshots use clearly labeled fictional sample data; no client outcomes or testimonials are claimed.
