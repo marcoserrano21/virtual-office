@@ -2,11 +2,11 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 20, 2026. **3.4.10 is live** (master `7107022`, PR #39 merge, deployed Dec 20, 2026 8:27 PM ET, GitHub Actions run 50707619967 success; 3.4.9 PR #38 merge `5d8b063`, run 50694871432). Editable prospect name and next step live; UB Hair Salon, Maid To Clean, and Lam's Detailing renamed to real business names (FRBJJ/Deeply Rooted keep sample labels until outreach). Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 21, 2026. **3.4.11 is live** (master `4e51761`, PR #40 merge, deployed Dec 21, 2026, GitHub Actions run 50915009612 success; 3.4.10 PR #39 merge `7107022`, run 50707619967). Office activity/content log live in Messages; the Dec 21 general log was migrated out of the UB Hair Salon note into proper Activity entries, preserving UB-specific note content. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
-## Preview candidate: 3.4.11 (not live)
+## Live: 3.4.11 (Dec 21, 2026)
 
-Activity/content log inside Messages: posts, outreach, replies, matching intros, business events and notes with entered date/time, channel, related prospect/job/message or general label, live link, preview/screenshot link and note, status, response/outcome, details and sample flag. Create/edit/delete with append-only audit and tombstone; search/filters/pagination, global search deep link, Messages calendar events, Activity CSV and Export all. Nothing sends or publishes from the log. After Marco approves merge/deploy, migrate the Dec 21 general log out of the UB Hair Salon note visibly into Activity entries.
+Activity/content log inside Messages: posts, outreach, replies, matching intros, business events and notes with entered date/time, channel, related prospect/job/message or general label, live link, preview/screenshot link and note, status, response/outcome, details and sample flag. Create/edit/delete with append-only audit and tombstone; search/filters/pagination, global search deep link, Messages calendar events, Activity CSV and Export all. Nothing sends or publishes from the log. Merged in PR #40 (`4e51761`) and deployed Dec 21, 2026, Actions run 50915009612 success. The Dec 21 general log was migrated out of the UB Hair Salon note visibly into proper Activity entries, preserving UB-specific note content.
 
 ## Live: 3.4.10 (Dec 20, 2026)
 

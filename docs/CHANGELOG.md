@@ -3,12 +3,14 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.4.11 preview candidate, Dec 21, 2026 (not live)
+## 3.4.11, Dec 21, 2026 (live)
+
+Merged in PR #40 (`4e51761`), deployed Dec 21, 2026 via GitHub Actions run 50915009612 success. The Dec 21 general log was migrated out of the UB Hair Salon note visibly into proper Activity entries, preserving UB-specific note content.
 
 - Proper Office activity/content log in Messages → Activity for posts, outreach, replies, matching intros, business events and notes: entered date/time, channel, related record/label, live link, preview/screenshot link and note, status, response/outcome, details, sample flag.
 - Editable entries with create/edit/delete audit history and tombstone delete; deleted entries leave list, global search, calendar and CSV. Search/type/status/channel filters, newest/oldest sort, 10/page pagination.
 - Messages calendar includes activity events with `#activity:<id>` deep links; Activity CSV added to Export menu and Export all (6 files). Sample entries labeled and excluded from CSV by default; activity does not change Scorecards or revenue.
-- Build route: Antigravity Gemini Pro (`gemini-pro-orchestrator`, verified via `agy models`) headless permission denial, named-exception direct implementation with standard rules block. Preview only, Marco approval before merge/deploy. After merge, migrate Dec 21 general log out of UB note visibly.
+- Build route: Antigravity Gemini Pro (`gemini-pro-orchestrator`, verified via `agy models`) headless permission denial, named-exception direct implementation with standard rules block. Marco approved merge/deploy Dec 21.
 
 ## 3.4.10, Dec 20, 2026 (live)
 
