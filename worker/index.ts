@@ -19,13 +19,14 @@ import {
 import { countsKey, countsOf, parseCounts, snapshotHash, tripText } from '../src/sync-guard';
 import { applyTaps, FOLLOWUP_OWNER, followupsPayload, parseFollowupInput, parseTapInput } from '../src/dashboard-taps';
 import { parseIngest, parseGoalInput, DASHBOARD_MAX_BYTES, DASHBOARD_ROWS_MAX_BYTES, ITEM_KEY } from '../src/dashboard-model';
-import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession } from './crypto';
+import { DASH_COOKIE, DASH_TTL_S, SESSION_COOKIE, SESSION_TTL_S, randomNonce, readCookie, safeEqual, sha256Hex, signSession, verifySession, sessionVersionOf } from './crypto';
 import { canReadAs, canReadFollowups, identifyBearer, ownerBotIdOf, parseBotTokens, type Bearer } from './bot-tokens';
 import { normalizeRecovery, parseRecoveryHashes, totpKey, verifyTotp } from './totp';
 import type { Env } from './env';
 import { loginPage } from './login-page';
 import { safeNext } from './safe-next';
 import { isQuotaErrorText, quotaRetryAt } from '../src/autosync';
+import { defaultSnapshotCache, loadSnapshot, saveSnapshot, staleBody } from './snapshot-cache';
 
 export { OfficeState } from './office-state';
 
@@ -407,15 +408,20 @@ async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
-    try { return await handleFetch(req, env); }
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try { return await handleFetch(req, env, ctx); }
     catch (err) {
       // Controlled 500 + log line instead of Cloudflare Error 1101 (uncaught exception).
       const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       console.error('virtual-office fetch failed', req.method, new URL(req.url).pathname, message);
       if (isQuotaErrorText(message)) {
         quotaUntil = quotaRetryAt(Date.now());
-        if (new URL(req.url).pathname.startsWith('/api/')) return quotaResponse();
+        const qpath = new URL(req.url).pathname;
+        if (req.method === 'GET' && (qpath === '/api/dashboard' || qpath === '/api/dashboard/backup')) {
+          const snap = await snapshotResponse(req, env, qpath === '/api/dashboard/backup').catch(() => null);
+          if (snap) return snap;
+        }
+        if (qpath.startsWith('/api/')) return quotaResponse();
         return withHeaders(new Response('Storage quota reached. Live data pauses until the free-tier reset at midnight UTC.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'no-store' });
       }
       const api = new URL(req.url).pathname.startsWith('/api/');
@@ -429,7 +435,32 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-async function handleFetch(req: Request, env: Env): Promise<Response> {
+/** 3.4.17: serve the last-good snapshot without touching the DO. Auth is the
+ * signed cookies alone (site + dash step-up, same session version): the DO
+ * version check is exactly what quota blocks, and a revoked cookie still
+ * expires on its own TTL. Read-only data, stale-labeled, never writes. */
+async function snapshotResponse(req: Request, env: Env, download: boolean): Promise<Response | null> {
+  if (!env.SESSION_SECRET) return null;
+  const now = Date.now();
+  const [siteV, dashV] = await Promise.all([
+    sessionVersionOf(env.SESSION_SECRET, readCookie(req, SESSION_COOKIE), now, 'site'),
+    sessionVersionOf(env.SESSION_SECRET, readCookie(req, DASH_COOKIE), now, 'dash'),
+  ]);
+  if (siteV === null || dashV === null || siteV !== dashV) return json({ error: 'unauthorized' }, 401);
+  const cache = defaultSnapshotCache();
+  if (!cache) return null;
+  const snap = await loadSnapshot(cache, now).catch(() => null);
+  if (!snap) return null;
+  const body = staleBody(snap);
+  const headers: Record<string, string> = {
+    'Cache-Control': 'private, no-store', Vary: 'Cookie',
+    'X-VO-Snapshot': 'stale', 'X-VO-Snapshot-Saved-At': new Date(snap.savedAt).toISOString(),
+  };
+  if (download) headers['Content-Disposition'] = `attachment; filename="virtual-office-backup-${new Date(snap.savedAt).toISOString().slice(0, 10)}.json"`;
+  return withHeaders(json(body), headers);
+}
+
+async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
 
@@ -442,7 +473,15 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
       return withHeaders(res, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
     }
     // Quota circuit: answer API calls without touching the Durable Object.
-    if (path.startsWith('/api/') && path !== '/api/health' && Date.now() < quotaUntil) return quotaResponse();
+    // 3.4.17: dashboard reads and the backup export serve the last-good
+    // snapshot (stale-labeled) instead, so existing data never disappears.
+    if (path.startsWith('/api/') && path !== '/api/health' && Date.now() < quotaUntil) {
+      if (req.method === 'GET' && (path === '/api/dashboard' || path === '/api/dashboard/backup')) {
+        const snap = await snapshotResponse(req, env, path === '/api/dashboard/backup');
+        if (snap) return snap;
+      }
+      return quotaResponse();
+    }
 
     // Fail closed if secrets are missing.
     if (!env.SITE_PASSWORD || !env.SESSION_SECRET) {
@@ -680,7 +719,19 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
         perBotTotal: ACTIVE_TEAM.length,
         requireBotTokens: env.REQUIRE_BOT_TOKENS === '1',
       };
+      const cache = defaultSnapshotCache();
+      if (cache) {
+        const save = saveSnapshot(cache, dash as unknown as Record<string, unknown>, Date.now()).catch(() => {});
+        if (ctx) ctx.waitUntil(save); else await save;
+      }
       return withHeaders(json(dash), { 'Cache-Control': 'private, no-store' });
+    }
+    // 3.4.17: one-click JSON backup of the last-good snapshot (live copy is
+    // refreshed on every dashboard load; during quota this serves the cache).
+    if (path === '/api/dashboard/backup' && req.method === 'GET') {
+      const snap = await snapshotResponse(req, env, true);
+      if (snap) return snap;
+      return json({ error: 'no_snapshot', detail: 'No saved snapshot yet. Open the dashboard once while live data works, then export again.' }, 404);
     }
     if (path === '/api/dashboard/sync-today') {
       if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });

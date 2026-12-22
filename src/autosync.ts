@@ -117,7 +117,7 @@ export function parseStaleCache<T>(raw: string | null, now: number, maxAgeMs = 2
   } catch { return null; }
 }
 export function readStaleCache<T>(storage: CircuitStorage | null | undefined, key: string, now: number): StaleCache<T> | null {
-  try { return parseStaleCache<T>(storage?.getItem(key) ?? null, now); } catch { return null; }
+  try { return parseStaleCache<T>(storage?.getItem(key) ?? null, now, 7 * 24 * 60 * 60 * 1000); } catch { return null; }
 }
 export function writeStaleCache(storage: CircuitStorage | null | undefined, key: string, data: unknown, now: number): void {
   try { storage?.setItem(key, JSON.stringify({ savedAt: now, data })); } catch { /* quota/private mode: stale cache is best-effort */ }

@@ -1,0 +1,16 @@
+import assert from 'node:assert';
+import { saveSnapshot, loadSnapshot, parseSnapshot, staleBody, SNAPSHOT_MAX_AGE_MS } from '../worker/snapshot-cache.ts';
+const now = Date.UTC(2026, 11, 21, 12);
+const store = new Map();
+const cache = { match: async k => store.get(k)?.clone(), put: async (k, r) => store.set(k, r) };
+await saveSnapshot(cache, { prospects: [{ name: 'UB Hair Salon' }], revision: 'r1' }, now);
+const snap = await loadSnapshot(cache, now + 60_000);
+assert.equal(snap.data.prospects[0].name, 'UB Hair Salon');
+const body = staleBody(snap);
+assert.equal(body.snapshotMeta.stale, true);
+assert.equal(body.snapshotMeta.savedAt, now);
+assert.equal(body.revision, 'r1');
+assert.equal(await loadSnapshot(cache, now + SNAPSHOT_MAX_AGE_MS + 1), null, 'expired snapshot ignored');
+assert.equal(parseSnapshot({ savedAt: 'x', data: {} }, now), null);
+assert.equal(parseSnapshot(null, now), null);
+console.log('snapshot tests pass');

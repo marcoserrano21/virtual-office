@@ -225,6 +225,8 @@ export interface DashboardResponse {
   now: number;
   /** 3.4.12 auto-sync: content revision + server clock for 60s leader-tab polling freshness. */
   revision?: string;
+  /** 3.4.17: present only when served from the last-good snapshot during quota. */
+  snapshotMeta?: { stale: true; savedAt: number; source: string };
   serverTime?: number;
   snapshot: DashboardSnapshot | null;
   receivedAt: number | null;
