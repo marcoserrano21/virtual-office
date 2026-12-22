@@ -1,6 +1,6 @@
 // 3.4.6: Pure verified-fact auto-fill mappers across Prospect, Job, Proposal,
 // Invoice, Message, Notes, and Handoff. Uses only verified linked record fields
-// and structured prospect notes (parseProspectNote). Uses canonical v5.2 locked
+// and structured prospect notes (parseProspectNote). Uses canonical v5.4 locked
 // prices (Discovery $600 / $400 founding first-3, Design $1,500, Launch $900,
 // Marketing Strategy unconfirmed = null). Unknowns are left blank and listed —
 // never invented. Zero DOM, shared by Dashboard, Invoicing, and Node tests.
@@ -19,7 +19,7 @@ export interface AutofillResult<T> {
   summary: string | null;
 }
 
-/** Canonical Serrano Signal v5.2 locked prices (cents). Marketing Strategy is unconfirmed = null. */
+/** Canonical Serrano Signal v5.4 locked prices (cents). Marketing Strategy is unconfirmed = null. */
 export function v52LockedPriceCents(sprint: string | null | undefined, founding = false): number | null {
   if (sprint === 'discovery') return founding ? 40000 : 60000;
   if (sprint === 'design') return 150000;
@@ -252,7 +252,7 @@ export function autofillJob(opts: {
 
   const priceCents = proposal?.priceCents ?? v52LockedPriceCents(sprint, false);
   if (proposal?.priceCents) sources.priceCents = 'linked proposal';
-  else if (priceCents !== null) sources.priceCents = 'v5.2 locked price';
+  else if (priceCents !== null) sources.priceCents = 'v5.4 locked price';
   else unknowns.push('price (unconfirmed)');
 
   const pick = (k: string, pv: string | null | undefined, pr: string | null | undefined): string => {
@@ -419,7 +419,7 @@ export function autofillHandoff(
 ): AutofillResult<HandoffAutofill> {
   const { job, tasks, deliverables, invoices } = full;
   const n = parseProspectNote(noteText);
-  const sources: Record<string, string> = { summary: 'job record', nextSteps: 'v5.2 support terms' };
+  const sources: Record<string, string> = { summary: 'job record', nextSteps: 'v5.4 support and care terms' };
   const unknowns: string[] = [];
 
   const sprintName = SPRINT_LABEL[job.sprint] ?? job.sprint;
@@ -439,9 +439,11 @@ export function autofillHandoff(
   const nextParts = [
     'Review the deliverables below and reply with any questions.',
     'If anything delivered looks broken, tell me within 14 days of handoff and I will fix it.',
+    'Your site, domain, source files, and accounts are yours; Launch hosting is client-owned, DNS is web records only with MX/TXT untouched, and source transfers on final payment.',
+    'After 14 days: self-managed $0/month ($75/small change) or $99/month Care Plan via automatic Stripe Subscription, cancel with at least 7 days notice.',
     n.success.trim() ? `Success check: ${n.success.trim()}` : '',
   ].filter(Boolean);
-  if (n.success.trim()) sources.nextSteps = 'v5.2 support terms + Success check note';
+  if (n.success.trim()) sources.nextSteps = 'v5.4 support and care terms + Success check note';
 
   return {
     values: { summary: summaryParts.join(' '), nextSteps: nextParts.join(' ') },

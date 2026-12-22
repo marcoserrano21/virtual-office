@@ -1,4 +1,4 @@
-// 3.0.2: Serrano Signal proposals. Pure model (v5.2 prices, founding gate, validation,
+// 3.0.2: Serrano Signal proposals. Pure model (v5.4 prices, founding gate, validation,
 // selected-sprint-only rendering, metrics table, escaping, placeholder failure) plus the
 // additive store against node:sqlite, the same statements the Durable Object runs.
 //   node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-proposal.mjs
@@ -35,7 +35,7 @@ const base = (over = {}) => ({
 const draft = (over = {}) => createProposalDraft(parseProposalInput(base(over), NOW).value);
 const html = (over = {}) => renderProposalHtml(draft(over));
 
-t('price: v5.2 fixed prices, founding Discovery, 50/50 split, formatting', () => {
+t('price: v5.4 fixed prices, founding Discovery, 50/50 split, formatting', () => {
   assert.equal(proposalPriceCents('discovery', false), 60000);
   assert.equal(proposalPriceCents('discovery', true), 40000);
   assert.equal(proposalPriceCents('design', false), 150000);
@@ -104,7 +104,7 @@ t('placeholder: parse refuses bracket text, render throws if one survives', () =
   assert.ok(!/\[[^\]\n]+\]/.test(html()));
 });
 
-t('render: complete standalone document, v5.2 terms, dates valid 30 days', () => {
+t('render: complete standalone document, v5.4 terms, dates valid 30 days', () => {
   const out = html();
   assert.ok(out.startsWith('<!doctype html>'));
   assert.ok(out.includes('<style>') && out.includes('@media print') && out.includes('@page'));
@@ -129,6 +129,12 @@ t('render: complete standalone document, v5.2 terms, dates valid 30 days', () =>
   // No advisor count anywhere (Marco has not picked 12 vs 15).
   assert.ok(!/\b\d+ advisors\b/.test(out), 'advisor count leaked');
   assert.ok(!out.includes('12 advisors') && !out.includes('15 advisors'));
+  // v5.4: Marco calls, recorded walkthrough, no Loom/Iggy client-facing, care vs self-managed.
+  for (const s of ['Marco Serrano, for your kickoff, walkthrough, and close calls','recorded screen walkthrough','smooth playback','$99/month Care Plan','automatic Stripe Subscription',"7 days' notice",'self-managed','self-manage for $0/month','Regards,','Marco Serrano | Serrano Signal']) assert.ok(out.includes(s), s);
+  assert.ok(!/Loom|Iggy/.test(out), 'Loom/Iggy leaked client-facing');
+  assert.ok(!out.includes('demo.serranosignal.com') && !out.includes('https://serranosignal.com'), 'private domain leaked');
+  const launch = html({ sprint: 'launch' });
+  for (const s of ['Production site build and live deployment','client-owned','Custom domain DNS','MX/TXT','source repository','one primary landing page up to 8 sections','Ecommerce checkout','custom booking engine','quoted separately','kill switch','no autonomous booking','final 50% is due upon completion of the live staging build']) assert.ok(launch.includes(s), s);
 });
 
 t('selected-only: exactly one detail section, the other sprints stay in the table only', () => {

@@ -1,5 +1,5 @@
 // 3.4.6 regression tests: pure auto-fill mappers across all 7 forms,
-// v5.2 locked prices, verified facts only, unknowns left blank.
+// v5.4 locked prices, verified facts only, unknowns left blank.
 import assert from 'node:assert/strict';
 import {
   autofillHandoff, autofillInvoice, autofillJob, autofillMessage,
@@ -38,7 +38,7 @@ const noteText = [
   'Owner books a 30-min kickoff call.',
 ].join('\n');
 
-t('v5.2 locked prices match canonical values and marketing is null', () => {
+t('v5.4 locked prices match canonical values and marketing is null', () => {
   assert.equal(v52LockedPriceCents('discovery', true), 40000);
   assert.equal(v52LockedPriceCents('discovery', false), 60000);
   assert.equal(v52LockedPriceCents('design', false), 150000);
@@ -71,7 +71,7 @@ t('autofillProposal uses structured notes, never invents foundingConfirmed or me
   assert.ok(empty.unknowns.includes('core problem') && empty.unknowns.includes('outcomes/metrics'));
 });
 
-t('autofillJob mirrors sample test flag, intl fields, and v5.2 price', () => {
+t('autofillJob mirrors sample test flag, intl fields, and v5.4 price', () => {
   const af = autofillJob({ prospect, noteText, today: '2026-12-20' });
   assert.equal(af.values.client, 'Porchlight Cafe');
   assert.equal(af.values.prospectKey, 'prospect:porchlight');
@@ -129,6 +129,8 @@ t('autofillHandoff builds verified summary and 14-day bug-fix support', () => {
   assert.match(af.values.summary, /1\/1 checklist tasks completed/);
   assert.match(af.values.summary, /INV-2026-0002/);
   assert.match(af.values.nextSteps, /14 days of handoff/);
+  assert.match(af.values.nextSteps, /Stripe Subscription/);
+  assert.match(af.values.nextSteps, /self-managed \$0\/month/);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

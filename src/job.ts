@@ -1,12 +1,12 @@
 // 3.1 preview: Serrano Signal jobs. Pure model shared by the page, the Worker and
 // the tests (scripts/test-job.mjs). A job is one sold sprint for one client: seeded
-// tasks from the v5.2 scope, a deliverable vault, 50/50 invoices and a handoff doc.
+// tasks from the v5.4 scope, a deliverable vault, 50/50 invoices and a handoff doc.
 // Human in the loop throughout: anything an agent submits lands as Draft, and only
 // Marco approves or sends. Nothing here sends anything.
 //
 // Rules that live here and nowhere else:
 // - Money is integer cents; splitCents is 50/50 with the odd cent on the final half.
-// - Seed tasks are the exact v5.2 sprint scope, nothing invented beyond kickoff/readout.
+// - Seed tasks are the exact v5.4 sprint scope, nothing invented beyond kickoff/readout.
 // - A deliverable only counts toward the handoff when Approved or Delivered; a Draft
 //   from an agent never satisfies a requirement by itself.
 // - renderHandoffHtml escapes every piece of user text, links only https URLs, carries
@@ -19,7 +19,7 @@ import type { Agreement } from './agreement.ts';
 import { cleanIntl, type Currency } from './intl.ts';
 
 export type { Result, SprintId, Agreement };
-/** 3.1/3.4.5: job workflows: the three v5.2 sprints plus Marketing Strategy (internal/unconfirmed Digital Marketing Strategist workflow template; requires a Marco-entered price, not a v5.2 proposal sprint). */
+/** 3.1/3.4.5: job workflows: the three v5.4 sprints plus Marketing Strategy (internal/unconfirmed Digital Marketing Strategist workflow template; requires a Marco-entered price, not a v5.4 proposal sprint). */
 export const JOB_SPRINTS = [...SPRINT_IDS, 'marketing'] as const;
 export type JobSprint = (typeof JOB_SPRINTS)[number];
 export const JOB_SPRINT_NAMES: Record<JobSprint,string> = { discovery:'Discovery Sprint', design:'Design Sprint', launch:'Launch Sprint', marketing:'Marketing Strategy (internal, unconfirmed)' };
@@ -156,7 +156,7 @@ export interface ApprovalInvoice {
   dueDate: string;
 }
 
-/** Typical sprint length in calendar days (the long end of the v5.2 timeline). */
+/** Typical sprint length in calendar days (the long end of the v5.4 timeline). */
 export const SPRINT_DAYS: Record<JobSprint, number> = { discovery: 10, design: 21, launch: 14, marketing: 21 };
 export const sprintDueDate = (sprint: JobSprint, startDate: string): string =>
   addDays(startDate, SPRINT_DAYS[sprint]);
@@ -165,7 +165,7 @@ export const sprintDueDate = (sprint: JobSprint, startDate: string): string =>
 export const JOB_PHASES: Record<JobSprint, readonly string[]> = {
   discovery: ['Kickoff', 'Research', 'Findings', 'Recommendations', 'Readout'],
   design: ['Kickoff', 'UX flow', 'Design', 'Prototype', 'QA and handoff'],
-  launch: ['Kickoff', 'Positioning', 'Copy', 'Content', 'GA4 setup', 'Publish'],
+  launch: ['Kickoff', 'Positioning', 'Copy', 'Content', 'GA4 setup', 'Production build', 'Domain and source handoff', 'Publish'],
   marketing: ['Kickoff', 'Research', 'Strategy', 'Content and SEO', 'Campaign', 'Measurement', 'Optimization'],
 };
 export const phasesFor = (s: JobSprint): string[] => [...JOB_PHASES[s]];
@@ -179,22 +179,22 @@ export interface TimelineExpectation {
   clientGets: string[]; marcoApproves: string[]; agentDoes: string[];
   deliverables: { type: DeliverableType; dueOffsetDays: number }[];
 }
-/** Realistic expectations. v5.2 ranges exact; Marketing Strategy is an internal/unconfirmed workflow template, 14 to 21 days. */
+/** Realistic expectations. v5.4 ranges exact; Marketing Strategy is an internal/unconfirmed workflow template, 14 to 21 days. */
 export const TIMELINE_EXPECTATIONS: Record<JobSprint, TimelineExpectation> = {
   discovery: { rangeLabel: '7 to 10 calendar days', minDays: 7, maxDays: 10, estimate: false,
-    clientGets: ['Teardown findings', 'Marketing audit with 3 ranked growth moves', 'Clickable working preview of the key fix', 'Prioritized fix list', 'Roadmap and readout'],
+    clientGets: ['Teardown findings', 'Marketing audit with 3 ranked growth moves', 'Agent-readiness audit (public sources only)', 'Clickable working preview of the key fix', 'Prioritized fix list', 'Roadmap and readout with Marco'],
     marcoApproves: ['Findings, growth moves, and preview', 'Readout before it goes to the client'],
     agentDoes: ['Research, teardown, and local SEO check', 'Funnel leak map and visible-data snapshot (unknowns labeled)', 'Draft findings with screenshots and working preview'],
     deliverables: [{ type: 'Screenshots', dueOffsetDays: 5 }, { type: 'Documentation', dueOffsetDays: 8 }] },
   design: { rangeLabel: '14 to 21 calendar days', minDays: 14, maxDays: 21, estimate: false,
-    clientGets: ['UX flow and wireframes', 'Hi-fi screens or landing page', 'Prototype and dev handoff', 'GA4 booking/contact event spec with recorded baseline'],
+    clientGets: ['UX flow and wireframes', 'Hi-fi screens or landing page', 'Prototype and dev handoff', 'Agent profile package (client-approved facts)', 'GA4 booking/contact event spec with recorded baseline'],
     marcoApproves: ['Design direction', 'Prototype, GA4 events, and handoff'],
     agentDoes: ['Flow mapping and wireframes', 'Prototype build and QA checks', 'Record analytics baseline and monthly data snapshot'],
     deliverables: [{ type: 'Figma', dueOffsetDays: 16 }, { type: 'Screenshots', dueOffsetDays: 19 }, { type: 'Documentation', dueOffsetDays: 21 }] },
   launch: { rangeLabel: '14 calendar days', minDays: 14, maxDays: 14, estimate: false,
-    clientGets: ['Positioning and landing copy', '10 launch posts with schedule', 'GA4 booking/contact conversion events verified', 'Recorded baseline and monthly data snapshot'],
-    marcoApproves: ['Copy and posts', 'GA4 events, baseline, and publish checklist'],
-    agentDoes: ['Content calendar', 'Draft posts ready to publish', 'Record analytics baseline and monthly data snapshot'],
+    clientGets: ['Positioning and landing copy', '10 launch posts with schedule', 'GA4 booking/contact conversion events verified', 'Production site live on client-owned hosting with custom domain', 'Source repository / project files on final payment', 'Recorded baseline and monthly data snapshot'],
+    marcoApproves: ['Copy and posts', 'Production scope guardrail (one landing page up to 8 sections or agreed small marketing site)', 'GA4 events, baseline, domain DNS, source handoff, and publish checklist', 'Kickoff, walkthrough, and close calls with client'],
+    agentDoes: ['Content calendar', 'Draft posts ready to publish', 'Production build and deployment prep (internal; client-facing walkthrough is recorded screen walkthrough checked for smooth playback)', 'Record analytics baseline and monthly data snapshot'],
     deliverables: [{ type: 'Documentation', dueOffsetDays: 6 }, { type: 'Content calendar', dueOffsetDays: 9 }] },
   marketing: { rangeLabel: '14 to 21 calendar days', minDays: 14, maxDays: 21, estimate: false,
     clientGets: ['Audience/competitor research', 'Channel/content/campaign strategy', 'GA4 + KPI reporting plan'],
@@ -242,7 +242,7 @@ export const FOLLOWUP_DAYS = 7;
 export const openTasksForCompletion = (tasks: readonly JobTask[], target: 'Delivered' | 'Closed'): JobTask[] =>
   tasks.filter((t) => t.status !== 'done' && !(target === 'Delivered' && t.title === FOLLOWUP_TASK_TITLE));
 
-// ---------- seed tasks: the exact v5.2 scope ----------
+// ---------- seed tasks: the exact v5.4 scope ----------
 
 export interface SeedTask { title: string; owner: Owner; dueOffsetDays: number }
 
@@ -256,9 +256,11 @@ const SEEDS: Record<JobSprint, readonly SeedTask[]> = {
     { title: 'Marketing audit: 3 ranked growth moves', owner: 'Marco', dueOffsetDays: 7 },
     { title: 'Recommendations: prioritized fix list (Now / Next / Later)', owner: 'Marco', dueOffsetDays: 7 },
     { title: 'Roadmap: v1 redesign or implementation plan', owner: 'Marco', dueOffsetDays: 8 },
+    { title: 'Agent-readiness audit: public sources only, gaps ranked, unknowns labeled', owner: 'Agent', dueOffsetDays: 8 },
     { title: 'Working preview: clickable preview of the key fix (sample data labeled, not a finished rebuild)', owner: 'Agent', dueOffsetDays: 8 },
+    { title: 'Recorded screen walkthrough: check smooth playback before sending', owner: 'Agent', dueOffsetDays: 9 },
     { title: 'Revision round: one consolidated set of feedback on findings', owner: 'Marco', dueOffsetDays: 9 },
-    { title: 'Readout call: walk through findings and next steps', owner: 'Marco', dueOffsetDays: 10 },
+    { title: 'Readout / close call with Marco: walk through findings and next steps', owner: 'Marco', dueOffsetDays: 10 },
   ],
   design: [
     { title: 'Kickoff call: scope the core flow or landing page', owner: 'Marco', dueOffsetDays: 0 },
@@ -268,6 +270,7 @@ const SEEDS: Record<JobSprint, readonly SeedTask[]> = {
     { title: 'Interactive clickable prototype', owner: 'Agent', dueOffsetDays: 16 },
     { title: 'Copy direction and microcopy: headlines, buttons, forms, friction points', owner: 'Marco', dueOffsetDays: 17 },
     { title: 'QA: prototype interactions, copy, and handoff notes', owner: 'Marco', dueOffsetDays: 19 },
+    { title: 'Agent profile package: client-approved facts only, human-readable and machine-readable, no credentials', owner: 'Agent', dueOffsetDays: 19 },
     { title: 'GA4 habit: booking/contact conversion events specified, baseline recorded, monthly data snapshot in client record', owner: 'Marco', dueOffsetDays: 20 },
     { title: 'Revision round and developer handoff', owner: 'Marco', dueOffsetDays: 21 },
   ],
@@ -278,9 +281,15 @@ const SEEDS: Record<JobSprint, readonly SeedTask[]> = {
     { title: 'Content calendar and posting schedule', owner: 'Agent', dueOffsetDays: 7 },
     { title: '10 launch posts (5 LinkedIn, 5 X) ready to publish', owner: 'Agent', dueOffsetDays: 9 },
     { title: 'GA4 setup: 3 core conversion events configured and verified, including booking/contact conversion events', owner: 'Marco', dueOffsetDays: 11 },
+    { title: 'Production build: one landing page up to 8 sections or agreed small marketing site (ecommerce/member/custom booking/backend/complex migration quoted separately)', owner: 'Agent', dueOffsetDays: 11 },
+    { title: 'Agent wiring: publish approved profile and boundaries where platform allows, kill switch documented, no autonomous booking/payment', owner: 'Agent', dueOffsetDays: 12 },
     { title: 'Revision round: one consolidated set of feedback on copy and posts', owner: 'Marco', dueOffsetDays: 12 },
+    { title: 'Deploy live to client-owned hosting (Cloudflare Pages/Framer), zero hosting markup', owner: 'Marco', dueOffsetDays: 13 },
+    { title: 'Custom domain DNS via delegate access: web records only (A/CNAME), MX/TXT untouched, never shared passwords', owner: 'Marco', dueOffsetDays: 13 },
     { title: 'GA4 habit: baseline recorded, monthly data snapshot in client record', owner: 'Agent', dueOffsetDays: 13 },
-    { title: 'Publish checklist: final checks before launch', owner: 'Marco', dueOffsetDays: 14 },
+    { title: 'Source handoff on final payment: repo/project files, secrets removed, env vars in client account, handoff doc', owner: 'Marco', dueOffsetDays: 14 },
+    { title: 'Care choice recorded: $99/month Care Plan via Stripe Subscription (cancel with 7 days notice) or self-managed $0/month ($75/small change)', owner: 'Marco', dueOffsetDays: 14 },
+    { title: 'Walkthrough / close call with Marco and publish checklist: final checks before launch', owner: 'Marco', dueOffsetDays: 14 },
   ],
   // Digital Marketing Strategist workflow: standard practice + Marco's Full Sail
   // coursework areas (folder listing seen Dec 17, 2026: analytics/reporting, online
@@ -350,7 +359,7 @@ const REQUIRED: Record<JobSprint, readonly DeliverableType[]> = {
 };
 
 /** The deliverable types a sprint must hand over. Brand kit items stay optional:
- *  v5.2 works from the client's existing brand, it does not sell a logo package. */
+ *  v5.4 works from the client's existing brand, it does not sell a logo package. */
 export function requiredDeliverables(sprint: JobSprint): DeliverableType[] {
   if (!isJobSprint(sprint)) throw new Error(`unknown sprint: ${sprint}`);
   return [...REQUIRED[sprint]];
@@ -838,6 +847,9 @@ ${paragraphs(handoff.nextSteps)}
 
 <h2>Support</h2>
 <p>If you spot a broken link, a prototype interaction issue, or a tracking error in what was delivered within 14 days of handoff, tell me and I will fix it. That 14-day bug-fix support window starts at handoff. New work or scope changes are quoted separately in writing before they begin.</p>
+<p><strong>Ownership and handoff:</strong> your site, domain, source files, and accounts are yours. At Launch, production hosting is client-owned with zero hosting markup, your domain is bought direct from the registrar with no markup, DNS covers web records only (A/CNAME) through delegate access with email records (MX/TXT) left untouched, and source repository / project files transfer on final payment with secrets removed and a handoff document. Form submissions route to your inbox and analytics live in your account.</p>
+<p><strong>After the 14-day window:</strong> choose self-managed at $0/month to Serrano Signal (small changes $75 per small change), or the $99/month Care Plan billed automatically via Stripe Subscription (managed hosting oversight, SSL and uptime checks, up to 2 small updates per month with no rollover, monthly snapshot, bug fixes while subscribed, agent profile updates inside monthly updates). Cancel the Care Plan with at least 7 days' notice before your next billing cycle.</p>
+<p><strong>Calls:</strong> Marco Serrano runs kickoff, walkthrough, and close calls. Milestone updates include a recorded screen walkthrough checked for smooth playback.</p>
 
 <h2>Final invoice</h2>
 <p>${invoiceLine}</p>

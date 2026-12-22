@@ -432,7 +432,7 @@ function expectations(full: JobFull): string {
   const today = etToday(Date.now());
   const col = (title: string, rows: string[]) => `<div class="expect-col"><h4>${title}</h4><ul>${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
   return `<section class="job-sect" aria-labelledby="job-expect-h"><h3 id="job-expect-h">Timeline and expectations</h3>
-<p class="note"><strong>${esc(ex.rangeLabel)}</strong>${job.sprint === 'marketing' ? ' (internal/unconfirmed)' : ex.estimate ? ' (estimate)' : ' (v5.2)'} · ${esc(fmtDay(job.startDate))} to ${esc(fmtDay(job.dueDate))}${isOverdueDay(job.dueDate, today) && job.status !== 'Delivered' && job.status !== 'Closed' ? ' ' + badge('Overdue', 'alert') : ''}.</p>
+<p class="note"><strong>${esc(ex.rangeLabel)}</strong>${job.sprint === 'marketing' ? ' (internal/unconfirmed)' : ex.estimate ? ' (estimate)' : ' (v5.4)'} · ${esc(fmtDay(job.startDate))} to ${esc(fmtDay(job.dueDate))}${isOverdueDay(job.dueDate, today) && job.status !== 'Delivered' && job.status !== 'Closed' ? ' ' + badge('Overdue', 'alert') : ''}.</p>
 <div class="expect-grid">${col('Client gets', ex.clientGets)}${col('Marco approves', ex.marcoApproves)}${col('Agent does', ex.agentDoes)}</div>
 <h4 class="task-group">Deliverable due dates</h4>
 <ul class="timeline">${ex.deliverables.map((d) => { const due = addDays(job.startDate, d.dueOffsetDays); const have = full.deliverables.some((x) => x.type === d.type && x.status !== 'Draft'); return `<li class="timeline-row"><span class="timeline-what">${esc(d.type)}${have ? ' ' + badge('In vault', 'ok') : ''}</span><span class="timeline-meta">Due ${esc(fmtDay(due))}${!have && isOverdueDay(due, today) ? ' ' + badge('Overdue', 'alert') : ''}</span></li>`; }).join('')}</ul>

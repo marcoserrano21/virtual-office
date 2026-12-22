@@ -1,6 +1,6 @@
 // 3.1 preview: Serrano Signal agreements. Pure model shared by the page, the Worker
 // and the tests (scripts/test-agreement.mjs). An agreement is the short written
-// agreement the v5.2 proposal promises before work starts, generated from an
+// agreement the v5.4 proposal promises before work starts, generated from an
 // approved/sent proposal's sprint and price. It records where that agreement stands
 // (draft -> sent -> accepted, or void); it never forges a signature. "Accepted" is
 // only ever recorded by Marco, with the date and the method he actually received it
@@ -88,7 +88,7 @@ export function agreementPriceCents(sprint: AgreementSprint): number {
 }
 
 /**
- * The six term blocks for a sprint at a price, mirroring the v5.2 proposal terms:
+ * The six term blocks for a sprint at a price, mirroring the v5.4 proposal terms:
  * fixed scope, typical timeline with exact dates confirmed after kickoff, one
  * consolidated revision round, 50/50 through Stripe Invoicing due in 7 days,
  * ownership on final payment, 14-day bug-fix support. The price is the proposal's
@@ -112,9 +112,9 @@ export function agreementTerms(sprint: AgreementSprint, priceCents: number = agr
     scope: `${scope} Marco leads every decision directly (human-led, AI-assisted); before work starts the client gets a short written note on how AI tools and project information are used, for their OK.`,
     timeline: `The ${name} typically runs ${timelineText}. Exact start and delivery dates are confirmed in writing after the kickoff call, based on the agreed scope and the open sprint slot. Day 1 starts once this agreement is accepted, the first payment clears, and the needed access is in place. Consolidated feedback within 48 hours of each milestone keeps the work moving; longer feedback shifts the timeline by the same amount, and feedback delayed by more than 7 calendar days pauses the sprint until the next open slot.`,
     revision: 'One consolidated revision round is included: one grouped set of feedback from one designated decision-maker, and Marco makes those changes. Extra revision rounds, or changes after a milestone is approved, are quoted in writing before they begin.',
-    payment: `${name} total: ${formatProposalPrice(priceCents)}, fixed price with no hourly billing. 50% (${formatProposalPrice(split.upfrontCents)}) upfront to reserve the sprint slot and 50% (${formatProposalPrice(split.deliveryCents)}) on delivery, sent and paid through Stripe Invoicing, due within 7 days. Third-party services (hosting, domains, analytics tools, licensed fonts, stock assets) are paid directly by the client.`,
-    ip: 'Once the final payment is made, everything created specifically for this project belongs to the client. Serrano Signal keeps the general templates, methods and know-how it brings to every project. The project is only shown in a portfolio or case study with the client\'s written permission first. Client business information stays private; an NDA is available on request.',
-    support: 'If a broken link, prototype interaction issue or tracking error in what was delivered shows up within 14 days of handoff, Marco fixes it. New work or scope changes after handoff are quoted separately in writing before they begin.',
+    payment: `${name} total: ${formatProposalPrice(priceCents)}, fixed price with no hourly billing. 50% (${formatProposalPrice(split.upfrontCents)}) upfront to reserve the sprint slot and 50% (${formatProposalPrice(split.deliveryCents)}) on delivery, sent and paid through Stripe Invoicing, due within 7 days. There is no money-back guarantee; ending early in writing means paying for work done and keeping everything delivered and paid for. Staging previews during Discovery and Design are hosted free on the Serrano Signal preview environment. At Launch, production hosting is client-owned with zero markup, the domain is bought direct from the registrar with no markup, and other third-party services are paid directly by the client. For Launch, the final 50% is due on the live staging build and handoff package and is not delayed by domain access.`,
+    ip: 'Once the final payment is made, everything created specifically for this project belongs to the client, including source repository / project files at Launch with secrets removed and a handoff document. The client owns the site, domain, hosting account, analytics account, and form submissions. Domain DNS uses delegate access, web records only (A/CNAME), with email records (MX/TXT) untouched and no shared passwords. Serrano Signal keeps the general templates, methods and know-how it brings to every project. The project is only shown in a portfolio or case study with the client\'s written permission first. Client business information stays private; an NDA is available on request.',
+    support: 'Marco Serrano runs kickoff, walkthrough, and close calls; milestone updates use a recorded screen walkthrough checked for smooth playback. If a broken link, prototype interaction issue or tracking error in what was delivered shows up within 14 days of handoff, Marco fixes it. After that window: self-managed $0/month to Serrano Signal with small changes at $75 per small change, or the $99/month Care Plan billed automatically via Stripe Subscription (managed hosting oversight, SSL/uptime checks, up to 2 small updates per month with no rollover, monthly snapshot, bug fixes while subscribed, agent profile updates inside monthly updates), cancel with at least 7 days notice before the next billing cycle. New work or scope changes after handoff are quoted separately in writing before they begin.',
   };
 }
 

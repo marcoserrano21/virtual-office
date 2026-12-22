@@ -120,7 +120,7 @@ export function autofillInvoice(opts: {
   return {
     values: {
       client, projectKey, projectTitle, description, amountCents, lineItems,
-      issuedDate: today, dueDate, notes: '', currency, country, timezone, language, phoneCode, addressCountry, asyncNote,
+      issuedDate: today, dueDate, notes: '50% upfront / 50% on delivery via Stripe Invoicing, due within 7 days. Optional $99/month Care Plan is billed separately via automatic Stripe Subscription (cancel with at least 7 days notice); self-managed is $0/month.', currency, country, timezone, language, phoneCode, addressCountry, asyncNote,
     },
     sources,
     unknowns,

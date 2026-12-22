@@ -50,8 +50,8 @@ Every screenshot below uses **fictional sample data** — no real client details
 ![Structured 7-section prospect notes drawer for fictional sample prospect FICTIONAL Pricing Salon with Copy script button](docs/images/prospect-notes.png)
 *Fictional sample data (fictional sample data): Structured 7-section prospect notes (`Context`, `Evidence`, `Offer`, `Exact send script` with `Copy script`, `Follow-up`, `Objections`, `Success check`).*
 
-![Generate Proposal dialog showing Pricing v5.2 Discovery Sprint at $600 and $400 Founding Discovery checkbox for fictional sample prospect](docs/images/generate-proposal.png)
-*Fictional sample data (fictional sample data): Proposal draft generator using Pricing v5.2 (`$600` Discovery Sprint / `$400` Founding Discovery option for the first 3 clients).*
+![Generate Proposal dialog showing Pricing v5.4 Discovery Sprint at $600 and $400 Founding Discovery checkbox for fictional sample prospect](docs/images/generate-proposal.png)
+*Fictional sample data (fictional sample data): Proposal draft generator using Pricing v5.4 (`$600` Discovery Sprint / `$400` Founding Discovery option for the first 3 clients).*
 
 ![New invoice dialog showing a $200 Founding Client Discovery 50/50 deposit line item for fictional sample prospect](docs/images/invoicing.png)
 *Fictional sample data (fictional sample data): Invoicing console creating a `$200` 50/50 Founding Client Discovery deposit draft.*
@@ -69,19 +69,19 @@ Every screenshot below uses **fictional sample data** — no real client details
 | **International & Remote** | Home/travel timezone auto-detect + picker, dual Marco/client clocks, 9–5 overlap or async guidance, Intl currency formatting (including zero-decimal JPY), currency-grouped totals (never mixed), offline draft queue, PWA manifest. |
 | **Agent API & Runner** | Bearer-scoped status/queue endpoints and `scripts/agent-runner.mjs` dispatcher stub; agents and the runner can poll queues or push status only and can never approve, send, invoice, or record agreements. |
 
-## Pricing v5.2 (Live in 3.4.12)
+## Pricing v5.4 (preview candidate, not live)
 
-These are the live Serrano Signal rates in Virtual Office `3.4.12`.
+Canonical Serrano Signal proposal v5.4 defaults in this preview. Live data/records are unchanged until Marco merges and deploys.
 
 | Sprint | Price | 50/50 Stripe Split | Timeline | Scope Highlights |
 | --- | --- | --- | --- | --- |
 | **Founding Client Discovery** *(Recommended — first 3 clients)* | `$400` | `$200 / $200` | 7–10 calendar days | Full Discovery Sprint scope; first 3 clients only (Marco-confirmed slot) |
-| **Discovery Sprint** *(Standard)* | `$600` | `$300 / $300` | 7–10 calendar days | Product/flow teardown, prioritized fix list (Now / Next / Later), v1 plan, kickoff & readout calls |
-| **Design Sprint** | `$1,500` | `$750 / $750` | 14–21 calendar days | 1 core user flow (6–8 screens) or 1 landing page (up to 8 sections), clickable Figma prototype, dev handoff |
-| **Launch Sprint** | `$900` | `$450 / $450` | 14 calendar days | Positioning brief, landing page copy, 10 launch post drafts (5 LinkedIn + 5 X), GA4 setup (up to 3 events) |
+| **Discovery Sprint** *(Standard)* | `$600` | `$300 / $300` | 7–10 calendar days | Teardown, marketing + agent-readiness audits, working preview, prioritized fix list, Marco kickoff/readout calls, recorded screen walkthrough |
+| **Design Sprint** | `$1,500` | `$750 / $750` | 14–21 calendar days | 1 core user flow (6–8 screens) or 1 landing page (up to 8 sections), clickable Figma prototype, agent profile package, dev handoff |
+| **Launch Sprint** | `$900` | `$450 / $450` | 14 calendar days | Positioning, copy, 10 posts, GA4 (up to 3 events), production build/live deployment to client-owned hosting, domain DNS, source handoff; guardrailed to one landing page up to 8 sections or agreed small marketing site |
 
 - **Upgrade credit:** `$400` credit toward a **Design Sprint only**, booked within **30 days** of completing Discovery.
-- **Terms:** 50/50 via Stripe Invoicing; **one consolidated revision round** per sprint; **14-day bug-fix support** window.
+- **Terms:** 50/50 via Stripe Invoicing; **one consolidated revision round**; **14-day bug-fix support**; Marco runs kickoff/walkthrough/close calls; recorded screen walkthrough checked for smooth playback (no Loom, no Iggy client-facing). After 14 days: **self-managed $0/month** ($75/small change) or **$99/month Care Plan via automatic Stripe Subscription**, cancel with at least **7 days notice**.
 - **Marketing add-on:** Unconfirmed and kept off proposals (no price published).
 
 ## Architecture

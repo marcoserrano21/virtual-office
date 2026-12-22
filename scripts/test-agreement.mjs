@@ -91,6 +91,9 @@ t('terms: generated from sprint + price, founding price kept, marketing internal
   assert.ok(design.payment.includes('$1,500') && design.payment.includes('$750') && design.timeline.includes('14 to 21 calendar days'));
   const launch = agreementTerms('launch');
   assert.ok(launch.payment.includes('$900') && launch.payment.includes('$450') && launch.timeline.includes('14 calendar days'));
+  assert.ok(launch.scope.includes('Production site build') && launch.scope.includes('up to 8 sections'));
+  assert.ok(launch.ip.includes('MX/TXT') && launch.support.includes('Stripe Subscription') && launch.support.includes('7 days') && launch.support.includes('self-managed $0/month'));
+  assert.ok(!/Loom|Iggy/.test(JSON.stringify(launch)));
   assert.throws(() => agreementPriceCents('marketing'), /internal\/unconfirmed|priceCents/i);
   assert.throws(() => agreementTerms('marketing'), /internal\/unconfirmed|priceCents/i);
   const marketing = agreementTerms('marketing', 180000);
