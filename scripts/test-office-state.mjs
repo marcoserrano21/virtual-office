@@ -242,4 +242,26 @@ await t('3.4.13 revision counter: cheap read, bumps on writes, dashboard matches
  assert.equal(d.revision,r1.revision);
  db.close();
 });
+await t('3.4.14 prod-like legacy state: migration non-fatal, version gate skips DDL',async()=>{
+ const {db,sql,o}=office();
+ sql.exec("INSERT INTO meta(key,value) VALUES('sessionVersion','3') ON CONFLICT(key) DO UPDATE SET value='3'");
+ sql.exec("DELETE FROM meta WHERE key='schemaVersion'");
+ for(const r of sql.exec("SELECT name FROM sqlite_master WHERE type='trigger'").toArray()) sql.exec(`DROP TRIGGER ${r.name}`);
+ // legacy object squatting on a non-core table name makes its ensure throw
+ sql.exec('DROP TABLE activity_log'); sql.exec('CREATE VIEW activity_log AS SELECT 1 AS id');
+ const ctx={storage:{sql,transactionSync:f=>f()}};
+ const o2=new OfficeState(ctx,{}); // must not throw: core state readable
+ assert.equal(await o2.sessionVersion(),3);
+ const rev=await o2.dashboardRevision(now); assert.match(rev.revision,/^r\d+$/);
+ db.close();
+});
+await t('3.4.14 schema version gate: second construction runs no migration DDL',async()=>{
+ const {db,sql}=office();
+ const ctx={storage:{sql,transactionSync:f=>f()}};
+ sql.exec('DROP TRIGGER rev_status_insert');
+ const o2=new OfficeState(ctx,{});
+ assert.equal(sql.exec("SELECT count(*) n FROM sqlite_master WHERE type='trigger' AND name='rev_status_insert'").one().n,0);
+ assert.equal(await o2.sessionVersion(),1);
+ db.close();
+});
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;

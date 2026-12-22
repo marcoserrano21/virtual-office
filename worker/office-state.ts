@@ -123,6 +123,29 @@ export class OfficeState extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // 3.4.14: migration is read-first and non-fatal. Production state already
+    // has every table; running ~180 DDL statements on every DO instantiation
+    // meant any migration write failure (legacy object, quota, full disk)
+    // bricked every authenticated route with a controlled 500. Now: if the
+    // schema version is current, skip DDL entirely; if migration fails but
+    // core tables are readable, log and serve reads instead of throwing.
+    let version: string | null = null;
+    try { version = this.getMeta('schemaVersion'); } catch { version = null; }
+    if (version !== '3.4.14') {
+      try {
+        this.migrate();
+        this.setMeta('schemaVersion', '3.4.14');
+      } catch (err) {
+        console.error('virtual-office migration failed, serving existing state', err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+        // Fresh DB with no core tables cannot serve; rethrow only then.
+        let core = false;
+        try { core = this.sql.exec(`SELECT value FROM meta WHERE key = 'watchingSince'`).toArray().length >= 0; } catch { core = false; }
+        if (!core) throw err;
+      }
+    }
+  }
+
+  private migrate() {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS status (
       bot_id TEXT PRIMARY KEY,
       state TEXT NOT NULL,
@@ -199,11 +222,18 @@ export class OfficeState extends DurableObject<Env> {
    * full dashboard payload (3.4.12 did, every 30s per tab, saturating this single DO). */
   private ensureRevisionTriggers() {
     const tables = ['status','history','dashboard','dashboard_body','goal_log','tap_log','card_log','card_deleted','sync_ask','manual_prospect','item_note','research_job','invoice','job_invoice','invoice_audit','proposal_draft','agreement','ops_kv','message_send','activity_log','activity_audit','job','job_task','deliverable','handoff','client_event','followup_rule'];
-    for (const t of tables) for (const op of ['INSERT','UPDATE','DELETE']) {
-      this.sql.exec(`CREATE TRIGGER IF NOT EXISTS rev_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN
-        INSERT INTO meta (key, value) VALUES ('dashboardRevision', '1')
-        ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT);
-      END`);
+    const existing = new Set(this.sql.exec<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'trigger'`).toArray().map((r) => r.name));
+    const present = new Set(this.sql.exec<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`).toArray().map((r) => r.name));
+    for (const t of tables) {
+      if (!present.has(t)) continue;
+      for (const op of ['INSERT','UPDATE','DELETE']) {
+        const name = `rev_${t}_${op.toLowerCase()}`;
+        if (existing.has(name)) continue;
+        this.sql.exec(`CREATE TRIGGER ${name} AFTER ${op} ON ${t} BEGIN
+          INSERT INTO meta (key, value) VALUES ('dashboardRevision', '1')
+          ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT);
+        END`);
+      }
     }
   }
   private revision(): string { return `r${this.getMeta('dashboardRevision') ?? '0'}`; }
