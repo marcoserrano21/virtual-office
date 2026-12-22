@@ -1,11 +1,9 @@
 # Domain Expansion — Virtual Office & Ops Console
 
-![Live 3.4.11](https://img.shields.io/badge/live-3.4.11-2e7d32)
+![Live 3.4.12](https://img.shields.io/badge/live-3.4.12-2e7d32)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflareworkers&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-141416?logo=threedotjs&logoColor=white)
-
-> **Preview candidate 3.4.12 (PR #41, not live):** audit P0/P1/P2 fixes plus auto-sync (30s revision polling, freshness indicator, edit-safe deferral; docs/AUTOSYNC.md). Marco approval before merge/deploy.
 
 ![Private app · Public code](https://img.shields.io/badge/access-Private%20app%20%C2%B7%20Public%20code-555)
 
@@ -15,7 +13,7 @@
 - **Public Ops Walkthrough (fictional sample data):** [serranosignal.com/demo-ops](https://serranosignal.com/demo-ops)
 - **Private App (Marco only):** [serranosignal.com/login](https://serranosignal.com/login)
 
-> **Live:** `3.4.11` (`master` `4e51761`, merged in PR #40 and deployed Dec 21, 2026 via GitHub Actions run 50915009612; 3.4.10 merged in PR #39 `7107022`, run 50707619967). Office activity/content log is live in Messages, and the Dec 21 general log was migrated out of the UB Hair Salon note into proper Activity entries; plus editable prospect name/next step, Invoicing edit/delete, Sync today, Invoicing pagination, clean interface, Discovery marketing audit, and GA4 habit. Private app; public code repo. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+> **Live:** `3.4.12` (`master` `65e6743`, merged in PR #41 and deployed Dec 21, 2026 via GitHub Actions run 50932883233; 3.4.11 merged in PR #40 `4e51761`, run 50915009612). Audit P0/P1/P2 fixes plus auto-sync are live: 30-second revision polling (immediate on focus/online/cross-tab), freshness indicator, stale budget under 60 seconds, editing never clobbered, conflict audit; plus dedupe/counts/approval fixes, Office activity/content log, editable prospect name/next step, Invoicing edit/delete, Sync today, Invoicing pagination, clean interface, Discovery marketing audit, and GA4 habit. Private app; public code repo. Full release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## What It Is
 
@@ -71,9 +69,9 @@ Every screenshot below uses **fictional sample data** — no real client details
 | **International & Remote** | Home/travel timezone auto-detect + picker, dual Marco/client clocks, 9–5 overlap or async guidance, Intl currency formatting (including zero-decimal JPY), currency-grouped totals (never mixed), offline draft queue, PWA manifest. |
 | **Agent API & Runner** | Bearer-scoped status/queue endpoints and `scripts/agent-runner.mjs` dispatcher stub; agents and the runner can poll queues or push status only and can never approve, send, invoice, or record agreements. |
 
-## Pricing v5.2 (Live in 3.4.11)
+## Pricing v5.2 (Live in 3.4.12)
 
-These are the live Serrano Signal rates in Virtual Office `3.4.11`.
+These are the live Serrano Signal rates in Virtual Office `3.4.12`.
 
 | Sprint | Price | 50/50 Stripe Split | Timeline | Scope Highlights |
 | --- | --- | --- | --- | --- |
@@ -123,7 +121,7 @@ Open `http://127.0.0.1:8797`.
 
 ## Current Status & Honest Ceilings
 
-- **Live:** `3.4.11` (`master` `4e51761`, PR #40, deployed Dec 21, 2026, Actions run 50915009612; 3.4.10 PR #39 `7107022`, run 50707619967). Activity/content log live in Messages (posts, outreach, replies, matching intros, business events with date/time, channel, related record, live link, preview, status, response, edit/delete audit, search, calendar, CSV); Dec 21 general log migrated out of the UB Hair Salon note into Activity entries.
+- **Live:** `3.4.12` (`master` `65e6743`, PR #41, deployed Dec 21, 2026, Actions run 50932883233; 3.4.11 PR #40 `4e51761`, run 50915009612). Audit fixes and auto-sync live (30s revision polling, freshness indicator, edit-safe deferral, conflict audit; docs/AUTOSYNC.md); activity/content log live in Messages; Dec 21 general log migrated out of the UB Hair Salon note into Activity entries.
 - **Sync source & token:** Dashboard sync files live on the agent box; production sync needs the source and token wired (stale sync is stated plainly, never faked).
 - **Agent runner unscheduled:** `scripts/agent-runner.mjs` is implemented as a queue poller/dispatcher stub, not yet scheduled with a production token and cron host.
 - **No real client results yet:** Public demos, test fixtures, and README screenshots use clearly labeled fictional sample data; no client outcomes or testimonials are claimed.

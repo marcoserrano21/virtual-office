@@ -2,10 +2,12 @@
 
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
-Updated Dec 21, 2026. **3.4.11 is live** (master `4e51761`, PR #40 merge, deployed Dec 21, 2026, GitHub Actions run 50915009612 success; 3.4.10 PR #39 merge `7107022`, run 50707619967). Office activity/content log live in Messages; the Dec 21 general log was migrated out of the UB Hair Salon note into proper Activity entries, preserving UB-specific note content. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
+Updated Dec 21, 2026. **3.4.12 is live** (master `65e6743`, PR #41 merge, deployed Dec 21, 2026, GitHub Actions run 50932883233 success; 3.4.11 PR #40 merge `4e51761`, run 50915009612). Audit P0/P1/P2 fixes plus auto-sync live: 30-second revision polling (immediate on focus/online/cross-tab), freshness indicator, stale budget under 60 seconds, editing never clobbered, conflict audit. Office activity/content log live in Messages; the Dec 21 general log was migrated out of the UB Hair Salon note into proper Activity entries, preserving UB-specific note content. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
 
-> **Preview candidate 3.4.12 (PR #41, not live):** audit P0/P1/P2 fixes plus auto-sync (30s revision polling, freshness indicator, edit-safe deferral; docs/AUTOSYNC.md). Marco approval before merge/deploy.
+## Live: 3.4.12 (Dec 21, 2026)
+
+Audit P0/P1/P2 fixes plus auto-sync: revision endpoint with 30-second polling (15s retry, immediate on focus/visibility/online/cross-tab), Live/Update-ready/Stale/Offline freshness indicator on Dashboard and Invoicing, stale budget under 60 seconds, edit/dialog-safe deferral so typing is never clobbered, invoicing quiet poll, queue conflict audit and runner schedule design in docs/AUTOSYNC.md. Dedupe canonical ID with duplicate warning/merge preview, sync/runner/approval SLA badges, bulk-approve preview gating, counts from one source, Messenger blocker fallback, sample denominators, Clear filters, recipient draft preservation, holiday-aware follow-ups, Office label/skeleton/edit-preserve/mobile-tap polish. Merged in PR #41 (`65e6743`) and deployed Dec 21, 2026, Actions run 50932883233 success. Ceilings: duplicate merge and bulk approve remain preview/gating surfaces with per-record confirm; runner scheduling/token and external brief import remain Marco activations, external freshness never faked.
 
 ## Live: 3.4.11 (Dec 21, 2026)
 
