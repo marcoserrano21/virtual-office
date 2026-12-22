@@ -34,6 +34,7 @@ import type { CsvEntity } from '../csv-export';
 import { autofillJob, autofillMessage, autofillNotes, autofillProposal } from '../autofill';
 import { todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId, type CalendarScope } from '../calendar-model';
 import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState } from '../calendar-ui';
+import { POLL_MS, conflictAction, freshLabel, nextDelay } from '../autosync';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
@@ -49,6 +50,9 @@ let data: DashboardResponse | null = null;
 let loadError = '';
 /** 3.0.2: when the page last checked the office (auto-sync every 60 s, on focus, on show). */
 let lastChecked: number | null = null;
+let pendingUpdate = false;
+let pollFailed = false;
+let pollTimer = 0;
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
 /** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
@@ -104,7 +108,7 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   st.tz = marcoTz();
-  $('fresh').textContent = loadError ? loadError : data ? freshness(data) : COPY.loading;
+  $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate})}` : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -2422,10 +2426,15 @@ async function load(background = false) {
     if (!r.ok) throw new Error(`status ${r.status}`);
     const next = (await r.json()) as DashboardResponse;
     if (data?.receivedAt !== next.receivedAt) bodyCache.clear();
+    const changed = data?.revision !== next.revision;
     data = next;
     loadError = '';
+    pollFailed = false;
+    pendingUpdate = false;
     lastChecked = Date.now();
+    if (changed && next.revision) { try { new BroadcastChannel('virtual-office').postMessage({ revision: next.revision }); } catch { /* older browser */ } }
   } catch {
+    pollFailed = true;
     loadError = data ? COPY.refreshFailed : COPY.unreachable;
   } finally {
     $('refresh').removeAttribute('aria-busy');
@@ -2448,6 +2457,30 @@ st.tab = first.tab ?? 'today';
 if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity; }
 render();
 void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
-setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60_000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(true); });
-addEventListener('focus', () => { if (document.visibilityState === 'visible') void load(true); });
+// 3.4.12 auto-sync: poll revision every 30s (15s retry), full fetch only on change.
+// Editing/dialog open defers apply (never clobbers typing); applies when editing ends.
+async function pollRevision() {
+  if (document.visibilityState !== 'visible' || !navigator.onLine) { schedulePoll(); return; }
+  try {
+    const r = await fetch('/api/dashboard/revision', { credentials: 'same-origin', cache: 'no-store' });
+    if (r.status === 401) return reauth(r);
+    if (!r.ok) throw new Error(`status ${r.status}`);
+    const { revision } = (await r.json()) as { revision: string };
+    pollFailed = false;
+    const action = conflictAction(data?.revision ?? null, revision, editing() || !!document.querySelector('dialog[open]'));
+    if (action === 'apply') await load(true);
+    else { lastChecked = Date.now(); if (action === 'defer-editing') { pendingUpdate = true; render(); } else if (pendingUpdate && !editing()) await load(true); else render(); }
+  } catch { pollFailed = true; render(); }
+  schedulePoll();
+}
+function schedulePoll() { clearTimeout(pollTimer); pollTimer = window.setTimeout(() => void pollRevision(), nextDelay(pollFailed)); }
+schedulePoll();
+setInterval(() => { // freshness age ticker + apply deferred update once editing ends
+  if (pendingUpdate && !editing() && !document.querySelector('dialog[open]')) void load(true);
+  else if (data) $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true})}` : `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}`;
+}, 5_000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void pollRevision(); });
+addEventListener('focus', () => { if (document.visibilityState === 'visible') void pollRevision(); });
+addEventListener('online', () => void pollRevision());
+addEventListener('offline', () => render());
+try { new BroadcastChannel('virtual-office').onmessage = () => void pollRevision(); } catch { /* older browser */ }

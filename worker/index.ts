@@ -608,6 +608,9 @@ export default {
     if (path === '/api/state' && req.method === 'GET') {
       return json(await office(env).snapshot(Date.now()));
     }
+    if (path === '/api/dashboard/revision' && req.method === 'GET') {
+      return withHeaders(json(await office(env).dashboardRevision(Date.now())), { 'Cache-Control': 'private, no-store' });
+    }
     if (path === '/api/dashboard' && req.method === 'GET') {
       const dash = await office(env).dashboard(Date.now());
       // 3.2: token readiness counts only, never values. Marco sees what is set up.
