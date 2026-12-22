@@ -297,7 +297,7 @@ export type CreateJobResult =
  * an accepted agreement: without one the create is refused with
  * agreementRequired unless Marco set agreementOverride, which is logged as an
  * agreement.override client event. Manual jobs (no proposal) have no gate.
- * Manual create defaults the price to the v5.2 sprint price (Discovery $600,
+ * Manual create defaults the price to the v5.4 sprint price (Discovery $600,
  * founding Discovery $400 when founding is set, Design $1,500, Launch $900).
  * Marketing Strategy is internal/unconfirmed and requires a Marco-entered priceCents.
  */
@@ -641,7 +641,7 @@ export type JobInvoiceResult =
 
 /**
  * Create the job's deposit or final invoice (50/50 split, odd cent on final) as a
- * draft in the existing invoice store, due in 7 days per v5.2. One live invoice
+ * draft in the existing invoice store, due in 7 days per v5.4. One live invoice
  * per kind: a repeat returns the existing one (duplicate). If a void invoice exists
  * for this job+kind, it is suppressed unless Marco explicitly chooses Re-issue
  * (`reissue: true`); void invoice rows always stay in `invoice` (void-only by design).

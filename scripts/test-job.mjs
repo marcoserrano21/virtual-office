@@ -38,7 +38,7 @@ function freshDb() {
 const jobInput = (over = {}) => parseJobInput(
   { client: 'Sample Studio', sprint: 'discovery', startDate: '2026-12-17', ...over }, NOW).value;
 
-t('seed: each sprint seeds its exact v5.2 scope, offsets inside the timeline', () => {
+t('seed: each sprint seeds its exact v5.4 scope, offsets inside the timeline', () => {
   const titles = (s) => seedTasks(s, '2026-12-17').map((x) => x.title.toLowerCase()).join(' | ');
   const discovery = titles('discovery');
   for (const k of ['kickoff', 'research', 'audit', 'findings', 'recommendations', 'roadmap', 'readout']) {
@@ -49,7 +49,7 @@ t('seed: each sprint seeds its exact v5.2 scope, offsets inside the timeline', (
     assert.ok(design.includes(k), `design seed misses ${k}`);
   }
   const launch = titles('launch');
-  for (const k of ['positioning', 'content calendar', '10 launch posts', 'ga4', '3 core conversion events', 'publish checklist']) {
+  for (const k of ['positioning', 'content calendar', '10 launch posts', 'ga4', '3 core conversion events', 'production build', 'client-owned hosting', 'mx/txt', 'source handoff', 'stripe subscription', 'self-managed', 'close call with marco', 'publish checklist']) {
     assert.ok(launch.includes(k), `launch seed misses ${k}`);
   }
   for (const [sprint, max] of [['discovery', 10], ['design', 21], ['launch', 14]]) {
@@ -266,7 +266,7 @@ t('store: deposit/final invoices split 50/50, duplicate guard, approvals queue',
   const deposit = createJobInvoice(q, job.job.id, 'deposit', NOW);
   assert.equal(deposit.invoice.amountCents, 30000);
   assert.equal(deposit.invoice.status, 'draft'); // never auto-sent
-  assert.equal(deposit.invoice.dueDate, '2026-12-24'); // 7 days, v5.2 terms
+  assert.equal(deposit.invoice.dueDate, '2026-12-24'); // 7 days, v5.4 terms
   const again = createJobInvoice(q, job.job.id, 'deposit', NOW + 1);
   assert.equal(again.duplicate, true);
   assert.equal(again.invoice.id, deposit.invoice.id);
@@ -367,7 +367,7 @@ t('phase + GA4 + expectations: setter logs, invalid refused, ID only', () => {
   const q = freshDb();
   const job = createJob(q, jobInput({ sprint: 'launch' }), NOW).job;
   assert.equal(job.job.phase, 'Kickoff');
-  assert.deepEqual(phasesFor('launch'), ['Kickoff', 'Positioning', 'Copy', 'Content', 'GA4 setup', 'Publish']);
+  assert.deepEqual(phasesFor('launch'), ['Kickoff', 'Positioning', 'Copy', 'Content', 'GA4 setup', 'Production build', 'Domain and source handoff', 'Publish']);
   assert.equal(timelineExpectation('discovery').rangeLabel, '7 to 10 calendar days');
   assert.equal(timelineExpectation('marketing').estimate, false);
   assert.equal(timelineExpectation('marketing').rangeLabel, '14 to 21 calendar days');
@@ -521,9 +521,9 @@ t('3.4.6 seam 3: job.test defaults false, propagates from prospect, excludes rea
 });
 
 t('3.4.6 seam 4: template counts, progress cap, completion/auto-complete/phase & handoff gates', () => {
-  assert.equal(seedTasks('discovery', '2026-12-17').length, 11);
-  assert.equal(seedTasks('design', '2026-12-17').length, 9);
-  assert.equal(seedTasks('launch', '2026-12-17').length, 9);
+  assert.equal(seedTasks('discovery', '2026-12-17').length, 13);
+  assert.equal(seedTasks('design', '2026-12-17').length, 10);
+  assert.equal(seedTasks('launch', '2026-12-17').length, 15);
   assert.equal(seedTasks('marketing', '2026-12-17').length, 10);
   // Progress 13/21 = 62%, and 200/201 never rounds to 100%
   const mkTasks = (done, total) => Array.from({ length: total }, (_, i) => ({
@@ -544,22 +544,22 @@ t('3.4.6 seam 4: template counts, progress cap, completion/auto-complete/phase &
   }
   // Handoff blocked by open tasks even when deliverables are all approved
   const hBlocked = createHandoff(q, job.job.id, parseHandoffInput({}).value, NOW);
-  assert.equal(hBlocked.openTasks.length, 9);
+  assert.equal(hBlocked.openTasks.length, 10);
   assert.deepEqual(hBlocked.missingDeliverables, []);
   const hForced = createHandoff(q, job.job.id, parseHandoffInput({ override: true }).value, NOW);
-  assert.match(hForced.handoff.summary, /0\/9 checklist tasks completed; 9 still open/);
-  assert.match(renderHandoffHtml(hForced.job, hForced.handoff), /Open checklist tasks remaining at handoff: 9 of 9/);
+  assert.match(hForced.handoff.summary, /0\/10 checklist tasks completed; 10 still open/);
+  assert.match(renderHandoffHtml(hForced.job, hForced.handoff), /Open checklist tasks remaining at handoff: 10 of 10/);
 
   // Status Delivered blocked while tasks are open
   const sBlocked = setJobStatus(q, job.job.id, 'Delivered', NOW);
-  assert.equal(sBlocked.openTasks.length, 9);
+  assert.equal(sBlocked.openTasks.length, 10);
   assert.equal(getJobFull(q, job.job.id).job.status, 'Active');
   // Explicit auto-complete completes remaining tasks, logs event, aligns phase
   const sDone = setJobStatus(q, job.job.id, 'Delivered', NOW + 1, 'Marco', { autoCompleteTasks: true });
-  assert.equal(sDone.autoCompletedTasks, 9);
+  assert.equal(sDone.autoCompletedTasks, 10);
   assert.equal(sDone.job.job.status, 'Delivered');
   assert.equal(sDone.job.job.phase, finalPhase('design'));
-  assert.ok(sDone.job.events.some((e) => e.kind === 'tasks.autocompleted' && /Auto-completed 9 remaining tasks/.test(e.label)));
+  assert.ok(sDone.job.events.some((e) => e.kind === 'tasks.autocompleted' && /Auto-completed 10 remaining tasks/.test(e.label)));
   assert.equal(openTasksForCompletion(sDone.job.tasks, 'Delivered').length, 0);
   // Handoff now succeeds cleanly without override
   const hClean = createHandoff(q, job.job.id, parseHandoffInput({}).value, NOW + 2);

@@ -1,6 +1,6 @@
 // 3.0.2: Serrano Signal proposals. Pure model shared by the page, the Worker and the
 // tests (scripts/test-proposal.mjs). No imports, so plain node can load it with type
-// stripping. Mirrors proposal v5.2 exactly (see the proposal-system AGENT-INSTRUCTIONS):
+// stripping. Mirrors proposal v5.4 exactly (see the proposal-system AGENT-INSTRUCTIONS):
 // prices, scope, timelines, call windows and terms live here and nowhere else, and a
 // generated proposal is always a draft for Marco to approve. Nothing here sends anything.
 //
@@ -54,19 +54,21 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       'Clickable working preview of the key fix (one core fix or flow; sample data labeled). The preview shows the fix working; it is not a finished rebuild.',
       'Prioritized fix list ranked by conversion impact and effort (Now / Next / Later).',
       'Actionable v1 redesign or implementation plan.',
-      '30-minute readout call walking through every finding and concrete next step.',
-      'One consolidated revision round on the findings and prioritized fix list (one grouped set of feedback).',
+      'Agent-readiness audit: what an AI assistant would get wrong about your business today, tested against public sources only (no credentials or private data; unknowns labeled, never invented).',
+      '30-minute readout call with Marco Serrano walking through every finding and concrete next step.',
+      'One consolidated revision round on the findings, marketing audit, prioritized fix list, and preview direction (one grouped set of feedback).',
     ],
-    notIncluded: 'High-fidelity UI design, production backend, payments, a full-site build, custom code engineering, or ongoing A/B testing (available as a follow-on sprint). The working preview uses labeled sample data and does not submit real bookings or payments.',
+    notIncluded: 'Full high-fidelity redesign, production custom code or backend engineering, a finished rebuild, ongoing SEO/content/social management, paid ad management, or ongoing A/B testing (available as a follow-on sprint). The working preview uses labeled sample data and does not submit real bookings or payments.',
     deliverables: [
       'Friction and flow teardown',
       'Marketing audit: local SEO check, funnel leak map, visible-data snapshot, 3 ranked growth moves',
       'Clickable working preview of the key fix (sample data labeled)',
       'Prioritized fix list (Now / Next / Later)',
       'v1 redesign or implementation plan',
-      '30-minute readout call',
+      'Agent-readiness audit (public sources only)',
+      '30-minute readout call with Marco Serrano',
     ],
-    format: 'PDF + Notion doc + Loom walkthrough',
+    format: 'PDF + Notion doc + recorded screen walkthrough + live preview link',
   },
   design: {
     id: 'design',
@@ -82,6 +84,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       'Interactive clickable prototype so you can test the experience before building.',
       'Strategic copy direction and microcopy for headlines, buttons, forms, and friction points.',
       'Clean, developer-ready Figma handoff with component notes and spacing specs.',
+      'Agent profile package: a clean, approved profile of your business that an AI assistant can rely on, with client-approved facts only, delivered human-readable and machine-readable, and yours to hand to any tool or developer. No credentials, customer data, or payment details go inside it.',
       'GA4 analytics habit: booking and contact conversion events specified for the scoped flow, baseline recorded before changes, and a monthly data snapshot added to your client record.',
       'One consolidated revision round (one grouped batch of feedback).',
     ],
@@ -92,6 +95,7 @@ export const SPRINTS: Record<SprintId, Sprint> = {
       'Interactive clickable prototype',
       'Copy direction and microcopy',
       'Developer handoff notes (components and spacing)',
+      'Agent profile package (client-approved facts, human-readable and machine-readable)',
       'GA4 booking/contact conversion event spec, recorded baseline, monthly data snapshot in client record',
     ],
     format: 'Interactive Figma file + handoff notes',
@@ -102,25 +106,32 @@ export const SPRINTS: Record<SprintId, Sprint> = {
     priceCents: 90000,
     foundingPriceCents: null,
     timeline: '14 calendar days',
-    bestFor: 'Founders and small businesses ready to clarify positioning, landing page copy, and conversion tracking.',
-    summary: 'Tighten your message, rewrite your landing page for clarity, and ship a focused launch push with real tracking.',
+    bestFor: 'Founders and small businesses ready to clarify positioning, landing page copy, conversion tracking, and ship the live site on their own domain.',
+    summary: 'Tighten your message, rewrite your landing page for clarity, build and deploy the live site, connect your domain, set up tracking, and ship a focused launch push.',
     included: [
       '1 positioning brief with a clear 10-second value proposition.',
       '1 full conversion-focused landing page copy document (wireframe-ready).',
       '10 ready-to-publish launch post drafts (5 LinkedIn posts and 5 X posts) written in your voice, plus a posting schedule.',
       'GA4 analytics setup with up to 3 core conversion events configured and verified, including booking and contact conversions where they apply.',
       'Analytics baseline recorded at launch and a monthly data snapshot added to your client record.',
+      'Production site build and live deployment to your client-owned hosting account (for example, Cloudflare Pages or Framer), custom domain DNS connection, and source repository / project file handoff on final payment, so you own the code, hosting account, and domain.',
+      'Production scope guardrail: one primary landing page up to 8 sections, or a small marketing site with the pages agreed in writing before Launch starts, built from the approved design and copy with standard contact or booking links and forms.',
+      'Agent wiring: publish the approved agent profile and boundaries on your site where the platform allows it, with written approval, scoped revocable access, and a documented one-step kill switch. No autonomous booking or payment agent, and no promise that any assistant will recommend, rank, or quote your business.',
       'One consolidated revision round on copy and post drafts.',
     ],
-    notIncluded: 'Paid ad budget management, daily community management, influencer campaigns, or ongoing social media posting.',
+    notIncluded: 'Ecommerce checkout, member accounts, a custom booking engine, custom backend databases, and migration of a complex existing site are not included in the $900 Launch Sprint and are quoted separately. Also not included: paid ad budget management, daily community management, influencer campaigns, or ongoing social media posting.',
     deliverables: [
       'Positioning brief',
       'Landing page copy document',
       '10 launch post drafts (5 LinkedIn, 5 X) + posting schedule',
       'GA4 setup with up to 3 core conversion events (booking/contact included where they apply)',
       'Recorded analytics baseline and monthly data snapshot in client record',
+      'Agent wiring: approved profile connected, boundaries and kill switch documented',
+      'Production site build and live deployment on client-owned hosting',
+      'Custom domain DNS connection (web records only; email MX/TXT untouched)',
+      'Source repository / project files transferred on final payment',
     ],
-    format: 'Notion / Google Doc + live GA4 events',
+    format: 'Notion / Google Doc + live GA4 events + live production site on client-owned hosting + source repository / project files',
   },
 };
 
@@ -423,7 +434,7 @@ export function escapeHtml(s: string): string {
 const NOT_DO = [
   'Logo design, full brand identity packages, custom illustrations, or print packaging.',
   'Photography, videography, or complex motion graphics.',
-  'Custom full-stack software engineering, backend databases, or ongoing server maintenance.',
+  'Complex custom full-stack software engineering, custom backend databases, or email/MX server migrations.',
   'Paid ad management, daily social media management, or ongoing content retainers.',
   'Legal, compliance, or formal security certification work.',
 ];
@@ -537,6 +548,11 @@ ${draft.metrics.map((m) => `<tr><td>${e(m.metric)}</td><td>${e(m.baseline)}</td>
 <h2>1. Summary</h2>
 <p>${e(draft.clientName)} has ${e(draft.coreProblem)}. When a workflow, product, or landing page makes people pause and guess, they leave instead of signing up or buying.</p>
 <p>This proposal outlines a focused, fixed-scope sprint: the ${e(sprint.name)}. Success looks like ${e(draft.successOutcome)}.</p>
+<p><strong>The three sprints in plain language:</strong> Discovery finds exactly where customers hesitate and what to fix first, with a working preview of the key fix (${SPRINTS.discovery.timeline}, $400 for the first 3 founding clients, $600 standard). Design turns one confusing flow or page into a clear, clickable design your builder can ship (${SPRINTS.design.timeline}, $1,500). Launch tightens your message and page, builds and deploys the live site, connects your domain, sets up tracking, and ships a focused launch push (${SPRINTS.launch.timeline}, $900).</p>
+<p><strong>Preview proof:</strong> where you received a preview of your business, it is a concept built to show the fix, with sample data labeled. It is proof of how we work, not a finished site and not a promise of results.</p>
+<p><strong>Money, plainly:</strong> 50% to book, 50% on delivery, through Stripe. There is no money-back guarantee. If either of us ends the project early in writing, you pay for work done up to that point and keep everything delivered and paid for.</p>
+<p><strong>Handoff, up front:</strong> staging previews during Discovery and Design are hosted free on the Serrano Signal preview environment. At Launch, the live site is deployed to a client-owned production account (for example, Cloudflare Pages or Framer) with zero hosting markup, your domain is bought by you direct from the registrar with no markup, and full source code and files are transferred upon final payment. Your site and domain are yours if you leave. Form submissions route to your inbox. Analytics live in your account. The optional $99/month Care Plan is billed automatically via Stripe Subscription and includes managed hosting oversight, SSL and uptime monitoring, and up to 2 small monthly updates. Cancel with at least 7 days' notice before your next billing cycle. Or self-manage for $0/month to Serrano Signal, with small changes at $75 per small change.</p>
+<p><strong>Calls:</strong> you will meet with me, Marco Serrano, for your kickoff, walkthrough, and close calls. I own Serrano Signal and review every build and design before it reaches you.</p>
 <h3>How I work (human-led, AI-assisted)</h3>
 <p>I lead every product, UI/UX, operational, and marketing decision directly so nothing gets lost between handoffs. I pair firsthand user-friction observation with modern tools (Figma, Framer, GA4, Power BI, Python) and AI-assisted prototyping (Claude, Gemini, Cursor, Grok) to keep the process lean and direct. I take on one active sprint at a time so your project gets focused execution and direct communication.</p>
 
@@ -584,10 +600,10 @@ ${NOT_DO.map((item) => `<li>${e(item)}</li>`).join('\n')}
 <h2>4. Timeline &amp; how we work</h2>
 <p>The ${e(sprint.name)} typically runs ${e(sprint.timeline)}. Exact start and delivery dates are confirmed in writing after the kickoff call, based on the agreed scope and the open sprint slot. Consolidated feedback within 48 hours of each milestone keeps the work moving. If feedback takes longer, the timeline shifts by the same amount. If feedback is delayed by more than 7 calendar days, the sprint pauses and resumes in the next open slot.</p>
 <ul>
-<li><strong>Kickoff:</strong> a focused 30-minute kickoff call. You share read/editor access, existing brand assets, and customer context.</li>
-<li><strong>Async execution:</strong> I work asynchronously in deep focus blocks and send clear written progress updates and short Loom walkthroughs at each milestone.</li>
+<li><strong>Kickoff:</strong> a focused 30-minute kickoff call with Marco Serrano. You share read/editor access, existing brand assets, and customer context.</li>
+<li><strong>Async execution:</strong> I work asynchronously in deep focus blocks and send clear written progress updates and a short recorded screen walkthrough at each milestone. I check every recording for smooth playback before sending it, so you are not watching a laggy screen.</li>
 <li><strong>Clear feedback:</strong> one designated decision-maker on your side leaves consolidated feedback directly in Figma or Notion within 48 hours. Every sprint includes one consolidated revision round: one grouped set of feedback, and I make those changes.</li>
-<li><strong>Handoff:</strong> a 30-minute readout or handoff call, and every file transfers cleanly to your team.</li>
+<li><strong>Handoff:</strong> a 30-minute readout, walkthrough, or close call with Marco Serrano, and every file transfers cleanly to your team.</li>
 </ul>
 <p><strong>Live calls:</strong> ${CALL_WINDOWS}, through my scheduling link. In your timezone (${e(draft.timezone??'America/New_York')}), 8:00 PM ET on ${e(formatDay(draft.date))} is ${e(convertWallTime(draft.date,20,0,'America/New_York',draft.timezone??'America/New_York',draft.language??'en'))}. ${ASYNC_WINDOWS} (Tuesday through Saturday).</p>${draft.asyncNote?`<p><strong>Async handoff:</strong> ${e(draft.asyncNote)}</p>`:''}
 <p><strong>Tools &amp; security:</strong> all accounts stay in your name, and I default to clean free or low-cost modern tools whenever possible so you avoid unnecessary software lock-in. I request only minimum required access and never share passwords over email or chat.</p>
@@ -596,7 +612,10 @@ ${NOT_DO.map((item) => `<li>${e(item)}</li>`).join('\n')}
 <p class="total">Selected sprint total: ${formatProposalPrice(price,currencyOr(draft.currency))} ${currencyOr(draft.currency)}</p>
 <p>${e(sprint.name)}: 50% (${formatProposalPrice(split.upfrontCents,currencyOr(draft.currency))}) upfront to reserve your sprint slot, 50% (${formatProposalPrice(split.deliveryCents,currencyOr(draft.currency))}) on delivery. Every sprint is paid 50% upfront and 50% on delivery, and invoices are sent and paid through Stripe Invoicing. Invoices are due within 7 days.</p>
 <p><strong>Upgrade credit:</strong> if you book a Design Sprint (${formatProposalPrice(SPRINTS.design.priceCents)}) within ${UPGRADE_CREDIT_DAYS} days of completing a Discovery Sprint, a ${formatProposalPrice(UPGRADE_CREDIT_CENTS)} credit is applied directly toward your Design Sprint total. The credit applies to the Design Sprint only.</p>
-<p><strong>Fixed scope:</strong> prices are fixed per sprint so there is zero hourly guesswork. Any out-of-scope additions or extra revision rounds are quoted clearly in writing before work begins. Third-party services (hosting, domains, analytics tools, licensed fonts, stock assets) are paid directly by you.</p>
+<p><strong>Fixed scope:</strong> prices are fixed per sprint so there is zero hourly guesswork. Any out-of-scope additions or extra revision rounds are quoted clearly in writing before work begins.</p>
+<p><strong>Third-party costs:</strong> staging previews during Discovery and Design are hosted free on the Serrano Signal preview environment. At Launch, your production site runs in your own client-owned account. If you self-manage after launch, that account can stay on a free tier (for example, Cloudflare Pages), and you only pay third-party providers directly if you exceed free-tier limits or choose a paid CMS plan such as Framer. Your domain and any other third-party services are paid directly by you, with no markup from me.</p>
+<p><strong>Care Plan billing:</strong> the optional $99/month Care Plan is billed automatically via Stripe Subscription, with no manual monthly invoicing. It bundles managed hosting oversight, SSL and uptime monitoring, and up to 2 small monthly updates. Cancel with at least 7 days' notice before your next billing cycle. Self-managed is $0/month to Serrano Signal, with small changes at $75 per small change.</p>
+${draft.sprint === 'launch' ? '<p><strong>Launch release terms:</strong> the final 50% is due upon completion of the live staging build and handoff package, and will not be delayed if you need extra time providing domain or registrar access. Source repository / project files and hosting ownership transfer upon final payment; domain DNS connection is completed once registrar delegate access is provided.</p>' : ''}
 
 <h2>6. Terms</h2>
 <ul>
@@ -606,7 +625,13 @@ ${NOT_DO.map((item) => `<li>${e(item)}</li>`).join('\n')}
 <li><strong>Ownership:</strong> once the final payment is made, everything I create specifically for your project is yours. I keep the general templates, methods, and know-how I bring to every project.</li>
 <li><strong>Portfolio:</strong> I only show your project in my portfolio or a case study if you give me permission in writing first. Saying no is completely fine.</li>
 <li><strong>Revisions:</strong> every sprint includes one consolidated revision round. Extra rounds, or changes after you approve a milestone, are quoted in writing before I start them.</li>
-<li><strong>Support:</strong> if you spot a broken link, prototype interaction issue, or tracking error in what I delivered within 14 days of handoff, tell me and I will fix it. New work or scope changes are quoted separately.</li>
+<li><strong>Support:</strong> for 14 days after delivery, if something I built breaks or does not work the way we agreed, tell me and I will fix it at no charge. Bug fixes cover defects in the delivered work. New features, new pages, and changes of mind are change requests, quoted separately.</li>
+<li><strong>Hosting, source code &amp; your domain:</strong> Discovery and Design previews live on the Serrano Signal staging environment, hosted free while you review the work. At Launch, the production site is deployed to a hosting account created in your name, so you have 100% ownership. Full source files and repository access are transferred upon final payment, with personal API keys and sensitive credentials removed, environment variables set in your account, and a short handoff document covering how to run, maintain, and deploy the site. You buy your domain directly from your registrar with zero markup. DNS connection is done through registrar delegate or collaborator access, never shared passwords, and covers web traffic records only (A/CNAME). Your existing email records (MX/TXT) are left untouched. The final 50% sprint payment is due upon completion of the live staging build and handoff package, and will not be delayed by domain access; domain connection is completed once that access is provided.</li>
+<li><strong>If you ever leave:</strong> your site and your domain are yours. I will hand over the files and access needed to keep your site running, and I will not hold your site or domain hostage for any reason.</li>
+<li><strong>Post-launch Care Plan ($99/month) vs. self-managed:</strong> after the 14-day bug-fix window, choose one of two paths. (1) Self-managed, $0/month to Serrano Signal: you own your hosting and domain accounts and pay third-party hosts directly only if you outgrow free tiers or choose a paid plan. Small changes at $75 per small change, quoted before work starts. (2) Managed Care Plan, $99/month via automatic Stripe Subscription: managed hosting oversight, SSL and uptime checks, up to 2 small updates per month (unused monthly updates do not roll over), a monthly data snapshot from the analytics available in your account, bug fixes for delivered work while subscribed, and AI agent profile updates inside your monthly updates. Cancel with at least 7 days' notice before your next billing cycle; your site, domain, source files, and accounts stay yours either way.</li>
+<li><strong>Your form submissions:</strong> form submissions from your site are routed to you, at the email or inbox you choose. Your customer inquiries are your data.</li>
+<li><strong>Analytics:</strong> analytics are set up in your account, under your ownership, so the data stays yours if you leave. No rankings, traffic, sales, or revenue results are promised.</li>
+<li><strong>Agent readiness:</strong> your agent profile, your data, and your accounts stay yours. Access is scoped, approved by you, and revocable by you at any time. I never ask for your passwords, and no credentials or customer data go inside the profile. No promise is made that any specific AI assistant will recommend, rank, or quote your business. Assistants answer within the boundaries you approve and hand off the rest; no autonomous agent runs your business, and there is no autonomous booking or payment promise.</li>
 <li><strong>AI use:</strong> before work starts, you will get a short written note on how I use AI tools and your project information, for your OK. It is attached to the scope.</li>
 <li><strong>Ending early:</strong> either of us can end the project early with written notice. You pay for the work done up to that point and keep everything delivered and paid for.</li>
 <li><strong>Confidentiality:</strong> your business information stays private. If you would like an NDA, I am happy to sign one.</li>
@@ -620,10 +645,11 @@ ${NOT_DO.map((item) => `<li>${e(item)}</li>`).join('\n')}
 
 <h2>8. Next steps &amp; contact</h2>
 <ul>
-<li><strong>Review:</strong> review this proposal with your team and reply with any questions.</li>
-<li><strong>Confirm:</strong> confirm your selected sprint. I will send the short agreement, kickoff invoice, and onboarding checklist.</li>
-<li><strong>Start:</strong> book our 30-minute kickoff call at <a href="${BOOKING_URL}">calendly.com/mhmjay15/30min</a> (live calls ${CALL_WINDOWS}) and start Day 1 of your sprint.</li>
+<li><strong>Say yes in two taps:</strong> reply yes to this proposal, then book your 30-minute kickoff call with Marco Serrano at <a href="${BOOKING_URL}">calendly.com/mhmjay15/30min</a>. That is the whole yes path. Questions first are welcome at <a href="mailto:${STUDIO_EMAIL}">${STUDIO_EMAIL}</a>.</li>
+<li><strong>We confirm in writing:</strong> your sprint, price, and start window. Then you get the short agreement and the 50% Stripe invoice. Nothing is charged before that written confirmation.</li>
+<li><strong>Start:</strong> Marco Serrano runs your 30-minute kickoff call (live calls ${CALL_WINDOWS}). Day 1 starts once the agreement is signed, the first payment clears, and access is ready.</li>
 </ul>
+<p>Regards,<br>Marco Serrano | Serrano Signal | ${STUDIO_EMAIL}</p>
 <p>Marco Serrano, Serrano Signal (Orlando, FL)<br>
 Email: <a href="mailto:${STUDIO_EMAIL}">${STUDIO_EMAIL}</a><br>
 Booking: <a href="${BOOKING_URL}">calendly.com/mhmjay15/30min</a><br>
