@@ -3,6 +3,18 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.16 (preview candidate, not live)
+
+Quota backoff fix Dec 21, 2026. Root cause of the Dec 21 outage, named by `/api/health`: Durable Objects free-tier rows-read quota (5M/day, resets midnight UTC) was burned by full-dashboard revision polls plus 15s office / 30s invoicing full fetches and 15s failure retries across tabs. Fixes (Marco-approved scope): Sync today stays manual-only, revision stays O(1), one visible leader tab per surface polls every 60s (followers get broadcast payloads, no network), failure backoff 1m/2m/5m/10m/15m with jitter on Dashboard, Invoicing and Office; focus/online/broadcast cannot bypass backoff; quota errors open a shared circuit until midnight UTC (client localStorage + worker isolate short-circuit answering `503 quota_exceeded` with `retryAt`, cron heartbeat skips, DO constructor skips migration DDL on quota); writes and Sync today fail plainly unsaved instead of retrying; last-good Dashboard/Invoicing payloads render labeled stale/paused from session cache; manual Refresh tries once. `manifest.webmanifest` is now public static JSON with `application/manifest+json` (it previously sat behind session/DO checks and returned the 500 text body, hence the browser syntax error). No schema change. Bundle budgets raised honestly: dashboard 120 to 122 kB, invoicing 39 to 41 kB gzip (measured 120.89/40.47). Marco merge/deploy approval required.
+
+## 3.4.15, Dec 21, 2026 (live, quota root cause named)
+
+Constructor never throws, meta fail-safe, public `/api/health` probe. Deployed Dec 21, 2026; health named the rows-read quota. Superseded by 3.4.16 preview.
+
+## 3.4.14, Dec 21, 2026 (live, still broken)
+
+Deployed Dec 21, 2026; authenticated routes still 500. Superseded by 3.4.15/3.4.16.
+
 ## 3.4.14 (preview candidate, not live)
 
 Controlled-500 fix Dec 21, 2026: Durable Object migration is read-first and non-fatal. Schema-version gate skips all DDL once current; trigger creation checks existing triggers/tables first; a migration failure on existing production state logs and serves reads instead of throwing in the constructor and bricking every authenticated route. Marco merge/deploy approval required.

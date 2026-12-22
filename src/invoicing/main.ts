@@ -17,7 +17,12 @@ import type { CsvEntity } from '../csv-export';
 import { autofillInvoice } from '../autofill-invoice';
 import { buildCalendarEvents, todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId } from '../calendar-model';
 import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
-import { POLL_MS, freshLabel } from '../autosync';
+import {
+  INVOICING_STALE_KEY, QUOTA_MESSAGE, QUOTA_WRITE_MESSAGE, clearQuotaCircuit, freshLabel,
+  isQuotaBody, nextDelay, openQuotaCircuit, quotaRetryFromBody, readQuotaCircuit,
+  readStaleCache, writeStaleCache,
+} from '../autosync';
+import { PollLeader } from '../poll-leader';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme(); initRemote();
@@ -51,6 +56,24 @@ let acting: Invoice | null = null;
 let createClientId = '';
 let lastChecked: number | null = null;
 let pendingUpdate = false;
+// 3.4.16 quota circuit + backoff + last-good stale cache (session only).
+const circuitStore = () => { try { return localStorage; } catch { return null; } };
+const staleStore = () => { try { return sessionStorage; } catch { return null; } };
+let quotaUntil: number | null = readQuotaCircuit(circuitStore(), Date.now());
+let pollFailures = 0;
+let pollTimer = 0;
+let nextPollAt = 0;
+const pollLeader = new PollLeader('invoicing');
+pollLeader.startHeartbeat();
+function quotaOpen() {
+  quotaUntil = readQuotaCircuit(circuitStore(), Date.now()) ?? quotaUntil;
+  return quotaUntil !== null && quotaUntil > Date.now();
+}
+function noteQuota(body: unknown) {
+  quotaUntil = quotaRetryFromBody(body, Date.now());
+  openQuotaCircuit(circuitStore(), quotaUntil);
+  loadError = QUOTA_MESSAGE;
+}
 
 const today = () => etToday(data?.now ?? Date.now());
 const byId = (id: number) => data?.invoices.find((i) => i.id === id) ?? null;
@@ -76,6 +99,7 @@ function toast(msg: string) {
 interface ApiError { error?: string; detail?: string }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (init?.method && init.method !== 'GET' && quotaOpen()) throw new Error(QUOTA_WRITE_MESSAGE);
   const res = await fetch(path, {
     ...init,
     headers: init?.body ? { 'content-type': 'application/json' } : undefined,
@@ -83,26 +107,38 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const body = (await res.json().catch(() => ({}))) as T & ApiError;
   if (!res.ok) {
     if (res.status === 401) locked = true;
+    if (isQuotaBody(body)) { noteQuota(body); throw new Error(QUOTA_MESSAGE); }
     throw new Error(body.error === 'step_up' ? 'Unlock the dashboard first, then come back.' : body.error ?? `Request failed (${res.status}).`);
   }
+  quotaUntil = null;
+  clearQuotaCircuit(circuitStore());
   return body;
 }
 
-async function load(quiet = false) {
+async function load(quiet = false, manual = false) {
+  if (!manual && quotaOpen()) {
+    loadError = QUOTA_MESSAGE;
+    render();
+    schedulePoll();
+    return;
+  }
   try {
     data = await api<InvoicingResponse>('/api/invoicing');
     loadError = '';
+    pollFailures = 0;
     lastChecked = Date.now();
+    writeStaleCache(staleStore(), INVOICING_STALE_KEY, data, lastChecked);
     pendingUpdate = false;
-    try { new BroadcastChannel('virtual-office').postMessage({ invoicing: true }); } catch { /* older browser */ }
+    try { new BroadcastChannel('virtual-office').postMessage({ invoicing: true, invoicingData: data }); } catch { /* older browser */ }
     locked = false;
   } catch (e) {
-    loadError = e instanceof Error ? e.message : 'Could not load invoicing.';
+    if (!quotaOpen()) pollFailures += 1;
+    loadError = quotaOpen() ? QUOTA_MESSAGE : e instanceof Error ? e.message : 'Could not load invoicing.';
     if (!quiet) toast(loadError);
   }
   render();
+  schedulePoll();
 }
-
 /** After a write the list reloads from the office, so what shows is what is stored. */
 async function write(path: string, method: string, body: unknown, done: string): Promise<boolean> {
   try {
@@ -327,7 +363,7 @@ function loadingSkeletonHtml(): string {
 
 function render() {
   const fresh = $('fresh');
-  fresh.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true})}` : data ? `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}` : 'Loading…';
+  fresh.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : 'Loading…';
   fresh.classList.toggle('err', !!loadError);
   const panel = $('panel');
   if (!data) {
@@ -337,7 +373,7 @@ function render() {
          ${locked ? '<a class="btn btn-primary" href="/dashboard/unlock">Unlock the dashboard</a>' : '<button type="button" class="btn" id="retry">Try again</button>'}
         </div>`
       : loadingSkeletonHtml();
-    $('retry')?.addEventListener('click', () => void load());
+    $('retry')?.addEventListener('click', () => void load(false, true));
     return;
   }
   // Keep the search box (and its focus) across re-renders: only its value is state.
@@ -752,7 +788,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('print-list').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; print(); });
 $('letter-print').addEventListener('click', () => { if (letterInvoice) printInvoice(letterInvoice); });
-$('refresh').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; void load(); });
+$('refresh').addEventListener('click', () => { ($('menu') as HTMLDetailsElement).open = false; void load(false, true); });
 const invExportMenu = document.getElementById('inv-export-menu') as HTMLDetailsElement | null;
 if (invExportMenu) {
   invExportMenu.addEventListener('click', (e) => {
@@ -908,21 +944,45 @@ $('void-go').addEventListener('click', () => {
     .then((ok) => { go.disabled = false; if (ok) ($('inv-void') as HTMLDialogElement).close(); });
 });
 
-// 3.4.12 auto-sync: 30s quiet poll, edit/dialog-safe deferral, cross-tab broadcast.
+// Auto-sync: leader tab 60s quiet poll, edit/dialog-safe deferral, cross-tab broadcast.
+// Failures back off 1m/2m/5m/10m/15m with jitter; quota opens the circuit until
+// the midnight-UTC reset (manual Refresh still tries once).
 const invEditing = () => { const a = document.activeElement; return (!!a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName)) || !!document.querySelector('dialog[open]'); };
 let invPollInFlight = false;
-async function pollInvoices() {
-  if (invPollInFlight || document.hidden || !navigator.onLine || !data) return;
-  invPollInFlight = true;
-  try { if (invEditing()) { pendingUpdate = true; render(); return; } await load(true); } finally { invPollInFlight = false; }
+function schedulePoll(override?: number) {
+  clearTimeout(pollTimer);
+  const delay = override ?? (quotaOpen() && quotaUntil
+    ? Math.max(1_000, quotaUntil - Date.now() + Math.round(Math.random() * 5_000))
+    : nextDelay(pollFailures, Math.random()));
+  nextPollAt = Date.now() + delay;
+  pollTimer = window.setTimeout(() => void pollInvoices(true), delay);
 }
-setInterval(() => void pollInvoices(), POLL_MS);
-setInterval(() => { if (pendingUpdate && !invEditing()) void load(true); else if (data && !loadError) $('fresh').textContent = `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}`; }, 5_000);
-addEventListener('focus', () => { if (data) void pollInvoices(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && data) void pollInvoices(); });
-addEventListener('online', () => void pollInvoices());
-try { new BroadcastChannel('virtual-office').onmessage = () => void pollInvoices(); } catch { /* older browser */ }
-
+async function pollInvoices(force = false) {
+  if (!force && Date.now() < nextPollAt) return; // focus/online must not bypass backoff
+  if (invPollInFlight || document.hidden || !navigator.onLine || !data) { schedulePoll(); return; }
+  if (quotaOpen()) { loadError = QUOTA_MESSAGE; render(); schedulePoll(); return; }
+  if (!pollLeader.isLeader()) { schedulePoll(15_000); return; } // follower tab: no network
+  invPollInFlight = true;
+  try { if (invEditing()) { pendingUpdate = true; render(); schedulePoll(); return; } await load(true); }
+  finally { invPollInFlight = false; }
+}
+setInterval(() => { if (pendingUpdate && !invEditing() && !quotaOpen()) void load(true); else if (data && !loadError) $('fresh').textContent = `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}`; }, 5_000);
+addEventListener('focus', () => { if (data && !quotaOpen()) void pollInvoices(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && data && !quotaOpen()) void pollInvoices(); });
+addEventListener('online', () => { if (!quotaOpen()) void pollInvoices(); });
+try {
+  new BroadcastChannel('virtual-office').onmessage = (e: MessageEvent) => {
+    const next = (e.data as { invoicingData?: InvoicingResponse } | null)?.invoicingData;
+    if (next && data && next.now === data.now) return; // own broadcast echo
+    if (next && !invEditing()) {
+      data = next; loadError = ''; pollFailures = 0; lastChecked = Date.now(); pendingUpdate = false;
+      writeStaleCache(staleStore(), INVOICING_STALE_KEY, next, lastChecked);
+      render();
+      return;
+    }
+    if (!quotaOpen()) void pollInvoices();
+  };
+} catch { /* older browser */ }
 $('delete-confirm').addEventListener('input', () => {
   const input = $('delete-confirm') as HTMLInputElement;
   ($('delete-go') as HTMLButtonElement).disabled = !acting || input.value.trim() !== acting.number;
@@ -934,5 +994,13 @@ $('delete-go').addEventListener('click', () => {
   void write(`/api/invoicing/${acting.id}/delete`, 'POST', { confirmNumber: acting.number }, `${acting.number} deleted. Audit record retained.`)
     .then((ok) => { go.disabled = false; if (ok) ($('inv-delete') as HTMLDialogElement).close(); });
 });
+{
+  const cached = readStaleCache<InvoicingResponse>(staleStore(), INVOICING_STALE_KEY, Date.now());
+  if (cached) {
+    data = cached.data;
+    lastChecked = cached.savedAt;
+    loadError = quotaOpen() ? QUOTA_MESSAGE : 'Showing last saved data while the live feed checks in.';
+  }
+}
 render();
-void load();
+void (pollLeader.isLeader() || !data ? load() : Promise.resolve());

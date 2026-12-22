@@ -34,7 +34,12 @@ import type { CsvEntity } from '../csv-export';
 import { autofillJob, autofillMessage, autofillNotes, autofillProposal } from '../autofill';
 import { todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId, type CalendarScope } from '../calendar-model';
 import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState } from '../calendar-ui';
-import { POLL_MS, conflictAction, freshLabel, nextDelay } from '../autosync';
+import {
+  DASHBOARD_STALE_KEY, QUOTA_MESSAGE, QUOTA_WRITE_MESSAGE, clearQuotaCircuit, conflictAction,
+  freshLabel, isQuotaBody, nextDelay, openQuotaCircuit, quotaRetryFromBody, readQuotaCircuit,
+  readStaleCache, writeStaleCache,
+} from '../autosync';
+import { PollLeader } from '../poll-leader';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
@@ -52,8 +57,38 @@ let loadError = '';
 let lastChecked: number | null = null;
 let pendingUpdate = false;
 let pollFailed = false;
+let pollFailures = 0;
 let pollTimer = 0;
 let pollInFlight = false;
+let nextPollAt = 0;
+const pollLeader = new PollLeader('dashboard');
+pollLeader.startHeartbeat();
+// 3.4.16 quota circuit + last-good stale cache (session only, never persisted past tab).
+const circuitStore = () => { try { return localStorage; } catch { return null; } };
+const staleStore = () => { try { return sessionStorage; } catch { return null; } };
+let quotaUntil: number | null = readQuotaCircuit(circuitStore(), Date.now());
+let staleSavedAt: number | null = null;
+function noteQuota(body: unknown) {
+  quotaUntil = quotaRetryFromBody(body, Date.now());
+  openQuotaCircuit(circuitStore(), quotaUntil);
+  pollFailed = true;
+  loadError = QUOTA_MESSAGE;
+}
+function notePollFailure(body?: unknown) {
+  if (isQuotaBody(body)) { noteQuota(body); return; }
+  pollFailures += 1;
+  pollFailed = true;
+}
+function notePollSuccess() {
+  pollFailures = 0;
+  pollFailed = false;
+  quotaUntil = null;
+  clearQuotaCircuit(circuitStore());
+}
+function quotaOpen() {
+  quotaUntil = readQuotaCircuit(circuitStore(), Date.now()) ?? quotaUntil;
+  return quotaUntil !== null && quotaUntil > Date.now();
+}
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
 /** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
@@ -109,7 +144,7 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   st.tz = marcoTz();
-  $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate})}` : COPY.loading;
+  $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError);
   const panel = $('panel');
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -1689,10 +1724,14 @@ $('toast-undo').addEventListener('click', () => { const a = toastAct; toast.hidd
 
 /** 2.2: the one save helper. Same-origin JSON; a 401 goes to sign-in or unlock; null means it did. */
 async function postJson(url: string, body?: unknown, method = 'POST'): Promise<Saved | null> {
+  // Writes never retry into an open quota circuit; they fail plainly, unsaved.
+  if (method !== 'GET' && quotaOpen()) return { ok: false, status: 503, body: { error: QUOTA_WRITE_MESSAGE } };
   try {
     const r = await fetch(url, { method, credentials: 'same-origin', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
     if (r.status === 401) { reauth(r); return null; }
-    return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
+    const parsed = await r.json().catch(() => ({}));
+    if (isQuotaBody(parsed)) noteQuota(parsed);
+    return { ok: r.ok, status: r.status, body: parsed };
   } catch { return { ok: false, status: 0, body: { error: 'the office did not answer' } }; }
 }
 const delJson = (url: string) => postJson(url, undefined, 'DELETE');
@@ -1837,7 +1876,7 @@ panel.addEventListener('click', (e) => {
   if (p) { st.prospectStatus = p.dataset.pstatus ?? ''; render(); panel.querySelector<HTMLButtonElement>(`[data-pstatus="${CSS.escape(st.prospectStatus)}"]`)?.focus(); }
   else if (c) { st.commStatus = c.dataset.cstatus ?? ''; st.msgPage = 1; render(); panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(st.commStatus)}"]`)?.focus(); }
   else if (k && k.dataset.tabLink === 'communications') { st.commStatus = ''; }
-  else if (t.id === 'retry') void load();
+  else if (t.id === 'retry') void load(false, true);
   if (t.closest('[data-activity-open]')) { openActivity(); return; }
   const actEdit = t.closest<HTMLButtonElement>('[data-activity-edit]');
   if (actEdit) { const entry = (data?.activity ?? []).find((e) => e.id === Number(actEdit.dataset.activityEdit)); if (entry) openActivity(entry); return; }
@@ -1960,7 +1999,7 @@ $<HTMLInputElement>('show-test').addEventListener('change', (e) => setShowTest((
 const menu = $<HTMLDetailsElement>('menu');
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open && !document.querySelector('dialog[open]')) { menu.open = false; menu.querySelector('summary')?.focus(); } });
 document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target as Node)) menu.open = false; });
-$('refresh').addEventListener('click', () => void load());
+$('refresh').addEventListener('click', () => void load(false, true));
 function openFiles() {
   closeOverlays();
   drawerStack.length = 0;
@@ -2106,10 +2145,17 @@ document.addEventListener('click', async (e) => {
   }
   if (t.closest('[data-sync-now], [data-sync-today]')) {
     const btn = t.closest<HTMLButtonElement>('[data-sync-now], [data-sync-today]')!;
+    if (quotaOpen()) {
+      const msg = QUOTA_WRITE_MESSAGE;
+      showToast(msg); announce(msg); render();
+      return;
+    }
     btn.disabled = true; btn.textContent = 'Syncing…';
     const r = await postJson('/api/dashboard/sync-today', {});
-    await load();
-    const msg = r?.ok ? 'Synced today. Dashboard is up to date.' : 'Sync did not finish. Try again.';
+    if (r?.ok) await load();
+    const msg = r?.ok ? 'Synced today. Dashboard is up to date.'
+      : isQuotaBody(r?.body) || quotaOpen() ? QUOTA_WRITE_MESSAGE : 'Sync did not finish. Try again.';
+    if (!r?.ok) render();
     showToast(msg); announce(msg);
     document.querySelectorAll<HTMLButtonElement>('[data-sync-today]').forEach((b)=>{b.disabled=false;b.textContent='Sync today';}); document.querySelector<HTMLButtonElement>('[data-sync-today]')?.focus();
     return;
@@ -2418,25 +2464,40 @@ function reauth(r: Response) {
 }
 /** Typing in a field? Then a background refresh waits, so nothing re-renders under the cursor. */
 const editing = () => { const a = document.activeElement; return !!a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName); };
-async function load(background = false) {
+async function load(background = false, manual = false) {
   if (background && (editing() || document.querySelector('dialog[open]'))) return;
+  if (!manual && quotaOpen()) {
+    pollFailed = true;
+    loadError = QUOTA_MESSAGE;
+    render();
+    return;
+  }
   $('refresh').setAttribute('aria-busy', 'true');
   try {
     const r = await fetch('/api/dashboard', { credentials: 'same-origin', cache: 'no-store' });
     if (r.status === 401) return reauth(r);
-    if (!r.ok) throw new Error(`status ${r.status}`);
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      notePollFailure(body);
+      loadError = quotaOpen() ? QUOTA_MESSAGE : data ? COPY.refreshFailed : COPY.unreachable;
+      throw new Error(`status ${r.status}`);
+    }
     const next = (await r.json()) as DashboardResponse;
     if (data?.receivedAt !== next.receivedAt) bodyCache.clear();
     const changed = data?.revision !== next.revision;
     data = next;
+    staleSavedAt = null;
     loadError = '';
-    pollFailed = false;
+    notePollSuccess();
     pendingUpdate = false;
     lastChecked = Date.now();
-    if (changed && next.revision) { try { new BroadcastChannel('virtual-office').postMessage({ revision: next.revision }); } catch { /* older browser */ } }
-  } catch {
-    pollFailed = true;
-    loadError = data ? COPY.refreshFailed : COPY.unreachable;
+    writeStaleCache(staleStore(), DASHBOARD_STALE_KEY, next, lastChecked);
+    if (changed && next.revision) { try { new BroadcastChannel('virtual-office').postMessage({ revision: next.revision, dashboard: next }); } catch { /* older browser */ } }
+  } catch (e) {
+    if (!(e instanceof Error && /^status \d+$/.test(e.message))) {
+      notePollFailure();
+      loadError = quotaOpen() ? QUOTA_MESSAGE : data ? COPY.refreshFailed : COPY.unreachable;
+    }
   } finally {
     $('refresh').removeAttribute('aria-busy');
   }
@@ -2447,8 +2508,20 @@ async function load(background = false) {
   if (item && !openKey && !(openJobId !== null && jobWs.open)) route(false);
   else if (openKey) void openItem(openKey);
 }
-
 const boardApi = initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
+
+// Last-good copy from this tab session: shown (labeled stale/paused) instead of an
+// error screen when the live feed cannot answer. A successful load replaces it.
+{
+  const cached = readStaleCache<DashboardResponse>(staleStore(), DASHBOARD_STALE_KEY, Date.now());
+  if (cached) {
+    data = cached.data;
+    staleSavedAt = cached.savedAt;
+    lastChecked = cached.savedAt;
+    pollFailed = true;
+    loadError = quotaOpen() ? QUOTA_MESSAGE : 'Showing last saved data while the live feed checks in.';
+  }
+}
 
 const first = parseHash();
 applyLegacy(first);
@@ -2457,33 +2530,62 @@ if ((first.legacy || first.files) && (first.tab || first.files)) history.replace
 st.tab = first.tab ?? 'today';
 if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity; }
 render();
-void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
-// 3.4.12 auto-sync: poll revision every 30s (15s retry), full fetch only on change.
-// Editing/dialog open defers apply (never clobbers typing); applies when editing ends.
-async function pollRevision() {
-  if (pollInFlight) return; // focus/visibility/online/broadcast must not stack polls on the DO
+void (pollLeader.isLeader() || !data ? load() : Promise.resolve()).then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
+// Auto-sync: leader tab polls O(1) revision every 60s, full fetch only on change.
+// Failures back off 1m/2m/5m/10m/15m with jitter; a quota error opens the circuit until the
+// midnight-UTC reset (manual Refresh still tries once). Editing/dialog defers.
+async function pollRevision(force = false) {
+  if (pollInFlight) return;
+  if (!force && Date.now() < nextPollAt) return; // focus/online must not bypass backoff // focus/visibility/online/broadcast must not stack polls on the DO
+  if (quotaOpen()) { pollFailed = true; loadError = QUOTA_MESSAGE; render(); schedulePoll(); return; }
+  if (!pollLeader.isLeader()) { schedulePoll(15_000); return; } // follower tab: no network, watch lease
   if (document.visibilityState !== 'visible' || !navigator.onLine) { schedulePoll(); return; }
   pollInFlight = true;
   try {
     const r = await fetch('/api/dashboard/revision', { credentials: 'same-origin', cache: 'no-store' });
     if (r.status === 401) return reauth(r);
-    if (!r.ok) throw new Error(`status ${r.status}`);
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      notePollFailure(body);
+      if (quotaOpen()) loadError = QUOTA_MESSAGE;
+      render();
+      return;
+    }
     const { revision } = (await r.json()) as { revision: string };
-    pollFailed = false;
+    notePollSuccess();
     const action = conflictAction(data?.revision ?? null, revision, editing() || !!document.querySelector('dialog[open]'));
     if (action === 'apply') await load(true);
     else { lastChecked = Date.now(); if (action === 'defer-editing') { pendingUpdate = true; render(); } else if (pendingUpdate && !editing()) await load(true); else render(); }
-  } catch { pollFailed = true; render(); } finally { pollInFlight = false; }
-  schedulePoll();
+  } catch { notePollFailure(); render(); } finally { pollInFlight = false; schedulePoll(); }
 }
-function schedulePoll() { clearTimeout(pollTimer); pollTimer = window.setTimeout(() => void pollRevision(), nextDelay(pollFailed)); }
+function schedulePoll(override?: number) {
+  clearTimeout(pollTimer);
+  const delay = override ?? (quotaOpen() && quotaUntil
+    ? Math.max(1_000, quotaUntil - Date.now() + Math.round(Math.random() * 5_000))
+    : nextDelay(pollFailures, Math.random()));
+  nextPollAt = Date.now() + delay;
+  pollTimer = window.setTimeout(() => void pollRevision(true), delay);
+}
 schedulePoll();
 setInterval(() => { // freshness age ticker + apply deferred update once editing ends
   if (pendingUpdate && !editing() && !document.querySelector('dialog[open]')) void load(true);
-  else if (data) $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true})}` : `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}`;
+  else if (data) $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}`;
 }, 5_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void pollRevision(); });
 addEventListener('focus', () => { if (document.visibilityState === 'visible') void pollRevision(); });
 addEventListener('online', () => void pollRevision());
 addEventListener('offline', () => render());
-try { new BroadcastChannel('virtual-office').onmessage = () => void pollRevision(); } catch { /* older browser */ }
+try {
+  new BroadcastChannel('virtual-office').onmessage = (e: MessageEvent) => {
+    const next = (e.data as { dashboard?: DashboardResponse } | null)?.dashboard;
+    if (next && next.revision === data?.revision) return; // own broadcast echo
+    if (next && next.revision !== data?.revision && !editing() && !document.querySelector('dialog[open]')) {
+      data = next; staleSavedAt = null; loadError = ''; notePollSuccess(); pendingUpdate = false;
+      lastChecked = Date.now();
+      writeStaleCache(staleStore(), DASHBOARD_STALE_KEY, next, lastChecked);
+      render();
+      return;
+    }
+    void pollRevision();
+  };
+} catch { /* older browser */ }

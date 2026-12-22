@@ -1,16 +1,17 @@
-# Auto-sync architecture (3.4.12 preview, not live)
+# Auto-sync architecture (3.4.12, quota-hardened 3.4.16 preview)
 
-Goal: updates, edits and approvals visible within 60 seconds, no manual refresh, no clobbered typing.
+Goal: updates, edits and approvals visible within about a minute, no manual refresh, no clobbered typing. Sync today stays manual-only; nothing auto-syncs records.
 
 ## Design chosen: revision polling (not WebSockets)
 - Server: Durable Object SQLite is the single writer/source of truth. `GET /api/dashboard`
   now carries `revision` (FNV-1a content hash, volatile `now/serverTime/lastSeen` excluded)
   and `serverTime`. `GET /api/dashboard/revision` returns revision + queue + approval count.
-- Client (Dashboard): poll revision every 30s while visible; immediate poll on focus,
-  visibility return, `online`, and cross-tab `BroadcastChannel('virtual-office')`.
-  Full fetch only when revision changes. Failure retries in 15s (inside the 60s stale budget).
-- Client (Invoicing): 30s quiet poll, same edit/dialog deferral, cross-tab broadcast.
-- Freshness indicator (both pages): `Live · checked Ns ago · auto-sync 30s`,
+- Client (Dashboard): one visible leader tab polls the O(1) revision counter every
+  60s; follower tabs make no network calls and apply the leader's broadcast payload.
+  Full fetch only when revision changes. Sync today is manual-only (button/command).
+- Client (Invoicing): leader tab 60s quiet poll, same edit/dialog deferral, broadcast payload to followers.
+- Client (Office): leader tab `/api/state` every 60s while visible (was every tab at 15s before 3.4.16); followers apply the leader broadcast snapshot.
+- Freshness indicator (both pages): `Live · checked Ns ago · auto-sync 60s`,
   `Update ready · finish editing…`, `Stale · checked Ns ago · retrying`,
   `Offline · last checked Ns ago`. Age ticks every 5s without rerendering the panel.
 - Why not WebSockets/SSE: DO hibernation WebSockets are viable later, but polling at 30s
@@ -53,3 +54,28 @@ Proposed schedule once Marco activates (token on the agent box only, never in re
 - Honest ceilings: duplicate merge + bulk approve are preview/gating surfaces; execution
   stays per-record Marco confirm. Runner scheduling/token + external brief import remain
   Marco activations. External brief freshness is never faked by Sync today or auto-sync.
+
+
+## Quota hardening (3.4.16 preview, Dec 21, 2026 outage)
+
+Free-tier Durable Objects SQLite: 5M rows read/day, 100k rows written/day, reset
+00:00 UTC. Dec 21 the new day's read quota burned in about an hour: 3.4.12 revision
+polls rebuilt the full dashboard, office polled full state every 15s, invoicing
+fetched full data every 30s, and failures retried every 15s across tabs.
+
+- Leader election: per-surface localStorage lease (75s TTL, 15s heartbeat/check).
+  Hidden tabs release; followers take over on expiry. Manual Refresh always works.
+- Backoff: consecutive failures delay polls 1m, 2m, 5m, 10m, then 15m cap, plus up
+  to 20% jitter. Success resets. Focus/online/broadcast respect the backoff clock.
+- Circuit breaker: a quota error (`503 quota_exceeded` + `retryAt` from the worker)
+  pauses all polling until midnight UTC. The circuit is shared across tabs
+  (localStorage), enforced in the worker isolate (API answered without touching
+  the DO; `/api/health` exempt), the cron heartbeat skips, and the DO constructor
+  skips migration DDL while quota is exhausted. Manual Refresh tries once.
+- Stale fallback: last-good Dashboard/Invoicing payloads are cached in
+  sessionStorage (tab session only) and render labeled stale/paused instead of an
+  error screen. Writes and Sync today fail plainly unsaved during quota; nothing
+  retries silently.
+- Steady-state math with the O(1) revision counter: one leader tab at 60s is
+  1,440 polls/day at a few rows each, roughly 0.15% of the daily read quota,
+  regardless of how many tabs are open.
