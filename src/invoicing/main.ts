@@ -910,10 +910,11 @@ $('void-go').addEventListener('click', () => {
 
 // 3.4.12 auto-sync: 30s quiet poll, edit/dialog-safe deferral, cross-tab broadcast.
 const invEditing = () => { const a = document.activeElement; return (!!a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName)) || !!document.querySelector('dialog[open]'); };
+let invPollInFlight = false;
 async function pollInvoices() {
-  if (document.hidden || !navigator.onLine || !data) return;
-  if (invEditing()) { pendingUpdate = true; render(); return; }
-  await load(true);
+  if (invPollInFlight || document.hidden || !navigator.onLine || !data) return;
+  invPollInFlight = true;
+  try { if (invEditing()) { pendingUpdate = true; render(); return; } await load(true); } finally { invPollInFlight = false; }
 }
 setInterval(() => void pollInvoices(), POLL_MS);
 setInterval(() => { if (pendingUpdate && !invEditing()) void load(true); else if (data && !loadError) $('fresh').textContent = `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}`; }, 5_000);

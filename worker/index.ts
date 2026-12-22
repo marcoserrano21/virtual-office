@@ -391,6 +391,20 @@ async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
+    try { return await handleFetch(req, env); }
+    catch (err) {
+      // Controlled 500 + log line instead of Cloudflare Error 1101 (uncaught exception).
+      console.error('virtual-office fetch failed', req.method, new URL(req.url).pathname, err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      const api = new URL(req.url).pathname.startsWith('/api/');
+      return withHeaders(new Response(api ? JSON.stringify({ error: 'server_error', detail: 'Something broke on the server. Try again in a minute.' }) : 'Something broke on the server. Try again in a minute.', { status: 500, headers: { 'content-type': api ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'no-store' });
+    }
+  },
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await office(env).heartbeat(Date.now());
+  },
+} satisfies ExportedHandler<Env>;
+
+async function handleFetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
 
@@ -561,8 +575,11 @@ export default {
 
     // Everything else needs a valid session, signed with the current session version (2.0).
     const now = Date.now();
-    const version = await sessionVersion(env, path.startsWith('/assets/'));
-    const authed = await verifySession(env.SESSION_SECRET, readCookie(req, SESSION_COOKIE), now, version);
+    const sessionCookie = readCookie(req, SESSION_COOKIE);
+    // 3.4.13: no cookie = definitely signed out; redirect without touching the DO,
+    // so a busy/resetting DO cannot 1101 the homepage/dashboard sign-in path.
+    const version = sessionCookie ? await sessionVersion(env, path.startsWith('/assets/')) : 1;
+    const authed = sessionCookie ? await verifySession(env.SESSION_SECRET, sessionCookie, now, version) : false;
     if (!authed) {
       if (path.startsWith('/api/')) return json({ error: 'unauthorized' }, 401);
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Unauthorized', { status: 401 });
@@ -1016,9 +1033,4 @@ export default {
       'Content-Security-Policy': APP_CSP,
       'Cache-Control': isHashed ? 'private, max-age=31536000, immutable' : 'no-store',
     });
-  },
-
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await office(env).heartbeat(Date.now());
-  },
-} satisfies ExportedHandler<Env>;
+}

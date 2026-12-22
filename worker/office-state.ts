@@ -2,7 +2,6 @@ import { DurableObject } from 'cloudflare:workers';
 import { TEAM, ACTIVE_TEAM, ACTIVE_BOT_IDS, ROSTER, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
 import { classify, waitingQueue, agoLabel, type Queued } from '../src/freshness';
-import { revisionOf } from '../src/autosync';
 import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
@@ -183,6 +182,7 @@ export class OfficeState extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS recovery_used (hash TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
     // Phase 1: push rate limit counters, one row per key per one-minute window.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rate (key TEXT NOT NULL, win INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, win))`);
+    this.ensureRevisionTriggers();
     // watchingSince: when this office first came online. Used as the feed
     // baseline so a brand new office is not flagged as silent.
     this.sql.exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('watchingSince', ?)`, String(Date.now()));
@@ -193,6 +193,20 @@ export class OfficeState extends DurableObject<Env> {
   private hasColumn(table: 'status', column: string): boolean {
     return this.sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray().some((r) => r.name === column);
   }
+
+  /** 3.4.13 Error 1101 fix: cheap auto-sync revision. Triggers bump one counter on any
+   * dashboard-relevant write, so /api/dashboard/revision never builds/stringifies the
+   * full dashboard payload (3.4.12 did, every 30s per tab, saturating this single DO). */
+  private ensureRevisionTriggers() {
+    const tables = ['status','history','dashboard','dashboard_body','goal_log','tap_log','card_log','card_deleted','sync_ask','manual_prospect','item_note','research_job','invoice','job_invoice','invoice_audit','proposal_draft','agreement','ops_kv','message_send','activity_log','activity_audit','job','job_task','deliverable','handoff','client_event','followup_rule'];
+    for (const t of tables) for (const op of ['INSERT','UPDATE','DELETE']) {
+      this.sql.exec(`CREATE TRIGGER IF NOT EXISTS rev_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN
+        INSERT INTO meta (key, value) VALUES ('dashboardRevision', '1')
+        ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT);
+      END`);
+    }
+  }
+  private revision(): string { return `r${this.getMeta('dashboardRevision') ?? '0'}`; }
 
   private getMeta(key: string): string | null {
     const rows = this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, key).toArray();
@@ -374,20 +388,24 @@ export class OfficeState extends DurableObject<Env> {
     const extra = { bots, activity: activity.entries, activityAudit: activity.audit, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
-    if (!stored) { const empty = { now, serverTime: now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] as {key:string;title:string;at:number}[] }; return { ...empty, revision: revisionOf(empty) }; }
+    if (!stored) { const empty = { now, serverTime: now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] as {key:string;title:string;at:number}[] }; return { ...empty, revision: this.revision() }; }
     const live = this.liveSnapshot(stored!);
     const bodyKeys = new Set(this.sql.exec<{key:string}>(`SELECT key FROM dashboard_body`).toArray().map((r)=>r.key));
     for (const p of live.snapshot.prospects) if (bodyKeys.has(`prospect:${p.id}`)) p.hasBody = true;
     for (const p of live.snapshot.projects) if (bodyKeys.has(`project:${p.id}`)) p.hasBody = true;
     for (const c of live.snapshot.communications) if (bodyKeys.has(`comm:${c.id}`)) c.hasBody = true;
-    const full = { now, serverTime: now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles }; return { ...full, revision: revisionOf(full) };
+    const full = { now, serverTime: now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles }; return { ...full, revision: this.revision() };
   }
 
   /** 3.4.12: lightweight revision for 30s auto-sync polling (full fetch only on change). */
   async dashboardRevision(now: number) {
-    const d = await this.dashboard(now);
-    return { revision: d.revision ?? revisionOf(d), serverTime: now, receivedAt: d.receivedAt, sync: d.sync ?? null,
-      queue: d.ops?.runner ? d.ops.runner.queueDepth : null, approvals: (d.approvals ?? []).length };
+    // Counter + two indexed reads only. Never call dashboard() here (see triggers above).
+    const receivedAt = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0]?.received_at ?? null;
+    const runnerRow = this.sql.exec<{ value: string }>(`SELECT value FROM ops_kv WHERE key = 'runner'`).toArray()[0];
+    let queue: number | null = null;
+    try { queue = runnerRow ? (JSON.parse(runnerRow.value)?.queueDepth ?? null) : null; } catch { queue = null; }
+    const approvals = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM invoice WHERE status = 'draft' AND deleted_at IS NULL`).one().n;
+    return { revision: this.revision(), serverTime: now, receivedAt, sync: this.syncState(), queue, approvals };
   }
   private syncState() {
     return { postAt: numOrNull(this.getMeta('syncPostAt')), checkAt: numOrNull(this.getMeta('syncCheckAt')), todayAt: numOrNull(this.getMeta('syncTodayAt')), externalAt: numOrNull(this.getMeta('syncExternalAt')), open: openAsks(this.q) };

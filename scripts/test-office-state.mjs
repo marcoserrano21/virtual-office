@@ -231,4 +231,15 @@ await t('Ayanokoji status push is accepted and the other scenery bots still get 
  }
  assert.equal(calls.length,1);
 });
+await t('3.4.13 revision counter: cheap read, bumps on writes, dashboard matches',async()=>{
+ const {db,o}=office();
+ const r0=await o.dashboardRevision(now);
+ assert.match(r0.revision,/^r\d+$/); assert.equal(r0.approvals,0);
+ await o.setStatus(id('yor'),'working','Revision bump',now);
+ const r1=await o.dashboardRevision(now);
+ assert.notEqual(r1.revision,r0.revision);
+ const d=await o.dashboard(now);
+ assert.equal(d.revision,r1.revision);
+ db.close();
+});
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;
