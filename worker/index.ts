@@ -25,6 +25,7 @@ import { normalizeRecovery, parseRecoveryHashes, totpKey, verifyTotp } from './t
 import type { Env } from './env';
 import { loginPage } from './login-page';
 import { safeNext } from './safe-next';
+import { isQuotaErrorText, quotaRetryAt } from '../src/autosync';
 
 export { OfficeState } from './office-state';
 
@@ -82,6 +83,22 @@ async function waitingResponse(env: Env): Promise<Response> {
 
 function office(env: Env) {
   return env.OFFICE.get(env.OFFICE.idFromName('office'));
+}
+
+/**
+ * 3.4.16: once the Durable Object reports the free-tier rows quota, this isolate
+ * stops calling it until the midnight-UTC reset. Every extra call would fail the
+ * same way and keep the constructor/migration path hot. Other isolates learn the
+ * same way on their first quota error. /api/health stays reachable for diagnosis.
+ */
+let quotaUntil = 0;
+function quotaResponse(now = Date.now()): Response {
+  const retryAt = quotaUntil > now ? quotaUntil : quotaRetryAt(now);
+  return withHeaders(json({
+    error: 'quota_exceeded',
+    detail: 'Storage quota reached. Live data pauses until the free-tier reset at midnight UTC.',
+    retryAt,
+  }, 503), { 'Cache-Control': 'no-store', 'Retry-After': String(Math.max(1, Math.ceil((retryAt - now) / 1000))) });
 }
 
 /** Clean a status line: printable text only, no links or emails, max 60 chars. */
@@ -394,19 +411,38 @@ export default {
     try { return await handleFetch(req, env); }
     catch (err) {
       // Controlled 500 + log line instead of Cloudflare Error 1101 (uncaught exception).
-      console.error('virtual-office fetch failed', req.method, new URL(req.url).pathname, err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      console.error('virtual-office fetch failed', req.method, new URL(req.url).pathname, message);
+      if (isQuotaErrorText(message)) {
+        quotaUntil = quotaRetryAt(Date.now());
+        if (new URL(req.url).pathname.startsWith('/api/')) return quotaResponse();
+        return withHeaders(new Response('Storage quota reached. Live data pauses until the free-tier reset at midnight UTC.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'no-store' });
+      }
       const api = new URL(req.url).pathname.startsWith('/api/');
       return withHeaders(new Response(api ? JSON.stringify({ error: 'server_error', detail: 'Something broke on the server. Try again in a minute.' }) : 'Something broke on the server. Try again in a minute.', { status: 500, headers: { 'content-type': api ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'no-store' });
     }
   },
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await office(env).heartbeat(Date.now());
+    if (Date.now() < quotaUntil) return; // quota circuit open: do not touch the DO
+    try { await office(env).heartbeat(Date.now()); }
+    catch (err) { if (isQuotaErrorText(err instanceof Error ? err.message : String(err))) quotaUntil = quotaRetryAt(Date.now()); else throw err; }
   },
 } satisfies ExportedHandler<Env>;
 
 async function handleFetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
+
+    // 3.4.16: the PWA manifest is public static JSON. It must never sit behind
+    // session/DO checks: during the quota outage it returned a 500 text body and
+    // the browser reported a manifest syntax error at line 1.
+    if (path === '/manifest.webmanifest') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: BASE_HEADERS });
+      const res = await env.ASSETS.fetch(req);
+      return withHeaders(res, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+    }
+    // Quota circuit: answer API calls without touching the Durable Object.
+    if (path.startsWith('/api/') && path !== '/api/health' && Date.now() < quotaUntil) return quotaResponse();
 
     // Fail closed if secrets are missing.
     if (!env.SITE_PASSWORD || !env.SESSION_SECRET) {

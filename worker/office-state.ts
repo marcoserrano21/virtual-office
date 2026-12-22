@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { TEAM, ACTIVE_TEAM, ACTIVE_BOT_IDS, ROSTER, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
+import { isQuotaErrorText } from '../src/autosync';
 import { classify, waitingQueue, agoLabel, type Queued } from '../src/freshness';
 import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
@@ -121,6 +122,8 @@ export class OfficeState extends DurableObject<Env> {
   private sql: SqlStorage;
   /** 3.4.15: last migration failure, surfaced by health() instead of bricking the office. */
   private migrationError: string | null = null;
+  /** 3.4.16: last meta read/write failure, so a quota error can stop migration retries. */
+  private metaError: string | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -133,7 +136,12 @@ export class OfficeState extends DurableObject<Env> {
     // so a failing migrate is not retried on every instantiation.
     let version: string | null = null;
     try { version = this.getMeta('schemaVersion'); } catch { version = null; }
-    if (version !== '3.4.15') {
+    // Quota exhausted: migration DDL would only fail the same way on every
+    // instantiation and keep burning attempts until reset. Skip it entirely;
+    // the first post-reset instantiation migrates normally.
+    if (version !== '3.4.15' && isQuotaErrorText(this.metaError)) {
+      this.migrationError = this.metaError;
+    } else if (version !== '3.4.15') {
       try {
         this.migrate();
       } catch (err) {
@@ -152,6 +160,7 @@ export class OfficeState extends DurableObject<Env> {
     };
     return {
       ok: true,
+      quotaExceeded: isQuotaErrorText(this.migrationError) || isQuotaErrorText(this.metaError),
       migrationError: this.migrationError,
       ...probe('schemaVersion', () => this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'schemaVersion'`).toArray()[0]?.value ?? null),
       ...probe('sessionVersion', () => this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'sessionVersion'`).toArray()[0]?.value ?? null),
@@ -263,7 +272,8 @@ export class OfficeState extends DurableObject<Env> {
       const rows = this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, key).toArray();
       return rows.length ? rows[0].value : null;
     } catch (err) {
-      console.error('virtual-office getMeta failed', key, err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      this.metaError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      if (!isQuotaErrorText(this.metaError)) console.error('virtual-office getMeta failed', key, this.metaError);
       return null;
     }
   }
@@ -272,7 +282,8 @@ export class OfficeState extends DurableObject<Env> {
     try {
       this.sql.exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value);
     } catch (err) {
-      console.error('virtual-office setMeta failed', key, err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      this.metaError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      if (!isQuotaErrorText(this.metaError)) console.error('virtual-office setMeta failed', key, this.metaError);
     }
   }
 

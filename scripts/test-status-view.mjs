@@ -196,7 +196,9 @@ t('main.ts runs every snapshot through withoutLeads', () => {
   // 1.8.0: the first poll reuses boot.ts's early request, then falls back to fetchState
   assert.match(src, /return p \?\? fetchState\(\);/);
   const boot = readFileSync(new URL('../src/boot.ts', import.meta.url), 'utf8');
-  assert.match(boot, /__voFirstState = fetchState\(\)/, 'boot starts the first request early');
+  assert.match(boot, /else if \(leader\) window\.__voFirstState = fetchState\(\)/, 'boot starts the first request early only for the leader tab, unless the quota circuit is open');
+  assert.match(boot, /claimLeadership/, 'boot claims office poll leadership before prefetching');
+  assert.match(boot, /readQuotaCircuit/, 'boot respects the quota circuit');
   assert.doesNotMatch(boot, /getElementById\('summary'\)/, '2.3 (spec 1.12): no summary line');
   assert.match(boot, /void import\('\.\/main'\)/, 'boot lazy-loads the scene');
 });

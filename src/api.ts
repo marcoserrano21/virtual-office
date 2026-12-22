@@ -17,10 +17,18 @@ export interface Snapshot {
 }
 
 export class AuthError extends Error {}
+export class QuotaError extends Error {
+  retryAt: number | null;
+  constructor(retryAt: number | null) { super('quota_exceeded'); this.retryAt = retryAt; }
+}
 
 export async function fetchState(signal?: AbortSignal): Promise<Snapshot> {
   const res = await fetch('/api/state', { cache: 'no-store', credentials: 'same-origin', signal, headers: { accept: 'application/json' } });
   if (res.status === 401) throw new AuthError('signed out');
-  if (!res.ok) throw new Error(`state ${res.status}`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string; retryAt?: number } | null;
+    if (body?.error === 'quota_exceeded') throw new QuotaError(typeof body.retryAt === 'number' ? body.retryAt : null);
+    throw new Error(`state ${res.status}`);
+  }
   return (await res.json()) as Snapshot;
 }

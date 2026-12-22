@@ -10,7 +10,9 @@ import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_ID
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
-import { fetchState, AuthError, type Snapshot } from './api';
+import { fetchState, AuthError, QuotaError, type Snapshot } from './api';
+import { clearQuotaCircuit, nextDelay, openQuotaCircuit, quotaRetryAt, readQuotaCircuit } from './autosync';
+import { PollLeader } from './poll-leader';
 import { Tags, Card, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
 import { planGatherings, parseWith, formatWith, type Gathering, type With } from './with';
@@ -25,7 +27,7 @@ import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
 const PERF_FIXED = params.get('perf') === 'fixed';
-const POLL_MS = 15000;
+const POLL_MS = 60000; // 3.4.16: visible leader tab only, 60s (was every tab at 15s)
 /** How far the view target may wander from the middle of the floor. */
 const MAX_TARGET_RADIUS = 13;
 const FRESH_DONE_MS = 2 * 60 * 1000;
@@ -610,13 +612,32 @@ async function boot() {
   };
   const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 
+  let pollFailures = 0;
+  let pollTimer = 0;
+  const pollLeader = new PollLeader('office', (() => { try { return sessionStorage.getItem('vo-office-tab-id') ?? undefined; } catch { return undefined; } })());
+  pollLeader.startHeartbeat();
+  const circuitStore = () => { try { return localStorage; } catch { return null; } };
+  let quotaUntil: number | null = readQuotaCircuit(circuitStore(), Date.now());
+  const schedulePoll = (override?: number) => {
+    if (DEMO) return;
+    clearTimeout(pollTimer);
+    const delay = override ?? (quotaUntil && quotaUntil > Date.now()
+      ? Math.max(1_000, quotaUntil - Date.now() + Math.round(Math.random() * 5_000))
+      : pollFailures ? nextDelay(pollFailures, Math.random()) : POLL_MS);
+    pollTimer = window.setTimeout(() => void poll(), delay);
+  };
   const poll = async () => {
-    if (document.hidden) return; // a hidden tab does no work; we catch up when it is shown
+    if (document.hidden) { schedulePoll(); return; } // a hidden tab does no work; we catch up when it is shown
+    if (quotaUntil && quotaUntil > Date.now()) { if (setFetch(false)) refreshUI(); showWarning(); schedulePoll(); return; }
+    if (!DEMO && !pollLeader.isLeader()) { schedulePoll(15_000); return; } // follower tab: no network
     try {
       // Phase 1: Marco is not a bot, so no stored row for him reaches any count, list or badge.
       const s = withoutLeads(DEMO ? (await import('./demo-data')).demoSnapshot() : await takeFirstState(), NON_OPERATIONAL_IDS);
       // Phase 1: ages count from the server's clock, so a fast or slow laptop shows the same ages.
       setServerClock(s.now);
+      pollFailures = 0;
+      quotaUntil = null;
+      clearQuotaCircuit(circuitStore());
       setFetch(true);
       lastSnap = s;
       const prev = real;
@@ -629,8 +650,13 @@ async function boot() {
       hud.feed(s.history ?? [], s.historySince ?? null);
       if (!sim.running) applyReal(first, prev, s.now);
       first = false;
+      if (!DEMO) { try { new BroadcastChannel('virtual-office-office').postMessage({ snapshot: s }); } catch { /* older browser */ } }
     } catch (e) {
       if (e instanceof AuthError) { location.href = '/login'; return; }
+      if (e instanceof QuotaError) {
+        quotaUntil = e.retryAt && e.retryAt > Date.now() ? e.retryAt : quotaRetryAt(Date.now());
+        openQuotaCircuit(circuitStore(), quotaUntil);
+      } else pollFailures += 1;
       // Phase 1: a failed first poll is a connection problem, not a quiet office. Every label
       // says the feed hasn't loaded, never "Idle". Phase 1.1: no bot is sent anywhere either,
       // and `first` stays true so the first good poll places everyone at once, with no walk.
@@ -638,11 +664,34 @@ async function boot() {
       if (setFetch(false)) refreshUI();
     }
     showWarning();
+    schedulePoll();
   };
+  if (!DEMO) {
+    try {
+      new BroadcastChannel('virtual-office-office').onmessage = (e: MessageEvent) => {
+        const s = (e.data as { snapshot?: Snapshot } | null)?.snapshot;
+        if (!s || pollLeader.isLeader()) return;
+        const snap = withoutLeads(s, NON_OPERATIONAL_IDS);
+        setServerClock(snap.now);
+        setFetch(true);
+        lastSnap = snap;
+        const prev = real;
+        real = fromSnapshot(snap);
+        const td = snap.today;
+        world.usageBoard.draw(
+          snap.usage ? { percentLeft: snap.usage.percentLeft, resetsAt: snap.usage.resetsAt, readAt: snap.usage.readAt } : null,
+          td ? { done: td.done.map(nameOf), waiting: td.waiting.map(nameOf), error: td.error.map(nameOf) } : null,
+        );
+        hud.feed(snap.history ?? [], snap.historySince ?? null);
+        if (!sim.running) applyReal(first, prev, snap.now);
+        first = false;
+        showWarning();
+      };
+    } catch { /* older browser */ }
+  }
   mark('ui');
   await poll();
   mark('poll');
-  if (!DEMO) setInterval(poll, POLL_MS);
   // Mark working bots as stale locally between polls too.
   setInterval(() => {
     if (sim.running || document.hidden) return;
