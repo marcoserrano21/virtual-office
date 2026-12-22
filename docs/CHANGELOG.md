@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.4.12 (preview candidate, not live)
+
+Audit P0/P1/P2 fixes: canonical prospect ID + duplicate warning/merge preview with audit line; sync/runner/approval SLA badges and queue blocker; bulk-approve preview (reviewed, non-sample, placeholder-free only; approve + log follow-up, nothing sends); counts reconciled from dashboardCounts; Messenger blocker with email/Instagram fallback on Today; sample denominators labeled; Clear filters in Messages; recipient draft preservation; US-holiday-aware follow-ups, none before approval; Office scenery label truncation with title, skeleton retry, edit-preserve blanks, 44px mobile tap targets.
+
 ## 3.4.11, Dec 21, 2026 (live)
 
 Merged in PR #40 (`4e51761`), deployed Dec 21, 2026 via GitHub Actions run 50915009612 success. The Dec 21 general log was migrated out of the UB Hair Salon note visibly into proper Activity entries, preserving UB-specific note content.

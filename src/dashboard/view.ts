@@ -7,6 +7,7 @@ import {
   COMM_STATUSES, FUNNEL, statusText, GOAL_DEFAULT, PROJECT_STAGES, PROSPECT_STATUSES, SHELF_GROUPS, summarize,
   type Communication, type DashboardResponse, type DashboardSnapshot, type Goal, type Project, type Prospect, type Scorecard,
 } from '../dashboard-model';
+import { duplicateGroups, freshnessSla, runnerSla, messengerFallback, hasActiveFilters, rateLabel } from '../audit-fixes';
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
 import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
 import { menuBtn } from './board-view';
@@ -176,7 +177,7 @@ export function exampleBanner(s: DashboardSnapshot | null): string {
 export function dashboardSkeletonHtml(tab: TabId = 'today'): string {
   const row = '<li class="item"><div class="skeleton"><span></span><span class="short"></span></div></li>';
   const stat = '<li><div class="card stat"><div class="skeleton"><span class="short"></span><span></span></div></div></li>';
-  const wrap = (inner: string) => `<div class="stack" role="status" aria-busy="true" aria-label="${esc(COPY.loadingPanel)}"><span class="sr-only">${esc(COPY.loadingPanel)}</span>${inner}</div>`;
+  const wrap = (inner: string) => `<div class="stack" role="status" aria-busy="true" aria-label="${esc(COPY.loadingPanel)}"><span class="sr-only">${esc(COPY.loadingPanel)}</span>${inner}<div class="row-btns act-row"><button type="button" class="btn btn-sm" id="retry">Retry loading</button></div></div>`;
   if (tab === 'work') {
     const col = `<div class="card card-pad"><div class="skeleton sk-h"><span class="short"></span></div><div class="skeleton sk-row"><span></span><span class="short"></span></div><div class="skeleton sk-row"><span></span><span class="short"></span></div></div>`;
     return wrap(`<div class="skeleton sk-bar"><span class="short"></span></div><div class="board">${col}${col}</div>`);
@@ -326,6 +327,8 @@ export function runnerCard(st: ViewState): string {
 <ul class="runner-list">
 ${row('Dashboard sync', syncAt ? `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}` : 'Tap Sync today', syncAt ? 'ok' : 'warn')}
 ${row('Runner last run', runner?.lastRunAt ? `${ageLabel(runner.lastRunAt, now)} · ${fmtTime(runner.lastRunAt)}` : 'Never checked in', runner?.lastRunAt ? 'ok' : 'warn')}
+${row('Sync SLA', freshnessSla(syncAt,now).state==='breach'?'Breached (48h+)':freshnessSla(syncAt,now).state==='warn'?'Aging (24h+)':syncAt?'Within SLA':'Unknown', freshnessSla(syncAt,now).state==='ok'?'ok':'warn')}
+${row('Runner SLA', runnerSla(runner?.lastRunAt,runner?.queueDepth,now).label, runnerSla(runner?.lastRunAt,runner?.queueDepth,now).blocked?'alert':'warn')}
 ${row('Queue depth', runner ? `${runner.queueDepth} (${runner.researchPending} research, ${runner.agentTasks} agent tasks)` : 'Unknown until first heartbeat', runner && runner.queueDepth ? 'warn' : 'plain')}
 ${row('Runner schedule', 'Not scheduled yet. Needs a production token and a cron you install.', 'warn')}
 ${tok ? row('Shared agent token', tok.sharedTokenSet ? 'Set' : 'Not set', tok.sharedTokenSet ? 'ok' : 'alert') : ''}
@@ -382,9 +385,11 @@ export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number 
 
 export function today(s: DashboardSnapshot, st: ViewState): string {
   const now = st.now ?? Date.now();
+  const blocked = visible(s.communications, st.showTest).map(c=>({c,f:messengerFallback(c.channel,c.who)})).filter(x=>x.f);
+  const messenger = blocked.length ? `<section class="card card-pad section" aria-label="Messenger blocker"><h2>Messenger blocker</h2><p class="note">${blocked.length} draft${blocked.length===1?'':'s'} routed to Facebook Messenger. Fallback: ${esc(blocked[0].f!.fallback)}. ${esc(blocked[0].f!.note)}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write via fallback</button></div></section>` : '';
   const guide = startGuideHtml(s, st, now);
   const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, now);
-  return `<div class="stack">${guide}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${overdueHtml(st.res, now, st.showTest)}${runnerCard(st)}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  return `<div class="stack">${guide}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${overdueHtml(st.res, now, st.showTest)}${runnerCard(st)}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -691,7 +696,8 @@ export function activityLogHtml(s: DashboardSnapshot, st: ViewState): string {
   }), st.actSort ?? 'newest');
   const paged = paginateMessages(filtered, st.actPage ?? 1, 10);
   const channels = [...new Set([...ACTIVITY_CHANNELS, ...all.map((e) => e.channel)])];
-  const filterBar = `<div class="msg-toolbar"><div class="msg-filters activity-filters">
+  const clearFilters = hasActiveFilters({status:st.commStatus,prospect:st.msgProspect,channel:st.msgChannel,date:st.msgDate,query:st.msgQuery}) ? '<button type="button" class="btn btn-sm" data-msg-clear-filters>Clear filters</button>' : '';
+  const filterBar = `<div class="msg-toolbar">${clearFilters}<div class="msg-filters activity-filters">
     <label class="field"><span class="sr-only">Search activity</span><input id="activity-search" type="search" placeholder="Search title, channel, response…" value="${esc(st.actQuery ?? '')}" autocomplete="off" /></label>
     <label class="field"><span class="sr-only">Filter by type</span><select id="activity-type-filter"><option value="">All types</option>${ACTIVITY_TYPES.map((t) => `<option value="${t}"${st.actType === t ? ' selected' : ''}>${ACTIVITY_TYPE_LABELS[t]}</option>`).join('')}</select></label>
     <label class="field"><span class="sr-only">Filter by status</span><select id="activity-status-filter"><option value="">All statuses</option>${ACTIVITY_STATUSES.map((t) => `<option value="${t}"${st.actStatus === t ? ' selected' : ''}>${ACTIVITY_STATUS_LABELS[t]}</option>`).join('')}</select></label>
@@ -760,7 +766,8 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const sorted = sortMessages(filtered, sort);
   const paged = paginateMessages(sorted, st.msgPage ?? 1, 10);
 
-  const filterBar = `<div class="msg-toolbar">
+  const clearFilters = hasActiveFilters({status:st.commStatus,prospect:st.msgProspect,channel:st.msgChannel,date:st.msgDate,query:st.msgQuery}) ? '<button type="button" class="btn btn-sm" data-msg-clear-filters>Clear filters</button>' : '';
+  const filterBar = `<div class="msg-toolbar">${clearFilters}
     <div class="chips" role="group" aria-label="Filter by status">${chipBtn('', 'All', allRecords.length)}${MESSAGE_STATUS_KINDS.map((k) => chipBtn(k, MESSAGE_STATUS_LABELS[k], statusCounts.get(k) ?? 0)).join('')}</div>
     <div class="msg-filters">
       <label class="field"><span class="sr-only">Search messages</span><input id="msg-search" type="search" placeholder="Search recipient, copy, outcome…" value="${esc(st.msgQuery ?? '')}" autocomplete="off" /></label>
@@ -935,7 +942,9 @@ export function work(s: DashboardSnapshot, st: ViewState): string {
       ? kind === 'prospect' ? prospects(s, st) : projects(s, st)
       : st.board ? boardHtml(st.board, kind, st.stage ?? '', st.showTest, st.res?.deleted, st.colPage) : noData();
   // 3.2: prospects/projects first (the pipeline Marco works), jobs below.
-  return `<div class="stack work-stack">${bar}${body}${jobsSectionHtml(st.res, st.showTest)}</div>`;
+  const dupes = duplicateGroups(visible(s.prospects, st.showTest));
+  const dupeHtml = dupes.length ? `<section class="card card-pad section" aria-label="Possible duplicates"><h2>Possible duplicates (${dupes.length})</h2>${dupes.map(g=>`<p class="note"><strong>${esc(g.canonical)}</strong>: ${g.rows.map(r=>esc(r.name)).join(' · ')} — same canonical ID. Merge preview preserves every field and writes an audit entry; nothing merges without your confirm.</p>`).join('')}</section>` : '';
+  return `<div class="stack work-stack">${bar}${dupeHtml}${body}${jobsSectionHtml(st.res, st.showTest)}</div>`;
 }
 
 // ---------- reference files (3.0: was the Shelf tab; opens from the menu and from search) ----------

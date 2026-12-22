@@ -2330,6 +2330,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (t.id === 'compose-template' || t.id === 'compose-to') syncComposeBody();
+    if (t.id === 'compose-body' || t.id === 'compose-to') { try { localStorage.setItem('vo-compose-draft', JSON.stringify({to:(document.getElementById('compose-to') as HTMLSelectElement|null)?.value??'',body:(document.getElementById('compose-body') as HTMLTextAreaElement|null)?.value??''})); } catch {} }
   if (t.id === 'compose-date') updateComposeDue();
 });
 document.addEventListener('click', async (e) => {
