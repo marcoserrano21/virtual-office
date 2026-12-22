@@ -264,4 +264,15 @@ await t('3.4.14 schema version gate: second construction runs no migration DDL',
  assert.equal(await o2.sessionVersion(),1);
  db.close();
 });
+await t('3.4.15 meta unreadable: constructor never throws, auth paths fail safe, health reports it',async()=>{
+ const {db,sql}=office();
+ sql.exec('DROP TABLE meta'); sql.exec('CREATE VIEW meta AS SELECT 1 AS nope');
+ const ctx={storage:{sql,transactionSync:f=>f()}};
+ const o2=new OfficeState(ctx,{}); // 3.4.14 rethrew here and bricked every authed route
+ assert.equal(await o2.sessionVersion(),1);
+ assert.equal(await o2.loginAllowed('1.2.3.4',now),true);
+ assert.equal(await o2.loginSucceeded('1.2.3.4'),1);
+ const h=await o2.health(); assert.equal(h.ok,true); assert.match(String(h.metaRows),/error/); assert.ok(h.migrationError);
+ db.close();
+});
 console.log(`\nConsolidation: ${n-fails}/${n} passed`);if(fails)process.exitCode=1;

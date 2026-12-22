@@ -119,30 +119,48 @@ const HISTORY_KEEP_ROWS = 3000;
  */
 export class OfficeState extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** 3.4.15: last migration failure, surfaced by health() instead of bricking the office. */
+  private migrationError: string | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    // 3.4.14: migration is read-first and non-fatal. Production state already
-    // has every table; running ~180 DDL statements on every DO instantiation
-    // meant any migration write failure (legacy object, quota, full disk)
-    // bricked every authenticated route with a controlled 500. Now: if the
-    // schema version is current, skip DDL entirely; if migration fails but
-    // core tables are readable, log and serve reads instead of throwing.
+    // 3.4.15: the constructor NEVER throws. 3.4.14 still rethrew when the meta
+    // table itself was unreadable (its core check queried meta), so every
+    // authenticated route kept returning the controlled 500 after deploy.
+    // Migration failure is recorded for health(); reads/writes fail safe in
+    // getMeta/setMeta. Schema version is stamped even on partial migration
+    // so a failing migrate is not retried on every instantiation.
     let version: string | null = null;
     try { version = this.getMeta('schemaVersion'); } catch { version = null; }
-    if (version !== '3.4.14') {
+    if (version !== '3.4.15') {
       try {
         this.migrate();
-        this.setMeta('schemaVersion', '3.4.14');
       } catch (err) {
-        console.error('virtual-office migration failed, serving existing state', err instanceof Error ? `${err.name}: ${err.message}` : String(err));
-        // Fresh DB with no core tables cannot serve; rethrow only then.
-        let core = false;
-        try { core = this.sql.exec(`SELECT value FROM meta WHERE key = 'watchingSince'`).toArray().length >= 0; } catch { core = false; }
-        if (!core) throw err;
+        this.migrationError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+        console.error('virtual-office migration failed, serving existing state', this.migrationError);
       }
+      try { this.setMeta('schemaVersion', '3.4.15'); } catch { /* meta unwritable; health() reports it */ }
     }
+  }
+
+  /** 3.4.15: unauthenticated-safe storage probe (no record data, no secrets).
+   * Lets Marco/Iggy see WHY the office is degraded without Worker log access. */
+  async health(): Promise<Record<string, unknown>> {
+    const probe = (label: string, fn: () => unknown) => {
+      try { return { [label]: fn() }; } catch (err) { return { [label]: `error: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}` }; }
+    };
+    return {
+      ok: true,
+      migrationError: this.migrationError,
+      ...probe('schemaVersion', () => this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'schemaVersion'`).toArray()[0]?.value ?? null),
+      ...probe('sessionVersion', () => this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'sessionVersion'`).toArray()[0]?.value ?? null),
+      ...probe('dashboardRevision', () => this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'dashboardRevision'`).toArray()[0]?.value ?? null),
+      ...probe('tables', () => this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'`).one().n),
+      ...probe('triggers', () => this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'`).one().n),
+      ...probe('metaRows', () => this.sql.exec<{ n: number }>(`SELECT COUNT(value) AS n FROM meta`).one().n),
+      ...probe('statusRows', () => this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM status`).one().n),
+    };
   }
 
   private migrate() {
@@ -238,13 +256,24 @@ export class OfficeState extends DurableObject<Env> {
   }
   private revision(): string { return `r${this.getMeta('dashboardRevision') ?? '0'}`; }
 
+  /** 3.4.15: meta reads fail safe to null. A broken meta table must degrade
+   * freshness/session-version reads, never brick every authenticated route. */
   private getMeta(key: string): string | null {
-    const rows = this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, key).toArray();
-    return rows.length ? rows[0].value : null;
+    try {
+      const rows = this.sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, key).toArray();
+      return rows.length ? rows[0].value : null;
+    } catch (err) {
+      console.error('virtual-office getMeta failed', key, err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      return null;
+    }
   }
 
   private setMeta(key: string, value: string) {
-    this.sql.exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value);
+    try {
+      this.sql.exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value);
+    } catch (err) {
+      console.error('virtual-office setMeta failed', key, err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+    }
   }
 
   /** Phase 1: count one push against the rules, or say when to retry. Old windows are dropped. */
@@ -987,18 +1016,25 @@ export class OfficeState extends DurableObject<Env> {
 
   /** Returns true if this IP may try a password right now. */
   async loginAllowed(ip: string, now: number): Promise<boolean> {
-    this.sql.exec(`DELETE FROM login_fail WHERE at < ?`, now - LOGIN_WINDOW_MS);
-    const row = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fail WHERE ip = ?`, ip).one();
-    return row.n < LOGIN_MAX_FAILS;
+    try {
+      this.sql.exec(`DELETE FROM login_fail WHERE at < ?`, now - LOGIN_WINDOW_MS);
+      const row = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fail WHERE ip = ?`, ip).one();
+      return row.n < LOGIN_MAX_FAILS;
+    } catch (err) {
+      // 3.4.15: throttle storage broken must not lock Marco out; the password
+      // check in the Worker still gates entry.
+      console.error('virtual-office loginAllowed failed', err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+      return true;
+    }
   }
 
   async loginFailed(ip: string, now: number): Promise<void> {
-    this.sql.exec(`INSERT INTO login_fail (ip, at) VALUES (?, ?)`, ip, now);
+    try { this.sql.exec(`INSERT INTO login_fail (ip, at) VALUES (?, ?)`, ip, now); } catch { /* throttle only */ }
   }
 
   /** Clears the IP's failures and returns the current session version to sign the new cookie with. */
   async loginSucceeded(ip: string): Promise<number> {
-    this.sql.exec(`DELETE FROM login_fail WHERE ip = ?`, ip);
+    try { this.sql.exec(`DELETE FROM login_fail WHERE ip = ?`, ip); } catch { /* throttle only */ }
     return this.currentSessionVersion();
   }
 

@@ -413,6 +413,13 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
       return new Response('Office not configured yet (missing secrets).', { status: 503, headers: BASE_HEADERS });
     }
 
+    // 3.4.15: public storage health probe (counts + error strings only, no
+    // record data or secrets) so an outage is diagnosable without log access.
+    if (path === '/api/health') {
+      if (req.method !== 'GET') return json({ error: 'method not allowed, use GET' }, 405);
+      try { return withHeaders(json(await office(env).health()), { 'Cache-Control': 'no-store' }); }
+      catch (err) { return withHeaders(json({ ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) }, 500), { 'Cache-Control': 'no-store' }); }
+    }
     // Public: fonts used by the login page, and the bot push endpoints (bearer auth).
     if (path === '/robots.txt') {
       // Private office, nothing to index. The demo is shared by link, not search.
