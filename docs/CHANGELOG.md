@@ -3,7 +3,11 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
-## 3.4.13 (preview candidate, not live)
+## 3.4.14 (preview candidate, not live)
+
+Controlled-500 fix Dec 21, 2026: Durable Object migration is read-first and non-fatal. Schema-version gate skips all DDL once current; trigger creation checks existing triggers/tables first; a migration failure on existing production state logs and serves reads instead of throwing in the constructor and bricking every authenticated route. Marco merge/deploy approval required.
+
+## 3.4.13, Dec 21, 2026 (live, controlled 500 remained)
 
 Error 1101 fix Dec 21, 2026: auto-sync revision is now a SQLite trigger-bumped counter read in O(1); 3.4.12's revision endpoint rebuilt and stringified the full dashboard payload every 30s per tab, saturating the single Durable Object. Signed-out homepage/dashboard redirect without touching the DO. Poll in-flight guards (dashboard + invoicing). Top-level fetch handler logs and returns a controlled 500 instead of uncaught Error 1101. Marco merge/deploy approval required.
 
