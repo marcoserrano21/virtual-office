@@ -53,6 +53,7 @@ let lastChecked: number | null = null;
 let pendingUpdate = false;
 let pollFailed = false;
 let pollTimer = 0;
+let pollInFlight = false;
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
 /** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
@@ -2460,7 +2461,9 @@ void load().then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFil
 // 3.4.12 auto-sync: poll revision every 30s (15s retry), full fetch only on change.
 // Editing/dialog open defers apply (never clobbers typing); applies when editing ends.
 async function pollRevision() {
+  if (pollInFlight) return; // focus/visibility/online/broadcast must not stack polls on the DO
   if (document.visibilityState !== 'visible' || !navigator.onLine) { schedulePoll(); return; }
+  pollInFlight = true;
   try {
     const r = await fetch('/api/dashboard/revision', { credentials: 'same-origin', cache: 'no-store' });
     if (r.status === 401) return reauth(r);
@@ -2470,7 +2473,7 @@ async function pollRevision() {
     const action = conflictAction(data?.revision ?? null, revision, editing() || !!document.querySelector('dialog[open]'));
     if (action === 'apply') await load(true);
     else { lastChecked = Date.now(); if (action === 'defer-editing') { pendingUpdate = true; render(); } else if (pendingUpdate && !editing()) await load(true); else render(); }
-  } catch { pollFailed = true; render(); }
+  } catch { pollFailed = true; render(); } finally { pollInFlight = false; }
   schedulePoll();
 }
 function schedulePoll() { clearTimeout(pollTimer); pollTimer = window.setTimeout(() => void pollRevision(), nextDelay(pollFailed)); }
