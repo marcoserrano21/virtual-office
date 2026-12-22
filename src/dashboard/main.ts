@@ -63,9 +63,10 @@ let pollInFlight = false;
 let nextPollAt = 0;
 const pollLeader = new PollLeader('dashboard');
 pollLeader.startHeartbeat();
-// 3.4.16 quota circuit + last-good stale cache (session only, never persisted past tab).
+// 3.4.17: last-good copy persists in localStorage so a fresh tab during quota
+// still shows existing data (stale-labeled) instead of an empty error screen.
 const circuitStore = () => { try { return localStorage; } catch { return null; } };
-const staleStore = () => { try { return sessionStorage; } catch { return null; } };
+const staleStore = () => { try { return localStorage; } catch { return null; } };
 let quotaUntil: number | null = readQuotaCircuit(circuitStore(), Date.now());
 let staleSavedAt: number | null = null;
 function noteQuota(body: unknown) {
@@ -2486,7 +2487,8 @@ async function load(background = false, manual = false) {
     if (data?.receivedAt !== next.receivedAt) bodyCache.clear();
     const changed = data?.revision !== next.revision;
     data = next;
-    staleSavedAt = null;
+    staleSavedAt = next.snapshotMeta?.stale ? next.snapshotMeta.savedAt : null;
+    if (next.snapshotMeta?.stale) loadError = 'Storage quota reached. Showing last saved data until it resets at midnight UTC.';
     loadError = '';
     notePollSuccess();
     pendingUpdate = false;
