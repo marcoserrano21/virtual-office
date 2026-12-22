@@ -4,6 +4,9 @@
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflareworkers&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-141416?logo=threedotjs&logoColor=white)
+
+> **Preview candidate 3.4.12 (PR #41, not live):** audit P0/P1/P2 fixes plus auto-sync (30s revision polling, freshness indicator, edit-safe deferral; docs/AUTOSYNC.md). Marco approval before merge/deploy.
+
 ![Private app · Public code](https://img.shields.io/badge/access-Private%20app%20%C2%B7%20Public%20code-555)
 
 **Domain Expansion** is the private 3D bot office and client-operations console built by **Marco Serrano** for **Serrano Signal** (Orlando, FL) on a **$0/month** Cloudflare Workers free-tier stack. One glance at the studio floor shows which bots are working, blocked, or waiting on Marco — and one disciplined console moves work from prospect to paid invoice without ever auto-sending a message.

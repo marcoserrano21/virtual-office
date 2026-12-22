@@ -4,6 +4,9 @@ The one doc to read first. It says what is live, what is only a candidate, how t
 
 Updated Dec 21, 2026. **3.4.11 is live** (master `4e51761`, PR #40 merge, deployed Dec 21, 2026, GitHub Actions run 50915009612 success; 3.4.10 PR #39 merge `7107022`, run 50707619967). Office activity/content log live in Messages; the Dec 21 general log was migrated out of the UB Hair Salon note into proper Activity entries, preserving UB-specific note content. Deploys run manually from GitHub Actions, Deploy Virtual Office workflow, using the CLOUDFLARE_API_TOKEN repository secret.
 
+
+> **Preview candidate 3.4.12 (PR #41, not live):** audit P0/P1/P2 fixes plus auto-sync (30s revision polling, freshness indicator, edit-safe deferral; docs/AUTOSYNC.md). Marco approval before merge/deploy.
+
 ## Live: 3.4.11 (Dec 21, 2026)
 
 Activity/content log inside Messages: posts, outreach, replies, matching intros, business events and notes with entered date/time, channel, related prospect/job/message or general label, live link, preview/screenshot link and note, status, response/outcome, details and sample flag. Create/edit/delete with append-only audit and tombstone; search/filters/pagination, global search deep link, Messages calendar events, Activity CSV and Export all. Nothing sends or publishes from the log. Merged in PR #40 (`4e51761`) and deployed Dec 21, 2026, Actions run 50915009612 success. The Dec 21 general log was migrated out of the UB Hair Salon note visibly into proper Activity entries, preserving UB-specific note content.

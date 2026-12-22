@@ -5,6 +5,7 @@
 // plus Done and Snooze for a follow-up reminder. Taps live in the Durable Object (tap_log),
 // apart from the synced snapshot, so a sync can never overwrite them. Undo marks a tap undone;
 // nothing is deleted. The page merges taps over the file rows at read time (applyTaps).
+import { isHoliday } from './audit-fixes.ts';
 import { validDay, type Communication, type Count, type DashboardSnapshot, type FunnelKey, type Project, type Prospect, type Result, type Scorecard } from './dashboard-model.ts';
 
 export const TAP_KINDS = ['sent', 'replied', 'followup', 'done', 'snooze', 'hours', 'paid', 'approved', 'changes'] as const;
@@ -99,16 +100,16 @@ export const weekday = (d: string) => new Date(toUtc(d)).getUTCDay();
 export const weekOf = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 /** Whole calendar days from a to b. */
 export const daysBetween = (a: string, b: string) => Math.round((toUtc(b) - toUtc(a)) / 86_400_000);
-/** n business days (Mon to Fri, no holidays) after day d. */
+/** n business days (Mon to Fri, US holidays skipped) after day d. */
 export function addBusinessDays(d: string, n: number): string {
   let cur = d, left = n;
-  while (left > 0) { cur = addDays(cur, 1); const w = weekday(cur); if (w !== 0 && w !== 6) left--; }
+  while (left > 0) { cur = addDays(cur, 1); const w = weekday(cur); if (w !== 0 && w !== 6 && !isHoliday(cur)) left--; }
   return cur;
 }
 /** Business days from a (exclusive) to b (inclusive); 0 when b is not after a. */
 export function businessDaysBetween(a: string, b: string): number {
   let n = 0;
-  for (let cur = addDays(a, 1); cur <= b; cur = addDays(cur, 1)) { const w = weekday(cur); if (w !== 0 && w !== 6) n++; }
+  for (let cur = addDays(a, 1); cur <= b; cur = addDays(cur, 1)) { const w = weekday(cur); if (w !== 0 && w !== 6 && !isHoliday(cur)) n++; }
   return n;
 }
 

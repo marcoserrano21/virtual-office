@@ -638,3 +638,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 @media (max-width:640px){.pill{padding:10px 12px}}
 @media (min-width:760px) and (max-width:900px){#panel-filters .fchip{padding:0 8px}}
 @media (forced-colors:active){select{appearance:auto;background-image:none}}
+
+/* 3.4.12 audit: mobile tap targets + scenery label truncation */
+@media (max-width:640px){.tag{min-height:44px;padding:10px 12px;max-width:62vw}.tag .row{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fchip,.btn{min-height:44px}}
+.tag{max-width:240px}.tag .row{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

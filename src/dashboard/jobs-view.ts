@@ -1,3 +1,4 @@
+import { approvalSla, bulkApprovePreview } from '../audit-fixes';
 // 3.1: Jobs. Pure HTML builders like view.ts (node can test them); every value goes
 // through esc(). main.ts wires the clicks and forms:
 //   [data-job-open] workspace, [data-job-new] manual create, [data-job-act] card menu,
@@ -338,7 +339,7 @@ export function approvalInboxHtml(
   // Primary + 3-dot menu, plus the 3.3 approval footer on approval rows.
   const row = (r: InboxItem) => `<li class="item inbox-item"><p class="item-title">${inboxTitle(r)}</p>
 <p class="item-sub">${esc(r.kind)} · ${esc(r.sub)}</p>
-<p class="inbox-badges">${r.valueCents ? badge(moneyCents(r.valueCents), 'info') : ''}${badge(ageLabel(r.createdAt, now), ageTone(r.createdAt, now))}${r.snoozedUntil ? badge(`Snoozed until ${fmtTime(r.snoozedUntil)}`, 'plain') : ''}</p>
+<p class="inbox-badges">${r.valueCents ? badge(moneyCents(r.valueCents), 'info') : ''}${badge(ageLabel(r.createdAt, now), ageTone(r.createdAt, now))}${badge(approvalSla(r.createdAt,now).label, approvalSla(r.createdAt,now).state==='breach'?'alert':approvalSla(r.createdAt,now).state==='warn'?'warn':'ok')}${r.snoozedUntil ? badge(`Snoozed until ${fmtTime(r.snoozedUntil)}`, 'plain') : ''}</p>
 <div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div>${r.footer ?? ''}</li>`;
   const body = live.length
     ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
@@ -347,7 +348,7 @@ export function approvalInboxHtml(
     ? `<details class="inbox-snoozed"><summary>Snoozed (${snoozed.length})</summary><ul class="list inbox-list">${snoozed.map(row).join('')}</ul></details>`
     : '';
   return `<section class="card hero section inbox" aria-labelledby="inbox-h">
-<div class="section-head"><h2 id="inbox-h">Approval inbox${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">No bulk approve.</span></div>
+<div class="section-head"><h2 id="inbox-h">Approval inbox${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">${esc(bulkApprovePreview(live.map(r=>({reviewed:!r.sub.includes('open to review'),test:r.sub.includes('Sample'),placeholder:/\[|TODO|placeholder/i.test(r.sub)}))).summary)}</span></div>
 ${body}${snoozedHtml}
 </section>`;
 }

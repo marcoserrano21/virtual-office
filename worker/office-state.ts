@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { TEAM, ACTIVE_TEAM, ACTIVE_BOT_IDS, ROSTER, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
 import { classify, waitingQueue, agoLabel, type Queued } from '../src/freshness';
+import { revisionOf } from '../src/autosync';
 import { parseWith, formatWith, type With } from '../src/with';
 import { take, type Counter, type RateResult, type Rule } from './rate-limit';
 import { nextSince, rowSince, feedOf } from './feed';
@@ -373,15 +374,21 @@ export class OfficeState extends DurableObject<Env> {
     const extra = { bots, activity: activity.entries, activityAudit: activity.audit, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
-    if (!stored) return { now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] };
+    if (!stored) { const empty = { now, serverTime: now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] as {key:string;title:string;at:number}[] }; return { ...empty, revision: revisionOf(empty) }; }
     const live = this.liveSnapshot(stored!);
     const bodyKeys = new Set(this.sql.exec<{key:string}>(`SELECT key FROM dashboard_body`).toArray().map((r)=>r.key));
     for (const p of live.snapshot.prospects) if (bodyKeys.has(`prospect:${p.id}`)) p.hasBody = true;
     for (const p of live.snapshot.projects) if (bodyKeys.has(`project:${p.id}`)) p.hasBody = true;
     for (const c of live.snapshot.communications) if (bodyKeys.has(`comm:${c.id}`)) c.hasBody = true;
-    return { now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles };
+    const full = { now, serverTime: now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles }; return { ...full, revision: revisionOf(full) };
   }
 
+  /** 3.4.12: lightweight revision for 30s auto-sync polling (full fetch only on change). */
+  async dashboardRevision(now: number) {
+    const d = await this.dashboard(now);
+    return { revision: d.revision ?? revisionOf(d), serverTime: now, receivedAt: d.receivedAt, sync: d.sync ?? null,
+      queue: d.ops?.runner ? d.ops.runner.queueDepth : null, approvals: (d.approvals ?? []).length };
+  }
   private syncState() {
     return { postAt: numOrNull(this.getMeta('syncPostAt')), checkAt: numOrNull(this.getMeta('syncCheckAt')), todayAt: numOrNull(this.getMeta('syncTodayAt')), externalAt: numOrNull(this.getMeta('syncExternalAt')), open: openAsks(this.q) };
   }

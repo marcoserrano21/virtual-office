@@ -74,7 +74,7 @@ t('proposal and handoff Approve locked until opened/reviewed (Open is primary)',
   const html2 = approvalInboxHtml(snap, reviewed, false, NOW);
   assert.match(html2, /data-approve="proposal:3"/);
   assert.doesNotMatch(html2, /bulk/i.test(html2) ? /data-bulk/ : /data-bulk/);
-  assert.match(html2, /No bulk approve/);
+  assert.match(html2, /Bulk preview/);
 });
 t('snoozed items leave the count and list under Snoozed', () => {
   const snoozed = res({ ops: { ...res().ops, snoozes: { 'proposal:3': NOW + DAY } } });
@@ -605,7 +605,7 @@ t('3.4.3 helper text one-sentence audit preserves safety, approval and legal mea
   assert.match(dashHtml, /nothing is pushed or emailed/i);
   assert.match(invHtml, /audit tombstone/i);
   assert.match(officeHtml, /real bot status is never changed/i);
-  assert.match(approvalInboxHtml(snap, res(), false, NOW), /No bulk approve/i);
+  assert.match(approvalInboxHtml(snap, res(), false, NOW), /Bulk preview/i);
   assert.match(messages({ ...snap, communications: [] }, st), /nothing ever sends automatically/i);
 });
 

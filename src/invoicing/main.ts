@@ -17,6 +17,7 @@ import type { CsvEntity } from '../csv-export';
 import { autofillInvoice } from '../autofill-invoice';
 import { buildCalendarEvents, todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId } from '../calendar-model';
 import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
+import { POLL_MS, freshLabel } from '../autosync';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme(); initRemote();
@@ -48,6 +49,8 @@ let editing: Invoice | null = null;
 let acting: Invoice | null = null;
 /** One id per create attempt, kept across retries so a resubmit cannot double-bill. */
 let createClientId = '';
+let lastChecked: number | null = null;
+let pendingUpdate = false;
 
 const today = () => etToday(data?.now ?? Date.now());
 const byId = (id: number) => data?.invoices.find((i) => i.id === id) ?? null;
@@ -89,6 +92,9 @@ async function load(quiet = false) {
   try {
     data = await api<InvoicingResponse>('/api/invoicing');
     loadError = '';
+    lastChecked = Date.now();
+    pendingUpdate = false;
+    try { new BroadcastChannel('virtual-office').postMessage({ invoicing: true }); } catch { /* older browser */ }
     locked = false;
   } catch (e) {
     loadError = e instanceof Error ? e.message : 'Could not load invoicing.';
@@ -321,7 +327,7 @@ function loadingSkeletonHtml(): string {
 
 function render() {
   const fresh = $('fresh');
-  fresh.textContent = loadError ? loadError : data ? `Updated ${fmtTime(data.now)}` : 'Loading…';
+  fresh.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true})}` : data ? `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}` : 'Loading…';
   fresh.classList.toggle('err', !!loadError);
   const panel = $('panel');
   if (!data) {
@@ -902,9 +908,19 @@ $('void-go').addEventListener('click', () => {
     .then((ok) => { go.disabled = false; if (ok) ($('inv-void') as HTMLDialogElement).close(); });
 });
 
-// Refresh when Marco comes back to the tab, like the dashboard.
-addEventListener('focus', () => { if (data) void load(true); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && data) void load(true); });
+// 3.4.12 auto-sync: 30s quiet poll, edit/dialog-safe deferral, cross-tab broadcast.
+const invEditing = () => { const a = document.activeElement; return (!!a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName)) || !!document.querySelector('dialog[open]'); };
+async function pollInvoices() {
+  if (document.hidden || !navigator.onLine || !data) return;
+  if (invEditing()) { pendingUpdate = true; render(); return; }
+  await load(true);
+}
+setInterval(() => void pollInvoices(), POLL_MS);
+setInterval(() => { if (pendingUpdate && !invEditing()) void load(true); else if (data && !loadError) $('fresh').textContent = `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate})}`; }, 5_000);
+addEventListener('focus', () => { if (data) void pollInvoices(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && data) void pollInvoices(); });
+addEventListener('online', () => void pollInvoices());
+try { new BroadcastChannel('virtual-office').onmessage = () => void pollInvoices(); } catch { /* older browser */ }
 
 $('delete-confirm').addEventListener('input', () => {
   const input = $('delete-confirm') as HTMLInputElement;

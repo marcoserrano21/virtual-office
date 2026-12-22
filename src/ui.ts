@@ -125,7 +125,7 @@ export class Tags {
     t.el.dataset.level = scenery ? '0' : String(f.level);
     t.el.dataset.stale = !scenery && a.eff.stale ? '1' : '0';
     t.el.classList.toggle('expanded', expanded);
-    const name = expanded ? m.name : m.shortName;
+    const fullName = expanded ? m.name : m.shortName; const name = expanded ? fullName : (fullName.length>22?fullName.slice(0,21).trimEnd()+'…':fullName); t.el.title = scenery ? `${m.name} · Scenery · archival` : m.name;
     let extra = '';
     // Phase 1.1: an unreadable time is unknown, so no waiting, blocked or error cue either.
     if (showOp && !expanded && f.kind !== 'unknown') {

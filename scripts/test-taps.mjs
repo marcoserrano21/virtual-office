@@ -38,9 +38,9 @@ t('ET day and Monday weeks (DST-safe, evening UTC is still the ET day)', () => {
   assert.equal(weekOf('2026-11-30'), '2026-11-30');
   assert.equal(addDays('2026-11-30', -7), '2026-11-23');
 });
-t('business days skip weekends', () => {
-  assert.equal(addBusinessDays('2026-11-20', 5), '2026-11-27', 'Fri + 5 business days is next Fri');
-  assert.equal(addBusinessDays('2026-11-24', 5), '2026-12-01');
+t('business days skip weekends and US holidays', () => {
+  assert.equal(addBusinessDays('2026-11-20', 5), '2026-12-01', 'Thanksgiving Thu/Fri skipped');
+  assert.equal(addBusinessDays('2026-11-24', 5), '2026-12-03');
   assert.equal(businessDaysBetween('2026-11-20', '2026-11-24'), 2);
   assert.equal(businessDaysBetween('2026-11-24', '2026-11-24'), 0);
 });
