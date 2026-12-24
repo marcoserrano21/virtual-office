@@ -264,7 +264,7 @@ export function insightsSectionHtml(s: DashboardSnapshot, st: ViewState): string
   const flagged = report.audits.filter((a) => a.status !== 'pass').length;
   const waiting = report.followups.overdueCount + report.followups.dueTodayCount;
   const fold = (label: string, hint: string, body: string) =>
-    `<details class="score-fold"><summary><span class="score-fold-title">${esc(label)}</span><span class="score-fold-hint">${esc(hint)}</span><span class="thread-chev" aria-hidden="true">⌄</span></summary><div class="score-fold-body">${body}</div></details>`;
+    `<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">${esc(label)}</span><span class="fold-hint">${esc(hint)}</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${body}</div></details>`;
   return `<section class="section insights-root" aria-labelledby="insights-h">
     <div class="ins-head">
       <div class="ins-title-wrap">
@@ -280,7 +280,7 @@ export function insightsSectionHtml(s: DashboardSnapshot, st: ViewState): string
     ${fold('Where prospects come from', 'Source, area and confidence', breakdownsCard(report))}
     ${fold('Messages and jobs', 'Replies, blocked and QA work', messagingAndJobsCard(report))}
     ${fold('Checks on your records', flagged ? `${flagged} to look at` : 'All clear', auditsCard(report))}
-    <details class="score-fold"><summary><span class="score-fold-title">How these numbers are counted</span><span class="score-fold-hint">Plain rules, no invented benchmarks</span><span class="thread-chev" aria-hidden="true">⌄</span></summary>
+    <details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">How these numbers are counted</span><span class="score-fold-hint">Plain rules, no invented benchmarks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
       <dl class="glossary score-glossary">
         <dt>Small samples</dt><dd>Any percentage with fewer than 3 records is labeled small sample. With no records it reads Insufficient data.</dd>
         <dt>Waiting time</dt><dd>Stage-change dates are not stored yet, so waiting time is measured from the day a prospect was found.</dd>
