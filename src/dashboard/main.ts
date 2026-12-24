@@ -2579,6 +2579,13 @@ function reauth(r: Response) {
 }
 /** Typing in a field? Then a background refresh waits, so nothing re-renders under the cursor. */
 const editing = () => { const a = document.activeElement; return !!a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName); };
+/** Fetch with a hard timeout: a hung request must never leave Loading forever. */
+async function fetchTimeout(url: string, ms: number): Promise<Response> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: ctl.signal }); }
+  finally { clearTimeout(t); }
+}
 async function load(background = false, manual = false) {
   if (background && (editing() || document.querySelector('dialog[open]'))) return;
   if (!manual && quotaOpen()) {
@@ -2589,7 +2596,7 @@ async function load(background = false, manual = false) {
   }
   $('refresh').setAttribute('aria-busy', 'true');
   try {
-    const r = await fetch('/api/dashboard', { credentials: 'same-origin', cache: 'no-store' });
+    const r = await fetchTimeout('/api/dashboard', 15_000);
     if (r.status === 401) return reauth(r);
     if (!r.ok) {
       const body = await r.json().catch(() => ({}));
@@ -2616,6 +2623,7 @@ async function load(background = false, manual = false) {
     }
   } finally {
     $('refresh').removeAttribute('aria-busy');
+    (window as unknown as { __voBooted?: boolean }).__voBooted = true; // boot watchdog: first load settled
   }
   render();
   if (openJobId !== null && jobWs.open) renderWorkspaceBody();
@@ -2646,6 +2654,7 @@ if ((first.legacy || first.files) && (first.tab || first.files)) history.replace
 st.tab = first.tab ?? 'today';
 if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity; }
 render();
+if (data) (window as unknown as { __voBooted?: boolean }).__voBooted = true; // cached render counts as booted
 void (pollLeader.isLeader() || !data ? load() : Promise.resolve()).then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 // Auto-sync: leader tab polls O(1) revision every 60s, full fetch only on change.
 // Failures back off 1m/2m/5m/10m/15m with jitter; a quota error opens the circuit until the
@@ -2658,7 +2667,7 @@ async function pollRevision(force = false) {
   if (document.visibilityState !== 'visible' || !navigator.onLine) { schedulePoll(); return; }
   pollInFlight = true;
   try {
-    const r = await fetch('/api/dashboard/revision', { credentials: 'same-origin', cache: 'no-store' });
+    const r = await fetchTimeout('/api/dashboard/revision', 10_000);
     if (r.status === 401) return reauth(r);
     if (!r.ok) {
       const body = await r.json().catch(() => ({}));
