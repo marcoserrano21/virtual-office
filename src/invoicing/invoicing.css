@@ -452,3 +452,21 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 .letter-sample { margin: 0 0 var(--s-4); padding: 12px 16px; border-radius: var(--r-sm); background: var(--surface-2); font-weight: 700; letter-spacing: .04em; text-align: center; }
 @media (max-width: 560px) { .deleted-item { grid-template-columns: minmax(0,1fr); } .deleted-item .inv-amount { text-align: left; } }
 @media print { .deleted-invoices { display: none !important; } }
+
+/* 3.4.21: same accordion chevron disc as Dashboard. Neutral fill only. */
+.void-reissue>summary,.deleted-invoices>summary,.menu-export>summary{
+  position:relative;display:flex;align-items:center;min-height:52px;padding:var(--s-2) 56px var(--s-2) var(--s-3);
+  cursor:pointer;list-style:none;text-align:left}
+.void-reissue>summary::-webkit-details-marker,.deleted-invoices>summary::-webkit-details-marker,
+.menu-export>summary::-webkit-details-marker{display:none}
+.void-reissue>summary::before,.deleted-invoices>summary::before,.menu-export>summary::before{
+  content:"";position:absolute;right:12px;top:50%;width:32px;height:32px;border-radius:50%;
+  background:var(--surface-2);transform:translateY(-50%)}
+.void-reissue>summary::after,.deleted-invoices>summary::after,.menu-export>summary::after{
+  content:"";position:absolute;right:19px;top:50%;width:18px;height:18px;background:var(--ink-2);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
+  transform:translateY(-50%);transition:transform 180ms ease-out}
+.void-reissue[open]>summary::after,.deleted-invoices[open]>summary::after,.menu-export[open]>summary::after{
+  transform:translateY(-50%) rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.void-reissue>summary::after,.deleted-invoices>summary::after,.menu-export>summary::after{transition:none}}

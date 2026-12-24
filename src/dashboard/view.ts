@@ -425,17 +425,17 @@ export function iggyQueueHtml(s: DashboardSnapshot, st: ViewState, now: number):
   for (const x of prospects.filter((x) => x.nextStepDue && x.nextStepDue > today && !isCall(x.nextStep))) {
     upcoming.set(`p:${x.id}`, row(x.name, `${x.nextStep || 'Next step'} · ${fmtDay(x.nextStepDue ?? null)}`, `#prospect:${x.id}`, 'Coming up', 'plain'));
   }
-  const groups: [string, string[], string][] = [
-    ['Due now', dueRows, 'Nothing due right now.'],
-    ['Consultations and calls', callRows, 'No consultations or calls scheduled yet.'],
-    ['Messages to go out', outgoingRows, 'No drafts or approved messages waiting to go out.'],
-    ['Coming up', [...upcoming.values()].slice(0, 10), 'No future follow-ups scheduled yet.'],
+  const groups: [string, string, string[], string][] = [
+    ['Due now', 'Follow-ups needing action today', dueRows, 'Nothing due right now.'],
+    ['Consultations and calls', 'Scheduled calls and consultations', callRows, 'No consultations or calls scheduled yet.'],
+    ['Messages to go out', 'Drafts and approved messages waiting', outgoingRows, 'No drafts or approved messages waiting to go out.'],
+    ['Coming up', 'Future follow-ups, in date order', [...upcoming.values()].slice(0, 10), 'No future follow-ups scheduled yet.'],
   ];
-  const total = groups.reduce((n, [, rows]) => n + rows.length, 0);
+  const total = groups.reduce((n, [, , rows]) => n + rows.length, 0);
   return `<section class="card section iggy-queue" aria-labelledby="iggy-queue-h">
 <div class="section-head"><h2 id="iggy-queue-h">Iggy's queue${total ? ` <span class="sr-only">:</span><span class="tab-n">${total}</span>` : ''}</h2><span class="aside">Iggy owns follow-ups, consultations and outgoing messages.</span></div>
 <p class="note pad">You only need the approval inbox and build reviews; everything below is Iggy's to work in date order.</p>
-${groups.map(([label, rows, empty], i) => `<details class="queue-fold"${i === 0 && rows.length ? ' open' : ''}><summary><span>${esc(label)}</span><span class="queue-count">${rows.length}</span><span class="thread-chev" aria-hidden="true">⌄</span></summary>${rows.length ? `<ul class="list">${rows.join('')}</ul>` : `<p class="note pad">${esc(empty)}</p>`}</details>`).join('')}
+${groups.map(([label, hint, rows, empty], i) => `<details class="queue-fold"${i === 0 && rows.length ? ' open' : ''}><summary class="fold-summary"><span class="fold-label"><span class="fold-title">${esc(label)}</span><span class="fold-hint">${esc(hint)}</span></span><span class="queue-count" aria-label="${rows.length} items">${rows.length}</span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>${rows.length ? `<ul class="list">${rows.join('')}</ul>` : `<p class="note pad">${esc(empty)}</p>`}</details>`).join('')}
 <p class="note pad">${COPY.followupRule((st.followup ?? FOLLOWUP_DEFAULT).days)} <button type="button" class="linkish" data-frule-edit>${esc(COPY.editRule)}</button></p>
 </section>`;
 }
@@ -582,7 +582,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   ];
   const keyHtml = `<section class="section" aria-labelledby="key-sc-h">${sectionHead('key-sc-h', 'The four numbers that matter', `<span class="aside">Week of ${esc(fmtDay(cur.week))}</span>`)}<ul class="stats kpis">${keyMetrics.map((m) => stat(m.label, m.value)).join('')}</ul></section>`;
   const autoBody = `<ul class="stats kpis">${metrics.filter((m) => m.n > 0).map((m) => stat(m.label, m.value, m.note)).join('') || '<li><p class="note">Nothing logged yet this week.</p></li>'}</ul>${metrics.some((m) => m.n === 0) ? `<p class="note">At zero: ${esc(metrics.filter((m) => m.n === 0).map((m) => m.label).join(', '))}.</p>` : ''}`;
-  const auto = `<details class="score-fold"><summary><span class="score-fold-title">This week in full</span><span class="score-fold-hint">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span><span class="thread-chev" aria-hidden="true">⌄</span></summary><div class="score-fold-body">${invFacts.length ? `<p class="note">Paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}, counted for you from the records.</p>` : '<p class="note">counted for you from the records.</p>'}${autoBody}</div></details>`;
+  const auto = `<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week in full</span><span class="fold-hint">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${invFacts.length ? `<p class="note">Paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}, counted for you from the records.</p>` : '<p class="note">counted for you from the records.</p>'}${autoBody}</div></details>`;
   const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.proposals || w.jobsStarted || w.paidCents || w.hours);
   const quietWeeks = weeks.length - activeWeeks.length;
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
@@ -603,7 +603,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${goalCard}${keyHtml}${auto}<details class="score-fold"><summary><span class="score-fold-title">Past weeks</span><span class="score-fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span><span class="thread-chev" aria-hidden="true">⌄</span></summary><div class="score-fold-body">${history}${quietNote}</div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
+  return `<div class="stack">${goalCard}${keyHtml}${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -912,7 +912,8 @@ function threadCard(t: MessageThread, st: ViewState): string {
           <span class="item-sub">${n} ${n === 1 ? 'message' : 'messages'}${t.channels.length ? ` \u00b7 ${esc(t.channels.join(', '))}` : ''} \u00b7 latest ${esc(fmtDay(latest.sentDate ?? latest.comm?.updated ?? null))}</span>
           <span class="item-sub thread-latest">${esc(latest.title)}${latest.outcome ? ` \u00b7 ${esc(latest.outcome)}` : ''}</span>
         </span>
-        <span class="title-badges">${badge(latest.statusLabel, latest.tone)}${sampleBadge(t)}<span class="thread-chev" aria-hidden="true">\u2304</span></span>
+        <span class="title-badges">${badge(latest.statusLabel, latest.tone)}${sampleBadge(t)}</span>
+        <span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       </summary>
       <div class="thread-body">
         ${open ? `<div class="thread-open">${open}</div>` : ''}
