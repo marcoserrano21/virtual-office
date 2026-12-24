@@ -1548,6 +1548,9 @@ function commands(): Cmd[] {
   cmd('new-job', 'New job…', 'start a job', () => openNewJob());
   cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
   cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
+  cmd('bench', 'Go to bench', 'parked prospects', () => { st.boardKind='prospect'; st.workView='list'; st.prospectStatus='Recommended'; location.hash='work'; render(); });
+  cmd('due', 'Due today', 'Iggy queue', () => { location.hash='today'; });
+  cmd('shortcuts', 'Keyboard shortcuts', 'j k move, Enter open, ? help', () => { showToast('j/k move · Enter open · e edit next step · s snooze · ? shortcuts · Cmd+K commands'); });
   cmd('sync', 'Sync today', 'refresh Virtual Office records', () => { document.querySelector<HTMLElement>('[data-sync-today]')?.click(); });
   cmd('files', 'Reference files', 'shelf', () => openFiles());
   cmd('goal', 'Edit revenue goal…', 'stretch target', () => openGoal());
@@ -1600,6 +1603,57 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); openPalette(); return; }
   const tag = (e.target as HTMLElement).tagName;
   if (e.key === '/' && !e.metaKey && !e.ctrlKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
+});
+
+
+// 3.4.23 interaction depth: keyboard flow, inline stage, bulk, thread jump
+async function moveProspect(key: string, status: string, prev: string) {
+  const r = await postJson('/api/dashboard/card', { key, op: 'move', status, clientId: newClientId() });
+  if (!r) return false;
+  if (!r.ok) { showToast(failText(r, 'Not moved')); return false; }
+  await load();
+  showToast(`Moved to ${status}.`, { label: 'Undo', run: () => void moveProspect(key, prev, status) });
+  return true;
+}
+document.addEventListener('change', (e) => {
+  const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-inline-stage]');
+  if (sel) { const prev = sel.dataset.prev ?? sel.value; void moveProspect(sel.dataset.inlineStage!, sel.value, prev); return; }
+  const bulk = (e.target as HTMLElement).closest<HTMLInputElement>('[data-bulk-select]');
+  if (bulk) {
+    const checked = [...document.querySelectorAll<HTMLInputElement>('[data-bulk-select]:checked')];
+    const bar = document.querySelector<HTMLElement>('[data-bulk-bar]');
+    if (bar) { bar.hidden = !checked.length; const c = bar.querySelector('[data-bulk-count]'); if (c) c.textContent = `${checked.length} selected`; }
+  }
+});
+document.addEventListener('focusin', (e) => {
+  const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-inline-stage]');
+  if (sel) sel.dataset.prev = sel.value;
+});
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const jump = t.closest<HTMLElement>('[data-thread-jump]');
+  if (jump) { e.preventDefault(); const fold = document.querySelector<HTMLDetailsElement>(`[data-thread-fold="${CSS.escape(jump.dataset.threadJump!)}"]`); if (fold) { fold.open = true; fold.scrollIntoView({ block: 'start' }); fold.querySelector<HTMLElement>('summary')?.focus(); } return; }
+  const latest = t.closest<HTMLElement>('[data-thread-latest]');
+  if (latest) { const fold = document.querySelector<HTMLDetailsElement>(`[data-thread-fold="${CSS.escape(latest.dataset.threadLatest!)}"]`); const msgs = fold?.querySelectorAll('.thread-msg'); msgs?.[msgs.length - 1]?.scrollIntoView({ block: 'center' }); return; }
+  const prop = t.closest<HTMLElement>('[data-proposal-for]');
+  if (prop) { openProposal(prop.dataset.proposalFor ?? ''); return; }
+  const bulkStage = t.closest<HTMLElement>('[data-bulk-stage]');
+  if (bulkStage) {
+    const keys = [...document.querySelectorAll<HTMLInputElement>('[data-bulk-select]:checked')].map((x) => x.dataset.bulkSelect!);
+    void (async () => { for (const k of keys) await postJson('/api/dashboard/card', { key: k, op: 'move', status: bulkStage.dataset.bulkStage, clientId: newClientId() }); await load(); showToast(`${keys.length} moved to ${bulkStage.dataset.bulkStage}.`); })();
+    return;
+  }
+  if (t.closest('[data-bulk-clear]')) { document.querySelectorAll<HTMLInputElement>('[data-bulk-select]').forEach((x) => { x.checked = false; }); const bar = document.querySelector<HTMLElement>('[data-bulk-bar]'); if (bar) bar.hidden = true; }
+});
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target as HTMLElement).tagName;
+  if (['INPUT','TEXTAREA','SELECT'].includes(tag) || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const cards = [...document.querySelectorAll<HTMLElement>('#panel .kcard-link, #panel .inbox-open, #panel .thread-summary')];
+  const idx = cards.indexOf(document.activeElement as HTMLElement);
+  if (e.key === 'j' || e.key === 'k') { e.preventDefault(); const n = e.key === 'j' ? Math.min(cards.length - 1, idx + 1) : Math.max(0, idx - 1); cards[n]?.focus(); }
+  else if (e.key === '?') { e.preventDefault(); showToast('j/k move · Enter open · e edit next step · s snooze · Cmd+K commands'); }
+  else if (e.key === 'e') { const sel = document.querySelector<HTMLSelectElement>('[data-inline-stage]'); if (sel) { e.preventDefault(); sel.focus(); } }
+  else if (e.key === 's') { const snooze = document.querySelector<HTMLButtonElement>('[data-tap="snooze"]'); if (snooze) { e.preventDefault(); snooze.click(); } }
 });
 
 // ---------- the revenue goal ----------

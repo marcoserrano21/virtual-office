@@ -313,7 +313,8 @@ export function inboxCount(
   s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean,
   now: number, conflicts: { key: string }[] = [],
 ): number {
-  return inboxItems(s, res, showTest, now, conflicts).filter((it) => !it.snoozedUntil).length;
+  const IGGY_KINDS = new Set(['Message','Approved message','Follow-up needed','Proposal','Agreement']);
+  return inboxItems(s, res, showTest, now, conflicts).filter((it) => !it.snoozedUntil && !IGGY_KINDS.has(it.kind)).length;
 }
 
 // Marco, Dec 17: snooze lives in the 3-dot popup, never as card buttons.
@@ -333,7 +334,8 @@ export function approvalInboxHtml(
   s: DashboardSnapshot, res: DashboardResponse | null | undefined, showTest: boolean,
   now: number = Date.now(), conflicts: { key: string }[] = [],
 ): string {
-  const all = inboxItems(s, res, showTest, now, conflicts);
+  const IGGY_KINDS = new Set(['Message','Approved message','Follow-up needed','Proposal','Agreement']);
+  const all = inboxItems(s, res, showTest, now, conflicts).filter((it) => !IGGY_KINDS.has(it.kind));
   const live = all.filter((it) => !it.snoozedUntil);
   const snoozed = all.filter((it) => it.snoozedUntil);
   // Primary + 3-dot menu, plus the 3.3 approval footer on approval rows.
@@ -343,12 +345,12 @@ export function approvalInboxHtml(
 <div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div>${r.footer ?? ''}</li>`;
   const body = live.length
     ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
-    : '<div class="empty"><p class="empty-title">All clear</p><p class="note">Nothing needs approval right now.</p></div>';
+    : '<p class="empty-line">All clear. Nothing needs Marco right now.</p>';
   const snoozedHtml = snoozed.length
     ? `<details class="inbox-snoozed"><summary>Snoozed (${snoozed.length})</summary><ul class="list inbox-list">${snoozed.map(row).join('')}</ul></details>`
     : '';
   return `<section class="card hero section inbox" aria-labelledby="inbox-h">
-<div class="section-head"><h2 id="inbox-h">Approval inbox${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">${esc(bulkApprovePreview(live.map(r=>({reviewed:!r.sub.includes('open to review'),test:r.sub.includes('Sample'),placeholder:/\[|TODO|placeholder/i.test(r.sub)}))).summary)}</span></div>
+<div class="section-head"><h2 id="inbox-h">Needs Marco${live.length ? ` <span class="sr-only">:</span><span class="tab-n warn" aria-live="polite" aria-label="${live.length} waiting">${live.length}</span>` : ''}</h2><span class="aside">${esc(bulkApprovePreview(live.map(r=>({reviewed:!r.sub.includes('open to review'),test:r.sub.includes('Sample'),placeholder:/\[|TODO|placeholder/i.test(r.sub)}))).summary)}</span></div>
 ${body}${snoozedHtml}
 </section>`;
 }

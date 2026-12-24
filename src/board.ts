@@ -14,7 +14,7 @@ export interface Column { id: string; label: string; statuses: readonly string[]
 export const BOARDS: Record<'prospect' | 'project', readonly Column[]> = {
   prospect: [
     { id: 'review', label: 'To review', statuses: ['New', 'In review'], drop: ['In review'] },
-    { id: 'recommended', label: 'Recommended', statuses: ['Recommended'], drop: ['Recommended'] },
+    { id: 'recommended', label: 'Bench / parked', statuses: ['Recommended'], drop: ['Recommended'] },
     { id: 'reaching', label: 'Reaching out', statuses: ['Outreach drafted', 'Contacted', 'Replied', 'Proposal'], drop: ['Contacted', 'Replied', 'Proposal'] },
     { id: 'closed', label: 'Closed', statuses: ['Won', 'Not a fit', 'Dropped'], drop: ['Won', 'Not a fit', 'Dropped'] },
   ],

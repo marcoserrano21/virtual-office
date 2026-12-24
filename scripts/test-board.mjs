@@ -29,7 +29,7 @@ await t('every prospect status and project stage sits in exactly one column; dro
     for (const s of all) assert.equal(BOARDS[kind].filter((c) => c.statuses.includes(s)).length, 1, `${kind} ${s}`);
     for (const c of BOARDS[kind]) for (const d of c.drop) assert.ok(c.statuses.includes(d), `${c.id} drops ${d}`);
   }
-  assert.deepEqual(BOARDS.prospect.map((c) => c.label), ['To review', 'Recommended', 'Reaching out', 'Closed']);
+  assert.deepEqual(BOARDS.prospect.map((c) => c.label), ['To review', 'Bench / parked', 'Reaching out', 'Closed']);
   assert.deepEqual(BOARDS.project.map((c) => c.label), ['Proposal', 'Active', 'Done']);
   assert.equal(columnOf('project', 'Paused').id, 'active');
   assert.equal(columnOf('prospect', 'Replied').id, 'reaching');

@@ -193,7 +193,7 @@ t('insightsSectionHtml renders accessible bars, tables, no inline style=, and es
     tab: 'scorecards', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, now: NOW,
     res: { now: NOW, snapshot: xssSnap, receivedAt: NOW, goal: { amount: 2000, date: '2027-06-30', updatedAt: null, isDefault: true }, proposals: richProposals, agreements: richAgreements, jobs: richJobs, invoices: richInvoices },
   });
-  assert.match(html, /Details, only if you want them/);
+  assert.match(html, /Pipeline/);
   assert.match(html, /id="insights-show-test"/);
   assert.match(html, /role="img" aria-label="/);
   assert.match(html, /<table class="ins-table"/);

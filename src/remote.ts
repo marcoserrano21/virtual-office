@@ -22,7 +22,7 @@ export function initRemote(){
   document.body.append(dlg);
   const render=()=>{
     const s=remoteSettings(),tz=marcoTz(),q=queuedDrafts();
-    bar.innerHTML=`<span><strong>${s.travelOn?'Remote':'Home'}:</strong> ${esc(s.travelOn?(s.travelLabel||tz):'Orlando / '+s.homeTz)} · ${esc(formatInZone(Date.now(),tz))}${navigator.onLine?'':' · <strong>Offline: drafts queue on this device</strong>'}${q.length?` · ${q.length} queued draft${q.length>1?'s':''}`:''}</span> <button type="button" class="btn btn-sm" id="remote-open">Remote settings</button>${q.length?' <button type="button" class="btn btn-sm" id="remote-retry">Retry drafts</button>':''}`;
+    bar.innerHTML=`<span class="remote-compact" title="${esc(s.travelOn?(s.travelLabel||tz):'Orlando / '+s.homeTz)} · ${esc(formatInZone(Date.now(),tz))}">${s.travelOn?'Remote':'Orlando'} · ${esc(formatInZone(Date.now(),tz))}${navigator.onLine?'':' · Offline'}${q.length?` · ${q.length} queued`:''}</span> <button type="button" class="btn btn-sm btn-quiet" id="remote-open" aria-label="Timezone and remote settings">Timezone</button>${q.length?' <button type="button" class="btn btn-sm" id="remote-retry">Retry drafts</button>':''}`;
     bar.querySelector('#remote-open')?.addEventListener('click',open);
     bar.querySelector('#remote-retry')?.addEventListener('click',()=>{
       if(!navigator.onLine){alert('Still offline. Drafts stay queued on this device.');return}
