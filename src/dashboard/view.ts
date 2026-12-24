@@ -21,7 +21,7 @@ import { COPY } from './copy';
 import { insightsSectionHtml } from './insights-view';
 import { etToday } from '../proposal';
 import type { JobFull } from '../job';
-import { buildMessageRecords, filterMessages, MESSAGE_STATUS_KINDS, MESSAGE_STATUS_LABELS, paginateMessages, sortMessages, type MessageRecord } from '../messages-model';
+import { buildMessageRecords, filterMessages, groupMessageThreads, MESSAGE_STATUS_KINDS, MESSAGE_STATUS_LABELS, paginateMessages, sortMessages, type MessageRecord, type MessageThread } from '../messages-model';
 import { buildCalendarEvents, todayInTz } from '../calendar-model';
 import {
   ACTIVITY_CHANNELS, ACTIVITY_STATUSES, ACTIVITY_STATUS_LABELS, ACTIVITY_TYPES, ACTIVITY_TYPE_LABELS,
@@ -764,7 +764,10 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
     today,
   });
   const sorted = sortMessages(filtered, sort);
-  const paged = paginateMessages(sorted, st.msgPage ?? 1, 10);
+  // 3.4.18: one thread per client/project/customer; pagination counts threads, not messages.
+  const threads = groupMessageThreads(sorted);
+  if (sort === 'oldest') threads.reverse();
+  const paged = paginateMessages(threads, st.msgPage ?? 1, 10);
 
   const clearFilters = hasActiveFilters({status:st.commStatus,prospect:st.msgProspect,channel:st.msgChannel,date:st.msgDate,query:st.msgQuery}) ? '<button type="button" class="btn btn-sm" data-msg-clear-filters>Clear filters</button>' : '';
   const filterBar = `<div class="msg-toolbar">${clearFilters}
@@ -791,59 +794,60 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   } else if (!sorted.length) {
     bodyHtml = emptyBox(COPY.noStatusTitle, COPY.noStatusBody, '<button type="button" class="btn btn-sm" data-msg-clear-filters>Show all messages</button>');
   } else {
-    const hasCommRows = paged.items.some((r) => r.source === 'comm' && r.comm);
-    const hasSendRows = paged.items.some((r) => r.source === 'send');
-    const commRowsHtml = hasCommRows
-      ? table('Client messages', C_COLS, paged.items.filter((r) => r.source === 'comm' && r.comm).map((r) => commRecordRow(r)), { title: COPY.noStatusTitle, body: COPY.noStatusBody })
-      : '';
-    const sendCardsHtml = hasSendRows
-      ? `<ul class="msg-list" aria-label="Logged sent messages">${paged.items.filter((r) => r.source === 'send').map((r) => sendRecordCard(r)).join('')}</ul>`
-      : '';
-    const pagerHtml = `<nav class="msg-pager" aria-label="Messages pagination">
-      <span class="msg-pager-info" aria-live="polite">Showing ${paged.start}–${paged.end} of ${paged.total}</span>
+    const pagerHtml = `<nav class="msg-pager" aria-label="Message threads pagination">
+      <span class="msg-pager-info" aria-live="polite">Showing ${paged.start}\u2013${paged.end} of ${paged.total} ${paged.total === 1 ? 'thread' : 'threads'}</span>
       <div class="msg-pager-btns">
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page - 1}"${paged.hasPrev ? '' : ' disabled'}>Previous</button>
         ${paged.pageNumbers.map((pn) => `<button type="button" class="btn btn-sm" data-msg-page="${pn}"${pn === paged.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button>
       </div>
     </nav>`;
-    bodyHtml = `${commRowsHtml}${sendCardsHtml}${pagerHtml}`;
+    bodyHtml = `<ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t)).join('')}</ul>${pagerHtml}`;
   }
 
   return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
 }
-function commRecordRow(r: MessageRecord): string {
-  const c = r.comm!;
-  const b = statusBadge(r.statusLabel, r.tone, c.logged, c.fileStatus);
-  const metaParts: string[] = [];
-  if (r.send) metaParts.push(`${r.send.channel} ${fmtDay(r.send.sentDate)} (${fmtTime(r.timestamp)})`);
-  if (r.outcome) metaParts.push(`Outcome: ${r.outcome}`);
-  if (r.replyDue) metaParts.push(`Follow-up ${fmtDay(r.replyDue)} (${r.followupReason ?? '+3 business days'})`);
-  const sentNote = metaParts.length ? `<span class="sent-note">${esc(metaParts.join(' · '))}</span>` : '';
-  const copyBlock = r.copy ? `<blockquote class="msg-copy">${esc(r.copy)}</blockquote>` : '';
-  return `<tr>${titleCell(esc(r.recipient), (r.test ? sampleBadge(r) : '') + sentNote, b, `comm:${c.id}`)}${cell(C_COLS[1], `${esc(c.title)}${copyBlock}`)}${cell(C_COLS[2], r.channel ? esc(r.channel) : dash)}${cell(C_COLS[3], b)}${cell(C_COLS[4], esc(r.sentDate ? fmtDay(r.sentDate) : fmtDay(c.updated)))}${cell(C_COLS[5], c.by ? esc(c.by) : dash)}${cell(LOG_COL, `<span class="row-acts">${logButton(`comm:${c.id}`, r.recipient)}${menuBtn(`comm:${c.id}`, `${r.recipient}: ${c.title}`)}</span>`)}</tr>`;
-}
-function sendRecordCard(r: MessageRecord): string {
-  const isJob = r.key.startsWith('job:');
-  const jobId = isJob ? Number(r.key.slice(4)) : null;
-  const link = jobId !== null
-    ? `<button type="button" class="cal-event-link" data-job-open="${jobId}">Open job #${jobId}</button>`
-    : r.prospectKey
-      ? `<a class="cal-event-link" href="#${esc(r.prospectKey)}" data-item="${esc(r.prospectKey)}">Open prospect</a>`
-      : '';
-  return `<li class="msg-card">
-    <div class="msg-card-head">
-      <div><p class="msg-card-title">${esc(r.recipient)}</p><p class="item-sub">${esc(r.title)}</p></div>
-      <div class="title-badges">${badge(r.statusLabel, r.tone)}${sampleBadge(r)}</div>
-    </div>
+function threadMessage(r: MessageRecord): string {
+  const acts = r.source === 'comm' && r.comm
+    ? `<span class="row-acts">${logButton(`comm:${r.comm.id}`, r.recipient)}${menuBtn(`comm:${r.comm.id}`, `${r.recipient}: ${r.title}`)}</span>`
+    : '';
+  return `<li class="thread-msg">
+    <div class="msg-card-head"><p class="thread-msg-title">${r.source === 'comm' && r.comm ? `<a href="#comm:${esc(r.comm.id)}" data-item="comm:${esc(r.comm.id)}">${esc(r.title)}</a>` : esc(r.title)}</p><div class="title-badges">${r.comm ? statusBadge(r.statusLabel, r.tone, r.comm.logged, r.comm.fileStatus) : badge(r.statusLabel, r.tone)}${sampleBadge(r)}${acts}</div></div>
     <div class="msg-card-meta">
-      <span>${esc(r.channel)}</span>
-      <span>Logged ${esc(fmtTime(r.timestamp))} (${esc(fmtDay(r.sentDate))})</span>
+      ${r.channel ? `<span>${esc(r.channel)}</span>` : ''}
+      <span>${esc(fmtTime(r.timestamp))}${r.sentDate ? ` (${esc(fmtDay(r.sentDate))})` : ''}</span>
       ${r.outcome ? `<span>Outcome: ${esc(r.outcome)}</span>` : ''}
       ${r.replyDue ? `<span>Follow-up ${esc(fmtDay(r.replyDue))} (${esc(r.followupReason ?? '+3 business days')})</span>` : ''}
+      ${r.comm?.by ? `<span>By ${esc(r.comm.by)}</span>` : ''}
     </div>
     ${r.copy ? `<blockquote class="msg-copy">${esc(r.copy)}</blockquote>` : ''}
-    ${link}
+  </li>`;
+}
+
+/** 3.4.18: one expandable thread per client/project/customer; oldest first inside, like a chat. */
+function threadCard(t: MessageThread): string {
+  const n = t.records.length;
+  const open = t.jobKey
+    ? `<button type="button" class="cal-event-link" data-job-open="${esc(t.jobKey.slice(4))}">Open job</button>`
+    : t.prospectKey
+      ? `<a class="cal-event-link" href="#${esc(t.prospectKey)}" data-item="${esc(t.prospectKey)}">Open prospect</a>`
+      : '';
+  const latest = t.latest;
+  return `<li class="msg-card msg-thread">
+    <details class="thread-fold">
+      <summary class="thread-summary">
+        <span class="thread-head">
+          <span class="msg-card-title">${esc(t.recipient)}</span>
+          <span class="item-sub">${n} ${n === 1 ? 'message' : 'messages'}${t.channels.length ? ` \u00b7 ${esc(t.channels.join(', '))}` : ''} \u00b7 latest ${esc(fmtDay(latest.sentDate ?? latest.comm?.updated ?? null))}</span>
+          <span class="item-sub thread-latest">${esc(latest.title)}${latest.outcome ? ` \u00b7 ${esc(latest.outcome)}` : ''}</span>
+        </span>
+        <span class="title-badges">${badge(latest.statusLabel, latest.tone)}${sampleBadge(t)}</span>
+      </summary>
+      <div class="thread-body">
+        ${open ? `<div class="thread-open">${open}</div>` : ''}
+        <ol class="thread-msgs">${[...t.records].reverse().map((r) => threadMessage(r)).join('')}</ol>
+      </div>
+    </details>
   </li>`;
 }
 

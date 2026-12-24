@@ -200,7 +200,7 @@ function readyHtml(): string {
           ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
           : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>Create an invoice</button></div></div>`;
+    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p class="note">Use New invoice above when a job is ready to bill.</p></div>`;
   const voidedBox = voided.length
     ? `<details class="void-reissue"><summary>Void/deleted job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
         <ul class="list">${voided.map((r) => `<li class="item ready-item">
@@ -304,7 +304,7 @@ function listHtml(): string {
   invPage = page.page;
   const shown = page.shown;
   const body = !all.length
-    ? `<div class="empty"><p class="empty-title">No invoices yet</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-open-new-invoice>New invoice</button></div></div>`
+    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p class="note">Use New invoice above to create the first draft.</p></div>`
     : !shown.length
       ? `<div class="empty"><p class="empty-title">Nothing matches</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
       : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>${paginationHtml(page)}`;

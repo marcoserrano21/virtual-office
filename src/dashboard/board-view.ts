@@ -33,7 +33,11 @@ export const menuBtn = (key: string, name: string) => `<button type="button" cla
 function card(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
   const key = `${kind}:${r.id}`, name = nameOf(r);
   const conf = kind === 'prospect' ? (r as Prospect).confidence : null;
-  const meta = (kind === 'prospect' ? [conf ? COPY.confidence(conf) : null, (r as Prospect).area] : [(r as Project).client, (r as Project).value !== null ? fmtMoney((r as Project).value) : null]).filter(Boolean).join(' · ') || COPY.noDetails;
+  const pr = r as Prospect;
+  const meta = (kind === 'prospect'
+    ? [pr.area, pr.nextStep ? `Next: ${pr.nextStep}${pr.nextStepDue ? ` (${fmtDay(pr.nextStepDue)})` : ''}` : null, conf ? COPY.confidence(conf) : null, pr.contact]
+    : [(r as Project).client, (r as Project).value !== null ? fmtMoney((r as Project).value) : null, (r as Project).updated ? `Updated ${fmtDay((r as Project).updated)}` : null]
+  ).filter(Boolean).join(' · ') || COPY.noDetails;
   return `<li class="kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}" draggable="false"><span class="kname">${esc(name)}</span></a>${menuBtn(key, name)}<span class="kmeta" title="${esc(meta)}">${esc(meta)}</span><span class="kchips">${stageChip(statusOf(r))}${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}${r.test ? '<span class="badge test">Test</span>' : ''}</span></li>`;
 }
 
