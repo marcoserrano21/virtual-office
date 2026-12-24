@@ -13,7 +13,8 @@ import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardS
 import { renderTemplate, replyDueFor } from '../ops';
 import { ACTIVITY_STATUS_LABELS, ACTIVITY_TYPE_LABELS, parseActivityInput, type ActivityEntry } from '../activity-log';
 import { COPY } from './copy';
-import { dedupeSyncedText, infoHtml, itemInfo, noBodyHtml, prospectNoteHtml, renderBody } from './detail';
+import { dedupeSyncedText, infoHtml, itemInfo, messageThreadHtml, noBodyHtml, prospectNoteHtml, renderBody } from './detail';
+import { buildMessageRecords } from '../messages-model';
 import { NOTE_TEXT_MAX } from '../item-note';
 import { PROSPECT_NOTE_SECTIONS, extractSendScript, serializeProspectNote } from '../prospect-note';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
@@ -1632,10 +1633,11 @@ function drawerCard(key: string): string {
   const chk = f.kind === 'prospect' && (f.row as { check?: unknown }).check ? checkFact(f.row as never) : null;
   const row = f.row as { status?: string; stage?: string; name?: string; title?: string; client?: string | null };
   const jobHtml = prospectJobSectionHtml(key, f.kind, row, jobsOf(data), data?.proposals ?? []);
-  const sends = (data?.ops?.sends ?? []).filter((x) => x.key === key);
-  const sendsHtml = sends.length
-    ? `<section class="marco-note"><details class="drawer-fold"${sends.length <= 2 ? ' open' : ''}><summary>Logged messages (${sends.length})</summary><div class="drawer-fold-body"><ul class="tap-list">${sends.slice(0, 6).map((x) => `<li class="tap-row"><span class="tap-what">Sent via ${esc(x.channel)} · ${esc(fmtDay(x.sentDate))}<span class="tap-when">Auto follow-up ${esc(fmtDay(x.replyDue))} (+3 business days after outreach)</span></span></li>`).join('')}</ul></div></details></section>`
-    : '';
+  const snap = eff();
+  const threadRecords = snap ? buildMessageRecords(snap, data, true).records.filter((r) =>
+    r.prospectKey === key || r.key === key || (row.client && r.recipient.toLowerCase() === row.client.toLowerCase()) ||
+    ((row.name || row.title) && r.recipient.toLowerCase() === String(row.name ?? row.title).toLowerCase())) : [];
+  const sendsHtml = messageThreadHtml(threadRecords);
   return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}${sendsHtml}${jobHtml}${f.kind === 'prospect' ? proposalHtml(key) : ''}`;
 }
 function drawerLogHtml(key: string, name: string): string {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { parseSendInput } from '../src/ops.ts';
-import { buildMessageRecords, filterMessages, paginateMessages, sortMessages } from '../src/messages-model.ts';
+import { buildMessageRecords, filterMessages, groupMessageThreads, paginateMessages, sortMessages, threadKeyOf } from '../src/messages-model.ts';
 import { autoScorecards } from '../src/ops.ts';
 import { dashboardCounts, composeRecipientsHtml, messages } from '../src/dashboard/view.ts';
 import { ensureOpsSchema, readOps, recordSend } from '../worker/ops-store.ts';
@@ -176,9 +176,25 @@ t('filters, sort (newest/oldest), and 10/page pagination preserve state', () => 
     tab: 'messages', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, now: NOW, res,
     msgPage: 2, msgSort: 'oldest', msgQuery: 'Message',
   });
-  assert.match(html, /Showing 11–20 of 23/);
-  assert.match(html, /aria-current="page">2</);
+  assert.match(html, /Showing 1–\d+ of \d+ threads?/); // 3.4.18: pagination counts threads
+  assert.match(html, /aria-current="page">1</); // threads fit one page, page clamps
   assert.match(html, /value="oldest" selected/);
+});
+
+
+t('3.4.18 threads: same client groups into one thread, pagination counts threads', () => {
+  const mk = (id, prospectKey, recipient, ts, channel='DM') => ({ id, source:'send', key: prospectKey ?? 'comm:x', prospectKey, recipient, title:'Follow-up', copy:'hi', channel, statusKind:'actually-sent', statusLabel:'Actually sent', tone:'ok', sentDate:'2026-12-21', timestamp: ts, outcome:'Awaiting reply', replyDue:null, followupReason:null, test:false, comm:null, send:null });
+  const recs = [mk('a','prospect:ub','UB Hair Salon',300), mk('b','prospect:ub','UB Hair Salon',100), mk('c','prospect:ub','UB Hair Salon',200,'Email'), mk('d','prospect:lam',"Lam's Detailing",250), mk('e',null,'Walk-in Lead',400)];
+  const threads = groupMessageThreads(recs);
+  assert.equal(threads.length, 3);
+  const ub = threads.find((x) => x.id === 'prospect:ub');
+  assert.equal(ub.records.length, 3);
+  assert.deepEqual(ub.records.map((r) => r.id), ['a','c','b']); // newest first in model
+  assert.deepEqual(ub.channels.sort(), ['DM','Email']);
+  assert.equal(threads[0].recipient, 'Walk-in Lead'); // latest activity first
+  assert.equal(threadKeyOf(mk('z',null,'  Walk-in Lead ',1)), 'recipient:walk-in lead');
+  const page = paginateMessages(threads, 1, 2);
+  assert.deepEqual([page.items.length, page.total, page.totalPages], [2, 3, 2]);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

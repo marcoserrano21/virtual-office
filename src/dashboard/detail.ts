@@ -7,6 +7,7 @@ import { allowedLink, REPO_LINK } from '../dashboard-sanitize';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, fmtTime, type TabId } from './view';
 import { NOTE_TEXT_MAX, type ItemNote } from '../item-note';
+import type { MessageRecord } from '../messages-model';
 import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote } from '../prospect-note';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
@@ -179,7 +180,7 @@ export function infoHtml(info: ItemInfo): string {
   const extra = info.extraFacts?.length
     ? `<details class="drawer-fold"><summary>More details</summary><div class="drawer-fold-body">${factsDl(info.extraFacts)}</div></details>`
     : '';
-  return `<div class="drawer-badges">${info.badges}</div>${main}${extra}<p class="note">${esc(info.note)}</p>`;
+  return `<div class="drawer-badges">${info.badges}</div><section class="drawer-sect" aria-label="Overview"><h3 class="drawer-sect-h">Overview</h3>${main}${extra}</section><p class="note">${esc(info.note)}</p>`;
 }
 
 /**
@@ -280,4 +281,18 @@ ${prefillBanner}${legacyField}${fields}
 <p class="note">Saved here across syncs—guidance placeholders are never saved or sent.</p>
 ${legacyBlock}${blocks}
 </section>`;
+}
+
+/** 3.4.18: the client's full message thread inside their modal, oldest first like a chat.
+ *  Display only: records keep living in Messages; nothing is moved or rewritten. */
+export function messageThreadHtml(records: readonly MessageRecord[]): string {
+  if (!records.length) {
+    return `<section class="marco-note drawer-sect" aria-label="Message thread"><h3 class="drawer-sect-h">Message thread</h3><p class="note">No messages logged for this client yet. Use Log message below when you reach out.</p></section>`;
+  }
+  const items = [...records].sort((a, b) => a.timestamp - b.timestamp).map((r) => `<li class="tap-row thread-row">
+    <span class="tap-what"><strong>${esc(r.title)}</strong> ${badge(r.statusLabel, r.tone as never)}
+    <span class="tap-when">${esc([r.channel, fmtTime(r.timestamp), r.outcome ? `Outcome: ${r.outcome}` : '', r.replyDue ? `Follow-up ${fmtDay(r.replyDue)}` : ''].filter(Boolean).join(' \u00b7 '))}</span>
+    ${r.copy ? `<details class="drawer-fold thread-copy"><summary>Message copy</summary><div class="drawer-fold-body"><blockquote class="msg-copy">${esc(r.copy)}</blockquote></div></details>` : ''}
+    </span></li>`).join('');
+  return `<section class="marco-note drawer-sect" aria-label="Message thread"><h3 class="drawer-sect-h">Message thread (${records.length})</h3><ol class="tap-list thread-list">${items}</ol></section>`;
 }

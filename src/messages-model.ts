@@ -326,3 +326,49 @@ export function paginateMessages<T>(records: readonly T[], rawPage: number, page
     pageNumbers,
   };
 }
+
+// 3.4.18: one thread per client/project/customer. Display grouping only; records,
+// counts, filters and exports keep working on the flat record list underneath.
+export interface MessageThread {
+  id: string;
+  recipient: string;
+  prospectKey: string | null;
+  jobKey: string | null;
+  /** newest first */
+  records: MessageRecord[];
+  latest: MessageRecord;
+  channels: string[];
+  test: boolean;
+}
+
+export function threadKeyOf(r: MessageRecord): string {
+  if (r.prospectKey) return r.prospectKey;
+  if (r.key.startsWith('job:')) return r.key;
+  return `recipient:${norm(r.recipient) || r.key}`;
+}
+
+export function groupMessageThreads(records: readonly MessageRecord[]): MessageThread[] {
+  const byKey = new Map<string, MessageRecord[]>();
+  for (const r of records) {
+    const k = threadKeyOf(r);
+    const arr = byKey.get(k) ?? [];
+    arr.push(r);
+    byKey.set(k, arr);
+  }
+  const threads: MessageThread[] = [];
+  for (const [id, recs] of byKey) {
+    const sorted = sortMessages(recs, 'newest');
+    const latest = sorted[0];
+    threads.push({
+      id,
+      recipient: latest.recipient,
+      prospectKey: latest.prospectKey ?? sorted.find((r) => r.prospectKey)?.prospectKey ?? null,
+      jobKey: id.startsWith('job:') ? id : null,
+      records: sorted,
+      latest,
+      channels: [...new Set(sorted.map((r) => r.channel).filter(Boolean))],
+      test: sorted.every((r) => r.test),
+    });
+  }
+  return threads.sort((a, b) => b.latest.timestamp - a.latest.timestamp || a.recipient.localeCompare(b.recipient));
+}

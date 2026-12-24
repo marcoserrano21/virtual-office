@@ -341,10 +341,9 @@ t('rows carry a 44 px Log button named for the item, and a logged badge when a t
   assert.match(c, /class="btn btn-sm log-btn"/);
   assert.match(c, /Log<span class="sr-only"> for Example Co<\/span>/);
   // one chip per row, the winner, then a visible "logged by you" and what the file says
+  // 3.4.18: messages render as threads; the comm message carries one status chip + logged mark
   const row = c.slice(c.indexOf('data-item="comm:draft"'));
-  const cell = row.slice(row.indexOf('data-label="Status"'), row.indexOf('data-label="Updated"'));
-  assert.equal((cell.match(/class="badge /g) || []).length, 1, 'one status chip in the status cell');
-  assert.match(cell, />Replied<\/span><span class="tap-mark">logged by you<\/span><span class="file-was">File: Draft prepared\.<\/span>/);
+  assert.match(row, />Replied<\/span><span class="tap-mark">logged by you<\/span><span class="file-was">File: Draft prepared\.<\/span>/);
   assert.doesNotMatch(c, /sr-only">, logged by you/);
   assert.match(html(prospects(a.snapshot, { ...st, tab: 'prospects' })), /data-log="prospect:pr"/);
   assert.doesNotMatch(statusBadge('Sent', 'info', null), /logged/);

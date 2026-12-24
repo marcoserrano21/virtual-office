@@ -1289,3 +1289,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 @media (prefers-reduced-motion: no-preference) {
   .activity-card { transition: background-color 160ms ease-out; }
 }
+
+.drawer-sect{display:grid;gap:var(--s-2);min-width:0}
+.drawer-sect-h{margin:0;font-size:var(--t-sm);font-weight:700;color:var(--ink-2);letter-spacing:.02em}
+.thread-list{list-style:none;margin:0;padding:0}
+.thread-copy>summary{min-height:44px}

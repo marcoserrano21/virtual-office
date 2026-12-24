@@ -318,7 +318,7 @@ t('3.4 polish: every empty state teaches and offers one clear CTA', () => {
   const emptySnap = { ...snap, prospects: [], communications: [], projects: [] };
   const emptyRes = res({ proposals: [], agreements: [], jobs: [], approvalInvoices: [], invoices: [] });
   assert.match(noData(), /Add your first prospect/);
-  assert.match(approvalInboxHtml(emptySnap, emptyRes, false, NOW), /Go to Work/);
+  assert.match(approvalInboxHtml(emptySnap, emptyRes, false, NOW), /All clear/); // 3.4.18: no duplicate Go to Work CTA
   assert.match(followupSection([], { days: 5 }, false, NOW), /Log a message/);
   assert.match(jobsSectionHtml(emptyRes), /Start a job/);
   assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'prospect', '', false), /Add prospect/);

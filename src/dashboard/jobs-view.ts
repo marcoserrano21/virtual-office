@@ -343,7 +343,7 @@ export function approvalInboxHtml(
 <div class="item-meta inbox-acts">${r.primary}${inboxMenu(r)}</div>${r.footer ?? ''}</li>`;
   const body = live.length
     ? `<ul class="list inbox-list">${live.map(row).join('')}</ul>`
-    : '<div class="empty"><p class="empty-title">All clear</p><p></p><div class="empty-cta"><a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Go to Work</a></div></div>';
+    : '<div class="empty"><p class="empty-title">All clear</p><p class="note">Nothing needs approval right now.</p></div>';
   const snoozedHtml = snoozed.length
     ? `<details class="inbox-snoozed"><summary>Snoozed (${snoozed.length})</summary><ul class="list inbox-list">${snoozed.map(row).join('')}</ul></details>`
     : '';
