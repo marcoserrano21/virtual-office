@@ -1429,3 +1429,38 @@ details[open]>summary .fold-chev svg{transform:rotate(180deg)}
 .runner-check[open]>summary::after,.goal-log[open]>summary::after,.menu-export[open]>summary::after{
   transform:translateY(-50%) rotate(180deg)}
 @media(prefers-reduced-motion:reduce){.fold-chev svg{transition:none}}
+
+/* 3.4.22: nested details rows stay visible rows, never bare chevrons.
+   A fold inside an open fold (Scorecards data tables, thread message copy,
+   activity history, queue/guide/runner rows) gets its own neutral row fill,
+   ink label left with breathing room, and the same centered chevron disc
+   pinned right. Zero highlighted borders: fill and weight only. */
+.score-fold-body .ins-table-fold,.score-fold-body .drawer-fold,
+.queue-fold .drawer-fold,.thread-body .drawer-fold,.activity-card .drawer-fold,
+.ins-card .ins-table-fold,.card .guide-fold,.card .runner-check{
+  background:var(--plain-bg);border-radius:var(--r-md);overflow:clip;min-width:0}
+.score-fold-body .ins-table-fold>summary,.score-fold-body .drawer-fold>summary,
+.queue-fold .drawer-fold>summary,.thread-body .drawer-fold>summary,
+.activity-card .drawer-fold>summary,.ins-card .ins-table-fold>summary,
+.card .guide-fold>summary,.card .runner-check>summary{
+  background:var(--surface-2);color:var(--ink);font-weight:700;min-width:0;
+  overflow-wrap:anywhere}
+.score-fold-body .ins-table-fold>summary::before,.score-fold-body .drawer-fold>summary::before,
+.queue-fold .drawer-fold>summary::before,.thread-body .drawer-fold>summary::before,
+.activity-card .drawer-fold>summary::before,.ins-card .ins-table-fold>summary::before,
+.card .guide-fold>summary::before,.card .runner-check>summary::before{
+  background:var(--plain-bg)}
+@media(hover:hover){
+  .score-fold-body .ins-table-fold>summary:hover,.thread-body .drawer-fold>summary:hover,
+  .activity-card .drawer-fold>summary:hover,.ins-card .ins-table-fold>summary:hover{
+    background:var(--plain-bg)}
+}
+.score-fold-body .ins-table-fold[open]>summary,.thread-body .drawer-fold[open]>summary,
+.activity-card .drawer-fold[open]>summary,.ins-card .ins-table-fold[open]>summary{
+  background:var(--plain-bg)}
+.ins-table-fold .table-wrap,.ins-table-fold .ins-audit-list{padding:var(--s-3)}
+.thread-body .drawer-fold-body,.activity-card .drawer-fold-body{padding:0 var(--s-3) var(--s-3)}
+@media(max-width:719px){
+  .ins-table-fold .table-wrap,.ins-table-fold .ins-audit-list{padding:var(--s-2)}
+  .thread-body .drawer-fold-body,.activity-card .drawer-fold-body{padding:0 var(--s-2) var(--s-2)}
+}

@@ -5,6 +5,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 let fail = 0;
 const check = (name, ok) => { console.log(`${ok ? 'ok' : 'FAIL'} - ${name}`); if (!ok) fail++; };
 const view = read('src/dashboard/view.ts'), ins = read('src/dashboard/insights-view.ts');
+const main = read('src/dashboard/main.ts');
 const css = read('src/dashboard/dashboard.css'), inv = read('src/invoicing/invoicing.css');
 for (const [name, src] of [['view', view], ['insights', ins]]) {
   check(`${name}: no glyph chevron`, !src.includes('⌄') && !src.includes('thread-chev'));
@@ -17,4 +18,7 @@ check('no flex-wrap accordion header', !/\.queue-fold>summary,\.score-fold>summa
 check('secondary folds chevron disc', css.includes('.drawer-fold>summary::after') && css.includes('.menu-export[open]>summary::after'));
 check('invoicing folds chevron disc', inv.includes('.deleted-invoices>summary::after') && inv.includes('.void-reissue[open]>summary::after'));
 check('no accent border in chevron block', !/border[^;]*(accent|terra)/.test(css.split('3.4.21')[1] ?? ''));
+check('nested fold rows visible fill', css.includes('.score-fold-body .ins-table-fold>summary') && css.includes('.thread-body .drawer-fold>summary') && css.includes('3.4.22: nested details rows'));
+check('fold state captured before rerender', main.includes('captureFoldState(panel)') && main.includes('restoreFoldState(panel)') && main.includes('const foldState = new Map'));
+check('menus excluded from fold persistence', !main.split('FOLD_SELECTOR')[1].split('].join')[0].includes('act-menu'));
 process.exit(fail ? 1 : 0);

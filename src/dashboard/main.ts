@@ -119,6 +119,51 @@ function announce(msg: string) {
   requestAnimationFrame(() => { a.textContent = msg; });
 }
 
+// 3.4.22: accordion open/closed state survives the 60s auto-sync re-render
+// (and tab switches). render() replaces panel.innerHTML, which used to reset
+// every <details> to its markup default: queue/score folds snapped shut and
+// nested rows lost their place. Capture the live DOM state before replacing
+// it, keyed by tab + fold class + stable context + summary title (counts and
+// hints excluded, they change between syncs), then restore it after.
+// Action menus are excluded: a menu should never reopen itself on a sync.
+const FOLD_SELECTOR = [
+  'details.queue-fold', 'details.score-fold', 'details.thread-fold',
+  'details.drawer-fold', 'details.job-fold', 'details.legacy-sc',
+  'details.guide-fold', 'details.zero-fold', 'details.agreement-terms',
+  'details.ins-table-fold', 'details.cal-fold', 'details.inbox-snoozed',
+  'details.runner-check', 'details.goal-log',
+].join(',');
+const foldState = new Map<string, boolean>();
+let renderedTab: TabId | null = null;
+function foldKeys(panel: HTMLElement, tab: TabId): [HTMLDetailsElement, string][] {
+  const seen = new Map<string, number>();
+  return [...panel.querySelectorAll<HTMLDetailsElement>(FOLD_SELECTOR)].map((el) => {
+    const summary = el.querySelector(':scope > summary');
+    const title = (summary?.querySelector('.fold-title, .msg-card-title')?.textContent
+      ?? summary?.textContent ?? '')
+      .replace(/\(\d+[^)]*\)/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const context = el.dataset.threadFold
+      ?? el.closest<HTMLElement>('[data-thread-fold]')?.dataset.threadFold
+      ?? el.closest<HTMLElement>('[id^="activity-"]')?.id
+      ?? '';
+    const base = `${tab}|${el.className}|${context}|${title}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return [el, n ? `${base}#${n}` : base];
+  });
+}
+function captureFoldState(panel: HTMLElement) {
+  if (!renderedTab) return;
+  for (const [el, key] of foldKeys(panel, renderedTab)) foldState.set(key, el.open);
+}
+function restoreFoldState(panel: HTMLElement) {
+  for (const [el, key] of foldKeys(panel, st.tab)) {
+    const open = foldState.get(key);
+    if (open !== undefined) el.open = open;
+  }
+  renderedTab = st.tab;
+}
+
 function renderTabs() {
   // 2.2: the tabs, the phone bar and the More sheet are static HTML (icons too); this sets selection and counts
   const counts = tabCounts(eff(), st.showTest, st);
@@ -149,6 +194,7 @@ function render(focusPanel = false) {
   $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : COPY.loading;
   $('fresh').classList.toggle('err', !!loadError);
   const panel = $('panel');
+  captureFoldState(panel);
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
   const tc = s ? testCount(s, data?.jobs) : 0;
   $('test-toggle').hidden = !tc;
@@ -188,6 +234,7 @@ function render(focusPanel = false) {
       if (nextSearch) { nextSearch.focus(); if (msgCaret !== null) nextSearch.setSelectionRange(msgCaret, msgCaret); }
     }
   }
+  restoreFoldState(panel);
   // 3.2: bell badge counts unread in-app notifications
   const unread = s ? notifications(s, st).filter((n) => !n.read).length : 0;
   const bellN = document.getElementById('notif-n');
