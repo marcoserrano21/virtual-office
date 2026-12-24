@@ -329,7 +329,7 @@ t('Frieren fixes: Scorecards says taps count, history marks logged weeks, one fo
   const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-24'))], NOW);
   const sc = html(scorecards(a.snapshot, { ...st, tab: 'scorecards' }));
   assert.doesNotMatch(sc, /Charts use/, '2.3 (D2): no charts, no chart intro');
-  assert.match(sc.slice(sc.indexOf('hist-h')), /tap-mark">Logged by you</, 'the history marks the tapped week');
+  assert.match(sc.slice(sc.indexOf('Past weeks')), /Logged by you/, 'the history marks the tapped week');
   const ov = html(today(applyTaps(s, [tap('comm:draft', 'followup', at('2026-11-24'))], NOW).snapshot, { ...st, tab: 'today' }));
   assert.doesNotMatch(ov, /Follow-up required/, 'the page never says Follow-up required');
 });
@@ -364,12 +364,12 @@ t('the Log sheet offers the scope\'s taps: messages and prospects Sent, Replied,
   assert.match(sheet, /max="2026-11-24"/, 'no future Paid dates');
   assert.match(sheet, /Nothing is sent to anyone/);
 });
-t('overview: approval inbox, then runner/sync, then Follow-up due, with Replied, Snooze 3 days and Done', () => {
+t('overview: approval inbox, then Iggy queue, with Replied, Snooze 3 days and Done', () => {
   const s = fuSnap();
   const a = applyTaps(s, [tap('comm:draft', 'sent', at('2026-11-10'))], NOW);
   const o = html(today(a.snapshot, { ...st, due: a.due, followup: FOLLOWUP_DEFAULT, orphans: a.orphans, taps: [], now: NOW }));
   const ids = [...o.matchAll(/<h2 id="([a-z0-9-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids.slice(0, 3), ['inbox-h', 'runner-h', 'fu-h']);
+  assert.deepEqual(ids.slice(0, 2), ['inbox-h', 'iggy-queue-h']);
   for (const k of ['replied', 'snooze', 'done']) assert.match(o, new RegExp(`data-tap="${k}" data-key="comm:draft"`));
   assert.match(o, /5 business days/);
   assert.match(o, /data-frule-edit/);

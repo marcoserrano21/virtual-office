@@ -372,3 +372,15 @@ export function groupMessageThreads(records: readonly MessageRecord[]): MessageT
   }
   return threads.sort((a, b) => b.latest.timestamp - a.latest.timestamp || a.recipient.localeCompare(b.recipient));
 }
+
+export interface ThreadToolState { query?: string; status?: string; channel?: string; sort?: 'newest'|'oldest'; page?: number }
+/** 3.4.19: tools inside one expanded thread, so a long client history never becomes one long scroll. */
+export function threadPage(records: readonly MessageRecord[], tool: ThreadToolState = {}, pageSize = 5) {
+  const q = norm(tool.query);
+  const filtered = records.filter((r) =>
+    (!tool.status || r.statusKind === tool.status) &&
+    (!tool.channel || norm(r.channel) === norm(tool.channel)) &&
+    (!q || [r.title, r.copy ?? '', r.channel, r.outcome ?? '', r.statusLabel, r.sentDate ?? ''].join('\n').toLowerCase().includes(q)));
+  const sorted = sortMessages(filtered, tool.sort ?? 'oldest');
+  return { ...paginateMessages(sorted, tool.page ?? 1, pageSize), filteredTotal: filtered.length };
+}

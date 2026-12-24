@@ -70,7 +70,7 @@ export const COPY = {
   orphansBody: 'Your logged entries stay safe even though these items dropped out of the latest sync.',
 
   // Work
-  board: 'Board', list: 'List', prospects: 'Prospects', projects: 'Projects',
+  board: 'Pipeline', list: 'Grid', prospects: 'Prospects', projects: 'Projects',
   boardEmpty: 'Nothing in the pipeline yet—add a prospect or sync your briefs.',
   addProspect: 'Add prospect',
   addProspectNote: 'Saved here across every sync, alongside synced outreach briefs.',

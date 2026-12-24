@@ -26,7 +26,7 @@ body {
 }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: var(--s-4); top: var(--s-4); background: var(--c-surface); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); z-index: 10; }
-:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--ink, #141416); outline-offset: 2px; }
 .top, .stack { max-width: 960px; margin: 0 auto; padding: var(--s-4); }
 .brand { font-weight: 800; letter-spacing: .04em; text-transform: uppercase; font-size: var(--t-sm); color: var(--c-accent); }
 .sample-banner { background: #f6e7b8; color: #5a4410; border-radius: var(--r-md); padding: var(--s-3) var(--s-4); font-weight: 700; }

@@ -50,7 +50,7 @@ initTheme(); initRemote();
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = {
   tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
-  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'newest', msgPage: 1, msgView: 'list', actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
+  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'newest', msgPage: 1, msgView: 'list', threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
 };
 let data: DashboardResponse | null = null;
 let loadError = '';
@@ -1894,6 +1894,12 @@ panel.addEventListener('click', (e) => {
   const msgPageBtn = t.closest<HTMLButtonElement>('[data-msg-page]');
   if (msgPageBtn && !msgPageBtn.disabled) { st.msgPage = Number(msgPageBtn.dataset.msgPage); render(); panel.querySelector<HTMLElement>('.msg-pager')?.scrollIntoView({ block: 'nearest' }); return; }
   if (t.closest('[data-msg-clear-filters]')) { st.commStatus = ''; st.msgProspect = ''; st.msgChannel = ''; st.msgDate = ''; st.msgQuery = ''; st.msgPage = 1; render(); return; }
+  const threadPageBtn = t.closest<HTMLButtonElement>('[data-thread-page]');
+  if (threadPageBtn && !threadPageBtn.disabled) { const v = threadPageBtn.dataset.threadPage!; const i = v.lastIndexOf(':'); const id = v.slice(0, i); st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], page: Number(v.slice(i + 1)) }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); return; }
+  const threadClear = t.closest<HTMLButtonElement>('[data-thread-clear]');
+  if (threadClear) { const id = threadClear.dataset.threadClear!; st.threadTools ??= {}; st.threadTools[id] = {}; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); return; }
+  const threadSummary = t.closest<HTMLElement>('[data-thread-fold] > summary');
+  if (threadSummary) { const id = threadSummary.parentElement!.dataset.threadFold!; const open = new Set(st.openThreads ?? []); if ((threadSummary.parentElement as HTMLDetailsElement).open) open.delete(id); else open.add(id); st.openThreads = [...open]; }
   if (t.closest('[data-export-messages]')) { void runExport('messages'); return; }
   const calMode = t.closest<HTMLButtonElement>('[data-cal-mode]');
   if (calMode) {
@@ -2398,6 +2404,8 @@ panel.addEventListener('input', (e) => {
   const t = e.target as HTMLElement;
   if (t.id === 'msg-search') { st.msgQuery = (t as HTMLInputElement).value; st.msgPage = 1; render(); }
   if (t.id === 'activity-search') { st.actQuery = (t as HTMLInputElement).value; st.actPage = 1; render(); }
+  const tq = t.closest<HTMLInputElement>('[data-thread-query]');
+  if (tq) { const id = tq.dataset.threadQuery!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], query: tq.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; const pos = tq.selectionStart; render(); const next = panel.querySelector<HTMLInputElement>(`[data-thread-query="${CSS.escape(id)}"]`); next?.focus(); if (next && pos !== null) next.setSelectionRange(pos, pos); }
 });
 panel.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
@@ -2405,6 +2413,9 @@ panel.addEventListener('change', (e) => {
   else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.msgPage = 1; render(); }
+  else if (t.closest('[data-thread-status]')) { const el = t.closest<HTMLSelectElement>('[data-thread-status]')!; const id = el.dataset.threadStatus!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], status: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
+  else if (t.closest('[data-thread-channel]')) { const el = t.closest<HTMLSelectElement>('[data-thread-channel]')!; const id = el.dataset.threadChannel!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], channel: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
+  else if (t.closest('[data-thread-sort]')) { const el = t.closest<HTMLSelectElement>('[data-thread-sort]')!; const id = el.dataset.threadSort!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], sort: el.value as 'newest' | 'oldest', page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
   else if (t.id === 'activity-type-filter') { st.actType = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
   else if (t.id === 'activity-status-filter') { st.actStatus = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
   else if (t.id === 'activity-channel-filter') { st.actChannel = (t as HTMLSelectElement).value; st.actPage = 1; render(); }

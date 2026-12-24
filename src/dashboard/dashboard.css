@@ -25,7 +25,7 @@
   --accent: var(--c-terra);
   --accent-ink: var(--c-accent);
   --on-accent: var(--c-char);
-  --focus: var(--c-accent);
+  --focus: var(--ink, var(--c-char));
   --banner-bg: #f3e3b0;
   --banner-ink: #5a4410;
   --warn-bg: #f6e7b8;
@@ -65,7 +65,7 @@ html[data-theme="dark"] {
   --line-strong: rgba(247, 246, 243, 0.24);
   --accent: var(--c-terra);
   --accent-ink: var(--c-dk-accent);
-  --focus: var(--c-dk-accent);
+  --focus: var(--ink, var(--c-off));
   --banner-bg: #3f3418;
   --banner-ink: #f3dc96;
   --warn-bg: #3f3418;
@@ -417,7 +417,7 @@ dialog::backdrop { background: var(--scrim); }
 .goal-box { display: grid; gap: var(--s-4); padding: var(--s-5); }
 .goal-box h2 { font-size: var(--t-lg); font-weight: 700; }
 .field .hint { font-weight: 400; color: var(--muted); }
-.field input[aria-invalid="true"] { border-color: var(--alert-ink); border-width: 2px; }
+.field input[aria-invalid="true"] { border-color: var(--ink); border-width: 2px; }
 .form-err { font-size: var(--t-sm); font-weight: 600; color: var(--alert-ink); min-height: 1.2em; }
 .goal-actions, .row-btns { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .goal-log summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; font-size: var(--t-sm); font-weight: 600; color: var(--accent-ink); }
@@ -1294,3 +1294,78 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 .drawer-sect-h{margin:0;font-size:var(--t-sm);font-weight:700;color:var(--ink-2);letter-spacing:.02em}
 .thread-list{list-style:none;margin:0;padding:0}
 .thread-copy>summary{min-height:44px}
+
+/* 3.4.19: Iggy queue, plain Scorecards accordions, thread tools. Breathing space, chevrons, no highlighted borders. */
+.thread-tools{display:grid;gap:var(--s-2);grid-template-columns:minmax(160px,1.4fr) repeat(3,minmax(120px,1fr)) auto;align-items:end}
+.thread-tools .field,.thread-tools input,.thread-tools select{min-width:0;max-width:100%}
+.thread-tools .btn{min-height:44px}
+.thread-pager{padding:var(--s-2) var(--s-3)}
+.thread-chev{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;font-size:20px;line-height:1;color:var(--muted);transition:transform 160ms ease-out}
+details[open]>summary .thread-chev{transform:rotate(180deg)}
+.queue-fold,.score-fold{background:var(--surface);border-radius:var(--r-md);overflow:clip}
+.iggy-queue{padding:var(--s-4)}.queue-fold{margin:0 0 var(--s-3)}
+.queue-fold>summary,.score-fold>summary{display:flex;align-items:center;gap:var(--s-3);min-height:52px;padding:var(--s-2) var(--s-4);cursor:pointer;list-style:none;font-weight:700;color:var(--ink)}
+.queue-fold>summary::-webkit-details-marker,.score-fold>summary::-webkit-details-marker{display:none}
+.queue-fold>summary .thread-chev,.score-fold>summary .thread-chev{margin-left:auto}
+.queue-count{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;padding:0 8px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:var(--t-sm)}
+.queue-fold .list{margin:0;padding:0 var(--s-3) var(--s-3)}
+.score-fold-title{min-width:0}
+.score-fold-hint{color:var(--muted);font-size:var(--t-sm);font-weight:500}
+.score-fold-body{display:grid;gap:var(--s-3);padding:0 var(--s-4) var(--s-4);min-width:0}
+.score-fold .ins-card{padding:0;background:transparent}
+.score-fold .ins-card-head{display:none}
+.score-glossary{padding:0 var(--s-4) var(--s-4)}
+.insights-root{display:grid;gap:var(--s-3)}
+@media(max-width:719px){
+  .thread-tools{grid-template-columns:1fr 1fr}
+  .thread-tools label:first-child{grid-column:1/-1}
+  .iggy-queue{padding:var(--s-3)}
+  .queue-fold>summary,.score-fold>summary{padding-inline:var(--s-3);flex-wrap:wrap}
+  .score-fold-hint{flex:1 1 100%;order:3}
+  .score-fold-body{padding-inline:var(--s-3)}
+}
+@media(prefers-reduced-motion:reduce){.thread-chev{transition:none}}
+
+
+/* 3.4.20 Workspace hybrid (mostly B): Notion/Slack home, Trello pipeline, Airtable grid.
+   Existing Serrano tokens only. Selected = ink fill + bold + check where applicable.
+   ZERO highlighted/accent borders ever: focus, hover and selected states use neutral
+   ink, fill, weight or underline, never terracotta/accent outlines. */
+:root, html[data-theme="dark"] { --focus: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible {
+  outline: none; box-shadow: inset 0 0 0 2px var(--ink);
+}
+[aria-selected="true"], [aria-pressed="true"], [aria-current] { border-color: transparent !important; }
+@media (hover: hover) {
+  .btn:hover, .fchip:hover, .tabs [role="tab"]:hover, .kcard:hover, .linked-item:hover {
+    border-color: transparent;
+  }
+}
+@media (min-width: 1024px) {
+  body { padding-left: 236px; }
+  .nav {
+    position: fixed; inset: 0 auto 0 0; z-index: 25; width: 236px; margin: 0;
+    background: var(--surface-2); border: 0; backdrop-filter: none;
+  }
+  .nav .wrap { display: grid; align-content: start; gap: var(--s-4); min-height: 100%; padding: var(--s-5) var(--s-4); }
+  .nav .wrap::before {
+    content: "Serrano Signal\A Workspace"; white-space: pre-line;
+    font-size: var(--t-lg); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em;
+  }
+  .nav .wrap::after {
+    content: "Today first. Pipeline and Grid are views of the same work.";
+    color: var(--muted); font-size: var(--t-sm); line-height: 1.45;
+  }
+  .tabs { display: grid; gap: var(--s-1); overflow: visible; padding: 0; margin: 0; background: transparent; border-radius: 0; }
+  .tabs [role="tab"] { justify-content: flex-start; width: 100%; padding: 0 var(--s-3); border-radius: var(--r-sm); }
+  .tabs [aria-selected="true"] { background: var(--ink); color: var(--bg); }
+  .wrap { max-width: 1040px; }
+  .panel-host { padding-top: var(--s-6); }
+  .stack { gap: var(--s-6); }
+  .card { border-radius: var(--r-lg, var(--r-md)); }
+  .thread-card, .queue-card { background: var(--surface); }
+}
+@media (max-width: 1023px) {
+  .tabs [aria-selected="true"], .bbar [aria-current] .bi { background: var(--ink); color: var(--bg); }
+}

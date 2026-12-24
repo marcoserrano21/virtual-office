@@ -90,7 +90,7 @@ export function jobsSectionHtml(res: DashboardResponse | null | undefined, showT
   const sorted = [...open, ...closed];
   const body = sorted.length
     ? `<ul class="job-grid">${sorted.map(jobCard).join('')}</ul>`
-    : `<div class="card empty"><p class="empty-title">No jobs yet</p><p>Create a job from an approved proposal or start one here to track tasks, deliverables, invoices and handoff.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">Start a job</button></div></div>`;
+    : `<div class="card empty"><p class="empty-title">No jobs yet</p><p>Create a job from an approved proposal, or use New job above to track tasks, deliverables, invoices and handoff.</p></div>`;
   return `<section class="section jobs" aria-labelledby="jobs-h">
 <div class="section-head"><h2 id="jobs-h">Jobs${jobs.length ? ` <span class="tab-n">${open.length} open</span>` : ''}</h2><button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button></div>
 ${body}

@@ -114,11 +114,11 @@ t('job drawer: pinned next action, phase pills only, folds', () => {
   const noBlock = job(); noBlock.tasks = noBlock.tasks.filter((x) => x.status !== 'blocked');
   assert.equal(nextAction(noBlock).label, 'Approve deliverable');
 });
-t('work: prospects before jobs, board/list text labels', () => {
+t('work: prospects before jobs, pipeline/grid text labels', () => {
   const html = work(snap, { ...st, tab: 'work', boardKind: 'prospect', workView: 'list', board: null });
   assert.ok(html.indexOf('data-view="board"') < html.indexOf('id="jobs-h"'), 'pipeline before jobs');
-  assert.match(html, /view-lbl">Board</);
-  assert.match(html, /view-lbl">List</);
+  assert.match(html, /view-lbl">Pipeline</);
+  assert.match(html, /view-lbl">Grid</);
 });
 t('templates, reply due +3 business days, send validation', () => {
   assert.match(renderTemplate('follow-up', { name: 'Alex', project: 'the site' }), /Hi Alex/);
@@ -216,7 +216,7 @@ t('invoice store: payment_link additive column round-trips', () => {
 });
 t('runner card labels activations honestly', () => {
   const html = today(snap, st);
-  assert.doesNotMatch(html, /stale, numbers may be old|Nothing synced/); assert.match(html, /data-sync-today>Sync today</);
+  assert.doesNotMatch(html, /stale, numbers may be old|Nothing synced/); assert.doesNotMatch(html, /data-sync-today/); // header owns the one Sync today control
   assert.match(html, /Not scheduled yet\. Needs a production token/);
   assert.match(html, /Per-bot tokens/);
   assert.match(html, /2 of 9 configured/);
@@ -306,7 +306,7 @@ t('3.4 polish: Today start guide teaches next step + single-column glossary with
   const guideInbox = startGuideHtml(snap, st, NOW);
   assert.match(guideInbox, /Review inbox/);
   const fuOnly = startGuideHtml(emptySnap, { ...st, res: emptyRes, due: [{ key: 'comm:m1', title: 'Hi', who: 'Beta', sentDay: '2026-12-10', dueDay: '2026-12-15', daysOverdue: 1, reason: 'rule', test: false }] }, NOW);
-  assert.match(fuOnly, /Open follow-ups/);
+  assert.match(fuOnly, /Open Iggy/);
   const caughtUp = startGuideHtml({ ...snap, communications: [] }, { ...st, res: emptyRes, due: [] }, NOW);
   assert.match(caughtUp, /caught up for today/i);
   const overdueJob = job({ dueDate: '2026-12-01', status: 'Active' });
@@ -320,7 +320,7 @@ t('3.4 polish: every empty state teaches and offers one clear CTA', () => {
   assert.match(noData(), /Add your first prospect/);
   assert.match(approvalInboxHtml(emptySnap, emptyRes, false, NOW), /All clear/); // 3.4.18: no duplicate Go to Work CTA
   assert.match(followupSection([], { days: 5 }, false, NOW), /Log a message/);
-  assert.match(jobsSectionHtml(emptyRes), /Start a job/);
+  assert.match(jobsSectionHtml(emptyRes), /use New job above/); assert.doesNotMatch(jobsSectionHtml(emptyRes), /Start a job/);
   assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'prospect', '', false), /Add prospect/);
   assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'project', '', false), /New job/);
   assert.match(messages(emptySnap, { ...st, res: emptyRes }), /Write or log a message/);
@@ -349,7 +349,7 @@ t('3.4 polish: scorecards verdict + single CTA, hides zero walls on quiet weeks'
   assert.equal(v.actionLabel, 'Add your first prospect');
   const html = scorecards(emptySnap, { ...st, res: emptyRes, taps: [] });
   assert.match(html, /verdict-line/);
-  assert.match(html, /Nothing logged for the week of/);
+  assert.match(html, /The four numbers that matter/);
   assert.match(html, /No recorded activity in the last 8 weeks/);
   assert.doesNotMatch(html, /class="stat-label">Hours logged</);
 });
@@ -511,7 +511,7 @@ t('3.4.1 Today and Scorecards revenue reads $0 when invoices exist but are only 
       assert.doesNotMatch(todayHtml, /\$1,500/);
       const scHtml = scorecards(s, viewSt);
       assert.match(scHtml, /<p class="big">\$0 /);
-      assert.match(scHtml, /Collected total \$0\.00 from paid invoices \(void and draft excluded\)/);
+      assert.match(scHtml, /Paid invoices only/);
       assert.doesNotMatch(scHtml, /<p class="big">\$1,500/);
     }
   }
@@ -538,7 +538,7 @@ t('3.4.1 Ready to invoice stays empty for void deposit and void final job halves
 
 t('3.4.7 Sync today replaces red stale text, external import stays honest', () => {
   const html = runnerCard(st);
-  assert.match(html, /data-sync-today>Sync today</);
+  assert.doesNotMatch(html, /data-sync-today/);
   assert.doesNotMatch(html, /Nothing synced|Data is stale|sync source\/token missing/);
   assert.match(html, /Briefs last imported|Sync today refreshes/);
   assert.equal(staleNote(res()), '');
