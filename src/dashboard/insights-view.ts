@@ -261,27 +261,31 @@ export function insightsSectionHtml(s: DashboardSnapshot, st: ViewState): string
   const toggleNote = report.hiddenTestCount
     ? ` (${report.hiddenTestCount} ${report.includeTest ? 'included' : 'hidden'})`
     : '';
+  const flagged = report.audits.filter((a) => a.status !== 'pass').length;
+  const waiting = report.followups.overdueCount + report.followups.dueTodayCount;
+  const fold = (label: string, hint: string, body: string) =>
+    `<details class="score-fold"><summary><span class="score-fold-title">${esc(label)}</span><span class="score-fold-hint">${esc(hint)}</span><span class="thread-chev" aria-hidden="true">⌄</span></summary><div class="score-fold-body">${body}</div></details>`;
   return `<section class="section insights-root" aria-labelledby="insights-h">
     <div class="ins-head">
       <div class="ins-title-wrap">
-        <h2 id="insights-h">Insights &amp; strategy</h2>
-        <p class="note">Computed from your current records with no invented benchmarks.</p>
+        <h2 id="insights-h">Details, only if you want them</h2>
+        <p class="note">Open one section at a time; nothing here needs action unless it says so.</p>
       </div>
       <label class="switch ins-toggle"><input id="insights-show-test" type="checkbox"${report.includeTest ? ' checked' : ''} /><span>Include test/mock data${esc(toggleNote)}</span></label>
     </div>
-    ${recommendationsCard(report)}
-    ${funnelCard(report)}
-    ${revenueProposalsCard(report)}
-    ${agingFollowupsCard(report)}
-    ${breakdownsCard(report)}
-    ${messagingAndJobsCard(report)}
-    ${auditsCard(report)}
-    <details class="guide-fold ins-guide"><summary>How insights are calculated</summary>
-      <dl class="glossary">
-        <dt>Small samples</dt><dd>Any percentage with fewer than 3 records (n &lt; 3) is labeled small sample. Denominator 0 always reads Insufficient data.</dd>
-        <dt>Stage aging</dt><dd>Per-stage transition timestamps are not stored yet, so prospect age is measured from the found date.</dd>
-        <dt>Reply rates</dt><dd>Email and DM inboxes are not synced automatically. Replies count only when logged as Replied.</dd>
-        <dt>Test &amp; mock rows</dt><dd>Excluded by default. Turn on the toggle above if you want to inspect fixture or MOCK rows.</dd>
+    ${fold('What to do next', report.recommendations.length ? `${report.recommendations.length} suggested` : 'Nothing flagged', recommendationsCard(report))}
+    ${fold('How prospects move through', 'Found to won, step by step', funnelCard(report))}
+    ${fold('Money and proposals', 'Collected, waiting, win rate', revenueProposalsCard(report))}
+    ${fold('Who is waiting longest', waiting ? `${waiting} follow-ups due` : 'No follow-ups due', agingFollowupsCard(report))}
+    ${fold('Where prospects come from', 'Source, area and confidence', breakdownsCard(report))}
+    ${fold('Messages and jobs', 'Replies, blocked and QA work', messagingAndJobsCard(report))}
+    ${fold('Checks on your records', flagged ? `${flagged} to look at` : 'All clear', auditsCard(report))}
+    <details class="score-fold"><summary><span class="score-fold-title">How these numbers are counted</span><span class="score-fold-hint">Plain rules, no invented benchmarks</span><span class="thread-chev" aria-hidden="true">⌄</span></summary>
+      <dl class="glossary score-glossary">
+        <dt>Small samples</dt><dd>Any percentage with fewer than 3 records is labeled small sample. With no records it reads Insufficient data.</dd>
+        <dt>Waiting time</dt><dd>Stage-change dates are not stored yet, so waiting time is measured from the day a prospect was found.</dd>
+        <dt>Replies</dt><dd>Email and DM inboxes do not sync by themselves. A reply counts only when it is logged.</dd>
+        <dt>Test rows</dt><dd>Sample and test records are left out unless you turn on the toggle above.</dd>
       </dl>
     </details>
   </section>`;

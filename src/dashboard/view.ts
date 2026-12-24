@@ -9,7 +9,7 @@ import {
 } from '../dashboard-model';
 import { duplicateGroups, freshnessSla, runnerSla, messengerFallback, hasActiveFilters, rateLabel } from '../audit-fixes';
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
-import { followupSection, logButton, orphansSection, statusBadge } from './taps-view';
+import { logButton, orphansSection, statusBadge } from './taps-view';
 import { menuBtn } from './board-view';
 import type { Board, BoardKind } from '../board';
 import { boardHtml, prospectsHtml } from './board-view';
@@ -21,7 +21,7 @@ import { COPY } from './copy';
 import { insightsSectionHtml } from './insights-view';
 import { etToday } from '../proposal';
 import type { JobFull } from '../job';
-import { buildMessageRecords, filterMessages, groupMessageThreads, MESSAGE_STATUS_KINDS, MESSAGE_STATUS_LABELS, paginateMessages, sortMessages, type MessageRecord, type MessageThread } from '../messages-model';
+import { buildMessageRecords, filterMessages, groupMessageThreads, MESSAGE_STATUS_KINDS, MESSAGE_STATUS_LABELS, paginateMessages, sortMessages, threadPage, type MessageRecord, type MessageThread, type ThreadToolState } from '../messages-model';
 import { buildCalendarEvents, todayInTz } from '../calendar-model';
 import {
   ACTIVITY_CHANNELS, ACTIVITY_STATUSES, ACTIVITY_STATUS_LABELS, ACTIVITY_TYPES, ACTIVITY_TYPE_LABELS,
@@ -81,6 +81,9 @@ export interface ViewState {
   tz?: string;
   workCal?: CalendarState;
   msgCal?: CalendarState;
+  /** 3.4.19: per-thread search/filter/sort/page and which threads are open. */
+  threadTools?: Record<string, ThreadToolState>;
+  openThreads?: string[];
 }
 
 /** Marco's weekly capacity: 24 planned hours, 30 max. Shown only next to hours a scorecard recorded.
@@ -320,7 +323,7 @@ export function runnerCard(st: ViewState): string {
   const row = (label: string, value: string, tone: Tone = 'plain') =>
     `<li class="runner-row"><span>${esc(label)}</span>${badge(value, tone)}</li>`;
   return `<section class="card card-pad section runner" aria-labelledby="runner-h">
-<div class="section-head"><h2 id="runner-h">Sync and runner</h2><button type="button" class="btn btn-sm btn-primary" data-sync-today>Sync today</button></div>
+<div class="section-head"><h2 id="runner-h">Sync and runner</h2></div>
 <p class="runner-one">${esc(oneLiner)}</p>
 <p class="note" data-sync-note>${syncNote}</p>
 <details class="runner-check"><summary>Details and activation checklist</summary>
@@ -367,7 +370,7 @@ export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number 
     cta = '<a class="btn btn-sm btn-primary" href="#inbox-h" data-scroll-to="inbox-h">Review inbox</a>';
   } else if (fu > 0) {
     step = `Inbox clear—${fu} ${fu === 1 ? 'follow-up is' : 'follow-ups are'} due next.`;
-    cta = '<a class="btn btn-sm btn-primary" href="#fu-h" data-scroll-to="fu-h">Open follow-ups</a>';
+    cta = '<a class="btn btn-sm btn-primary" href="#iggy-queue-h" data-scroll-to="iggy-queue-h">Open Iggy\u2019s queue</a>';
   } else if (totalProspects === 0 && totalJobs === 0 && counts.openProjects === 0) {
     step = 'Add your first prospect or tap Sync today.';
     cta = '<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">Add your first prospect</button>';
@@ -383,13 +386,66 @@ export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number 
 </div>`;
 }
 
+/** 3.4.19: one Iggy-owned queue. Marco should not have to hunt follow-ups,
+ * consultations, or outgoing messages across Today, Work and Messages. */
+export function iggyQueueHtml(s: DashboardSnapshot, st: ViewState, now: number): string {
+  const today = todayInTz(now, st.tz || 'America/New_York');
+  const prospects = visible(s.prospects, st.showTest).filter((x) => x.status !== 'Dropped' && x.status !== 'Not a fit');
+  const due = (st.due ?? []).filter((d) => st.showTest || !d.test);
+  const dueKeys = new Set(due.map((d) => d.key));
+  const isCall = (v: string | null | undefined) => /consult|call|kickoff|walkthrough|meeting/i.test(v ?? '');
+  const row = (title: string, sub: string, href = '', badgeText = '', tone: Tone = 'plain', acts = '') =>
+    `<li class="item queue-item"><p class="item-title">${href ? `<a class="row-link" href="${esc(href)}" data-item="${esc(href.slice(1))}">${esc(title)}</a>` : esc(title)}</p><p class="item-sub">${esc(sub)}</p>${badgeText ? `<p class="inbox-badges">${badge(badgeText, tone)}</p>` : ''}${acts}</li>`;
+  const dueRows = [
+    ...due.map((d) => row(d.who ?? d.title,
+      `${d.title} · follow-up due ${fmtDay(d.dueDay)}${d.daysOverdue > 0 ? ` · ${d.daysOverdue}d overdue` : ''}`,
+      `#${d.key}`, d.daysOverdue > 0 ? 'Overdue' : 'Due now', d.daysOverdue > 0 ? 'alert' : 'warn',
+      `<div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm btn-primary" data-tap="replied" data-key="${esc(d.key)}">Replied</button><details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(`More actions for ${d.who ?? d.title}`)}" aria-haspopup="menu" title="More actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop down" role="menu"><button type="button" role="menuitem" class="menu-act" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" role="menuitem" class="menu-act" data-tap="done" data-key="${esc(d.key)}">Done</button></div></details></div>`)),
+    ...prospects.filter((x) => x.nextStepDue && x.nextStepDue <= today && !dueKeys.has(`prospect:${x.id}`))
+      .map((x) => row(x.name, `${x.nextStep || 'Next step'} · due ${fmtDay(x.nextStepDue ?? null)}`, `#prospect:${x.id}`, x.nextStepDue! < today ? 'Overdue' : 'Due now', x.nextStepDue! < today ? 'alert' : 'warn')),
+  ];
+  const callRows = [
+    ...prospects.filter((x) => isCall(x.nextStep) && (!x.nextStepDue || x.nextStepDue >= today))
+      .map((x) => row(x.name, `${x.nextStep}${x.nextStepDue ? ` · ${fmtDay(x.nextStepDue ?? null)}` : ' · date to set'}`, `#prospect:${x.id}`, 'Consultation / call', 'info')),
+    ...(st.res?.activity ?? []).filter((a) => !a.deletedAt && a.status === 'scheduled' && a.date >= today && isCall(`${a.title} ${a.details ?? ''}`) && (st.showTest || !a.test))
+      .map((a) => row(a.relatedLabel || a.title, `${a.title} · ${fmtDay(a.date)}${a.time ? ` · ${a.time}` : ''} · ${a.channel}`, '#messages', 'Scheduled', 'info')),
+  ];
+  const outgoingRows = visible(s.communications, st.showTest)
+    .filter((c) => c.status === 'Draft prepared' || c.status === 'Approved' || c.status === 'Follow-up required')
+    .map((c) => row(c.who ?? c.title, `${c.title} · ${c.channel || 'channel to set'}`, `#comm:${c.id}`,
+      c.status === 'Approved' ? 'Approved, to go out' : c.status === 'Follow-up required' ? 'Follow-up to send' : 'Draft to finish',
+      c.status === 'Follow-up required' ? 'alert' : 'warn'));
+  const upcoming = new Map<string, string>();
+  for (const r of buildMessageRecords(s, st.res, st.showTest).records) {
+    if (r.replyDue && r.replyDue > today && r.statusKind !== 'reply') {
+      const k = `${r.recipient}:${r.replyDue}`;
+      if (!upcoming.has(k)) upcoming.set(k, row(r.recipient, `Follow-up check · ${fmtDay(r.replyDue)} · ${r.channel || 'channel logged'}`, r.prospectKey ? `#${r.prospectKey}` : '#messages', 'Coming up', 'plain'));
+    }
+  }
+  for (const x of prospects.filter((x) => x.nextStepDue && x.nextStepDue > today && !isCall(x.nextStep))) {
+    upcoming.set(`p:${x.id}`, row(x.name, `${x.nextStep || 'Next step'} · ${fmtDay(x.nextStepDue ?? null)}`, `#prospect:${x.id}`, 'Coming up', 'plain'));
+  }
+  const groups: [string, string[], string][] = [
+    ['Due now', dueRows, 'Nothing due right now.'],
+    ['Consultations and calls', callRows, 'No consultations or calls scheduled yet.'],
+    ['Messages to go out', outgoingRows, 'No drafts or approved messages waiting to go out.'],
+    ['Coming up', [...upcoming.values()].slice(0, 10), 'No future follow-ups scheduled yet.'],
+  ];
+  const total = groups.reduce((n, [, rows]) => n + rows.length, 0);
+  return `<section class="card section iggy-queue" aria-labelledby="iggy-queue-h">
+<div class="section-head"><h2 id="iggy-queue-h">Iggy's queue${total ? ` <span class="sr-only">:</span><span class="tab-n">${total}</span>` : ''}</h2><span class="aside">Iggy owns follow-ups, consultations and outgoing messages.</span></div>
+<p class="note pad">You only need the approval inbox and build reviews; everything below is Iggy's to work in date order.</p>
+${groups.map(([label, rows, empty], i) => `<details class="queue-fold"${i === 0 && rows.length ? ' open' : ''}><summary><span>${esc(label)}</span><span class="queue-count">${rows.length}</span><span class="thread-chev" aria-hidden="true">⌄</span></summary>${rows.length ? `<ul class="list">${rows.join('')}</ul>` : `<p class="note pad">${esc(empty)}</p>`}</details>`).join('')}
+<p class="note pad">${COPY.followupRule((st.followup ?? FOLLOWUP_DEFAULT).days)} <button type="button" class="linkish" data-frule-edit>${esc(COPY.editRule)}</button></p>
+</section>`;
+}
+
 export function today(s: DashboardSnapshot, st: ViewState): string {
   const now = st.now ?? Date.now();
   const blocked = visible(s.communications, st.showTest).map(c=>({c,f:messengerFallback(c.channel,c.who)})).filter(x=>x.f);
   const messenger = blocked.length ? `<section class="card card-pad section" aria-label="Messenger blocker"><h2>Messenger blocker</h2><p class="note">${blocked.length} draft${blocked.length===1?'':'s'} routed to Facebook Messenger. Fallback: ${esc(blocked[0].f!.fallback)}. ${esc(blocked[0].f!.note)}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write via fallback</button></div></section>` : '';
   const guide = startGuideHtml(s, st, now);
-  const fu = followupSection(st.due ?? [], st.followup ?? FOLLOWUP_DEFAULT, st.showTest, now);
-  return `<div class="stack">${guide}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${overdueHtml(st.res, now, st.showTest)}${runnerCard(st)}${fu}${kpis(s, st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  return `<div class="stack">${guide}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}${overdueHtml(st.res, now, st.showTest)}${kpis(s, st)}${runnerCard(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -501,10 +557,9 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   }, now);
   const cur = weeks[0];
   const v = scorecardVerdict(cur, invFacts, visible(s.prospects, st.showTest).length);
-  const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">${esc(COPY.revenue)}</h2>
+  const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">How we\u2019re doing</h2>
 <div class="verdict-box"><div class="guide-copy"><p class="verdict-line">${esc(v.verdict)}</p><p class="note">${esc(v.detail)}</p></div>${v.actionHtml}</div>
 <p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
-${invFacts.length ? `<p class="note">Collected total ${esc(moneyCents(paidTotalCents(invFacts)))} from paid invoices (void and draft excluded)</p>` : ''}
 <p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
 
 </section>`;
@@ -519,18 +574,15 @@ ${invFacts.length ? `<p class="note">Collected total ${esc(moneyCents(paidTotalC
     { label: 'Paid this week', n: cur.paidCents, value: moneyCents(cur.paidCents), note: '' },
     { label: 'Hours logged', n: cur.hours, value: `${cur.hours} h`, note: '' },
   ];
-  const activeMetrics = metrics.filter((m) => m.n > 0);
-  const zeroMetrics = metrics.filter((m) => m.n === 0);
-  const autoBody = activeMetrics.length
-    ? `<ul class="stats kpis">${activeMetrics.map((m) => stat(m.label, m.value, m.note)).join('')}</ul>${zeroMetrics.length ? `<details class="zero-fold"><summary>Show ${zeroMetrics.length} ${zeroMetrics.length === 1 ? 'metric' : 'metrics'} at zero</summary><p class="note">${esc(zeroMetrics.map((m) => `${m.label}: ${m.value}`).join(' · '))}</p></details>` : ''}`
-    : emptyBox(
-      `Nothing logged for the week of ${fmtDay(cur.week)} yet`,
-      'Numbers update automatically as you add prospects, log messages, send proposals, start jobs, or mark invoices paid.',
-      '<a class="btn btn-sm btn-primary" href="#work" data-tab-link="work">Open Work</a>',
-    );
-  const auto = `<section class="section" aria-labelledby="auto-sc-h">
-${sectionHead('auto-sc-h', 'This week, counted for you', `<span class="aside">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span>`)}
-${invFacts.length ? `<p class="note">paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}</p>` : ''}${autoBody}</section>`;
+  const keyMetrics = [
+    { label: 'Collected', value: rev === null ? 'Unknown' : fmtMoney(rev) },
+    { label: 'Messages sent this week', value: String(cur.sent) },
+    { label: 'Proposals this week', value: String(cur.proposals) },
+    { label: 'Jobs started this week', value: String(cur.jobsStarted) },
+  ];
+  const keyHtml = `<section class="section" aria-labelledby="key-sc-h">${sectionHead('key-sc-h', 'The four numbers that matter', `<span class="aside">Week of ${esc(fmtDay(cur.week))}</span>`)}<ul class="stats kpis">${keyMetrics.map((m) => stat(m.label, m.value)).join('')}</ul></section>`;
+  const autoBody = `<ul class="stats kpis">${metrics.filter((m) => m.n > 0).map((m) => stat(m.label, m.value, m.note)).join('') || '<li><p class="note">Nothing logged yet this week.</p></li>'}</ul>${metrics.some((m) => m.n === 0) ? `<p class="note">At zero: ${esc(metrics.filter((m) => m.n === 0).map((m) => m.label).join(', '))}.</p>` : ''}`;
+  const auto = `<details class="score-fold"><summary><span class="score-fold-title">This week in full</span><span class="score-fold-hint">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span><span class="thread-chev" aria-hidden="true">⌄</span></summary><div class="score-fold-body">${invFacts.length ? `<p class="note">Paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}, counted for you from the records.</p>` : '<p class="note">counted for you from the records.</p>'}${autoBody}</div></details>`;
   const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.proposals || w.jobsStarted || w.paidCents || w.hours);
   const quietWeeks = weeks.length - activeWeeks.length;
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
@@ -551,7 +603,7 @@ ${invFacts.length ? `<p class="note">paid invoices only${invFacts.some((i) => i.
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${insightsSectionHtml(s, st)}${goalCard}${auto}<section class="section" aria-labelledby="hist-h">${sectionHead('hist-h', 'History')}${history}${quietNote}</section>${legacy}</div>`;
+  return `<div class="stack">${goalCard}${keyHtml}${auto}<details class="score-fold"><summary><span class="score-fold-title">Past weeks</span><span class="score-fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span><span class="thread-chev" aria-hidden="true">⌄</span></summary><div class="score-fold-body">${history}${quietNote}</div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -802,7 +854,7 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button>
       </div>
     </nav>`;
-    bodyHtml = `<ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t)).join('')}</ul>${pagerHtml}`;
+    bodyHtml = `<ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul>${pagerHtml}`;
   }
 
   return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
@@ -824,28 +876,47 @@ function threadMessage(r: MessageRecord): string {
   </li>`;
 }
 
-/** 3.4.18: one expandable thread per client/project/customer; oldest first inside, like a chat. */
-function threadCard(t: MessageThread): string {
+/** 3.4.19: one expandable thread per client, with its own search, filters, sort and 5-per-page pager. */
+function threadCard(t: MessageThread, st: ViewState): string {
   const n = t.records.length;
+  const tool = st.threadTools?.[t.id] ?? {};
+  const page = threadPage(t.records, tool, 5);
   const open = t.jobKey
     ? `<button type="button" class="cal-event-link" data-job-open="${esc(t.jobKey.slice(4))}">Open job</button>`
     : t.prospectKey
       ? `<a class="cal-event-link" href="#${esc(t.prospectKey)}" data-item="${esc(t.prospectKey)}">Open prospect</a>`
       : '';
   const latest = t.latest;
+  const statuses = [...new Set(t.records.map((r) => r.statusKind))];
+  const active = !!(tool.query || tool.status || tool.channel || (tool.sort && tool.sort !== 'oldest'));
+  const tools = n > 1 ? `<div class="thread-tools" aria-label="Filter messages in this thread">
+    <label class="field"><span class="sr-only">Search this thread</span><input type="search" data-thread-query="${esc(t.id)}" placeholder="Search this thread" value="${esc(tool.query ?? '')}" autocomplete="off" /></label>
+    <label class="field"><span class="sr-only">Status in this thread</span><select data-thread-status="${esc(t.id)}"><option value="">All statuses</option>${statuses.map((k) => `<option value="${k}"${tool.status === k ? ' selected' : ''}>${esc(MESSAGE_STATUS_LABELS[k])}</option>`).join('')}</select></label>
+    <label class="field"><span class="sr-only">Channel in this thread</span><select data-thread-channel="${esc(t.id)}"><option value="">All channels</option>${t.channels.map((c) => `<option value="${esc(c)}"${tool.channel === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <label class="field"><span class="sr-only">Sort this thread</span><select data-thread-sort="${esc(t.id)}"><option value="oldest"${(tool.sort ?? 'oldest') === 'oldest' ? ' selected' : ''}>Oldest first</option><option value="newest"${tool.sort === 'newest' ? ' selected' : ''}>Newest first</option></select></label>
+    ${active ? `<button type="button" class="btn btn-sm" data-thread-clear="${esc(t.id)}">Clear</button>` : ''}
+  </div>` : '';
+  const pager = page.total > 5 ? `<nav class="msg-pager thread-pager" aria-label="Messages in this thread, pagination">
+    <span class="msg-pager-info" aria-live="polite">Showing ${page.start}\u2013${page.end} of ${page.total}</span>
+    <div class="msg-pager-btns"><button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${page.page - 1}"${page.hasPrev ? '' : ' disabled'}>Previous</button>
+    ${page.pageNumbers.map((pn) => `<button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${pn}"${pn === page.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
+    <button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${page.page + 1}"${page.hasNext ? '' : ' disabled'}>Next</button></div></nav>` : '';
+  const list = page.items.length
+    ? `<ol class="thread-msgs">${page.items.map((r) => threadMessage(r)).join('')}</ol>`
+    : '<div class="empty"><p class="empty-title">Nothing in this thread matches</p><p>Clear the thread filters to see every message.</p></div>';
   return `<li class="msg-card msg-thread">
-    <details class="thread-fold">
+    <details class="thread-fold" data-thread-fold="${esc(t.id)}"${st.openThreads?.includes(t.id) ? ' open' : ''}>
       <summary class="thread-summary">
         <span class="thread-head">
           <span class="msg-card-title">${esc(t.recipient)}</span>
           <span class="item-sub">${n} ${n === 1 ? 'message' : 'messages'}${t.channels.length ? ` \u00b7 ${esc(t.channels.join(', '))}` : ''} \u00b7 latest ${esc(fmtDay(latest.sentDate ?? latest.comm?.updated ?? null))}</span>
           <span class="item-sub thread-latest">${esc(latest.title)}${latest.outcome ? ` \u00b7 ${esc(latest.outcome)}` : ''}</span>
         </span>
-        <span class="title-badges">${badge(latest.statusLabel, latest.tone)}${sampleBadge(t)}</span>
+        <span class="title-badges">${badge(latest.statusLabel, latest.tone)}${sampleBadge(t)}<span class="thread-chev" aria-hidden="true">\u2304</span></span>
       </summary>
       <div class="thread-body">
         ${open ? `<div class="thread-open">${open}</div>` : ''}
-        <ol class="thread-msgs">${[...t.records].reverse().map((r) => threadMessage(r)).join('')}</ol>
+        ${tools}${list}${pager}
       </div>
     </details>
   </li>`;

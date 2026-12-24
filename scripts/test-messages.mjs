@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { parseSendInput } from '../src/ops.ts';
-import { buildMessageRecords, filterMessages, groupMessageThreads, paginateMessages, sortMessages, threadKeyOf } from '../src/messages-model.ts';
+import { buildMessageRecords, filterMessages, groupMessageThreads, paginateMessages, sortMessages, threadKeyOf, threadPage } from '../src/messages-model.ts';
 import { autoScorecards } from '../src/ops.ts';
-import { dashboardCounts, composeRecipientsHtml, messages } from '../src/dashboard/view.ts';
+import { dashboardCounts, composeRecipientsHtml, iggyQueueHtml, messages, scorecards } from '../src/dashboard/view.ts';
 import { ensureOpsSchema, readOps, recordSend } from '../worker/ops-store.ts';
 
 let n = 0, fails = 0;
@@ -195,6 +195,32 @@ t('3.4.18 threads: same client groups into one thread, pagination counts threads
   assert.equal(threadKeyOf(mk('z',null,'  Walk-in Lead ',1)), 'recipient:walk-in lead');
   const page = paginateMessages(threads, 1, 2);
   assert.deepEqual([page.items.length, page.total, page.totalPages], [2, 3, 2]);
+});
+
+
+t('3.4.19 inside-thread pagination and filters cap the scroll at 5', () => {
+  const mk = (i) => ({ id:`r${i}`, source:'send', key:'prospect:ub', prospectKey:'prospect:ub', recipient:'UB Hair Salon', title:`Message ${i}`, copy:i % 2 ? 'pricing note' : 'hello', channel:i % 2 ? 'Email' : 'DM', statusKind:i % 3 ? 'actually-sent' : 'reply', statusLabel:'Sent', tone:'ok', sentDate:'2026-12-21', timestamp:i, outcome:'Awaiting reply', replyDue:null, followupReason:null, test:false, comm:null, send:null });
+  const recs = Array.from({length:12}, (_,i)=>mk(i+1));
+  const page2 = threadPage(recs, {page:2});
+  assert.deepEqual([page2.items.length,page2.total,page2.totalPages,page2.start,page2.end],[5,12,3,6,10]);
+  assert.equal(threadPage(recs,{query:'pricing'}).total,6);
+  assert.equal(threadPage(recs,{channel:'DM',status:'reply'}).items.every(r=>r.channel==='DM'&&r.statusKind==='reply'),true);
+  assert.equal(threadPage(recs,{sort:'newest'}).items[0].id,'r12');
+});
+
+t('3.4.19 Iggy queue groups due, calls, outgoing and coming up; Scorecards lead plain', () => {
+  const snap = {...emptySnap, prospects:[{...emptySnap.prospects[0], nextStep:'Consultation call', nextStepDue:'2026-12-28'}],
+    communications:[{id:'draft1',title:'Intro draft',who:'Porchlight Cafe',channel:'Email',status:'Draft prepared',updated:TODAY,by:'Iggy',test:false,source:'brief',hasBody:false}]};
+  const st = {tab:'today',query:'',prospectStatus:'',commStatus:'',showTest:false,week:null,now:NOW,
+    due:[{key:'prospect:porchlight',who:'Porchlight Cafe',title:'Follow-up',sentDay:'2026-12-17',dueDay:TODAY,daysOverdue:0,reason:'auto',test:false}],
+    res:{now:NOW,snapshot:snap,receivedAt:NOW,goal:{amount:5000,date:'2027-06-30',updatedAt:null,isDefault:true},ops:{snoozes:{},reviewed:{},notifRead:{},runner:null,botTokens:null,syncRequestedAt:null,sends:[{id:9,key:'prospect:porchlight',channel:'Email',sentDate:TODAY,replyDue:'2026-12-28',template:'follow-up',body:'hi',recipient:'Porchlight Cafe',sendKind:'actually-sent',outcome:'Awaiting reply',createdAt:NOW}]},activity:[]}};
+  const q = iggyQueueHtml(snap, st, NOW);
+  for (const label of ["Iggy's queue",'Due now','Consultations and calls','Messages to go out','Coming up','Iggy owns follow-ups']) assert.match(q, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+  const sc = scorecards(snap, {...st,tab:'scorecards'});
+  assert.ok(sc.indexOf('How we') < sc.indexOf('The four numbers that matter'));
+  assert.ok(sc.indexOf('The four numbers that matter') < sc.indexOf('Details, only if you want them'));
+  assert.match(sc,/class="score-fold"/);
+  assert.doesNotMatch(sc,/Insights &amp; strategy/);
 });
 
 console.log(`\n${n - fails}/${n} passed`);
