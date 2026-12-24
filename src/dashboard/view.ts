@@ -347,6 +347,12 @@ ${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} con
 </section>`;
 }
 
+export function runnerStatusLine(st: ViewState): string {
+  const res = st.res; const now = st.now ?? Date.now();
+  const syncAt = Math.max(res?.sync?.todayAt ?? 0, res?.sync?.postAt ?? 0, res?.receivedAt ?? 0) || null;
+  const runner = res?.ops?.runner ?? null;
+  return `<details class="status-line-fold"><summary>Sync ${syncAt ? esc(ageLabel(syncAt, now)) : 'never'} · Runner ${runner?.lastRunAt ? esc(ageLabel(runner.lastRunAt, now)) : 'not scheduled'}</summary>${runnerCard(st)}</details>`;
+}
 /**
  * 3.4 polish: plain-English guided next step for Today, plus a single-column quick guide
  * explaining pipeline/ops jargon. Uses <div role="region"> with <p> title (no <h2 id>) and
@@ -433,8 +439,8 @@ export function iggyQueueHtml(s: DashboardSnapshot, st: ViewState, now: number):
   ];
   const total = groups.reduce((n, [, , rows]) => n + rows.length, 0);
   return `<section class="card section iggy-queue" aria-labelledby="iggy-queue-h">
-<div class="section-head"><h2 id="iggy-queue-h">Iggy's queue${total ? ` <span class="sr-only">:</span><span class="tab-n">${total}</span>` : ''}</h2><span class="aside">Iggy owns follow-ups, consultations and outgoing messages.</span></div>
-<p class="note pad">You only need the approval inbox and build reviews; everything below is Iggy's to work in date order.</p>
+<div class="section-head"><h2 id="iggy-queue-h">Iggy's queue${total ? ` <span class="sr-only">:</span><span class="tab-n">${total}</span>` : ''}</h2><span class="aside">Follow-ups, consultations, outgoing messages.</span></div>
+
 ${groups.map(([label, hint, rows, empty], i) => `<details class="queue-fold"${i === 0 && rows.length ? ' open' : ''}><summary class="fold-summary"><span class="fold-label"><span class="fold-title">${esc(label)}</span><span class="fold-hint">${esc(hint)}</span></span><span class="queue-count" aria-label="${rows.length} items">${rows.length}</span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>${rows.length ? `<ul class="list">${rows.join('')}</ul>` : `<p class="note pad">${esc(empty)}</p>`}</details>`).join('')}
 <p class="note pad">${COPY.followupRule((st.followup ?? FOLLOWUP_DEFAULT).days)} <button type="button" class="linkish" data-frule-edit>${esc(COPY.editRule)}</button></p>
 </section>`;
@@ -444,8 +450,10 @@ export function today(s: DashboardSnapshot, st: ViewState): string {
   const now = st.now ?? Date.now();
   const blocked = visible(s.communications, st.showTest).map(c=>({c,f:messengerFallback(c.channel,c.who)})).filter(x=>x.f);
   const messenger = blocked.length ? `<section class="card card-pad section" aria-label="Messenger blocker"><h2>Messenger blocker</h2><p class="note">${blocked.length} draft${blocked.length===1?'':'s'} routed to Facebook Messenger. Fallback: ${esc(blocked[0].f!.fallback)}. ${esc(blocked[0].f!.note)}</p><div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write via fallback</button></div></section>` : '';
-  const guide = startGuideHtml(s, st, now);
-  return `<div class="stack">${guide}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}${overdueHtml(st.res, now, st.showTest)}${kpis(s, st)}${runnerCard(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  const counts = dashboardCounts(s, st.showTest, st);
+  const pulse = `<p class="pulse-line" aria-label="Business pulse">${counts.prospectsInPlay} prospects in play · ${counts.openJobs} open jobs · <a href="#scorecards" data-tab-link="scorecards">Scorecards</a></p>`;
+  const guide = visible(s.prospects, st.showTest).length === 0 ? startGuideHtml(s, st, now) : '';
+  return `<div class="stack">${guide}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}${overdueHtml(st.res, now, st.showTest)}${pulse}${runnerStatusLine(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -598,12 +606,12 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   );
   const quietNote = '';
   const legacy = s.scorecards.length
-    ? `<details class="legacy-sc"><summary>Legacy manual scorecards (${s.scorecards.length}), read-only</summary>
+    ? `<details class="legacy-sc"><summary>Record health archive: legacy manual scorecards (${s.scorecards.length}), read-only</summary>
 
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${goalCard}${keyHtml}${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
+  return `<div class="stack">${goalCard}${keyHtml}<details class="score-fold score-group"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week</span><span class="fold-hint">Full week and past weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details></div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -854,7 +862,7 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button>
       </div>
     </nav>`;
-    bodyHtml = `<ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul>${pagerHtml}`;
+    bodyHtml = `<div class="msg-split"><nav class="thread-index" aria-label="Clients">${paged.items.map((t)=>`<a href="#messages" data-thread-jump="${esc(t.id)}">${esc(t.recipient)}${t.records.some((r)=>r.statusKind==='reply')?' <span class="badge warn">Reply</span>':''}</a>`).join('')}</nav><ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul></div>${pagerHtml}`;
   }
 
   return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
@@ -916,7 +924,7 @@ function threadCard(t: MessageThread, st: ViewState): string {
         <span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       </summary>
       <div class="thread-body">
-        ${open ? `<div class="thread-open">${open}</div>` : ''}
+        <div class="thread-quick" role="group" aria-label="Thread quick actions">${open}<button type="button" class="btn btn-sm" data-compose-open="${esc(t.prospectKey ?? t.jobKey ?? '')}" aria-haspopup="dialog">Log reply</button><button type="button" class="btn btn-sm" data-thread-latest="${esc(t.id)}">Jump to latest</button>${t.prospectKey ? `<button type="button" class="btn btn-sm" data-proposal-for="${esc(t.prospectKey)}">Generate proposal</button>` : ''}<span class="note">Log only, does not send.</span></div>
         ${tools}${list}${pager}
       </div>
     </details>
@@ -1005,7 +1013,7 @@ export function work(s: DashboardSnapshot, st: ViewState): string {
   const pill = (attr: string, v: string, label: string, on: boolean) => `<button type="button" class="fchip" ${attr}="${v}" aria-pressed="${on}">${esc(label)}</button>`;
   // 3.2: board/list always shows icon + text, on phones too. No cryptic toggle.
   const viewPill = (v: WorkView, label: string, path: string) => `<button type="button" class="fchip view-btn" data-view="${v}" aria-pressed="${view === v}" aria-label="${esc(label)} view" title="${esc(label)} view"><svg class="ic view-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg><span class="view-lbl">${esc(label)}</span></button>`;
-  const bar = `<div class="work-bar"><div class="chips seg-kind" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="work-bar-acts"><div class="chips seg-view" role="group" aria-label="View">${viewPill('board', COPY.board, 'M5 4v16M12 4v10M19 4v13')}${viewPill('list', COPY.list, 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01')}${viewPill('calendar', 'Calendar', 'M4 7h16M8 3v4M16 3v4M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z')}</div><button type="button" class="btn btn-sm btn-primary add-prospect" data-add-prospect aria-haspopup="dialog" aria-label="${esc(COPY.addProspect)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-lbl-full">${esc(COPY.addProspect)}</span><span class="add-lbl-short" aria-hidden="true">Add</span></button></div></div>`;
+  const bar = `<div class="work-bar"><div class="chips seg-kind" role="group" aria-label="Show">${pill('data-board', 'prospect', COPY.prospects, kind === 'prospect')}${pill('data-board', 'project', COPY.projects, kind === 'project')}</div><div class="work-bar-acts"><div class="chips seg-view" role="group" aria-label="View">${viewPill('board', 'Pipeline', 'M5 4v16M12 4v10M19 4v13')}${viewPill('list', 'Grid', 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01')}${viewPill('calendar', 'Calendar', 'M4 7h16M8 3v4M16 3v4M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z')}</div><button type="button" class="btn btn-sm btn-primary add-prospect" data-add-prospect aria-haspopup="dialog" aria-label="${esc(COPY.addProspect)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-lbl-full">${esc(COPY.addProspect)}</span><span class="add-lbl-short" aria-hidden="true">Add</span></button></div></div>`;
   const tz = st.tz || 'America/New_York';
   const today = todayInTz(st.now ?? Date.now(), tz);
   const body = view === 'calendar'
@@ -1020,7 +1028,7 @@ export function work(s: DashboardSnapshot, st: ViewState): string {
   // 3.2: prospects/projects first (the pipeline Marco works), jobs below.
   const dupes = duplicateGroups(visible(s.prospects, st.showTest));
   const dupeHtml = dupes.length ? `<section class="card card-pad section" aria-label="Possible duplicates"><h2>Possible duplicates (${dupes.length})</h2>${dupes.map(g=>`<p class="note"><strong>${esc(g.canonical)}</strong>: ${g.rows.map(r=>esc(r.name)).join(' · ')} — same canonical ID. Merge preview preserves every field and writes an audit entry; nothing merges without your confirm.</p>`).join('')}</section>` : '';
-  return `<div class="stack work-stack">${bar}${dupeHtml}${body}${jobsSectionHtml(st.res, st.showTest)}</div>`;
+  return `<div class="stack work-stack">${bar}${dupeHtml}${body}<details class="jobs-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Jobs</span><span class="fold-hint">Active client work, separate from prospects</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>${jobsSectionHtml(st.res, st.showTest)}</details></div>`;
 }
 
 // ---------- reference files (3.0: was the Shelf tab; opens from the menu and from search) ----------

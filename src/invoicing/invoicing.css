@@ -470,3 +470,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 .void-reissue[open]>summary::after,.deleted-invoices[open]>summary::after,.menu-export[open]>summary::after{
   transform:translateY(-50%) rotate(180deg)}
 @media(prefers-reduced-motion:reduce){.void-reissue>summary::after,.deleted-invoices>summary::after,.menu-export>summary::after{transition:none}}
+
+.empty-line{margin:0;padding:12px 16px;color:var(--muted,#666)}
+.workflow-guide-fold{padding:8px 14px}
+.workflow-guide-fold>summary{cursor:pointer;min-height:32px;display:flex;align-items:center}

@@ -268,25 +268,12 @@ export function insightsSectionHtml(s: DashboardSnapshot, st: ViewState): string
   return `<section class="section insights-root" aria-labelledby="insights-h">
     <div class="ins-head">
       <div class="ins-title-wrap">
-        <h2 id="insights-h">Details, only if you want them</h2>
-        <p class="note">Open one section at a time; nothing here needs action unless it says so.</p>
+        <h2 id="insights-h">Details</h2>
       </div>
       <label class="switch ins-toggle"><input id="insights-show-test" type="checkbox"${report.includeTest ? ' checked' : ''} /><span>Include test/mock data${esc(toggleNote)}</span></label>
     </div>
-    ${fold('What to do next', report.recommendations.length ? `${report.recommendations.length} suggested` : 'Nothing flagged', recommendationsCard(report))}
-    ${fold('How prospects move through', 'Found to won, step by step', funnelCard(report))}
-    ${fold('Money and proposals', 'Collected, waiting, win rate', revenueProposalsCard(report))}
-    ${fold('Who is waiting longest', waiting ? `${waiting} follow-ups due` : 'No follow-ups due', agingFollowupsCard(report))}
-    ${fold('Where prospects come from', 'Source, area and confidence', breakdownsCard(report))}
-    ${fold('Messages and jobs', 'Replies, blocked and QA work', messagingAndJobsCard(report))}
-    ${fold('Checks on your records', flagged ? `${flagged} to look at` : 'All clear', auditsCard(report))}
-    <details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">How these numbers are counted</span><span class="score-fold-hint">Plain rules, no invented benchmarks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <dl class="glossary score-glossary">
-        <dt>Small samples</dt><dd>Any percentage with fewer than 3 records is labeled small sample. With no records it reads Insufficient data.</dd>
-        <dt>Waiting time</dt><dd>Stage-change dates are not stored yet, so waiting time is measured from the day a prospect was found.</dd>
-        <dt>Replies</dt><dd>Email and DM inboxes do not sync by themselves. A reply counts only when it is logged.</dd>
-        <dt>Test rows</dt><dd>Sample and test records are left out unless you turn on the toggle above.</dd>
-      </dl>
-    </details>
+    ${fold('Pipeline', 'Prospects, waiting time, sources', `${funnelCard(report)}${agingFollowupsCard(report)}${breakdownsCard(report)}`)}
+    ${fold('Money', 'Collected, waiting, proposals, messages and jobs', `${revenueProposalsCard(report)}${messagingAndJobsCard(report)}`)}
+    ${fold('Record health', flagged ? `${flagged} to look at` : 'All clear', `${recommendationsCard(report)}${auditsCard(report)}<details class="ins-table-fold"><summary>How these numbers are counted</summary><dl class="glossary score-glossary"><dt>Small samples</dt><dd>Any percentage with fewer than 3 records is labeled small sample. With no records it reads Insufficient data.</dd><dt>Waiting time</dt><dd>Stage-change dates are not stored yet, so waiting time is measured from the day a prospect was found.</dd><dt>Replies</dt><dd>Email and DM inboxes do not sync by themselves. A reply counts only when it is logged.</dd><dt>Test rows</dt><dd>Sample and test records are left out unless you turn on the toggle above.</dd></dl></details>`)}
   </section>`;
 }

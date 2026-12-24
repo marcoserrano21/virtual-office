@@ -71,8 +71,7 @@ t('goal input: whole dollars 1..1,000,000 and a real day', () => {
 t('every place that shows the goal reads the setting', () => {
   const goal = { amount: 12000, date: '2027-09-30', updatedAt: Date.UTC(2026, 10, 17, 4), isDefault: false };
   const html = today(exs, { ...st, goal });
-  assert.match(html, /Our target: \$12,000 by Sep 30, 2027/);
-  assert.doesNotMatch(html, /\$5,000/);
+  assert.doesNotMatch(html, /Our target:/, 'goal lives on Scorecards, not Today');
   assert.match(kpis(exs, { ...st, goal }), /aria-valuemax="12000"/);
   const sc = scorecards(exs, { ...st, tab: 'scorecards', goal });
   assert.match(sc, /Our target: \$12,000 by Sep 30, 2027/);
@@ -80,7 +79,7 @@ t('every place that shows the goal reads the setting', () => {
   assert.doesNotMatch(sc, /<figure/);
   assert.equal(TABS.length, 4);
   assert.deepEqual(TABS.map((x) => x.id), ['today', 'work', 'messages', 'scorecards']);
-  assert.match(today(exs, st), /Our target: \$5,000 by Jun 30, 2027/, 'the default when nothing is set');
+  assert.match(scorecards(exs, { ...st, tab: 'scorecards' }), /Our target: \$5,000 by Jun 30, 2027/, 'the default when nothing is set');
 });
 
 // ---------- 2.3: the charts are gone (D2, D22); unknown on the Scorecards funnel is still a hatched gap ----------
@@ -133,13 +132,13 @@ t('rows with text link to the drawer by hash', () => {
 t('today: approval inbox first, then this week; the count and the goal show once', () => {
   const html = today(exs, st);
   const i = (s) => html.indexOf(s);
-  assert.ok(i('id="inbox-h"') > -1 && i('id="inbox-h"') < i('id="kpi-h"'));
+  assert.ok(i('id="inbox-h"') > -1 && i('id="inbox-h"') < i('id="iggy-queue-h"'));
+  assert.doesNotMatch(html, /id="kpi-h"/);
   assert.doesNotMatch(html, /Nothing on this page sends anything/);
   assert.doesNotMatch(html, /Waiting on you/);
-  assert.equal((html.match(/Our target:/g) ?? []).length, 1, 'the goal shows once');
-  assert.equal((html.match(/data-goal-edit/g) ?? []).length, 1, 'one Edit goal');
+  assert.equal((html.match(/Our target:/g) ?? []).length, 0, 'goal not on Today');
   assert.doesNotMatch(html, /<figure|id="funnel-h"/);
-  assert.match(html, /Open work/);
+  assert.match(html, /prospects in play/);
 });
 t('hours show only when a scorecard records them', () => {
   const noHours = { ...exs, scorecards: exs.scorecards.map((c) => ({ ...c, hours: { ...c.hours, used: null } })) };
@@ -254,11 +253,9 @@ t('agreement section: only approved/sent proposals, one primary per state, terms
 t('approval inbox: agreements in the one money+age queue with state primary and Open prospect', () => {
   const res = { proposals: [], jobs: [], approvalInvoices: [], agreements: [agr('draft'), agr('sent', { id: 8, client: 'Beta' }), agr('accepted', { id: 9, client: 'Gamma' })] };
   const html = approvalInboxHtml(exs, res, false);
-  assert.match(html, /Approval inbox/);
+  assert.match(html, /Needs Marco/);
+  assert.doesNotMatch(html, /data-agreement-status/, 'agreements are Iggy-owned, not Needs Marco');
   assert.doesNotMatch(html, /Sorted by money and age/);
-  assert.match(html, /data-agreement-status="7:sent">Log as sent \(doesn't send\)</);
-  assert.match(html, /data-agreement-accept="8" aria-haspopup="dialog">Record accepted</);
-  assert.match(html, /href="#prospect:acme" data-item="prospect:acme">Open prospect</);
   assert.doesNotMatch(html, /Gamma/, 'an accepted agreement is not pending');
   assert.doesNotMatch(html, /Acme <b>Co<\/b>/, 'client names are escaped');
 });

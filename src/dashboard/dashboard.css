@@ -1464,3 +1464,31 @@ details[open]>summary .fold-chev svg{transform:rotate(180deg)}
   .ins-table-fold .table-wrap,.ins-table-fold .ins-audit-list{padding:var(--s-2)}
   .thread-body .drawer-fold-body,.activity-card .drawer-fold-body{padding:0 var(--s-2) var(--s-2)}
 }
+
+/* 3.4.23 subtraction + interaction */
+.pulse-line{margin:0;padding:10px 14px;color:var(--muted);font-size:.92rem}
+.empty-line{margin:0;padding:12px 16px;color:var(--muted)}
+.status-line-fold{padding:8px 14px;color:var(--muted)}
+.status-line-fold>summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.remote-banner{padding:4px 12px!important;font-size:.85rem}
+.knext{display:block;font-weight:600;margin:6px 0;line-height:1.4}
+.grid-wrap{overflow-x:auto}
+.ghead,.grow{display:grid;grid-template-columns:minmax(180px,1.4fr) 150px minmax(180px,1.4fr) 90px 70px minmax(130px,1fr) 100px 90px;gap:12px;align-items:center;padding:10px 14px}
+.ghead{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.grow{background:var(--card);border-radius:14px;margin:0 0 8px;list-style:none}
+.grows{margin:0;padding:0}
+.gname{display:flex;gap:10px;align-items:center;min-width:0}
+.gcell select{max-width:100%}
+.bulk-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px}
+.msg-split{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+.thread-index{display:flex;flex-direction:column;gap:4px;position:sticky;top:12px}
+.thread-index a{padding:10px 12px;border-radius:10px;color:inherit;text-decoration:none}
+.thread-index a:hover{background:var(--card)}
+.thread-quick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0}
+.jobs-fold{margin-top:8px}
+@media(max-width:820px){.msg-split{grid-template-columns:1fr}.thread-index{flex-direction:row;overflow-x:auto;position:static}.ghead{display:none}.grow{grid-template-columns:1fr 1fr}.gname{grid-column:1/-1}.gcell::before{content:attr(data-label);display:block;font-size:.75rem;color:var(--muted);text-transform:uppercase}}
+
+.jobs-fold #jobs-h{display:none}
+.ghead,.grow{grid-template-columns:minmax(160px,1.3fr) 140px minmax(160px,1.3fr) 86px 64px minmax(110px,.9fr) 92px 76px}
+.gacts{overflow:hidden}
+@media(max-width:820px){.thread-index a{flex:0 0 auto;white-space:nowrap}}

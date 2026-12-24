@@ -35,10 +35,11 @@ function card(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
   const conf = kind === 'prospect' ? (r as Prospect).confidence : null;
   const pr = r as Prospect;
   const meta = (kind === 'prospect'
-    ? [pr.area, pr.nextStep ? `Next: ${pr.nextStep}${pr.nextStepDue ? ` (${fmtDay(pr.nextStepDue)})` : ''}` : null, conf ? COPY.confidence(conf) : null, pr.contact]
+    ? [pr.area, conf ? COPY.confidence(conf) : null, pr.contact, pr.found ? `Found ${fmtDay(pr.found)}` : null]
     : [(r as Project).client, (r as Project).value !== null ? fmtMoney((r as Project).value) : null, (r as Project).updated ? `Updated ${fmtDay((r as Project).updated)}` : null]
   ).filter(Boolean).join(' · ') || COPY.noDetails;
-  return `<li class="kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}" draggable="false"><span class="kname">${esc(name)}</span></a>${menuBtn(key, name)}<span class="kmeta" title="${esc(meta)}">${esc(meta)}</span><span class="kchips">${stageChip(statusOf(r))}${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}${r.test ? '<span class="badge test">Test</span>' : ''}</span></li>`;
+  const next = kind === 'prospect' && pr.nextStep ? `<span class="knext">Next: ${esc(pr.nextStep)}${pr.nextStepDue ? ` · due ${esc(fmtDay(pr.nextStepDue))}` : ''} · Owner Iggy</span>` : '';
+  return `<li class="kcard" data-card="${esc(key)}" data-drag-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}" draggable="false"><span class="kname">${esc(name)}</span></a>${menuBtn(key, name)}${next}<span class="kmeta">${esc(meta)}</span><span class="kchips">${stageChip(statusOf(r))}${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}${r.test ? '<span class="badge test">Test</span>' : ''}</span></li>`;
 }
 
 /** The page a column shows, clamped to what exists now (a move or a sync can shrink a column). */
@@ -58,9 +59,9 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
       const shown = cards.slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE);
       const arrow = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
       const foot = n > PAGE_SIZE ? `<div class="kcol-foot"><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg - 1}" aria-label="${esc(COPY.prevPage(c.label))}"${pg ? '' : ' disabled'}>${arrow('M15 6l-6 6 6 6')}</button><span class="kcol-range">${esc(COPY.pageOf(pg * PAGE_SIZE + 1, pg * PAGE_SIZE + shown.length, n))}</span><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg + 1}" aria-label="${esc(COPY.nextPage(c.label))}"${pg < last ? '' : ' disabled'}>${arrow('M9 6l6 6-6 6')}</button></div>` : '';
-      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${n}</span></h2>${n ? `<ul class="kcards">${shown.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : `<p class="kempty">${esc(COPY.colEmpty)}</p>`}${foot}</section>`;
+      return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" data-drop-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${n}</span></h2>${n ? `<ul class="kcards">${shown.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : `<p class="kempty">${esc(COPY.colEmpty)}</p>`}${foot}</section>`;
     }).join('')}</div>`
-    : `<div class="card empty"><p class="empty-title">${esc(kind === 'prospect' ? COPY.boardEmpty : COPY.noProjectsTitle)}</p><p>${esc(kind === 'prospect' ? 'Start by adding one business you want to pitch, or sync briefs from your agent box.' : COPY.noProjectsBody)}</p><div class="empty-cta">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : `<button type="button" class="btn btn-sm btn-primary" data-job-new aria-haspopup="dialog">New job</button>`}</div></div>`;
+    : `<div class="card empty"><p class="empty-title">${esc(kind === 'prospect' ? COPY.boardEmpty : COPY.noProjectsTitle)}</p><p>${esc(kind === 'prospect' ? 'Start by adding one business you want to pitch, or sync briefs from your agent box.' : COPY.noProjectsBody)}</p><div class="empty-cta">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : ``}</div></div>`;
   void deleted;
   return `<div class="stack board-wrap">${stages}${body}</div>`;
 }
@@ -83,15 +84,26 @@ export const byConfidence = (a: Prospect, b: Prospect) => CONF_RANK(b.confidence
 
 export function prospectsHtml(all: Prospect[], query: string, status: string, b: Board | null): string {
   const q = query.trim().toLowerCase();
-  const rows = all.filter((p) => (!status || p.status === status) && (!q || `${p.name} ${p.area ?? ''} ${p.note ?? ''} ${p.by ?? ''}`.toLowerCase().includes(q))).sort(byConfidence);
-  const head = `<div class="psearch"><label class="field search"><span>${esc(COPY.searchProspects)}</span><input id="q" type="search" value="${esc(query)}" placeholder="${esc(COPY.searchPlaceholder)}" autocomplete="off" /></label>${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div>`;
-  const pcard = (p: Prospect) => {
+  const rows = all.filter((p) => (!status || p.status === status) && (!q || `${p.name} ${p.area ?? ''} ${p.note ?? ''} ${p.by ?? ''} ${p.nextStep ?? ''}`.toLowerCase().includes(q))).sort(byConfidence);
+  const saved = [['','All'],['Recommended','Bench'],['Contacted','Waiting reply'],['Replied','Replied'],['Proposal','Proposal']].map(([v,l])=>`<button type="button" class="fchip" data-pstatus="${esc(v)}" aria-pressed="${status===v}">${esc(l)}</button>`).join('');
+  const head = `<div class="psearch"><label class="field search"><span>${esc(COPY.searchProspects)}</span><input id="q" type="search" value="${esc(query)}" placeholder="${esc(COPY.searchPlaceholder)}" autocomplete="off" /></label><div class="chips" role="group" aria-label="Saved views">${saved}</div>${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div>
+  <div class="bulk-bar" data-bulk-bar hidden><span data-bulk-count></span><button type="button" class="btn btn-sm" data-bulk-stage="Contacted">Move to Contacted</button><button type="button" class="btn btn-sm" data-bulk-stage="Recommended">Park on bench</button><button type="button" class="btn btn-sm btn-quiet" data-bulk-clear>Clear</button></div>`;
+  const stageOpts = (cur: string) => PROSPECT_STATUSES.map((s)=>`<option value="${esc(s)}"${s===cur?' selected':''}>${esc(s)}</option>`).join('');
+  const grow = (p: Prospect) => {
     const key = `prospect:${p.id}`;
-    return `<li class="pcard kcard" data-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a><span class="pstatus">${p.logged ? statusBadge(p.status, tone(p.status), p.logged, p.fileStatus) : ''}${conflictChip(b?.cards.get(key))}${checkChip(p)}${p.test ? '<span class="badge test">Test</span>' : ''}</span><span class="parea">${esc(p.area ?? 'Not recorded')}</span><span class="pfound">${esc(fmtDay(p.found))}</span><span class="pconf">${esc(p.confidence ?? 'Not recorded')}</span>${p.note ? `<span class="pnote">${esc(p.note)}</span>` : ''}<span class="pacts"><span class="row-acts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></span></li>`;
+    return `<li class="grow" data-card="${esc(key)}">
+      <span class="gcell gname"><input type="checkbox" data-bulk-select="${esc(key)}" aria-label="Select ${esc(p.name)}" /><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a>${p.test ? '<span class="badge test">Test</span>' : ''}</span>
+      <span class="gcell" data-label="Stage"><label class="sr-only" for="stage-${esc(p.id)}">Stage for ${esc(p.name)}</label><select id="stage-${esc(p.id)}" data-inline-stage="${esc(key)}">${stageOpts(p.status)}</select></span>
+      <span class="gcell gnext" data-label="Next step">${esc(p.nextStep ?? 'Not set')}</span>
+      <span class="gcell" data-label="Due">${p.nextStepDue ? esc(fmtDay(p.nextStepDue)) : '—'}</span>
+      <span class="gcell" data-label="Owner">Iggy</span>
+      <span class="gcell" data-label="Contact">${esc(p.contact ?? p.area ?? 'Not recorded')}</span>
+      <span class="gcell" data-label="Confidence">${esc(p.confidence ?? '—')}</span>
+      <span class="gcell gacts"><span class="row-acts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></span>
+    </li>`;
   };
-  const groups = PROSPECT_STATUSES.map((s) => [s, rows.filter((p) => p.status === s)] as const).filter(([, xs]) => xs.length);
   const list = rows.length
-    ? `<div class="plist"><div class="phead" aria-hidden="true"><span>Name</span><span></span><span>Area</span><span>Found</span><span>Confidence</span><span></span></div>${groups.map(([s, xs], i) => `<section aria-labelledby="pg-${i}"><h2 class="pgroup" id="pg-${i}">${esc(s)} <span class="n">${xs.length}</span></h2><ul class="pcards">${xs.map(pcard).join('')}</ul></section>`).join('')}</div>`
+    ? `<div class="grid-wrap"><div class="ghead" aria-hidden="true"><span>Name</span><span>Stage</span><span>Next step</span><span>Due</span><span>Owner</span><span>Contact</span><span>Confidence</span><span></span></div><ul class="grows">${rows.map(grow).join('')}</ul></div>`
     : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><div class="empty-cta"><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><p>Add a business you want to pitch, or sync briefs from your team.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div></div>`;
   return `<div class="stack">${head}<p class="count" aria-live="polite">${esc(COPY.countOf(rows.length, all.length))}</p>${list}</div>`;
 }

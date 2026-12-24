@@ -67,23 +67,22 @@ t('deliverables dedupe to latest version with context', () => {
 });
 t('proposal and handoff Approve locked until opened/reviewed (Open is primary)', () => {
   const html = approvalInboxHtml(snap, res(), false, NOW);
-  assert.match(html, /data-approve="proposal:3" disabled/);
+  assert.doesNotMatch(html, /data-approve="proposal:3"/, 'proposals are Iggy-owned');
   assert.match(html, /data-approve="handoff:9" disabled/);
   assert.match(html, /Open and review/);
   const reviewed = res({ ops: { ...res().ops, reviewed: { 'proposal:3': NOW, 'handoff:9': NOW } } });
   const html2 = approvalInboxHtml(snap, reviewed, false, NOW);
-  assert.match(html2, /data-approve="proposal:3"/);
+  assert.doesNotMatch(html2, /data-approve="proposal:3"/);
   assert.doesNotMatch(html2, /bulk/i.test(html2) ? /data-bulk/ : /data-bulk/);
   assert.match(html2, /Bulk preview/);
 });
 t('snoozed items leave the count and list under Snoozed', () => {
-  const snoozed = res({ ops: { ...res().ops, snoozes: { 'proposal:3': NOW + DAY } } });
+  const snoozed = res({ ops: { ...res().ops, snoozes: { 'invoice:4': NOW + DAY } } });
   assert.equal(inboxCount(snap, snoozed, false, NOW), inboxCount(snap, res(), false, NOW) - 1);
   const html = approvalInboxHtml(snap, snoozed, false, NOW);
   assert.match(html, /Snoozed \(1\)/);
-  assert.match(html, /data-unsnooze="proposal:3"/);
-  assert.match(html, /data-snooze="invoice:4:1"/);
-  assert.match(html, /data-snooze="invoice:4:7"/);
+  assert.match(html, /data-unsnooze="invoice:4"/);
+  
 });
 t('inbox cards max 2 visible actions, snooze only in 3-dot menu', () => {
   const html = approvalInboxHtml(snap, res(), false, NOW);
@@ -237,10 +236,8 @@ t('3.3 greeting never uses a business name', () => {
 });
 t('3.3 approval footer on message/proposal/deliverable/handoff rows', () => {
   const html = approvalInboxHtml(snap, res(), false, NOW, []);
-  assert.match(html, /data-msg-approve="comm:m1"[^>]*>Approve</);
-  assert.match(html, /data-msg-changes="comm:m1"[^>]*>Request changes</);
-  assert.match(html, /data-copy-draft="message:comm:m1"[^>]*>Copy draft</);
-  assert.match(html, /data-copy-draft="proposal:3"/);
+  assert.doesNotMatch(html, /data-msg-approve/, 'messages are Iggy-owned');
+  
   assert.match(html, /data-copy-draft="deliverable:1:3"/);
   assert.match(html, /data-copy-draft="handoff:9"/);
   assert.doesNotMatch(html, />Mark sent</);
@@ -322,7 +319,7 @@ t('3.4 polish: every empty state teaches and offers one clear CTA', () => {
   assert.match(followupSection([], { days: 5 }, false, NOW), /Log a message/);
   assert.match(jobsSectionHtml(emptyRes), /use New job above/); assert.doesNotMatch(jobsSectionHtml(emptyRes), /Start a job/);
   assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'prospect', '', false), /Add prospect/);
-  assert.match(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'project', '', false), /New job/);
+  assert.doesNotMatch(boardHtml({ snapshot: emptySnap, cards: new Map(), conflicts: [] }, 'project', '', false), /New job/, 'no duplicate New job in board empty state');
   assert.match(messages(emptySnap, { ...st, res: emptyRes }), /Write or log a message/);
   assert.match(messages(snap, { ...st, commStatus: 'Approved' }), /Show all messages/);
   assert.match(projects(emptySnap, { ...st, res: emptyRes }), /New job/);
@@ -507,7 +504,7 @@ t('3.4.1 Today and Scorecards revenue reads $0 when invoices exist but are only 
       assert.match(kpiHtml, /paid invoices only \(void excluded\)/);
       assert.doesNotMatch(kpiHtml, /Unknown|\$600|\$400|\$1,500/);
       const todayHtml = today(s, viewSt);
-      assert.match(todayHtml, /paid invoices only \(void excluded\)/);
+      assert.doesNotMatch(todayHtml, /paid invoices only/, 'revenue detail lives on Scorecards');
       assert.doesNotMatch(todayHtml, /\$1,500/);
       const scHtml = scorecards(s, viewSt);
       assert.match(scHtml, /<p class="big">\$0 /);

@@ -58,7 +58,7 @@ export const COPY = {
 
   // Follow-up due
   followupDue: 'Follow up',
-  followupRule: (days: number) => `Anything you log as sent shows here after <strong>${days} business ${days === 1 ? 'day' : 'days'}</strong> without a reply.`,
+  followupRule: (days: number) => { const d = Number.isInteger(days) && days >= 1 && days <= 30 ? days : 5; return `Anything you log as sent shows here after <strong>${d} business ${d === 1 ? 'day' : 'days'}</strong> without a reply.`; },
   editRule: 'Change',
   followupNoneTitle: 'No follow-ups due',
   followupNoneBody: (days: number) => `When a message you sent goes ${days} business ${days === 1 ? 'day' : 'days'} without a reply, it lands here.`,

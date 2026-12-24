@@ -170,8 +170,6 @@ function summaryHtml(): string {
     ${stat('Outstanding', s.outstandingCents)}
     ${stat('Overdue', s.overdueCents, s.overdueCount ? 'is-overdue' : '')}
     ${stat('Paid this month', s.paidMonthCents)}
-    ${stat('Paid this year', s.paidYearCents)}
-    ${stat('Collected, all time', s.collectedCents ?? 0)}
   </ul>
   ${(s.byCurrency?.length?`<p class="note">By currency (never mixed): ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
   ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')} (excluded from outstanding).</p>` : ''}
@@ -179,13 +177,13 @@ function summaryHtml(): string {
 }
 
 function workflowGuideHtml(): string {
-  return `<section class="workflow-guide" aria-label="Invoice steps">
+  return `<details class="workflow-guide-fold"><summary>How invoicing works</summary><section class="workflow-guide" aria-label="Invoice steps">
     <ol class="wf-steps">
       <li><span class="wf-n">1. Draft</span><span class="wf-t">Prepare line items, dates and preview the letter.</span></li>
       <li><span class="wf-n">2. Sent</span><span class="wf-t">Send it yourself, then click Log as sent here.</span></li>
       <li><span class="wf-n">3. Paid</span><span class="wf-t">Mark paid when it lands to update collected totals and Scorecards.</span></li>
     </ol>
-  </section>`;
+  </section></details>`;
 }
 
 function readyHtml(): string {
@@ -200,7 +198,7 @@ function readyHtml(): string {
           ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
           : `<button type="button" class="btn btn-sm" data-ready="${esc(r.projectKey)}">Create invoice<span class="sr-only"> for ${esc(r.projectTitle)}</span></button>`}
       </li>`).join('')}</ul>`
-    : `<div class="empty"><p class="empty-title">Nothing waiting to bill</p><p class="note">Use New invoice above when a job is ready to bill.</p></div>`;
+    : `<p class="empty-line">Nothing waiting to bill.</p>`;
   const voidedBox = voided.length
     ? `<details class="void-reissue"><summary>Void/deleted job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
         <ul class="list">${voided.map((r) => `<li class="item ready-item">
@@ -304,7 +302,7 @@ function listHtml(): string {
   invPage = page.page;
   const shown = page.shown;
   const body = !all.length
-    ? `<div class="empty"><p class="empty-title">No invoices yet</p><p class="note">Use New invoice above to create the first draft.</p></div>`
+    ? `<p class="empty-line">No invoices yet. Use New invoice above.</p>`
     : !shown.length
       ? `<div class="empty"><p class="empty-title">Nothing matches</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
       : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>${paginationHtml(page)}`;
@@ -331,7 +329,7 @@ function listHtml(): string {
   return `<section class="section" aria-labelledby="list-h">
     <div class="section-head inv-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${filtered.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
     ${sampleNote}
-    <div class="toolbar">
+    ${all.length >= 5 ? `<div class="toolbar">
       <div class="toolbar-row">
         <label class="field"><span class="sr-only">Search invoices</span><input id="inv-search" type="search" placeholder="Search number, client, project…" value="${esc(query)}" autocomplete="off" /></label>
         <label class="field"><span class="sr-only">Sort invoices</span><select id="inv-sort">
@@ -345,7 +343,7 @@ function listHtml(): string {
         ${chip('', 'All', all.length)}
         ${DISPLAY_STATUSES.map((s) => chip(s, STATUS_LABEL[s], counts.get(s) ?? 0)).join('')}
       </div>
-    </div>
+    </div>` : ''}
     <div class="card">${body}</div>
     ${deletedHtml()}
   </section>`;
@@ -355,7 +353,7 @@ function loadingSkeletonHtml(): string {
   const stat = '<li class="card stat"><div class="skeleton"><span class="short"></span><span></span><span class="short"></span></div></li>';
   const row = '<li class="item sk-inv-row"><div class="skeleton"><span></span><span class="short"></span></div><div class="skeleton sk-amt"><span></span></div></li>';
   return `<div class="stack" role="status" aria-busy="true" aria-label="Loading invoices"><span class="sr-only">Loading invoices…</span>
-    <ul class="stats">${stat}${stat}${stat}${stat}${stat}</ul>
+    <ul class="stats">${stat}${stat}${stat}</ul>
     <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}</ul></div></section>
     <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
   </div>`;

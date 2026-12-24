@@ -174,18 +174,18 @@ t('every message status has one badge tone and keeps its words', () => {
 });
 t('today shows the counts, the next steps and the revenue meter from the scorecard', () => {
   const html = today(ex, st);
-  assert.ok(html.indexOf('id="inbox-h"') < html.indexOf('id="kpi-h"'), 'the approval inbox comes before this week');
+  assert.ok(html.indexOf('id="inbox-h"') < html.indexOf('id="iggy-queue-h"'), 'Needs Marco comes before Iggy queue');
+  assert.doesNotMatch(html, /id="kpi-h"/, 'This week cards removed from Today');
+  assert.match(html, /Needs Marco/);
   assert.doesNotMatch(html, /class="tally"/);
-  assert.match(html, /Needs your approval/);
-  assert.doesNotMatch(html.replace(/<[^>]+>/g, ' '), /Marco/);
-  assert.match(html, /Follow-up needed ·/);
+  assert.doesNotMatch(html, /Needs your approval/, 'Iggy-owned approvals leave Needs Marco');
+  
+  assert.match(html, /Iggy's queue/);
   assert.doesNotMatch(html, /Follow-up required/, 'the page says Follow-up needed, the file term stays in the data only');
-  assert.match(html, /Example River Florist/);
-  assert.match(html, /role="meter"/);
+  assert.match(html, /Due now/); assert.match(html, /Messages to go out/);
+  assert.doesNotMatch(html, /role="meter"/, 'revenue meter lives on Scorecards');
   const none = today(parseSnapshot(base()).value, st);
-  assert.match(none, /Unknown/);
   assert.match(none, /All clear/);
-  assert.match(none, /No scorecard yet/);
 });
 t('filters and search narrow the rows; test rows hide until asked', () => {
   const p = prospects(ex, { ...st, prospectStatus: 'Recommended' });
@@ -203,7 +203,7 @@ t('every tab renders for the example and for an empty snapshot', () => {
     assert.ok(tabBody(empty, { ...st, tab }).length > 20, tab);
   }
   assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /counted for you/);
-  assert.match(scorecards(ex, st), /Legacy manual scorecards.*read-only/s, 'manual scorecards are legacy read-only in 3.2');
+  assert.match(scorecards(ex, st), /legacy manual scorecards.*read-only/s, 'manual scorecards are legacy read-only in 3.2');
   assert.match(noData(), /Start here/); assert.match(noData(), /Sync today/);
 });
 t('times read in Eastern time with an ET label', () => {

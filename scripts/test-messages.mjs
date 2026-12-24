@@ -215,10 +215,10 @@ t('3.4.19 Iggy queue groups due, calls, outgoing and coming up; Scorecards lead 
     due:[{key:'prospect:porchlight',who:'Porchlight Cafe',title:'Follow-up',sentDay:'2026-12-17',dueDay:TODAY,daysOverdue:0,reason:'auto',test:false}],
     res:{now:NOW,snapshot:snap,receivedAt:NOW,goal:{amount:5000,date:'2027-06-30',updatedAt:null,isDefault:true},ops:{snoozes:{},reviewed:{},notifRead:{},runner:null,botTokens:null,syncRequestedAt:null,sends:[{id:9,key:'prospect:porchlight',channel:'Email',sentDate:TODAY,replyDue:'2026-12-28',template:'follow-up',body:'hi',recipient:'Porchlight Cafe',sendKind:'actually-sent',outcome:'Awaiting reply',createdAt:NOW}]},activity:[]}};
   const q = iggyQueueHtml(snap, st, NOW);
-  for (const label of ["Iggy's queue",'Due now','Consultations and calls','Messages to go out','Coming up','Iggy owns follow-ups']) assert.match(q, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+  for (const label of ["Iggy's queue",'Due now','Consultations and calls','Messages to go out','Coming up','Follow-ups, consultations']) assert.match(q, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   const sc = scorecards(snap, {...st,tab:'scorecards'});
   assert.ok(sc.indexOf('How we') < sc.indexOf('The four numbers that matter'));
-  assert.ok(sc.indexOf('The four numbers that matter') < sc.indexOf('Details, only if you want them'));
+  assert.ok(sc.indexOf('The four numbers that matter') < sc.indexOf('>Pipeline<'));
   assert.match(sc,/class="score-fold"/);
   assert.doesNotMatch(sc,/Insights &amp; strategy/);
 });
