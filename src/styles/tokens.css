@@ -13,6 +13,7 @@
   --c-dk-surface: #1c1c1f; --c-dk-tray: #242428; --c-dk-ink-2: #e4e2dc; --c-dk-muted: #b7b4ae; --c-dk-accent: #ec8466;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
   --t-sm: 13px; --t-md: 15px; --t-lg: 18px; --t-xl: 28px;
-  --r-sm: 8px; --r-md: 12px; --r-pill: 999px;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+  /* Nested radius: outer = inner + padding step (card 16 / pad 8 / inner 8; panel 12 / inner 8). */
   --font: "Satoshi", system-ui, -apple-system, "Segoe UI", sans-serif;
 }

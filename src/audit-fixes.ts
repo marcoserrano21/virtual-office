@@ -33,7 +33,7 @@ export function approvalSla(createdAt:number,now:number){const h=Math.max(0,(now
 /** Bulk approve preview: only reviewed, non-sample, placeholder-free rows. */
 export function bulkApprovePreview<T extends {reviewed?:boolean;test?:boolean;placeholder?:boolean}>(rows:readonly T[]){
   const eligible=rows.filter(r=>r.reviewed&&!r.test&&!r.placeholder);
-  return {eligible,blocked:rows.length-eligible.length,summary:`Bulk preview: ${eligible.length} ready to approve and log follow-up, ${rows.length-eligible.length} blocked, nothing sends.`};
+  return {eligible,blocked:rows.length-eligible.length,summary:`Bulk preview: ${eligible.length} ready · ${rows.length-eligible.length} blocked, nothing sends.`};
 }
 /** One counts source reconciliation across surfaces. */
 export function reconcileCounts(c:{today:number;work:number;messages:number;week:number;calendar:number}){
