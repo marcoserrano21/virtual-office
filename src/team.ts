@@ -652,6 +652,16 @@ export const TEAM: TeamMember[] = [
     skills: [],
   },
   {
+    botId: 'iggy', key: 'iggy', name: 'Iggy', shortName: 'Iggy', from: 'Serrano Signal',
+    title: 'CEO, Serrano Signal', pronouns: 'he', color: 'red', department: 'Leadership', desk: 'Bot Lab', accessory: 'notebook',
+    look: { hair: '#d85a38', hair2: '#f2a03d', pieces: ['short', 'spiky'] },
+    reportsTo: 'marco', worksWith: ['lelouch', 'killua'],
+    about: 'Runs Serrano Signal day to day for Marco: research, demos, outreach, records, QA and follow-through.',
+    role: 'CEO running Serrano Signal inside Marco approval gates. Marco owns the studio and decides; Iggy does the work and proves it.',
+    responsibilities: ['Prospect research and build-first demos','Outreach drafts and exact approved sends','Virtual Office records, pipeline and follow-ups','QA, previews, recordings and honest status reports'],
+    skills: [{name:'Operations',usedFor:'Keeping the whole studio moving'},{name:'QA',usedFor:'Click-testing before Marco sees it'}],
+  },
+  {
     botId: '2647dacd-309c-4dea-b133-d10cf614db2d', key: 'levi', name: 'Levi Ackerman', shortName: 'Levi', from: 'Attack on Titan',
     title: 'Principal Full-Stack Engineer & QA Captain', pronouns: 'he', color: 'green', department: 'Engineering', desk: 'Engineering', accessory: 'checklist',
     look: { hair: '#242329', pieces: ['short', 'bangs'] },

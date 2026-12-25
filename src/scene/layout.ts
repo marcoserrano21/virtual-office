@@ -140,7 +140,7 @@ export const POD_DESK_X: Partial<Record<DeskZone, number[]>> = {
   Clients: [-4.5, -3.1],
   Engineering: [-1.3, 0.1, 1.5],
   Design: spread(2.8, 8.6, 4), // Phase 1: four desks with Clip Bot
-  'Bot Lab': [11.2],
+  'Bot Lab': [11.2, 14.8],
   'Scoop Station': [5.3],
 };
 
@@ -223,7 +223,7 @@ export const COFFEE_TABLES = [
   { x: -10.25, z: 5.85 },
 ];
 export const SOFA_H = 0.24;
-export type BreakArea = 'Lounge' | 'Cafe' | 'Library' | 'Killua Office' | 'Reception';
+export type BreakArea = 'Lounge' | 'Cafe' | 'Library' | 'Killua Office' | 'Reception' | 'Portal';
 export interface BreakSpot extends Seat {
   area: BreakArea;
   /** stands instead of sitting */
@@ -357,7 +357,15 @@ export const RECEPTION_SPOT: BreakSpot = {
   exit: [{ x: 3.0, z: LOBBY.z0 + 0.3 }, { x: 3.0, z: 9.0 }, { x: RECEPTION_LANE_X, z: 9.0 }, { x: RECEPTION_LANE_X, z: AISLE_B }],
 };
 /** Bots with a break spot of their own. */
-const HOME_SPOTS = new Map<string, BreakSpot>([[KILLUA_ID, KILLUA_SPOT], [YOR_ID, RECEPTION_SPOT]]);
+const portalHost = (x: number, z: number, facing: number): BreakSpot => ({ pos: { x, z }, facing, seatH: 0, stand: true, area: 'Portal', aisle: 'B', exit: [{ x: x < LOBBY.x0 ? LOBBY.x0 + 0.55 : LOBBY.x1 - 0.55, z: 11.8 }, { x: 3.0, z: 11.8 }, { x: 3.0, z: AISLE_B }] });
+const HOME_SPOTS = new Map<string, BreakSpot>([
+  [KILLUA_ID, KILLUA_SPOT], [YOR_ID, RECEPTION_SPOT],
+  // Portal rooms are staffed from inside, visible through the glass from the lobby.
+  [byKey('fern')!.botId, portalHost(-2.15, 12.05, Math.PI / 2)],
+  [byKey('armin')!.botId, portalHost(-3.35, 11.05, Math.PI / 2)],
+  [byKey('kafka')!.botId, portalHost(8.15, 12.05, -Math.PI / 2)],
+  [byKey('nanami')!.botId, portalHost(9.35, 11.05, -Math.PI / 2)],
+]);
 /** True when a bot has a spot of its own (Killua's armchair, Yor's front desk). They don't stroll. */
 export const hasHomeSpot = (botId: string) => HOME_SPOTS.has(botId);
 
@@ -514,3 +522,27 @@ export function visitSpot(hostId: string, slot: number): Seat | null {
   const side = desk.x - desk.w / 2 - 0.45;
   return { pos: { x, z }, facing: Math.PI, seatH: 0, exit: [{ x: side, z }, { x: side, z: AISLE_B }], aisle: 'B' };
 }
+
+// 3.5.1: places Marco can sit, books he can pick up, and the two portal rooms off the
+// lobby. Walking into a portal room opens that page (marco-control.ts); Fern hosts the
+// Dashboard door and Kafka the Invoicing door as scenery, so the rooms feel staffed.
+export interface SitSpot { id: string; label: string; seat: Seat }
+export const MARCO_SIT_SPOTS: SitSpot[] = [
+  { id: 'cafe', label: 'Sit in the Cafe', seat: stoolSeats[1] },
+  { id: 'library', label: 'Sit in the Library', seat: nookSeats[0] },
+  { id: 'meeting', label: 'Sit in the Meeting Room', seat: MEETING_SEATS[0] },
+];
+export interface BookSpot { id: string; label: string; pos: P; facing: number }
+export const BOOK_SPOTS: BookSpot[] = [
+  { id: 'library-book', label: 'Pick up a book', pos: { x: 15.35, z: 4.15 }, facing: Math.PI },
+  { id: 'office-book', label: 'Pick up a book', pos: { x: -17.05, z: -9.4 }, facing: -Math.PI / 2 },
+];
+export interface PortalRoom { id: 'dashboard' | 'invoicing'; label: string; href: string; hostKey: string; guestKey: string; room: Rect; door: { x: number; z0: number; z1: number }; trigger: Rect }
+export const PORTALS: PortalRoom[] = [
+  // Expanded wing rooms. The trigger sits deep inside, past the staffed interior,
+  // so stepping through the door is a deliberate walk into the page, never a brush
+  // past the lobby wall. Production hrefs are the real pages; the preview bundle
+  // rewrites them to the labeled sample ops tour (scripts/build-preview.mjs).
+  { id: 'dashboard', label: 'Dashboard', href: '/dashboard', hostKey: 'fern', guestKey: 'armin', room: { x0: -4.2, z0: 10.35, x1: LOBBY.x0, z1: 13.2 }, door: { x: LOBBY.x0, z0: 11.35, z1: 12.25 }, trigger: { x0: -3.95, z0: 10.6, x1: 0.2, z1: 12.95 } },
+  { id: 'invoicing', label: 'Invoicing', href: '/invoicing', hostKey: 'kafka', guestKey: 'nanami', room: { x0: LOBBY.x1, z0: 10.35, x1: 10.2, z1: 13.2 }, door: { x: LOBBY.x1, z0: 11.35, z1: 12.25 }, trigger: { x0: 5.8, z0: 10.6, x1: 9.95, z1: 12.95 } },
+];

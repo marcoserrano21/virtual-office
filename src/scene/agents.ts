@@ -429,7 +429,7 @@ export class BotAgent {
   stroll(pick: (n: number) => number): boolean {
     if (this.isLead || this.walking || this.timer || this.queued || this.gather) return false;
     if (this.eff.state !== 'idle' || hasHomeSpot(this.member.botId)) return false;
-    if (this.member.scenery && pick(3) < 1) {
+    if (this.member.scenery && pick(3) < 2) {
       this.deskIdle = this.spot !== 'desk';
       this.goTo(this.deskIdle ? 'desk' : 'lounge');
       return this.walking;

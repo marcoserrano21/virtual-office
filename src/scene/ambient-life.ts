@@ -24,9 +24,9 @@ export interface LifeTiming {
   maxWalkers: number;
 }
 
-export const DESKTOP_LIFE: LifeTiming = { minGapMs: 9000, maxGapMs: 20000, settleMs: 5000, maxWalkers: 2 };
+export const DESKTOP_LIFE: LifeTiming = { minGapMs: 2500, maxGapMs: 6000, settleMs: 1200, maxWalkers: 4 };
 /** Phones walk less often: smooth frames are the expensive part. */
-export const PHONE_LIFE: LifeTiming = { minGapMs: 22000, maxGapMs: 45000, settleMs: 8000, maxWalkers: 1 };
+export const PHONE_LIFE: LifeTiming = { minGapMs: 5000, maxGapMs: 10000, settleMs: 2000, maxWalkers: 2 };
 
 /** Small seeded generator (same LCG as the simulation), so a test can replay a run. */
 export function lcg(seed: number): () => number {
@@ -62,7 +62,7 @@ export class AmbientLife {
     if (walking >= t.maxWalkers) return false;
     const pick = (n: number) => this.r() * n;
     // a few tries: plenty of bots can't stroll right now (working, on a gathering, home spots)
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 14; i++) {
       const c = this.cast[Math.floor(this.r() * this.cast.length)];
       if (c && c.stroll(pick)) { this.strolls++; return true; }
     }

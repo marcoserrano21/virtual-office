@@ -23,7 +23,8 @@
     "dashboard:sync": "node scripts/sync-dashboard.mjs",
     "test:auth": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-auth.mjs",
     "test:bundle": "node scripts/test-bundle.mjs",
-    "test:marco": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-marco-nav.mjs"
+    "test:marco": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-marco-nav.mjs",
+    "preview:bundle": "npm run build && node scripts/build-preview.mjs"
   },
   "type": "module",
   "dependencies": {

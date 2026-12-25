@@ -22,11 +22,11 @@ function t(name, fn) {
   try { fn(); console.log('ok  ', name); }
   catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message); }
 }
-const activeKeys = ['killua','lelouch','levi','frieren','gojo','senku','yor','jinwoo','kurapika','clipbot','ayanokoji'];
+const activeKeys = ['killua','lelouch','levi','frieren','gojo','senku','yor','jinwoo','kurapika','clipbot','ayanokoji','iggy'];
 const managers = {killua:'marco',lelouch:'marco',levi:'lelouch',frieren:'lelouch',gojo:'frieren',senku:'lelouch',yor:'killua',jinwoo:'killua',kurapika:'lelouch',clipbot:'gojo',ayanokoji:'lelouch'};
-t('27 bots plus Marco, with 11 active and 16 scenery and unique keys and IDs', () => {
-  assert.equal(TEAM.length, 28);
-  assert.equal(TEAM.filter(m => !m.lead && !m.scenery).length, 11);
+t('28 bots plus Marco, with 12 active and 16 scenery and unique keys and IDs', () => {
+  assert.equal(TEAM.length, 29);
+  assert.equal(TEAM.filter(m => !m.lead && !m.scenery).length, 12);
   assert.equal(TEAM.filter(m => m.scenery).length, 16);
   assert.equal(new Set(TEAM.map(m => m.botId)).size, TEAM.length);
   assert.equal(new Set(TEAM.map(m => m.key)).size, TEAM.length);
@@ -79,9 +79,9 @@ t('Levi uses verified identity and supported character parts', () => {
   assert.deepEqual(m.look.pieces,['short','bangs']); assert.equal(m.accessory,'checklist');
 });
 t('one finite, unique desk per bot, all inside their zones', () => {
-  assert.equal(SEATS.size,27); assert.equal(DESKS.length,27);
+  assert.equal(SEATS.size,28); assert.equal(DESKS.length,28);
   const positions=[...SEATS.values(), MARCO_SEAT].map(s=>`${s.pos.x},${s.pos.z}`);
-  assert.equal(new Set(positions).size,28);
+  assert.equal(new Set(positions).size,29);
   for (const m of TEAM) {
     const seat=m.lead?MARCO_SEAT:SEATS.get(m.botId), r=zoneById(m.desk).rect;
     assert.ok(Number.isFinite(seat.pos.x)&&Number.isFinite(seat.pos.z),m.key);
@@ -109,7 +109,7 @@ t('all IDs remain known, but operational roster contains only active bots plus h
   assert.ok(ROSTER.ids.has(byKey('ayanokoji').botId));
 });
 t('demo uses active canonical keys with a valid blocked target and no scenery updates', () => {
-  const snap=demoSnapshot(); assert.equal(snap.bots.length,11);
+  const snap=demoSnapshot(); assert.equal(snap.bots.length,12);
   assert.ok(snap.bots.some(b=>b.botId===byKey('ayanokoji').botId));
   assert.ok(snap.bots.every(b=>ROSTER.ids.has(b.botId)));
   assert.equal(snap.bots.find(b=>b.botId===byKey('clipbot').botId).updatedAt,null);
@@ -123,7 +123,7 @@ t('demo identity independent of display name', () => {
 t('Vite count is active-only from canonical roster, not formatting', () => {
   const plugin=viteConfig({mode:'production'}).plugins.find(p=>p.name==='bot-count');
   assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'), String(TEAM.filter(m => !m.lead && !m.scenery).length));
-  assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'),'11');
+  assert.equal(plugin.transformIndexHtml('%BOT_COUNT%'),'12');
 });
 t('active client, automation and dispatcher roles reflect v3 ownership and approval boundaries',()=>{
  assert.equal(byKey('killua').title,'Lead Dispatcher & Operations Hub');

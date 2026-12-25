@@ -10,7 +10,7 @@ let pass = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); pass++; };
 
 // Marco's seat and the aisles are walkable; desks and glass are not.
-ok(walkable(MARCO_SEAT.pos.x, MARCO_SEAT.pos.z), 'Marco seat walkable');
+ok(!walkable(MARCO_SEAT.pos.x, MARCO_SEAT.pos.z), 'Marco chair is solid; sitting is by prompt, standing exits');
 ok(walkable(0, AISLE_A) && walkable(0, AISLE_B), 'aisles walkable');
 ok(!walkable(-15.4, -10.0), 'Marco desk blocks');
 ok(!walkable(1.5, -6.9), 'glass front blocks away from doors');
@@ -97,8 +97,47 @@ for (const [name, target] of [
   ok(html.includes('id="marco-info"') && html.includes('aria-controls="marco-hint"'), 'small i button controls the hint');
   ok(html.includes('id="marco-hint" class="marco-hint" hidden'), 'hint hidden by default');
   ok(html.includes('hint-touch') && html.includes('Joystick or tap'), 'touch copy for mobile');
-  ok(main.includes("vo.marcoHint.v1"), 'hint choice persists');
+  ok(main.includes('5000') && main.includes('first 5 seconds'), 'hint shows first 5 seconds then i only');
   ok(!ctl.includes("classList.add('done')"), 'no auto-fade fighting the i toggle');
 }
 
+
+// 3.5.1 office life: collision solids, portals, Iggy, personas, jump/sit/book.
+{
+  const { PORTALS, MARCO_SIT_SPOTS, BOOK_SPOTS } = await import('../src/scene/layout.ts');
+  const { PERSONAS } = await import('../src/scene/personas.ts');
+  const { TEAM } = await import('../src/team.ts');
+  ok(!walkable(-15.4, -10.0), 'cannot walk through Marco desk');
+  ok(!walkable(-17.78, -9.4), 'cannot walk through shelf');
+  ok(!walkable(-13.3, -9.9), 'cannot walk through armchair');
+  ok(!walkable(-12.95, -11.55), 'cannot walk through pottery plant');
+  ok(!walkable(-5.5, 3.55), 'cannot walk through cafe counter');
+  ok(!walkable(10.45, 5.9), 'cannot walk through meeting table');
+  ok(!walkable(0.8, 10.6), 'lobby side wall solid outside Dashboard door');
+  ok(walkable(0.8, 11.8), 'Dashboard door gap walkable');
+  ok(walkable(5.2, 11.8), 'Invoicing door gap walkable');
+  for (const pt of PORTALS) {
+    const cx = pt.id === 'dashboard' ? -0.1 : 6.1, cz = 11.8; // just inside the door, where the trigger fires
+    ok(findPath({ x: 3, z: 11.8 }, { x: cx, z: cz }), `${pt.label} portal room reachable`);
+    ok(pt.room.x1 - pt.room.x0 >= 4.9, `${pt.label} room expanded wing`);
+    ok(cx > pt.trigger.x0 && cx < pt.trigger.x1 && cz > pt.trigger.z0 && cz < pt.trigger.z1, `${pt.label} trigger fires on entry`);
+    ok(pt.href === (pt.id === 'dashboard' ? '/dashboard' : '/invoicing'), `${pt.label} href is the real page`);
+  }
+  const { breakSpotOf } = await import('../src/scene/layout.ts');
+  for (const key of ['fern', 'armin', 'kafka', 'nanami']) {
+    const m = TEAM.find((t) => t.key === key); const spot = breakSpotOf(m.botId);
+    const room = PORTALS.find((pt) => pt.hostKey === key || pt.guestKey === key).room;
+    ok(spot && spot.pos.x > room.x0 && spot.pos.x < room.x1 && spot.pos.z > room.z0 && spot.pos.z < room.z1, `${key} staffed inside portal room`);
+  }
+  const amb = readFileSync(new URL('../src/scene/ambient-life.ts', import.meta.url), 'utf8');
+  ok(amb.includes('minGapMs: 2500') && amb.includes('maxWalkers: 4'), 'ambient bots move without Simulate work');
+  const ui = readFileSync(new URL('../src/ui.ts', import.meta.url), 'utf8');
+  ok(ui.includes('width <= 640') && ui.includes('shown >= 7'), 'mobile name bubbles capped');
+  ok(MARCO_SIT_SPOTS.length === 3, 'sit Cafe Library Meeting one chair');
+  ok(BOOK_SPOTS.length === 2, 'book Library and Marco office');
+  ok(TEAM.some((m) => m.key === 'iggy'), 'Iggy in office roster');
+  for (const m of TEAM) ok(!!PERSONAS[m.key]?.iggy, `persona iggy line ${m.key}`);
+  const ctl = readFileSync(new URL('../src/scene/marco-control.ts', import.meta.url), 'utf8');
+  ok(ctl.includes('WALK = 2.35') && ctl.includes('jump()') && ctl.includes('onPortal'), 'faster walk, space jump, portal entry');
+}
 console.log(`test-marco-nav: ${pass} checks passed`);

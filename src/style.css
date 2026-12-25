@@ -720,3 +720,19 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
   .marco-prompt kbd { display: none; }
   .marco-prompt, .marco-talk { bottom: max(222px, calc(env(safe-area-inset-bottom) + 222px)); }
 }
+
+/* Portal wing + mobile declutter (Marco, Dec 24 night): name bubbles stay small
+   and capped on phones (ui.ts), controls compact, nothing covers the office. */
+@media (max-width: 640px) {
+  .tag { min-height: 0; padding: 4px 8px 4px 6px; font-size: 11px; max-width: 36vw; }
+  .tag.expanded { max-width: 72vw; font-size: var(--t-sm); }
+  .marco-follow { right: max(14px, env(safe-area-inset-right)); bottom: max(132px, calc(env(safe-area-inset-bottom) + 132px)); min-height: 44px; padding: 8px 12px; font-size: 12px; }
+  .compass { right: max(14px, env(safe-area-inset-right)); bottom: max(76px, env(safe-area-inset-bottom) + 76px); }
+  .demo-banner { left: max(14px, env(safe-area-inset-left)); transform: none; bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px)); padding: 6px 10px; font-size: 11px; }
+  .hud-bottom { justify-content: flex-end; padding: 0 max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)); }
+  .hud-bottom .btn { padding: 10px 14px; font-size: var(--t-sm); min-height: 44px; }
+  .feed { max-width: 132px; bottom: max(14px, env(safe-area-inset-bottom)); }
+  .feed-head { padding: 10px 12px; font-size: var(--t-sm); }
+  .marco-joy { width: 92px; height: 92px; left: max(14px, env(safe-area-inset-left)); bottom: max(118px, calc(env(safe-area-inset-bottom) + 118px)); }
+  .marco-joy-knob { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
+}
