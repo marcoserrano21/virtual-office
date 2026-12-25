@@ -5,14 +5,12 @@
 //     the Worker allowed (the prospect's own site, the repo) become anchors.
 import { allowedLink, REPO_LINK } from '../dashboard-sanitize';
 import { statusText, type DashboardSnapshot } from '../dashboard-model';
-import { badge, COMM_TONE, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, fmtTime, type TabId } from './view';
+import { badge, COMM_TONE, copyIconBtn, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, fmtTime, type TabId } from './view';
 import { NOTE_TEXT_MAX, type ItemNote } from '../item-note';
 import type { MessageRecord } from '../messages-model';
 import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote } from '../prospect-note';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
-import { dualTime, overlapLabel } from '../intl';
-import { marcoTz } from '../remote';
 
 export interface ItemInfo {
   key: string;
@@ -52,6 +50,10 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
     const p = s.prospects.find((x) => x.id === id);
     if (!p) return null;
     const nextStepVal = p.nextStep ? `${p.nextStep}${p.nextStepDue ? ` (due ${fmtDay(p.nextStepDue)})` : ''}` : null;
+    // Marco Dec 24: no Times now / Working overlap / Async handoff, no "Not recorded" rows,
+    // and country/timezone only when it changes a decision (non-US or outside Eastern).
+    const tzMatters = (p.country && !/^(united states|usa|us)$/i.test(p.country.trim()))
+      || (p.timezone && p.timezone !== 'America/New_York');
     const coreCandidates: [string, string | null | undefined][] = [
       ['Area', p.area],
       ['Contact', p.contact],
@@ -59,20 +61,14 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
       ['Next step', nextStepVal],
       ['Confidence', p.confidence],
       ['Note', p.note],
-      ['Country / timezone', `${p.country??'Not recorded'} · ${p.timezone??'America/New_York'} · ${p.currency??'USD'} · ${p.language??'en'}`],
-      ['Times now', dualTime(Date.now(),marcoTz(),p.timezone??'America/New_York',p.language??'en')],
-      ['Working overlap', overlapLabel(Date.now(),marcoTz(),p.timezone??'America/New_York')],
-      ['Async handoff', p.asyncNote],
+      ...(tzMatters ? [['Country / timezone', [p.country, p.timezone, p.currency !== 'USD' ? p.currency : null].filter(Boolean).join(' \u00b7 ')] as [string, string]] : []),
     ];
-    const facts: [string, string][] = [];
-    const extraFacts: [string, string][] = [];
-    for (const [k, v] of coreCandidates) {
-      if (v) facts.push([k, v]);
-      else extraFacts.push([k, 'Not recorded']);
-    }
-    extraFacts.push(['Found', p.found ? fmtDay(p.found) : 'Not recorded']);
-    extraFacts.push(['By', f(p.by)]);
-    extraFacts.push(['File', f(p.source)]);
+    const facts: [string, string][] = coreCandidates.filter(([, v]) => !!v) as [string, string][];
+    const extraFacts: [string, string][] = ([
+      ['Found', p.found ? fmtDay(p.found) : null],
+      ['By', p.by],
+      ['File', p.source],
+    ] as [string, string | null | undefined][]).filter(([, v]) => !!v) as [string, string][];
     return { key, kind: 'Prospect', title: p.name, tab: 'work', board: 'prospect', hasBody: p.hasBody, source: p.source,
       badges: `<span title="Stage: where this prospect sits in your pipeline">${badge(p.status, (PROSPECT_TONE[p.status] ?? 'plain') as never)}</span>` + testB(p.test),
       facts,
@@ -171,14 +167,21 @@ const FACT_TITLES: Record<string, string> = {
   Stage: 'Where this prospect or project sits in your pipeline',
   Confidence: 'How strong a fit this prospect looks based on the brief (low to high)',
 };
+/** Marco Dec 24: a Note over 7 words collapses behind Read more / Read less. */
+export function noteFactHtml(v: string): string {
+  const words = v.trim().split(/\s+/);
+  if (words.length <= 7) return esc(v);
+  const head = words.slice(0, 7).join(' ');
+  return `<span class="note-clamp" data-note-clamp><span data-note-short>${esc(head)}\u2026</span><span data-note-full hidden>${esc(v)}</span> <button type="button" class="linkish note-more" data-note-more aria-expanded="false">Read more</button></span>`;
+}
 const factsDl = (rows: [string, string][]) =>
-  `<dl class="facts">${rows.map(([k, v]) => `<dt${FACT_TITLES[k] ? ` title="${esc(FACT_TITLES[k])}"` : ''}>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  `<dl class="facts">${rows.map(([k, v]) => `<dt${FACT_TITLES[k] ? ` title="${esc(FACT_TITLES[k])}"` : ''}>${esc(k)}</dt><dd>${k === 'Note' ? noteFactHtml(v) : esc(v)}</dd>`).join('')}</dl>`;
 
 /** The drawer's facts and note. */
 export function infoHtml(info: ItemInfo): string {
   const main = info.facts.length ? factsDl(info.facts) : '';
   const extra = info.extraFacts?.length
-    ? `<details class="drawer-fold"><summary>More details</summary><div class="drawer-fold-body">${factsDl(info.extraFacts)}</div></details>`
+    ? `<details class="drawer-fold more-fold"><summary><span class="more-lbl">More details</span><span class="less-lbl">Less details</span></summary><div class="drawer-fold-body">${factsDl(info.extraFacts)}</div></details>`
     : '';
   return `<div class="drawer-badges">${info.badges}</div><section class="drawer-sect" aria-label="Overview"><h3 class="drawer-sect-h">Overview</h3>${main}${extra}</section><p class="note">${esc(info.note)}</p>`;
 }
@@ -263,7 +266,7 @@ export function prospectNoteHtml(
 ${prefillBanner}${legacyField}${fields}
 <p class="note" data-pnote-count>${count} / ${NOTE_TEXT_MAX} characters</p>
 <p class="form-err" data-pnote-err role="alert"></p>
-<div class="row-btns act-row"><button type="submit" class="btn btn-sm btn-primary">Save notes</button><button type="button" class="btn btn-sm" data-copy-script-form${parsed.script ? '' : ' disabled aria-disabled="true"'}>Copy script</button>${note ? '<button type="button" class="btn btn-sm btn-quiet" data-pnote-clear>Clear notes</button>' : ''}<button type="button" class="btn btn-sm" data-pnote-cancel>Cancel</button></div>
+<div class="row-btns act-row"><button type="submit" class="btn btn-sm btn-primary">Save notes</button>${copyIconBtn('data-copy-script-form', 'Copy script', parsed.script ? '' : ' disabled aria-disabled="true"')}${note ? '<button type="button" class="btn btn-sm btn-quiet" data-pnote-clear>Clear notes</button>' : ''}<button type="button" class="btn btn-sm" data-pnote-cancel>Cancel</button></div>
 </form></section>`;
   }
   const legacyBlock = parsed.legacy
@@ -272,7 +275,7 @@ ${prefillBanner}${legacyField}${fields}
   const blocks = PROSPECT_NOTE_SECTIONS.map((s) => {
     const val = parsed[s.key];
     if (s.key === 'script') {
-      return `<div class="pnote-sect${val ? '' : ' is-empty'}"><div class="pnote-sect-head"><h4 class="pnote-h">${esc(s.label)}</h4><button type="button" class="btn btn-sm" data-copy-script="${esc(key)}"${val ? '' : ' disabled aria-disabled="true" title="Add an exact send script first"'}>Copy script</button></div>${val ? `<div class="pnote-script">${esc(val)}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
+      return `<div class="pnote-sect${val ? '' : ' is-empty'}"><div class="pnote-sect-head"><h4 class="pnote-h">${esc(s.label)}</h4>${copyIconBtn(`data-copy-script="${esc(key)}"`, 'Copy script', val ? '' : ' disabled aria-disabled="true"')}</div>${val ? `<div class="pnote-script">${esc(val)}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
     }
     return `<div class="pnote-sect${val ? '' : ' is-empty'}"><h4 class="pnote-h">${esc(s.label)}</h4>${val ? `<div class="md">${renderBody(val, [])}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
   }).join('');

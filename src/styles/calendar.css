@@ -165,3 +165,23 @@ a.cal-ev-row,button.cal-ev-row{cursor:pointer}
   .cal-stage,.cal-lower,.cal-cell.is-in-range::before{animation:none!important}
   .cal-day-num,.cal-preset,.cal-preset-dot,.cal-chev,.cal-add-btn,.cal-ev-row{transition:none!important}
 }
+
+/* 3.4.26 Marco Dec 24: calendar redesign. Flat shell, no stacked-card shadow,
+   neutral agenda rows (tone lives in the dot), text always inside its row. */
+.cal-shell{max-width:640px;overflow:clip;box-shadow:none}
+.cal-shell::after{display:none}
+html[data-theme="dark"] .cal-shell{box-shadow:none}
+.cal-preset{min-height:44px}
+.cal-cell{min-height:46px}
+.cal-dots{min-height:14px;align-items:center}
+.cal-dot-more{font-size:11px}
+.cal-lower{padding:var(--s-4)}
+.cal-lower-head{margin-bottom:var(--s-3)}
+.cal-ev-list{max-height:340px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.cal-ev-row,.cal-ev-row.tone-alert,.cal-ev-row.tone-warn,.cal-ev-row.tone-ok,.cal-ev-row.tone-info{
+  background:var(--surface-2);color:var(--ink);padding:var(--s-3);border-radius:var(--r-md)}
+.cal-ev-name{color:var(--ink)}
+.cal-ev-sub{color:var(--muted);opacity:1}
+.cal-ev-time{color:var(--muted);opacity:1;flex:none}
+@media (hover:hover){a.cal-ev-row:hover,button.cal-ev-row:hover{filter:none;background:var(--plain-bg)}}
+@media (min-width:720px){.cal-shell{grid-template-columns:164px minmax(0,1fr)}}

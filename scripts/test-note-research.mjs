@@ -283,7 +283,7 @@ t('3.4.3 prospectNoteHtml: guidance only when empty, copy button gated, XSS esca
     assert.ok(emptyHtml.includes(s.label), s.label);
     assert.ok(emptyHtml.includes(s.placeholder), `guidance shown for ${s.label}`);
   }
-  assert.match(emptyHtml, /data-copy-script="prospect:sample-co" disabled/);
+  assert.match(emptyHtml, /data-copy-script="prospect:sample-co"[^>]* disabled/, "copy icon disabled until a script exists");
   assert.doesNotMatch(emptyHtml, /style="/);
   assert.doesNotMatch(emptyHtml, /Existing note/);
 
@@ -295,7 +295,7 @@ t('3.4.3 prospectNoteHtml: guidance only when empty, copy button gated, XSS esca
   const readHtml = prospectNoteHtml('prospect:sample-co', filledNote, false);
   assert.match(readHtml, /Existing note/);
   assert.match(readHtml, /Earlier unstructured note\./);
-  assert.match(readHtml, /data-copy-script="prospect:sample-co"(?! disabled)/);
+  assert.doesNotMatch(readHtml, /data-copy-script="prospect:sample-co"[^>]* disabled/);
   assert.doesNotMatch(readHtml, /<script>/);
   assert.match(readHtml, /&lt;script&gt;/);
   assert.doesNotMatch(readHtml, /style="/);

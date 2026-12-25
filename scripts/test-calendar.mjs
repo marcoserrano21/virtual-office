@@ -211,7 +211,7 @@ t('state transitions and rendered HTML (presets, range morph, chevrons, add btn,
   assert.equal(st.selectedDay, '2026-05-31');
   assert.equal(st.anchorDay, '2026-05-31');
   const mayHtml = renderCalendarHtml(workEv, st, { scope: 'work', today: TODAY, tz: 'Europe/Berlin' });
-  assert.match(mayHtml, /Times in Europe\/Berlin/);
+  assert.doesNotMatch(mayHtml, /Times in /, "timezone pill removed, lives in Settings (Marco Dec 24)");
   assert.match(mayHtml, /data-rows="6"/);
   assert.match(mayHtml, /May 31/);
   assert.match(mayHtml, /data-cal-add="work:2026-05-31"/);

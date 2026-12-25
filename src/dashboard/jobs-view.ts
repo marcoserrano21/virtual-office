@@ -5,8 +5,7 @@ import { approvalSla, bulkApprovePreview } from '../audit-fixes';
 //   [data-job-form] add task / deliverable / handoff, [data-approve] Today inbox.
 // Types and the two pure helpers come from ../job (the backend contract); the dashboard
 // response gains jobs + approvalInvoices there too, read defensively until it lands.
-import { currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
-import { marcoTz } from '../remote';
+import { currencyOr, formatCurrencyMinor } from '../intl';
 import {
   DELIVERABLE_TYPES, JOB_STATUSES, canTransitionDeliverable, canTransitionJob, isOverdueDay,
   jobProgress, missingDeliverables, openTasksForCompletion, phasesFor, requiredDeliverables, splitCents, timelineExpectation,
@@ -17,7 +16,7 @@ import { addDays, etToday, formatProposalPrice, type ProposalDraft } from '../pr
 import { normalizeName } from '../manual-prospect';
 import type { DashboardResponse, DashboardSnapshot } from '../dashboard-model';
 import { JOB_SPRINT_NAMES } from '../job';
-import { badge, esc, fmtDay, fmtTime, visible, type Tone } from './view';
+import { badge, copyIconBtn, esc, fmtDay, fmtTime, visible, type Tone } from './view';
 import { ageLabel, ageTone, inboxScore } from '../ops';
 import { agreementCardHtml, agreementInboxSub, pendingAgreements } from './agreement-view';
 
@@ -71,7 +70,8 @@ function jobCard(full: JobFull): string {
     canTransitionJob(job.status, 'Closed') ? menuItem(`data-job-act="status:Closed" data-job-id="${id}"`, 'Close job', true) : '',
     menuItem(`data-job-del="${id}"`, 'Delete job', true),
   ].join('');
-  const metaParts = [sprintLabel(job.sprint), jobPriceLabel(job), job.country || '', job.timezone || '', job.dueDate ? `Due ${fmtDay(job.dueDate)}` : ''].filter(Boolean);
+  const tzMatters = job.country && !/^(united states|usa|us)$/i.test(job.country.trim());
+  const metaParts = [sprintLabel(job.sprint), jobPriceLabel(job), tzMatters ? job.country : '', tzMatters && job.timezone !== 'America/New_York' ? job.timezone : '', job.dueDate ? `Due ${fmtDay(job.dueDate)}` : ''].filter(Boolean);
   return `<li class="card job-card">
 <div class="job-card-head"><button type="button" class="job-open" data-job-open="${id}" aria-haspopup="dialog" aria-label="Open workspace for ${esc(job.client)}"><span class="kname">${esc(job.client)}</span></button>${actMenu(`Actions for ${job.client}`, menu, true)}</div>
 <p class="job-meta">${esc(metaParts.join(' · '))}</p>
@@ -157,7 +157,7 @@ const footBtn = (attrs: string, label: string, primary = false, disabled = false
   `<button type="button" class="btn btn-sm${primary ? ' btn-primary' : ''}" ${attrs}${disabled ? ' disabled aria-disabled="true" title="Open it and review first, then Approve unlocks"' : ''}>${esc(label).replace(/&#39;/g, "'")}</button>`;
 /** The approval footer: approve, request changes, copy the draft text. */
 export const approvalFooter = (approve: string, changes: string, copy: string, approveDisabled = false) =>
-  `<div class="approval-foot">${footBtn(approve, 'Approve', true, approveDisabled)}${footBtn(changes, 'Request changes')}${footBtn(copy, 'Copy draft')}</div>`;
+  `<div class="approval-foot">${footBtn(approve, 'Approve', true, approveDisabled)}${footBtn(changes, 'Request changes')}${copyIconBtn(copy, 'Copy draft')}</div>`;
 const dayMs = (d: string | null | undefined, now: number) => {
   if (!d) return now;
   const t = Date.parse(`${d}T12:00:00Z`);
@@ -277,7 +277,7 @@ export function inboxItems(
       sub: `${inv.status} · due ${fmtDay(inv.dueDate)}${isSample ? ' · Sample' : ''}`,
       valueCents: isSample ? 0 : inv.amountCents, createdAt: inv.createdAt ?? now,
       primary: /draft/i.test(inv.status) ? primaryBtn(`data-approve="invoice:${inv.id}"`, 'Log as sent (doesn\'t send)') : openPrimary({ label: 'Open', href: `/invoicing#inv-${inv.id}` }),
-      footer: `<div class="approval-foot">${footBtn(`data-copy-draft="invoice:${inv.id}"`, 'Copy draft')}</div>`,
+      footer: `<div class="approval-foot">${copyIconBtn(`data-copy-draft="invoice:${inv.id}"`, 'Copy draft')}</div>`,
       menu: '', open: { label: 'Open', href: `/invoicing#inv-${inv.id}` },
     });
   }
@@ -601,7 +601,7 @@ export function jobWorkspaceHtml(full: JobFull, backLabel: string | null = null)
   const crumb = backLabel ? `<button type="button" class="drawer-back" data-drawer-back>← Back to ${esc(backLabel)}</button>` : '';
   return `<header class="drawer-head job-ws-head">
 <div class="drawer-titles">${crumb}<p class="drawer-kind">Job workspace${job.test ? ' · Sample' : ''}</p><h2 id="job-ws-title" tabindex="-1">${esc(job.client)}</h2>
-<p class="job-meta">${esc(sprintLabel(job.sprint))} · ${esc(jobPriceLabel(job))}${job.country ? ` · ${esc(job.country)}` : ''} · ${esc(dualTime(Date.now(),marcoTz(),job.timezone??'America/New_York',job.language??'en'))} · ${esc(overlapLabel(Date.now(),marcoTz(),job.timezone??'America/New_York'))}${job.asyncNote?` · Async: ${esc(job.asyncNote)}`:''} · ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
+<p class="job-meta">${esc(sprintLabel(job.sprint))} \u00b7 ${esc(jobPriceLabel(job))}${job.country && !/^(united states|usa|us)$/i.test(job.country.trim()) ? ` \u00b7 ${esc(job.country)}${job.timezone && job.timezone !== 'America/New_York' ? ` (${esc(job.timezone)})` : ''}` : ''} \u00b7 ${esc(fmtDay(job.startDate))}${job.dueDate ? ` to ${esc(fmtDay(job.dueDate))}` : ''}</p></div>
 <span class="drawer-head-acts"><button type="button" class="btn icon" data-close aria-label="Close workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
 </header>
 <div class="drawer-scroll job-ws-scroll">

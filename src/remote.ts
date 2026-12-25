@@ -22,8 +22,11 @@ export function initRemote(){
   document.body.append(dlg);
   const render=()=>{
     const s=remoteSettings(),tz=marcoTz(),q=queuedDrafts();
-    bar.innerHTML=`<span class="remote-compact" title="${esc(s.travelOn?(s.travelLabel||tz):'Orlando / '+s.homeTz)} · ${esc(formatInZone(Date.now(),tz))}">${s.travelOn?'Remote':'Orlando'} · ${esc(formatInZone(Date.now(),tz))}${navigator.onLine?'':' · Offline'}${q.length?` · ${q.length} queued`:''}</span> <button type="button" class="btn btn-sm btn-quiet" id="remote-open" aria-label="Timezone and remote settings">Timezone</button>${q.length?' <button type="button" class="btn btn-sm" id="remote-retry">Retry drafts</button>':''}`;
-    bar.querySelector('#remote-open')?.addEventListener('click',open);
+    // Marco Dec 24: timezone lives in Settings, not on the main screen. The banner only
+    // appears when something needs attention: travel mode, offline, or queued drafts.
+    const show=s.travelOn||!navigator.onLine||q.length>0;
+    bar.hidden=!show;
+    bar.innerHTML=show?`<span class="remote-compact" title="${esc(s.travelOn?(s.travelLabel||tz):'Orlando / '+s.homeTz)} \u00b7 ${esc(formatInZone(Date.now(),tz))}">${s.travelOn?'Remote \u00b7 '+esc(formatInZone(Date.now(),tz)):''}${navigator.onLine?'':' Offline'}${q.length?` \u00b7 ${q.length} queued`:''}</span>${q.length?' <button type="button" class="btn btn-sm" id="remote-retry">Retry drafts</button>':''}`:'';
     bar.querySelector('#remote-retry')?.addEventListener('click',()=>{
       if(!navigator.onLine){alert('Still offline. Drafts stay queued on this device.');return}
       const first=queuedDrafts()[0];if(first){alert(`Queued draft ready to re-enter: ${first.label}. Open that form and submit; values were kept locally.`);clearQueued(first.id);render()}
@@ -48,6 +51,8 @@ export function initRemote(){
     });
   };
   addEventListener('online',render);addEventListener('offline',render);
+  document.addEventListener('open-remote-settings',open);
+  document.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest('[data-open-remote]');if(b){b.closest('details')?.removeAttribute('open');open()}});
   // Persist key form drafts locally so poor connections do not lose work.
   document.addEventListener('input',e=>{
     const form=(e.target as HTMLElement).closest?.('form') as HTMLFormElement|null;

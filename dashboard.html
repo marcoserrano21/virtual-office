@@ -25,23 +25,28 @@
         <button id="open-notifs" class="hd-btn hd-bell" type="button" aria-haspopup="dialog" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="lbl">Alerts</span><span id="notif-n" class="tab-n warn" aria-live="polite"></span></button>
         <button id="open-palette" class="hd-btn hd-search" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
         <details class="menu" id="menu">
-          <summary class="hd-btn hd-dots" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
+          <summary class="hd-btn hd-settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span class="lbl settings-lbl">Settings</span></summary>
           <div class="menu-pop">
-            <button id="refresh" type="button" class="menu-act">Refresh now</button>
-            <button id="open-files" type="button" class="menu-act">Reference files</button>
-            <label id="test-toggle" class="switch menu-switch" hidden><input id="show-test" type="checkbox" aria-describedby="test-note" /> <span>Show test rows (<span id="test-n">0</span>)</span></label>
-            <p id="test-note" class="menu-note" hidden></p>
-            <p class="label" id="theme-l">Theme</p>
+            <button id="refresh" type="button" class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg><span>Refresh now</span></button>
+            <button id="open-files" type="button" class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Reference files</span></button>
+            <p class="label" id="theme-l">Personalization</p>
             <div class="seg" role="group" aria-labelledby="theme-l">
               <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
               <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
               <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
             </div>
+            <button type="button" class="menu-act" data-open-remote><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg><span>Timezone</span></button>
             <p class="label">Account</p>
-            <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act">Lock the dashboard</button></form>
-            <form method="post" action="/logout"><button type="submit" class="menu-act">Sign out on this device</button></form>
-            <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act">Log out everywhere</button></form>
-            
+            <form method="post" action="/dashboard/lock"><button type="submit" class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11V8a6 6 0 1 1 12 0v3M5 11h14v10H5zM12 15v2"/></svg><span>Lock the dashboard</span></button></form>
+            <form method="post" action="/logout"><button type="submit" class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg><span>Sign out on this device</span></button></form>
+            <form method="post" action="/logout/everywhere"><button type="submit" class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/></svg><span>Log out everywhere</span></button></form>
+            <details class="menu-advanced">
+              <summary class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/></svg><span>Advanced</span></summary>
+              <div class="menu-advanced-body">
+                <label id="test-toggle" class="switch menu-switch" hidden><input id="show-test" type="checkbox" aria-describedby="test-note" /> <span>Test rows (<span id="test-n">0</span>)</span></label>
+                <p id="test-note" class="menu-note" hidden></p>
+              </div>
+            </details>
           </div>
         </details>
       </div>
@@ -54,12 +59,17 @@
   </header>
   <nav class="nav" aria-label="Dashboard sections">
     <div class="wrap">
-      <div id="tabs" class="tabs" role="tablist">
-        <a role="tab" id="tab-today" data-tab="today" href="#today" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg>Today<span class="tab-n"></span></a>
-        <a role="tab" id="tab-work" data-tab="work" href="#work" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg>Work<span class="tab-n"></span></a>
-        <a role="tab" id="tab-messages" data-tab="messages" href="#messages" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg>Messages<span class="tab-n"></span></a>
-        <a role="tab" id="tab-scorecards" data-tab="scorecards" href="#scorecards" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg>Scorecards<span class="tab-n"></span></a>
+      <div class="side-brand">
+        <a class="side-logo" href="/" aria-label="Serrano Signal home"><svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 96" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6.71"><path d="M117.1 91.5H6.1L38.8 39.1 46.4 52.9 62.2 27 68.9 38.6 88.4 6.4 109 39.4" stroke-miterlimit="10"/><path d="M97.1 58.8H114.6L122.2 34.8 132.1 92.6 144 13.5 156 92.6 165.7 34.8 173.4 58.8H190" stroke-linejoin="round"/></g></svg><span class="side-word">Serrano Signal</span></a>
+        <button type="button" id="side-toggle" class="btn icon side-toggle" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 7-5 5 5 5M18 7l-5 5 5 5"/></svg></button>
       </div>
+      <div id="tabs" class="tabs" role="tablist">
+        <a role="tab" id="tab-today" data-tab="today" href="#today" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-ov"/></svg><span class="tab-lbl">Today</span><span class="tab-n"></span></a>
+        <a role="tab" id="tab-work" data-tab="work" href="#work" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-pi"/></svg><span class="tab-lbl">Work</span><span class="tab-n"></span></a>
+        <a role="tab" id="tab-messages" data-tab="messages" href="#messages" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-co"/></svg><span class="tab-lbl">Messages</span><span class="tab-n"></span></a>
+        <a role="tab" id="tab-scorecards" data-tab="scorecards" href="#scorecards" aria-controls="panel" aria-selected="false" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sc"/></svg><span class="tab-lbl">Scorecards</span><span class="tab-n"></span></a>
+      </div>
+      <div id="side-foot" class="side-foot"></div>
     </div>
   </nav>
   <main class="wrap">
@@ -92,7 +102,7 @@
       </header>
       <div class="log-body">
         <p class="note">Nothing is pushed or emailed.</p>
-        <div class="row-btns act-row"><button type="button" class="btn btn-sm" id="notif-read-all">Mark all read</button><button type="button" class="btn btn-sm" id="notif-digest">Copy digest</button></div>
+        <div class="row-btns act-row"><button type="button" class="btn btn-sm" id="notif-read-all">Mark all read</button><button type="button" class="btn icon copy-btn" id="notif-digest" aria-label="Copy digest" title="Copy digest"><svg class="ic copy-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
         <div id="notif-body"></div>
       </div>
     </div>

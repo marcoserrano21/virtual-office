@@ -1349,14 +1349,6 @@ details[open]>summary .thread-chev{transform:rotate(180deg)}
     background: var(--surface-2); border: 0; backdrop-filter: none;
   }
   .nav .wrap { display: grid; align-content: start; gap: var(--s-4); min-height: 100%; padding: var(--s-5) var(--s-4); }
-  .nav .wrap::before {
-    content: "Serrano Signal\A Workspace"; white-space: pre-line;
-    font-size: var(--t-lg); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em;
-  }
-  .nav .wrap::after {
-    content: "";
-    color: var(--muted); font-size: var(--t-sm); line-height: 1.45;
-  }
   .tabs { display: grid; gap: var(--s-1); overflow: visible; padding: 0; margin: 0; background: transparent; border-radius: 0; }
   .tabs [role="tab"] { justify-content: flex-start; width: 100%; padding: 0 var(--s-3); border-radius: var(--r-sm); }
   .tabs [aria-selected="true"] { background: var(--ink); color: var(--bg); }
@@ -1375,12 +1367,16 @@ details[open]>summary .thread-chev{transform:rotate(180deg)}
    neutral circle at the right edge. Grid, never flex-wrap, so the chevron
    cannot drift to the middle or drop under the label on mobile.
    Zero highlighted borders: hover/open use neutral fill only. */
-.fold-summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--s-3);min-height:56px;padding:var(--s-3) var(--s-4);cursor:pointer;list-style:none;color:var(--ink)}
+/* Count lives in its own fixed column left of a fixed 32px chevron column,
+   so a visible count (or a hidden zero count) can never push the arrow:
+   every chevron sits on the same right edge, count shifted left of it. */
+.fold-summary{display:grid;grid-template-columns:minmax(0,1fr) 44px 32px;align-items:center;gap:var(--s-3);min-height:56px;padding:var(--s-3) var(--s-4);cursor:pointer;list-style:none;color:var(--ink)}
 .fold-summary::-webkit-details-marker{display:none}
 .fold-label{display:grid;gap:1px;min-width:0;text-align:left}
 .fold-title{font-weight:700;font-size:var(--t-md);line-height:1.3;color:var(--ink);overflow-wrap:anywhere}
 .fold-hint{font-weight:500;font-size:var(--t-sm);line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
-.fold-chev{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--surface-2);color:var(--ink-2)}
+.fold-summary .queue-count{grid-column:2;justify-self:start}
+.fold-chev{grid-column:3;justify-self:end;display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--surface-2);color:var(--ink-2)}
 .fold-chev svg{width:18px;height:18px;display:block;transition:transform 180ms ease-out}
 details[open]>summary .fold-chev svg{transform:rotate(180deg)}
 .queue-fold>summary,.score-fold>summary{display:grid}
@@ -1388,7 +1384,7 @@ details[open]>summary .fold-chev svg{transform:rotate(180deg)}
 .queue-fold[open]>summary,.score-fold[open]>summary{background:var(--surface-2)}
 .queue-fold[open]>summary .fold-chev,.score-fold[open]>summary .fold-chev{background:var(--plain-bg)}
 /* Message thread header: title block left, badges, chevron pinned right. */
-.thread-summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--s-3);flex-wrap:nowrap}
+.thread-summary{display:grid;grid-template-columns:minmax(0,1fr) auto 32px;align-items:center;gap:var(--s-3);flex-wrap:nowrap}
 .thread-summary .title-badges{display:inline-flex;align-items:center;gap:var(--s-2);flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:719px){
   .fold-summary{padding:var(--s-3);gap:var(--s-2)}
@@ -1413,13 +1409,13 @@ details[open]>summary .fold-chev svg{transform:rotate(180deg)}
 .zero-fold>summary::before,.agreement-terms>summary::before,.ins-table-fold>summary::before,
 .cal-fold>summary::before,.inbox-snoozed>summary::before,.runner-check>summary::before,
 .goal-log>summary::before,.menu-export>summary::before{
-  content:"";position:absolute;right:12px;top:50%;width:32px;height:32px;border-radius:50%;
+  content:"";position:absolute;right:12px;top:50%;width:32px;height:32px;margin:0;padding:0;border-radius:50%;
   background:var(--surface-2);transform:translateY(-50%)}
 .drawer-fold>summary::after,.job-fold>summary::after,.legacy-sc>summary::after,.guide-fold>summary::after,
 .zero-fold>summary::after,.agreement-terms>summary::after,.ins-table-fold>summary::after,
 .cal-fold>summary::after,.inbox-snoozed>summary::after,.runner-check>summary::after,
 .goal-log>summary::after,.menu-export>summary::after{
-  content:"";position:absolute;right:19px;top:50%;width:18px;height:18px;background:var(--ink-2);
+  content:"";position:absolute;right:19px;top:50%;width:18px;height:18px;margin:0;padding:0;background:var(--ink-2);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
   transform:translateY(-50%);transition:transform 180ms ease-out}
@@ -1530,3 +1526,98 @@ details[open]>summary .fold-chev svg{transform:rotate(180deg)}
 .cal-event-link { display: inline-flex; align-items: center; min-height: 44px; }
 input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; flex: none; }
 summary { min-height: 44px; }
+
+/* 3.4.26 Marco Dec 24 fixes: collapsible sidebar, settings icons, Actions 2x2,
+   alphabetical client index, copy icon-only, note read-more, More/Less details.
+   Zero highlighted borders: fill, weight and neutral focus only. */
+.side-brand,.side-foot{display:none}
+.settings-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.menu-ic{width:18px;height:18px;flex:none;color:var(--muted)}
+.menu-pop .menu-act{gap:var(--s-3);color:var(--ink)}
+.menu-pop .menu-act:hover .menu-ic{color:var(--ink)}
+.menu-advanced>summary{list-style:none;cursor:pointer}
+.menu-advanced>summary::-webkit-details-marker{display:none}
+.menu-advanced-body{display:grid;gap:var(--s-2);padding:var(--s-2) var(--s-3) 0}
+.menu-advanced .menu-note{margin:0}
+.remote-banner[hidden]{display:none!important}
+.copy-btn{width:44px;height:44px;min-width:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.copy-ic{width:19px;height:19px}
+.dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-3)}
+.dialog-head h2{margin:0}
+.compose-acts{align-items:center;gap:var(--s-3)}
+.more-fold .less-lbl{display:none}
+.more-fold[open] .less-lbl{display:inline}
+.more-fold[open] .more-lbl{display:none}
+.note-more{font-weight:700;white-space:nowrap}
+/* Actions: calm 2x2 with breathing room inside and between buttons */
+#cmenu-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
+#cmenu-actions .action-opt{width:100%;min-height:56px;padding:var(--s-3) var(--s-4);justify-content:center;gap:var(--s-2);font-weight:700}
+#cmenu-actions li:only-child{grid-column:1/-1}
+/* Client index: alphabetical, bounded height, name and Reply never glued */
+.thread-index{max-height:min(70dvh,640px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.thread-index a{gap:var(--s-2);min-width:0}
+.thread-index-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thread-index .badge{flex:none}
+.pager-gap{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;color:var(--muted)}
+@media (min-width:1024px){
+  body{transition:padding-left 220ms ease}
+  .nav{width:236px;transition:width 220ms ease;overflow:visible}
+  .nav .wrap{display:flex;flex-direction:column;align-items:stretch;gap:var(--s-4);height:100dvh;padding:var(--s-5) var(--s-4)}
+  .nav .wrap::before,.nav .wrap::after{content:none}
+  .side-brand{display:flex;align-items:center;gap:var(--s-2);min-height:48px}
+  .side-logo{display:flex;align-items:center;gap:var(--s-3);flex:1 1 auto;min-width:0;color:inherit;text-decoration:none;border-radius:var(--r-sm);padding:var(--s-1)}
+  .side-logo .logo-mark{width:38px}
+  .side-word{font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;color:var(--ink)}
+  .side-toggle{flex:none;width:36px;height:36px;min-width:36px}
+  .side-toggle svg{width:18px;height:18px;transition:transform 220ms ease}
+  .tabs [role="tab"]{gap:var(--s-3);min-height:48px}
+  .tabs [role="tab"] .ic{width:20px;height:20px;flex:none}
+  .tab-lbl{flex:1 1 auto;text-align:left;white-space:nowrap;overflow:hidden}
+  .side-foot{display:block;margin-top:auto}
+  .side-foot .hd-actions{display:grid;gap:var(--s-1);justify-self:stretch}
+  .side-foot .hd-btn{width:100%;justify-content:flex-start;gap:var(--s-3);padding:0 var(--s-3);min-height:48px;border-radius:var(--r-sm);font-weight:600}
+  .side-foot .hd-search{background:transparent}
+  .side-foot .hd-search:hover,.side-foot .hd-btn:hover{background:var(--plain-bg)}
+  .side-foot .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}
+  .side-foot .hd-search .kbd{margin-left:auto}
+  .side-foot .menu{position:relative}
+  .side-foot .menu-pop{left:0;right:auto;top:auto;bottom:calc(100% + var(--s-2));width:min(300px,calc(100vw - 32px));max-height:min(78dvh,640px);overflow-y:auto;box-shadow:0 16px 40px rgba(0,0,0,.22)}
+  body.side-collapsed{padding-left:76px}
+  body.side-collapsed .nav{width:76px}
+  body.side-collapsed .nav .wrap{padding-inline:var(--s-3);align-items:center}
+  body.side-collapsed .side-brand{flex-direction:column;gap:var(--s-2)}
+  body.side-collapsed .side-logo{justify-content:center;padding:var(--s-1) 0}
+  body.side-collapsed .side-word,body.side-collapsed .tab-lbl,body.side-collapsed .tab-n,
+  body.side-collapsed .side-foot .lbl,body.side-collapsed .side-foot .kbd{display:none}
+  body.side-collapsed .side-toggle svg{transform:rotate(180deg)}
+  body.side-collapsed .tabs{width:100%}
+  body.side-collapsed .tabs [role="tab"]{justify-content:center;padding:0}
+  body.side-collapsed .side-foot{width:100%}
+  body.side-collapsed .side-foot .hd-btn{justify-content:center;padding:0}
+  body.side-collapsed .side-foot .menu-pop{left:calc(100% + var(--s-3));bottom:0}
+}
+@media (prefers-reduced-motion:reduce){
+  body,.nav,.side-toggle svg{transition:none}
+}
+/* Dec 24 stuck-modal root cause: .row-link::after inset:0 needs a positioned row.
+   Queue .item had none, so every queue link overlay covered the whole queue card:
+   any click opened the same (last) item and dropdowns under it never received clicks. */
+.item{position:relative}
+.item .fu-acts,.item .row-acts,.item details,.item button{position:relative;z-index:2}
+/* 3.4.26 eye-check pass: no toggle overlap, no duplicate header brand on desktop,
+   Export row label sits with its icon. */
+@media (min-width:1024px){
+  .site-head .hd-brand{display:none}
+  .side-brand{gap:var(--s-2)}
+  .side-logo{gap:var(--s-2);overflow:hidden}
+  .side-logo .logo-mark{width:34px}
+  .side-word{font-size:14px}
+  .side-toggle{width:40px;height:40px;min-width:40px;margin-left:auto}
+  .menu-export>summary{justify-content:flex-start;gap:var(--s-3)}
+  /* Export CSV arrow: no auto margin/padding, disc+arrow share exact center */
+  .menu-export>summary::after{margin:0;padding:0}
+}
+/* Settings theme segmented: three equal columns fill the track, no dead space
+   (menu-pop grid stretched the track while buttons stayed intrinsic-width left). */
+.menu-pop .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;box-sizing:border-box}
+.menu-pop .seg button{min-width:0;padding-inline:var(--s-2);text-align:center}
