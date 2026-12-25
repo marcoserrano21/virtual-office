@@ -1,12 +1,12 @@
 // Auto-sync: pure freshness, conflict, backoff and quota-circuit logic shared by
-// Dashboard, Invoicing, Office and tests. Normal polling is 60s from one visible
-// leader tab per surface; failures back off
-// instead of hammering the single Durable Object (3.4.16 quota fix).
-export const POLL_MS = 60_000;
-export const STALE_MS = 90_000;
+// Dashboard, Invoicing, Office and tests. Normal polling is 5 minutes from one
+// visible leader tab per surface; failures back off instead of hammering the
+// single Durable Object (3.4.16 quota fix, Marco Dec 24: 5m, not 60s).
+export const POLL_MS = 300_000;
+export const STALE_MS = 330_000;
 /** @deprecated Kept for old imports; failures now use BACKOFF_MS, never a faster retry. */
-export const RETRY_MS = 60_000;
-export const BACKOFF_MS = [60_000, 120_000, 300_000, 600_000, 900_000] as const;
+export const RETRY_MS = 300_000;
+export const BACKOFF_MS = [300_000, 600_000, 900_000] as const;
 export const QUOTA_CIRCUIT_KEY = 'vo-quota-circuit-until';
 export const DASHBOARD_STALE_KEY = 'vo-dashboard-last-good';
 export const INVOICING_STALE_KEY = 'vo-invoicing-last-good';
@@ -40,13 +40,13 @@ export function freshLabel(i: FreshInput): string {
     case 'update-ready': return 'Update ready · finish editing and it applies automatically';
     case 'stale': return `Stale${age !== null ? ` · checked ${age}s ago` : ''} · retrying with backoff`;
     case 'unknown': return 'Checking for updates…';
-    default: return `Live · checked ${age ?? 0}s ago · auto-sync 60s`;
+    default: return `Live · checked ${age ?? 0}s ago · auto-sync 5m`;
   }
 }
 
 /**
  * Next poll delay. `failures` is the consecutive-failure count (0 = healthy).
- * Schedule: 1m, 2m, 5m, 10m, then 15m cap. `jitter` is a 0..1 fraction of the
+ * Schedule: 5m, 10m, then 15m cap. `jitter` is a 0..1 fraction of the
  * delay added on top, so tabs that failed together do not retry in lockstep.
  * Boolean input is accepted for older callers (true = first failure).
  */

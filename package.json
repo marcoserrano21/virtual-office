@@ -11,7 +11,7 @@
     "lighthouse": "node scripts/lighthouse.mjs",
     "seed:local": "node scripts/seed-local.mjs",
     "deploy": "DEPLOYED_AT=$(node -e \"process.stdout.write(String(Date.now()))\") npm run build && wrangler deploy",
-    "test:unit": "node scripts/test-deployed.mjs && node scripts/test-with.mjs && node scripts/test-safe-next.mjs && node scripts/test-freshness.mjs && node scripts/test-status-view.mjs && node scripts/test-status-edge-cases.mjs && node scripts/test-roster.mjs && node scripts/test-office-state.mjs && node scripts/test-brand.mjs && npm run test:crowd && npm run test:handoff && npm run test:dashboard && npm run test:auth",
+    "test:unit": "node scripts/test-deployed.mjs && node scripts/test-with.mjs && node scripts/test-safe-next.mjs && node scripts/test-freshness.mjs && node scripts/test-status-view.mjs && node scripts/test-status-edge-cases.mjs && node scripts/test-roster.mjs && node scripts/test-office-state.mjs && node scripts/test-brand.mjs && npm run test:crowd && npm run test:marco && npm run test:handoff && npm run test:dashboard && npm run test:auth",
     "test:brand": "node scripts/test-brand.mjs",
     "test:budget": "node scripts/budget.mjs",
     "test:contrast": "node scripts/contrast.mjs",
@@ -22,7 +22,8 @@
     "test:dashboard-api": "node scripts/test-dashboard-api.mjs",
     "dashboard:sync": "node scripts/sync-dashboard.mjs",
     "test:auth": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-auth.mjs",
-    "test:bundle": "node scripts/test-bundle.mjs"
+    "test:bundle": "node scripts/test-bundle.mjs",
+    "test:marco": "node --experimental-transform-types --no-warnings --import ./scripts/lib/ts-hooks.mjs scripts/test-marco-nav.mjs"
   },
   "type": "module",
   "dependencies": {

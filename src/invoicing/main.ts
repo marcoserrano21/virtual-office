@@ -4,6 +4,7 @@
 // Worker validates with, so the page never promises something the API will refuse.
 import './invoicing.css';
 import { initTheme } from '../theme';
+import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';
 import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from '../intl';
 import {
@@ -25,7 +26,8 @@ import {
 import { PollLeader } from '../poll-leader';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-initTheme(); initRemote();
+initTheme();
+initMotion(); initRemote();
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -942,8 +944,8 @@ $('void-go').addEventListener('click', () => {
     .then((ok) => { go.disabled = false; if (ok) ($('inv-void') as HTMLDialogElement).close(); });
 });
 
-// Auto-sync: leader tab 60s quiet poll, edit/dialog-safe deferral, cross-tab broadcast.
-// Failures back off 1m/2m/5m/10m/15m with jitter; quota opens the circuit until
+// Auto-sync: leader tab 5-minute quiet poll, edit/dialog-safe deferral, cross-tab broadcast.
+// Failures back off 5m/10m/15m with jitter; quota opens the circuit until
 // the midnight-UTC reset (manual Refresh still tries once).
 const invEditing = () => { const a = document.activeElement; return (!!a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName)) || !!document.querySelector('dialog[open]'); };
 let invPollInFlight = false;

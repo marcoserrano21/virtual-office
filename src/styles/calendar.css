@@ -185,3 +185,23 @@ html[data-theme="dark"] .cal-shell{box-shadow:none}
 .cal-ev-time{color:var(--muted);opacity:1;flex:none}
 @media (hover:hover){a.cal-ev-row:hover,button.cal-ev-row:hover{filter:none;background:var(--plain-bg)}}
 @media (min-width:720px){.cal-shell{grid-template-columns:164px minmax(0,1fr)}}
+
+/* Marco Dec 24: calendar filters fit smaller, all visible, no scrollbars.
+   Chips and presets wrap instead of scrolling sideways/down. */
+.cal-filters{flex-wrap:wrap;overflow:visible;gap:6px;padding-bottom:0}
+.cal-filters .fchip{min-height:38px;padding:0 10px;gap:5px;font-size:13px}
+.cal-presets{flex-wrap:wrap;overflow:visible;scrollbar-width:none;gap:var(--s-2)}
+.cal-presets::-webkit-scrollbar{display:none}
+.cal-preset{min-height:38px;padding:5px 12px;font-size:13px}
+@media (min-width:720px){
+  .cal-presets{overflow:visible;max-height:none;gap:var(--s-2);padding:var(--s-3)}
+  .cal-preset-group-lbl{padding:0 10px 2px}
+}
+@media (pointer:coarse){
+  .cal-filters .fchip,.cal-preset{min-height:44px}
+}
+
+@media (max-width:719px){
+  .cal-preset-group{flex:1 1 100%;flex-wrap:wrap}
+  .cal-preset{white-space:normal}
+}

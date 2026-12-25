@@ -7,7 +7,7 @@ import {
   COMM_STATUSES, FUNNEL, statusText, GOAL_DEFAULT, PROJECT_STAGES, PROSPECT_STATUSES, SHELF_GROUPS, summarize,
   type Communication, type DashboardResponse, type DashboardSnapshot, type Goal, type Project, type Prospect, type Scorecard,
 } from '../dashboard-model';
-import { duplicateGroups, freshnessSla, runnerSla, messengerFallback, hasActiveFilters, rateLabel } from '../audit-fixes';
+import { duplicateGroups, freshnessSla, runnerSla, messengerFallback, rateLabel } from '../audit-fixes';
 import { FOLLOWUP_DEFAULT, type FollowupDue, type FollowupRule, type ItemLog, type Tap } from '../dashboard-taps';
 import { logButton, orphansSection, statusBadge } from './taps-view';
 import { menuBtn } from './board-view';
@@ -761,8 +761,7 @@ export function activityLogHtml(s: DashboardSnapshot, st: ViewState): string {
   }), st.actSort ?? 'newest');
   const paged = paginateMessages(filtered, st.actPage ?? 1, 10);
   const channels = [...new Set([...ACTIVITY_CHANNELS, ...all.map((e) => e.channel)])];
-  const clearFilters = hasActiveFilters({status:st.commStatus,prospect:st.msgProspect,channel:st.msgChannel,date:st.msgDate,query:st.msgQuery}) ? '<button type="button" class="btn btn-sm" data-msg-clear-filters>Clear filters</button>' : '';
-  const filterBar = `<div class="msg-toolbar">${clearFilters}<div class="msg-filters activity-filters">
+  const filterBar = `<div class="msg-toolbar"><div class="msg-filters activity-filters">
     <label class="field"><span class="sr-only">Search activity</span><input id="activity-search" type="search" placeholder="Search title, channel, response…" value="${esc(st.actQuery ?? '')}" autocomplete="off" /></label>
     <label class="field"><span class="sr-only">Filter by type</span><select id="activity-type-filter"><option value="">All types</option>${ACTIVITY_TYPES.map((t) => `<option value="${t}"${st.actType === t ? ' selected' : ''}>${ACTIVITY_TYPE_LABELS[t]}</option>`).join('')}</select></label>
     <label class="field"><span class="sr-only">Filter by status</span><select id="activity-status-filter"><option value="">All statuses</option>${ACTIVITY_STATUSES.map((t) => `<option value="${t}"${st.actStatus === t ? ' selected' : ''}>${ACTIVITY_STATUS_LABELS[t]}</option>`).join('')}</select></label>
@@ -805,8 +804,13 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   const statusCounts = new Map<string, number>();
   for (const r of allRecords) statusCounts.set(r.statusKind, (statusCounts.get(r.statusKind) ?? 0) + 1);
 
-  const chipBtn = (v: string, label: string, n: number) =>
-    `<button type="button" class="fchip" data-cstatus="${esc(v)}" aria-pressed="${st.commStatus === v}">${esc(label)} <span class="n">${n}</span></button>`;
+  const selectedStatuses = (st.commStatus ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  const chipBtn = (v: string, label: string, n: number) => {
+    const on = v === '' ? selectedStatuses.length === 0 : selectedStatuses.includes(v);
+    const x = on && v !== '' ? '<span class="chip-x" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span>' : '';
+    const aria = v === '' ? 'Show all statuses' : on ? `Remove ${label} filter` : `Add ${label} filter`;
+    return `<button type="button" class="fchip" data-cstatus="${esc(v)}" aria-pressed="${on}" aria-label="${esc(aria)}">${esc(label)} <span class="n">${n}</span>${x}</button>`;
+  };
   const viewSwitch = `<div class="chips" role="group" aria-label="Messages view">
     <button type="button" class="fchip" data-msg-view="list" aria-pressed="${msgView === 'list'}">Sent &amp; list</button>
     <button type="button" class="fchip" data-msg-view="activity" aria-pressed="${msgView === 'activity'}">Activity</button>
@@ -845,11 +849,10 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   else if (sort === 'oldest') threads.reverse();
   const paged = paginateMessages(threads, st.msgPage ?? 1, 10);
 
-  const clearFilters = hasActiveFilters({status:st.commStatus,prospect:st.msgProspect,channel:st.msgChannel,date:st.msgDate,query:st.msgQuery}) ? '<button type="button" class="btn btn-sm" data-msg-clear-filters>Clear filters</button>' : '';
-  const filterBar = `<div class="msg-toolbar">${clearFilters}
+  const filterBar = `<div class="msg-toolbar">
     <div class="chips" role="group" aria-label="Filter by status">${chipBtn('', 'All', allRecords.length)}${MESSAGE_STATUS_KINDS.map((k) => chipBtn(k, MESSAGE_STATUS_LABELS[k], statusCounts.get(k) ?? 0)).join('')}</div>
     <div class="msg-filters">
-      <label class="field"><span class="sr-only">Search messages</span><input id="msg-search" type="search" placeholder="Search recipient, copy, outcome…" value="${esc(st.msgQuery ?? '')}" autocomplete="off" /></label>
+      <label class="field"><span class="sr-only">Search messages</span><input id="msg-search" type="search" placeholder="Search messages" value="${esc(st.msgQuery ?? '')}" autocomplete="off" /></label>
       <label class="field"><span class="sr-only">Filter by prospect</span><select id="msg-prospect"><option value="">All recipients</option>${recipientOpts.map((name) => `<option value="${esc(name)}"${st.msgProspect === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
       <label class="field"><span class="sr-only">Filter by channel</span><select id="msg-channel"><option value="">All channels</option>${channelOpts.map((ch) => `<option value="${esc(ch)}"${st.msgChannel === ch ? ' selected' : ''}>${esc(ch)}</option>`).join('')}</select></label>
       <label class="field"><span class="sr-only">Filter by date</span><select id="msg-date"><option value=""${!st.msgDate ? ' selected' : ''}>All dates</option><option value="today"${st.msgDate === 'today' ? ' selected' : ''}>Today</option><option value="7d"${st.msgDate === '7d' ? ' selected' : ''}>Last 7 days</option><option value="30d"${st.msgDate === '30d' ? ' selected' : ''}>Last 30 days</option></select></label>

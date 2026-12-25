@@ -23,9 +23,10 @@
       <div class="site-head">
         <!--SITE_HEAD:office-->
         <div class="hd-actions">
-          <a class="hd-btn hd-bell" href="/dashboard#alerts" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="lbl">Alerts</span></a>
+          <a class="hd-btn hd-bell" href="/dashboard#alerts" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><span class="lbl">Alerts</span><span id="needs-n" class="tab-n warn" aria-hidden="true"></span></a>
           <button class="hd-btn hd-search" type="button" data-panel="search" aria-expanded="false" aria-controls="panel-search" aria-keyshortcuts="/ Control+K Meta+K" title="Search ( / )">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
+          <button id="marco-info" class="hd-btn hd-info" type="button" aria-expanded="false" aria-controls="marco-hint" aria-label="How to move Marco" title="How to move Marco"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.5" fill="currentColor"/></svg></button>
           <button id="menu-btn" class="hd-btn hd-dots" type="button" data-panel="menu" aria-label="Menu" aria-expanded="false" aria-controls="panel-menu" title="Menu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
         </div>
@@ -33,7 +34,6 @@
       <h1 id="site-name" class="sr-only">Domain Expansion</h1>
       <div class="hud-sub">
         <p id="hook" class="hook"></p>
-        <div id="needs" class="needs" role="region" aria-label="Who is waiting on you" hidden></div>
       </div>
       <div class="hud-chips">
         <div class="toolbar-row">
@@ -101,6 +101,8 @@
             <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move through results</dd>
             <dt><kbd>Enter</kbd></dt><dd>Fly to that bot</dd>
             <dt><kbd>F</kbd></dt><dd>Jump to the status filters</dd>
+            <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk Marco around the office</dd>
+            <dt><kbd>E</kbd></dt><dd>Talk to the nearest bot</dd>
             <dt><kbd>R</kbd></dt><dd>Back to the starting view</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
@@ -126,6 +128,22 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
       </button>
       <div id="loading" class="loading" role="status" aria-live="polite">Setting up the office…</div>
+      <!-- 3.5.0: Marco is playable. Prompt, conversation, joystick, follow, hint. -->
+      <button id="marco-prompt" class="marco-prompt" type="button" hidden></button>
+      <section id="marco-talk" class="marco-talk" hidden aria-live="polite" aria-label="Conversation">
+        <div class="talk-head">
+          <div class="talk-who"><strong id="talk-name"></strong><span id="talk-title"></span></div>
+          <button id="talk-card" class="talk-card-btn" type="button">View card</button>
+          <button id="talk-close" class="talk-x" type="button" aria-label="End conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <p id="talk-line" class="talk-line"></p>
+        <div id="talk-choices" class="talk-choices"></div>
+      </section>
+      <div id="marco-joy" class="marco-joy" aria-hidden="true"><div id="marco-joy-knob" class="marco-joy-knob"></div></div>
+      <button id="marco-follow" class="marco-follow" type="button" aria-pressed="true" title="Camera follows Marco">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/></svg><span>Follow Marco</span>
+      </button>
+      <p id="marco-hint" class="marco-hint" hidden><span class="hint-desk">You are Marco. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · click the floor to walk · click a bot to visit · <kbd>E</kbd> talk</span><span class="hint-touch">You are Marco. Joystick or tap the floor to walk · tap a bot to visit</span></p>
     </main>
 
     <aside id="feed" class="feed" aria-label="Latest activity">

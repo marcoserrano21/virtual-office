@@ -139,8 +139,8 @@ body { overflow: hidden; overscroll-behavior: none; }
 .s-blocked { background: var(--s-blocked); }
 .dot.s-none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--s-idle); }
 
-/* HUD. 2.3 Phase 3: row 1 is the shared header (src/styles/header.css); under it a row with the Needs you
-   card on the left and the feed pill and Bot list on the right, then the state chips, one row, never wrapped. */
+/* HUD. 2.3 Phase 3: row 1 is the shared header (src/styles/header.css); under it the feed pill, Bot list and
+   state chips, one row, never wrapped. */
 :root { --gutter: 16px; --hd-h: 56px; }
 @media (min-width: 720px) { :root { --hd-h: 64px; } }
 @media (min-width: 1100px) { :root { --gutter: 24px; } }
@@ -199,8 +199,7 @@ body { overflow: hidden; overscroll-behavior: none; }
 .hud-chips > .filters { order: 1; min-width: 0; }
 .hud-chips > .toolbar-row { order: 2; margin-left: auto; }
 .hud-chips > .filters-toggle { order: 3; }
-html:not([data-demo="1"]) .hud-sub:not(:has(#needs:not([hidden]))) { display: none; }
-html[data-demo="1"] .hud-sub:not(:has(#needs:not([hidden]))) { padding-bottom: 0; }
+html:not([data-demo="1"]) .hud-sub { display: none; }
 /* Side by side only from 760px, where every status chip still fits next to the feed pill.
    Narrower tablets keep the feed row above the chips so no chip label gets cut off. */
 @media (min-width: 760px) {
@@ -563,23 +562,12 @@ html[data-reduce-motion="1"] *, html[data-reduce-motion="1"] *::before, html[dat
   .pill { flex: 1 1 100%; justify-content: center; }
 }
 
-/* Phase 1: who is waiting on Marco, oldest first. Ages are text, the color only backs it up. */
-.needs { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); max-width: 560px; padding: 6px var(--s-3); border-radius: 12px; background: var(--amber-bg); color: var(--amber-ink); font-size: var(--t-sm); line-height: 1.3; box-shadow: 0 0 0 1px var(--line); }
-.needs .nlabel { font-weight: 600; }
-.needs ul { display: contents; list-style: none; margin: 0; padding: 0; }
-.needs li { display: inline; }
-.needs button { font: inherit; color: inherit; background: transparent; border: 0; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
-@media (hover: hover) { .needs button:hover { background: rgba(43, 38, 34, 0.08); } }
-.needs button b { font-weight: 600; }
-.needs .lvl-1 b::after { content: " (4h+)"; font-weight: 400; }
-.needs .lvl-2 { color: var(--warn); }
-.needs .lvl-2 b::after { content: " (over a day)"; font-weight: 400; }
-.needs .err { color: var(--warn); }
-.needs.offline { background: var(--paper-2); color: var(--ink-2); }
-@media (max-width: 640px) {
-  .needs { font-size: var(--t-sm); max-width: none; width: 100%; }
-  .needs button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 var(--s-2); }
-}
+/* Alerts bell count: errors + waiting on Marco. Replaces the old top
+   "Needs you" bubble, which duplicated the office markers and Latest. */
+.hd-bell { position: relative; }
+.hd-bell .tab-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--amber-bg); color: var(--amber-ink); font-size: var(--t-sm); font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.hd-bell .tab-n:empty { display: none; }
+@media (max-width: 1099px) { .hd-bell .tab-n { position: absolute; top: 3px; right: 3px; margin: 0; min-width: 18px; padding: 0 4px; } }
 @media (max-width: 480px) {
   .sim-wrap { flex-direction: column; align-items: flex-end; gap: 6px; }
 }
@@ -604,14 +592,14 @@ html:not([data-demo="1"]) :is(.hook, .built) { display: none; }
 @media (prefers-contrast: more) {
   :root { --ink-2: #141416; --muted: #2e2d2b; --line: rgba(20, 20, 22, 0.85); --accent-ink: #8a3820; --focus: #141416; --tag-bg: rgba(10, 10, 12, 0.95); }
   html[data-theme="dark"] { --ink-2: #ffffff; --muted: #e4e2dc; --line: rgba(247, 246, 243, 0.85); --accent-ink: #f4a68f; --focus: #ffffff; }
-  .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .hd-btn, .views { box-shadow: 0 0 0 2px var(--line) !important; }
+  .toolbar, .pill, .panel, .card, .feed, .filters, .hd-btn, .views { box-shadow: 0 0 0 2px var(--line) !important; }
   .tag { box-shadow: 0 0 0 1.5px #fbf7f0; }
   :focus-visible { outline-width: 3px; }
 }
 /* Forced colors (Windows High Contrast): system colors, visible edges, and status dots that keep a shape. */
 @media (forced-colors: active) {
   .seg input:checked + span, .seg [aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
-  .toolbar, .pill, .panel, .card, .feed, .filters, .needs, .btn, .icon, .hd-btn, .views, .tag, .chip, .fchip { border: 1px solid CanvasText; }
+  .toolbar, .pill, .panel, .card, .feed, .filters, .btn, .icon, .hd-btn, .views, .tag, .chip, .fchip { border: 1px solid CanvasText; }
   .icon.on, .fchip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .dot { forced-color-adjust: none; border: 1px solid CanvasText; }
   :focus-visible { outline: 3px solid Highlight; }
@@ -642,3 +630,93 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 /* 3.4.12 audit: mobile tap targets + scenery label truncation */
 @media (max-width:640px){.tag{min-height:44px;padding:10px 12px;max-width:62vw}.tag .row{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fchip,.btn{min-height:44px}}
 .tag{max-width:240px}.tag .row{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 3.5.0: playable Marco. Prompt, conversation panel, joystick, follow, hint.
+   Same chrome as the rest of the office: paper, ink, neutral lines, no highlighted
+   borders (selected = fill + bold), 44px targets, breathing space everywhere. */
+.marco-prompt {
+  position: absolute; z-index: 30; left: 50%; bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px));
+  transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2);
+  min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--ink); color: var(--paper-2); font: 600 var(--t-md)/1 var(--font-ui);
+  box-shadow: var(--shadow); animation: rise 180ms ease-out;
+}
+.marco-prompt kbd {
+  font: 700 var(--t-sm)/1 var(--font-ui); padding: 4px 8px; border-radius: 6px;
+  background: var(--paper-2); color: var(--ink);
+}
+.marco-talk {
+  position: absolute; z-index: 35; left: 50%; bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px));
+  transform: translateX(-50%); width: 520px; max-width: calc(100vw - 32px);
+  background: var(--paper-2); color: var(--ink); border-radius: 16px; box-shadow: var(--shadow);
+  padding: var(--s-4); animation: rise 180ms ease-out;
+}
+.talk-head { display: flex; align-items: center; gap: var(--s-3); }
+.talk-who { display: flex; flex-direction: column; gap: 2px; margin-right: auto; min-width: 0; }
+.talk-who strong { font-size: var(--t-lg); line-height: 1.2; }
+.talk-who span { font-size: var(--t-sm); color: var(--muted); line-height: 1.35; }
+.talk-card-btn {
+  min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--tray); color: var(--ink); font: 600 var(--t-sm)/1 var(--font-ui); flex: none;
+}
+.talk-x {
+  width: 44px; height: 44px; border: 0; border-radius: 50%; cursor: pointer; flex: none;
+  display: grid; place-items: center; background: var(--tray); color: var(--ink);
+}
+.talk-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.talk-line { margin: var(--s-3) 0 0; font-size: var(--t-md); line-height: 1.5; }
+.talk-choices { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
+.talk-choice {
+  min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--tray); color: var(--ink); font: 600 var(--t-sm)/1.2 var(--font-ui);
+}
+@media (hover: hover) {
+  .talk-choice:hover, .talk-card-btn:hover, .talk-x:hover { background: var(--hover); }
+}
+.marco-follow {
+  position: absolute; z-index: 30; right: max(22px, env(safe-area-inset-right));
+  bottom: max(150px, calc(env(safe-area-inset-bottom) + 150px));
+  display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 8px 16px;
+  border: 0; border-radius: 999px; cursor: pointer; background: var(--paper-2); color: var(--ink-2);
+  font: 600 var(--t-sm)/1 var(--font-ui); box-shadow: 0 6px 18px rgba(60, 40, 25, 0.08);
+}
+.marco-follow svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.marco-follow.on { background: var(--ink); color: var(--paper-2); font-weight: 700; }
+.marco-hint {
+  position: absolute; z-index: 20; left: 50%; bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px));
+  transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 999px;
+  background: var(--tag-bg); color: #fbf7f0; font-size: var(--t-sm); line-height: 1.4;
+  white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis;
+  transition: opacity 400ms ease; pointer-events: none;
+}
+.marco-hint kbd { font: 700 var(--t-sm)/1 var(--font-ui); padding: 2px 6px; margin: 0 1px; border-radius: 4px; background: rgba(251, 247, 240, 0.18); }
+.marco-hint[hidden] { display: none; }
+.marco-hint .hint-touch { display: none; }
+.hd-info svg { width: 20px; height: 20px; }
+.marco-joy { display: none; }
+@media (pointer: coarse) {
+  .marco-joy {
+    display: block; position: absolute; z-index: 30;
+    left: max(20px, env(safe-area-inset-left)); bottom: max(96px, calc(env(safe-area-inset-bottom) + 96px));
+    width: 112px; height: 112px; border-radius: 50%; touch-action: none;
+    background: var(--tag-bg); opacity: 0.92;
+  }
+  .marco-joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+    border-radius: 50%; background: var(--paper-2); box-shadow: var(--shadow);
+  }
+  .marco-hint { white-space: normal; text-align: center; width: max-content; bottom: max(222px, calc(env(safe-area-inset-bottom) + 222px)); }
+  .marco-hint .hint-desk { display: none; }
+  .marco-hint .hint-touch { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marco-prompt, .marco-talk { animation: none; }
+  .marco-hint { transition: none; }
+}
+@media (max-width: 1100px) {
+  .marco-hint { bottom: max(150px, calc(env(safe-area-inset-bottom) + 150px)); }
+}
+@media (pointer: coarse) {
+  .marco-prompt kbd { display: none; }
+  .marco-prompt, .marco-talk { bottom: max(222px, calc(env(safe-area-inset-bottom) + 222px)); }
+}

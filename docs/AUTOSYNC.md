@@ -1,21 +1,21 @@
 # Auto-sync architecture (3.4.12, quota-hardened 3.4.16 preview)
 
-Goal: updates, edits and approvals visible within about a minute, no manual refresh, no clobbered typing. Sync today stays manual-only; nothing auto-syncs records.
+Goal: updates, edits and approvals visible within about five minutes, no manual refresh, no clobbered typing. Sync today stays manual-only; nothing auto-syncs records.
 
 ## Design chosen: revision polling (not WebSockets)
 - Server: Durable Object SQLite is the single writer/source of truth. `GET /api/dashboard`
   now carries `revision` (FNV-1a content hash, volatile `now/serverTime/lastSeen` excluded)
   and `serverTime`. `GET /api/dashboard/revision` returns revision + queue + approval count.
 - Client (Dashboard): one visible leader tab polls the O(1) revision counter every
-  60s; follower tabs make no network calls and apply the leader's broadcast payload.
+  5 minutes; follower tabs make no network calls and apply the leader's broadcast payload.
   Full fetch only when revision changes. Sync today is manual-only (button/command).
-- Client (Invoicing): leader tab 60s quiet poll, same edit/dialog deferral, broadcast payload to followers.
-- Client (Office): leader tab `/api/state` every 60s while visible (was every tab at 15s before 3.4.16); followers apply the leader broadcast snapshot.
-- Freshness indicator (both pages): `Live · checked Ns ago · auto-sync 60s`,
+- Client (Invoicing): leader tab 5-minute quiet poll, same edit/dialog deferral, broadcast payload to followers.
+- Client (Office): leader tab `/api/state` every 5 minutes while visible (was every tab at 15s before 3.4.16); followers apply the leader broadcast snapshot.
+- Freshness indicator (both pages): `Live · checked Ns ago · auto-sync 5m`,
   `Update ready · finish editing…`, `Stale · checked Ns ago · retrying`,
   `Offline · last checked Ns ago`. Age ticks every 5s without rerendering the panel.
-- Why not WebSockets/SSE: DO hibernation WebSockets are viable later, but polling at 30s
-  meets the ≤60s requirement with zero new infra, works through sleep/offline, and keeps
+- Why not WebSockets/SSE: DO hibernation WebSockets are viable later, but polling at 5 minutes
+  meets Marco's Dec 24 requirement with zero new infra, works through sleep/offline, and keeps
   the $0 free-tier budget. Revisit only if sub-5s presence is ever required.
 
 ## Queue conflict resolution audit
@@ -45,7 +45,7 @@ Proposed schedule once Marco activates (token on the agent box only, never in re
 
 ## Audit P0/P1/P2 verification (3.4.12)
 - P0 duplicate prospects (Twinkle/Sam class): canonical ID + duplicate warning + merge preview — unit tested (`test-audit-fixes`).
-- P0 stale sync/runner truth: SLA badges, queue count, one counts source — tested; auto-sync now ≤60s.
+- P0 stale sync/runner truth: SLA badges, queue count, one counts source — tested; auto-sync now every 5 minutes.
 - P1 approval aging: SLA badges + bulk-approve preview (reviewed, non-sample, placeholder-free) — tested.
 - P1 counts disagreement Work/Today/Messages/Calendar: `dashboardCounts` reconciliation + Clear filters — tested.
 - P1 Messenger blocker: Today fallback card email/Instagram DM, no Messenger channel — tested.
@@ -65,7 +65,7 @@ fetched full data every 30s, and failures retried every 15s across tabs.
 
 - Leader election: per-surface localStorage lease (75s TTL, 15s heartbeat/check).
   Hidden tabs release; followers take over on expiry. Manual Refresh always works.
-- Backoff: consecutive failures delay polls 1m, 2m, 5m, 10m, then 15m cap, plus up
+- Backoff: consecutive failures delay polls 5m, 10m, then 15m cap, plus up
   to 20% jitter. Success resets. Focus/online/broadcast respect the backoff clock.
 - Circuit breaker: a quota error (`503 quota_exceeded` + `retryAt` from the worker)
   pauses all polling until midnight UTC. The circuit is shared across tabs
@@ -76,6 +76,8 @@ fetched full data every 30s, and failures retried every 15s across tabs.
   sessionStorage (tab session only) and render labeled stale/paused instead of an
   error screen. Writes and Sync today fail plainly unsaved during quota; nothing
   retries silently.
-- Steady-state math with the O(1) revision counter: one leader tab at 60s is
-  1,440 polls/day at a few rows each, roughly 0.15% of the daily read quota,
+- Steady-state math with the O(1) revision counter: one leader tab at 5 minutes is
+  288 polls/day at a few rows each, roughly 0.03% of the daily read quota,
   regardless of how many tabs are open.
+
+Marco Dec 24, 2026: normal auto-sync is 5 minutes on Dashboard, Invoicing and Office (one visible leader tab per surface, followers make no network calls, focus/online/broadcast cannot bypass the clock). The Dashboard Synced/Live line shows for the first 5 seconds after first normal load, then disappears; error, offline, quota and update-ready states bring it back.

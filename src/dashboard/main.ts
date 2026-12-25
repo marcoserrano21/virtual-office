@@ -1,11 +1,12 @@
 // Dashboard page (/dashboard). Lightweight: no three.js, one fetch of /api/dashboard, a
-// refresh every minute while the tab is visible. Rendering is in view.ts.
+// refresh every 5 minutes while the tab is visible. Rendering is in view.ts.
 // 2.0: the detail drawer (#<kind>:<id> deep links), the Ctrl/Cmd K palette, the editable
 // revenue goal. Every dialog is a native <dialog> opened with
 // showModal(), so focus stays inside, the page behind is inert and Esc closes it; focus goes
 // back to whatever opened it.
 import './dashboard.css';
 import { initTheme } from '../theme';
+import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';
 import { convertWallTime, currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
@@ -44,7 +45,8 @@ import { PollLeader } from '../poll-leader';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
-initTheme(); initRemote();
+initTheme();
+initMotion(); initRemote();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
@@ -54,7 +56,7 @@ const st: ViewState = {
 };
 let data: DashboardResponse | null = null;
 let loadError = '';
-/** 3.0.2: when the page last checked the office (auto-sync every 60 s, on focus, on show). */
+/** 3.0.2: when the page last checked the office (auto-sync every 5 minutes, on focus, on show). */
 let lastChecked: number | null = null;
 let pendingUpdate = false;
 let pollFailed = false;
@@ -122,7 +124,7 @@ function announce(msg: string) {
   requestAnimationFrame(() => { a.textContent = msg; });
 }
 
-// 3.4.22: accordion open/closed state survives the 60s auto-sync re-render
+// 3.4.22: accordion open/closed state survives the auto-sync re-render
 // (and tab switches). render() replaces panel.innerHTML, which used to reset
 // every <details> to its markup default: queue/score folds snapped shut and
 // nested rows lost their place. Capture the live DOM state before replacing
@@ -178,6 +180,30 @@ function renderTabs() {
   $('tabs').querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
 }
 
+let lastRenderedTab = '';
+// Marco Dec 24: the Synced/Live line shows for the first 5 seconds after the
+// dashboard first loads normally, then disappears. Errors, offline, quota and
+// update-ready states always come back; hiding those would hide a real problem.
+const FRESH_INTRO_MS = 5_000;
+let freshIntroDone = false;
+let freshIntroTimer = 0;
+function updateFresh(now = Date.now()) {
+  const el = $('fresh');
+  el.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : COPY.loading;
+  el.classList.toggle('err', !!loadError);
+  const urgent = !!loadError || !navigator.onLine || pendingUpdate || quotaUntil !== null && quotaUntil > now;
+  if (urgent || !data) { el.classList.remove('fresh-fading', 'fresh-gone'); return; }
+  if (freshIntroDone) { el.classList.remove('fresh-fading'); el.classList.add('fresh-gone'); return; }
+  el.classList.remove('fresh-fading', 'fresh-gone');
+  if (!freshIntroTimer) {
+    freshIntroTimer = window.setTimeout(() => {
+      freshIntroDone = true;
+      if (loadError || !navigator.onLine || pendingUpdate) return; // urgent state owns the line
+      el.classList.add('fresh-fading');
+      window.setTimeout(() => { if (freshIntroDone && !loadError && navigator.onLine && !pendingUpdate) el.classList.add('fresh-gone'); }, 320);
+    }, FRESH_INTRO_MS);
+  }
+}
 function render(focusPanel = false) {
   const now = Date.now();
   // 2.2: Marco's board moves and edits first, then his taps (a Contacted tap still wins its row)
@@ -194,8 +220,7 @@ function render(focusPanel = false) {
   st.taps = data?.taps ?? [];
   st.now = now;
   st.tz = marcoTz();
-  $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : COPY.loading;
-  $('fresh').classList.toggle('err', !!loadError);
+  updateFresh(now);
   const panel = $('panel');
   captureFoldState(panel);
   panel.setAttribute('aria-labelledby', `tab-${st.tab}`);
@@ -236,6 +261,10 @@ function render(focusPanel = false) {
       const nextSearch = document.getElementById(msgSearch.id) as HTMLInputElement | null;
       if (nextSearch) { nextSearch.focus(); if (msgCaret !== null) nextSearch.setSelectionRange(msgCaret, msgCaret); }
     }
+  }
+  if (st.tab !== lastRenderedTab) {
+    lastRenderedTab = st.tab;
+    panel.classList.remove('screen-fade'); void panel.offsetWidth; panel.classList.add('screen-fade');
   }
   restoreFoldState(panel);
   // 3.2: bell badge counts unread in-app notifications
@@ -2005,7 +2034,13 @@ panel.addEventListener('click', (e) => {
   const c = t.closest<HTMLButtonElement>('[data-cstatus]');
   const k = t.closest<HTMLAnchorElement>('[data-tab-link]');
   if (p) { st.prospectStatus = p.dataset.pstatus ?? ''; render(); panel.querySelector<HTMLButtonElement>(`[data-pstatus="${CSS.escape(st.prospectStatus)}"]`)?.focus(); }
-  else if (c) { st.commStatus = c.dataset.cstatus ?? ''; st.msgPage = 1; render(); panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(st.commStatus)}"]`)?.focus(); }
+  else if (c) {
+    const v = c.dataset.cstatus ?? '';
+    const cur = (st.commStatus ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    st.commStatus = v === '' ? '' : (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]).join(',');
+    st.msgPage = 1; render();
+    panel.querySelector<HTMLButtonElement>(`[data-cstatus="${CSS.escape(v)}"]`)?.focus();
+  }
   else if (k && k.dataset.tabLink === 'communications') { st.commStatus = ''; }
   else if (t.id === 'retry') void load(false, true);
   if (t.closest('[data-activity-open]')) { openActivity(); return; }
@@ -2139,10 +2174,13 @@ $<HTMLInputElement>('show-test').addEventListener('change', (e) => setShowTest((
   const actions = document.querySelector<HTMLElement>('.hd-actions');
   const head = document.querySelector<HTMLElement>('.site-head');
   const foot = document.getElementById('side-foot');
+  const syncBtn = document.querySelector<HTMLElement>('[data-sync-today]');
+  const syncHome = syncBtn?.parentElement ?? null;
+  const freshRow = document.getElementById('fresh-row');
   const placeActions = () => {
     if (!actions || !head || !foot) return;
-    if (sideMq.matches) foot.append(actions);
-    else head.append(actions);
+    if (sideMq.matches) { foot.append(actions); if (syncBtn && syncHome) syncHome.insertBefore(syncBtn, foot); }
+    else { head.append(actions); if (syncBtn && freshRow) freshRow.append(syncBtn); }
   };
   placeActions();
   sideMq.addEventListener('change', placeActions);
@@ -2314,14 +2352,14 @@ document.addEventListener('click', async (e) => {
       showToast(msg); announce(msg); render();
       return;
     }
-    btn.disabled = true; btn.textContent = 'Syncing…';
+    btn.disabled = true; const syncLbl = btn.querySelector('.side-sync-lbl'); if (syncLbl) syncLbl.textContent = 'Syncing…'; else btn.textContent = 'Syncing…';
     const r = await postJson('/api/dashboard/sync-today', {});
     if (r?.ok) await load();
     const msg = r?.ok ? 'Synced today. Dashboard is up to date.'
       : isQuotaBody(r?.body) || quotaOpen() ? QUOTA_WRITE_MESSAGE : 'Sync did not finish. Try again.';
     if (!r?.ok) render();
     showToast(msg); announce(msg);
-    document.querySelectorAll<HTMLButtonElement>('[data-sync-today]').forEach((b)=>{b.disabled=false;b.textContent='Sync today';}); document.querySelector<HTMLButtonElement>('[data-sync-today]')?.focus();
+    document.querySelectorAll<HTMLButtonElement>('[data-sync-today]').forEach((b)=>{b.disabled=false;const l=b.querySelector('.side-sync-lbl');if(l)l.textContent='Sync today';else b.textContent='Sync today';}); document.querySelector<HTMLButtonElement>('[data-sync-today]')?.focus();
     return;
   }
   const composeOpen = t.closest<HTMLElement>('[data-compose-open]');
@@ -2714,8 +2752,8 @@ if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity;
 render();
 if (data) (window as unknown as { __voBooted?: boolean }).__voBooted = true; // cached render counts as booted
 void (pollLeader.isLeader() || !data ? load() : Promise.resolve()).then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
-// Auto-sync: leader tab polls O(1) revision every 60s, full fetch only on change.
-// Failures back off 1m/2m/5m/10m/15m with jitter; a quota error opens the circuit until the
+// Auto-sync: leader tab polls O(1) revision every 5 minutes, full fetch only on change.
+// Failures back off 5m/10m/15m with jitter; a quota error opens the circuit until the
 // midnight-UTC reset (manual Refresh still tries once). Editing/dialog defers.
 async function pollRevision(force = false) {
   if (pollInFlight) return;
@@ -2752,7 +2790,7 @@ function schedulePoll(override?: number) {
 schedulePoll();
 setInterval(() => { // freshness age ticker + apply deferred update once editing ends
   if (pendingUpdate && !editing() && !document.querySelector('dialog[open]')) void load(true);
-  else if (data) $('fresh').textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}`;
+  else if (data) updateFresh();
 }, 5_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void pollRevision(); });
 addEventListener('focus', () => { if (document.visibilityState === 'visible') void pollRevision(); });
