@@ -113,6 +113,7 @@ export function steer(bodies: readonly CrowdBody[], dt: number): number {
         if (ahead > -GAP && ahead < ONCOMING && alat < GAP + 2 * KEEP_RIGHT) keepRight = KEEP_RIGHT;
         // at a corner or a door there is no room to keep right: the lower rank waits
         if ((a.room < 0.5 || b.room < 0.5) && ahead > 0 && alat < GAP && b.rank < a.rank) speed = Math.min(speed, clamp((d - GAP) / LOOK, 0, 1));
+        if (d < 0.65 && ahead > 0 && alat < GAP && b.rank < a.rank) speed = Math.min(speed, clamp((d - 0.32) / 0.33, 0, 1));
         continue;
       }
       // closest approach over the horizon, if both keep their current velocity

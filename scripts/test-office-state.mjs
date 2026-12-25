@@ -36,7 +36,8 @@ await t('historical scenery records stay in SQLite but not operational snapshots
  await o.setStatus(id('killua'),'working','Active work',now-hour*3);
  const before=sql.exec('SELECT * FROM status ORDER BY bot_id').toArray();
  const s=await o.snapshot(now),w=await o.waiting(now);
- assert.equal(s.bots.length,11); assert.ok(s.bots.some(b=>b.botId===id('ayanokoji'))); assert.ok(s.bots.every(b=>ROSTER.ids.has(b.botId)));
+ assert.equal(s.bots.length,12); // Iggy active since 3.5.1
+ assert.ok(s.bots.some(b=>b.botId===id('ayanokoji'))); assert.ok(s.bots.every(b=>ROSTER.ids.has(b.botId)));
  assert.equal(w.waiting.length,0);assert.equal(s.today.error.length,0);assert.equal(s.history.length,1);
  assert.equal(s.feed.lastPush,now-hour*3);assert.equal(s.feed.healthy,false);
  assert.deepEqual(sql.exec('SELECT * FROM status ORDER BY bot_id').toArray(),before);
@@ -99,7 +100,7 @@ await t('simulation animates every scenery bot, including a scenery-only meeting
    assert.ok(seen.has(m.botId),m.key);
   }
   assert.equal(scenery.length,16);
-  assert.equal(active.length,11);
+  assert.equal(active.length,12);
   sim.handoff('kafka');
   assert.deepEqual(sim.states.get(id('kafka')).with,{mode:'handoff',ids:[id('chrome')]});
   sim.meet('denji');
@@ -158,8 +159,8 @@ await t('scenery simulation states do not inflate active counts, waiting, filter
   const total=c=>Object.values(c).reduce((a,b)=>a+b,0);
   const activeCounts=filterCounts(active.map(kind),true);
   const allCounts=filterCounts([...active,...scenery].map(kind),true);
-  assert.equal(total(activeCounts),11);
-  assert.ok(total(allCounts)>11);
+  assert.equal(total(activeCounts),12);
+  assert.ok(total(allCounts)>12);
   const activeNeeds=needsOf(active,clock,true);
   const allNeeds=needsOf([...active,...scenery],clock,true);
   const sceneryIds=new Set(scenery.map(s=>s.botId));
@@ -167,7 +168,7 @@ await t('scenery simulation states do not inflate active counts, waiting, filter
   assert.ok([...allNeeds.queue,...allNeeds.errors].some(q=>sceneryIds.has(q.botId)));
   const activeLine=summaryLine(active.length,active.map(kind),'ok',false,clock);
   const inflated=summaryLine(active.length,[...active,...scenery].map(kind),'ok',false,clock);
-  assert.match(activeLine,/^11 bots/);
+  assert.match(activeLine,/^12 bots/);
   assert.notEqual(activeLine,inflated);
   const quiet=active.map(()=>({updatedAt:clock-5*hour}));
   assert.equal(feedHealth(quiet,clock-24*hour,clock).healthy,false);
