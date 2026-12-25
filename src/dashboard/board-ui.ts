@@ -89,12 +89,11 @@ export function initBoard(ctx: BoardCtx) {
     $('cmenu-title').textContent = name;
     $('cmenu-kind').textContent = only ? 'Move to' : 'Actions';
     const act = (id: string, label: string, cls = '') => `<li><button type="button" class="btn action-opt ${cls}" data-cm="${id}">${label}</button></li>`;
-    // Marco, Dec 17: card tap opens the drawer, so no Open here; notes edit inside the drawer.
-    // The 3-dot menu is actions only: Log, Move, Edit, Generate Proposal (prospects), Delete last.
+    // Marco Dec 24: Actions is a calm 2x2 grid, Edit / Move to / Generate Proposal / Delete.
+    // Log lives in the drawer and on rows, so it no longer duplicates here.
     $('cmenu-actions').innerHTML = only ? '' : [
-      act('log', 'Log'),
-      ...(f ? [act('move', 'Move to…'), act('edit', 'Edit')] : []),
-      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal…')] : []),
+      ...(f ? [act('edit', 'Edit'), act('move', 'Move to\u2026')] : []),
+      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal')] : []),
       act('delete', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete', 'del-btn'),
     ].join('');
     ($('cmenu-actions') as HTMLElement).hidden = !!only;

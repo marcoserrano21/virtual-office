@@ -124,7 +124,7 @@ t('rows with text link to the drawer by hash', () => {
   assert.doesNotMatch(html, /data-card-del="comm:/, 'no standalone Delete on message rows');
   const menuSrc = readFileSync(new URL('../src/dashboard/board-ui.ts', import.meta.url), 'utf8');
   const menuActs = [...menuSrc.matchAll(/act\('([a-z]+)',/g)].map((m) => m[1]);
-  assert.deepEqual(menuActs, ['log', 'move', 'edit', 'proposal', 'delete'], '3-dot menu is Log/Move/Edit/Generate Proposal/Delete only, no Open or note');
+  assert.deepEqual(menuActs, ['edit', 'move', 'proposal', 'delete'], 'Actions menu is Edit/Move/Generate Proposal/Delete 2x2 only (Marco Dec 24), no Log/Open/note');
   assert.doesNotMatch(menuSrc, /Add \/ edit note/, 'note editing lives in the drawer body, not the menu');
 });
 

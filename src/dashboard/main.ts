@@ -50,7 +50,7 @@ initTheme(); initRemote();
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = {
   tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
-  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'newest', msgPage: 1, msgView: 'list', threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
+  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'az', msgPage: 1, msgView: 'list', threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
 };
 let data: DashboardResponse | null = null;
 let loadError = '';
@@ -93,6 +93,9 @@ function quotaOpen() {
 }
 /** the item open in the drawer, if any */
 let openKey: string | null = null;
+/** Dec 24 stuck-modal fix: a deep link opens once, on first load only. */
+let deepLinkPending = false;
+let drawerRevision: number | string | undefined;
 /** 2.1: the snapshot with Marco's taps merged in (recomputed on every render). */
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
@@ -536,7 +539,10 @@ function closeDrawer(updateHash = true) {
   const backTab = originTab ?? st.tab;
   originTab = null;
   if (backTab !== st.tab) { st.tab = backTab; render(); }
-  if (updateHash && parseHash().item) history.replaceState(null, '', `#${st.tab}`);
+  // Marco Dec 24 stuck-modal fix: an item hash left behind reopens the drawer on the
+  // next auto-sync load, so closing always clears it, whatever path closed it.
+  if (parseHash().item) history.replaceState(null, '', `#${st.tab}`);
+  void updateHash;
   // focus back to what opened it (the panel re-renders, so find it again by key)
   const back = (opener.key && document.querySelector<HTMLElement>(`#panel [data-item="${CSS.escape(opener.key)}"]`)) || (opener.el?.isConnected ? opener.el : null) || $('panel');
   opener = { key: null, el: null };
@@ -546,6 +552,19 @@ function closeDrawer(updateHash = true) {
 drawer.addEventListener('close', () => { if (openKey && !drawerSwitching) closeDrawer(); });
 $('drawer-menu').addEventListener('click', () => { if (openKey) document.dispatchEvent(new CustomEvent('open-action-menu', { detail: openKey })); });
 document.addEventListener('item-log', (e) => openLog((e as CustomEvent<string>).detail, null));
+document.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-note-more]');
+  if (!btn) return;
+  const wrap = btn.closest('[data-note-clamp]');
+  const short = wrap?.querySelector<HTMLElement>('[data-note-short]');
+  const full = wrap?.querySelector<HTMLElement>('[data-note-full]');
+  if (!short || !full) return;
+  const open = full.hidden;
+  full.hidden = !open;
+  short.hidden = open;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = open ? 'Read less' : 'Read more';
+});
 
 
 
@@ -1673,7 +1692,15 @@ function openGoal() {
 // every dialog: Close buttons and the backdrop close it (each dialog's close event puts focus back)
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement, d = t.closest('dialog');
-  if (d && (t === d || t.closest('[data-close]'))) d.close();
+  if (!d) return;
+  if (t.closest('[data-close]')) { d.close(); return; }
+  // Clicking out closes: backdrop clicks target the dialog, but clicks on the
+  // dialog's own padding (outside the visible box) target inner wrappers, so
+  // compare against the box rect instead of the event target alone.
+  const box = d.firstElementChild?.getBoundingClientRect();
+  const r = d.getBoundingClientRect();
+  const outside = (b: DOMRect) => e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom;
+  if (t === d || (box && outside(box) && !outside(r))) d.close();
 });
 document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-goal-edit]')) openGoal(); });
 goalDlg.addEventListener('close', () => {
@@ -2106,6 +2133,33 @@ panel.addEventListener('change', (e) => {
 });
 function setShowTest(v: boolean) { st.showTest = v; render(); }
 $<HTMLInputElement>('show-test').addEventListener('change', (e) => setShowTest((e.target as HTMLInputElement).checked));
+// ---------- Dec 24: collapsible sidebar; Alerts/Search/Settings live at its foot ----------
+{
+  const sideMq = matchMedia('(min-width: 1024px)');
+  const actions = document.querySelector<HTMLElement>('.hd-actions');
+  const head = document.querySelector<HTMLElement>('.site-head');
+  const foot = document.getElementById('side-foot');
+  const placeActions = () => {
+    if (!actions || !head || !foot) return;
+    if (sideMq.matches) foot.append(actions);
+    else head.append(actions);
+  };
+  placeActions();
+  sideMq.addEventListener('change', placeActions);
+  const toggle = document.getElementById('side-toggle');
+  const applySide = (collapsed: boolean) => {
+    document.body.classList.toggle('side-collapsed', collapsed);
+    toggle?.setAttribute('aria-expanded', String(!collapsed));
+    toggle?.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    toggle?.setAttribute('title', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+  };
+  try { applySide(localStorage.getItem('vo.side.v1') === 'collapsed'); } catch { applySide(false); }
+  toggle?.addEventListener('click', () => {
+    const collapsed = !document.body.classList.contains('side-collapsed');
+    applySide(collapsed);
+    try { localStorage.setItem('vo.side.v1', collapsed ? 'collapsed' : 'expanded'); } catch { /* private mode */ }
+  });
+}
 const menu = $<HTMLDetailsElement>('menu');
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open && !document.querySelector('dialog[open]')) { menu.open = false; menu.querySelector('summary')?.focus(); } });
 document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target as Node)) menu.open = false; });
@@ -2165,7 +2219,7 @@ async function runExport(kind: CsvEntity | 'all') {
     const exp = document.createElement('details');
     exp.className = 'menu-export';
     exp.id = 'export-menu';
-    exp.innerHTML = `<summary class="menu-act">Export CSV</summary><div class="menu-export-list">
+    exp.innerHTML = `<summary class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span>Export CSV</span></summary><div class="menu-export-list">
       <button type="button" class="menu-act" data-export-csv="prospects">Prospects CSV</button>
       <button type="button" class="menu-act" data-export-csv="jobs">Jobs CSV</button>
       <button type="button" class="menu-act" data-export-csv="messages">Messages CSV</button>
@@ -2181,7 +2235,7 @@ async function runExport(kind: CsvEntity | 'all') {
       del.className = 'menu-export';
       del.id = 'deleted-menu';
       del.hidden = true;
-      del.innerHTML = `<summary class="menu-act">Deleted items (<span id="deleted-n">0</span>)</summary><div class="menu-export-list"><p class="menu-note">${esc(COPY.deletedMenuNote)}</p></div>`;
+      del.innerHTML = `<summary class="menu-act"><svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg><span>Deleted items (<span id="deleted-n">0</span>)</span></summary><div class="menu-export-list"><p class="menu-note">${esc(COPY.deletedMenuNote)}</p></div>`;
       exp.after(del);
     }
     exp.addEventListener('click', (e) => {
@@ -2513,7 +2567,7 @@ panel.addEventListener('change', (e) => {
   if (t.id === 'msg-prospect') { st.msgProspect = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
-  else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.msgPage = 1; render(); }
+  else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'az' | 'newest' | 'oldest'; st.msgPage = 1; render(); }
   else if (t.closest('[data-thread-status]')) { const el = t.closest<HTMLSelectElement>('[data-thread-status]')!; const id = el.dataset.threadStatus!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], status: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
   else if (t.closest('[data-thread-channel]')) { const el = t.closest<HTMLSelectElement>('[data-thread-channel]')!; const id = el.dataset.threadChannel!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], channel: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
   else if (t.closest('[data-thread-sort]')) { const el = t.closest<HTMLSelectElement>('[data-thread-sort]')!; const id = el.dataset.threadSort!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], sort: el.value as 'newest' | 'oldest', page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
@@ -2627,10 +2681,13 @@ async function load(background = false, manual = false) {
   }
   render();
   if (openJobId !== null && jobWs.open) renderWorkspaceBody();
-  // a deep link (#comm:...) waits for the data so it opens over the right tab
+  // A deep link (#comm:...) waits for the first data so it opens over the right tab.
+  // After that, auto-sync must never reopen a drawer Marco closed (Dec 24 stuck modal),
+  // and an open drawer only re-renders when the data actually changed.
   const { item } = parseHash();
-  if (item && !openKey && !(openJobId !== null && jobWs.open)) route(false);
-  else if (openKey) void openItem(openKey);
+  if (item && deepLinkPending && !openKey && !(openJobId !== null && jobWs.open)) { deepLinkPending = false; route(false); }
+  else if (openKey && data?.revision !== drawerRevision) void openItem(openKey);
+  drawerRevision = data?.revision;
 }
 const boardApi = initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
@@ -2648,6 +2705,7 @@ const boardApi = initBoard({ data: () => data, shown: eff, post: postJson, refre
 }
 
 const first = parseHash();
+deepLinkPending = !!first.item;
 applyLegacy(first);
 let openFilesOnLoad = !!first.files;
 if ((first.legacy || first.files) && (first.tab || first.files)) history.replaceState(null, '', `#${first.tab ?? 'today'}`);

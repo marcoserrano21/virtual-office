@@ -166,7 +166,6 @@ export function renderCalendarHtml(
 
   const topBar = `<div class="cal-bar">
     <div class="cal-meta">
-      <span class="cal-tz">${esc(`Times in ${tz}`)}</span>
       <div class="chips" role="group" aria-label="Calendar view">
         ${modeBtn('month', 'Month')}${modeBtn('week', 'Week')}${modeBtn('day', 'Day')}
       </div>

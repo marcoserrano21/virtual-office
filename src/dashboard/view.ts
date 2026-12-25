@@ -73,7 +73,7 @@ export interface ViewState {
   msgChannel?: string;
   msgDate?: string;
   msgQuery?: string;
-  msgSort?: 'newest' | 'oldest';
+  msgSort?: 'az' | 'newest' | 'oldest';
   msgPage?: number;
   msgView?: 'list' | 'activity' | 'calendar';
   actQuery?: string; actType?: string; actStatus?: string; actChannel?: string;
@@ -94,6 +94,11 @@ const CAP = `${CAPACITY.planned} planned / ${CAPACITY.max} max`;
 /** 2.0: a link that opens an item in the detail drawer. */
 export const itemHref = (key: string) => `#${key}`;
 const itemLink = (key: string, html: string, cls = 'row-link') => `<a class="${cls}" href="${esc(itemHref(key))}" data-item="${esc(key)}">${html}</a>`;
+
+/** Marco Dec 24: copy actions are icon-only everywhere (label lives in aria-label/title). */
+export const COPY_ICON = '<svg class="ic copy-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+export const copyIconBtn = (attrs: string, label: string, extra = '') =>
+  `<button type="button" class="btn icon copy-btn" ${attrs} aria-label="${esc(label)}" title="${esc(label)}"${extra}>${COPY_ICON}</button>`;
 
 export function esc(v: unknown): string {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -674,7 +679,7 @@ export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, st
   const initName = firstProspect ? (firstProspect.contact || undefined) : firstComm ? (contactFor(firstComm.who) || undefined) : undefined;
   return `<dialog id="compose" class="goal-dialog" aria-labelledby="compose-h">
 <form id="compose-form" class="goal-box" novalidate>
-<h2 id="compose-h">Write or log a message</h2>
+<div class="dialog-head"><h2 id="compose-h">Write or log a message</h2><button type="button" class="btn icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <p class="note">Logging here records that you sent it—you always send messages yourself.</p>
 <p class="autofill-banner" id="compose-autofill" hidden></p>
 <div class="compose-grid">
@@ -689,7 +694,7 @@ export function composeDialogHtml(s: DashboardSnapshot | null, st: ViewState, st
 <label class="field"><span>Message</span><textarea name="body" id="compose-body" rows="5">${esc(renderTemplate('follow-up', { name: initName }))}</textarea></label>
 <p class="note" id="compose-due" aria-live="polite">Reply due 3 business days after outreach.</p>
 <p class="form-err" id="compose-err" role="alert"></p>
-<div class="row-btns act-row"><button type="button" class="btn" id="compose-copy">Copy message</button><button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button><button type="button" class="btn" data-close>Cancel</button></div>
+<div class="row-btns act-row compose-acts">${copyIconBtn('id="compose-copy"', 'Copy message')}<button type="submit" class="btn btn-primary" id="compose-sent">Log as sent (doesn't send)</button></div>
 </form></dialog>`;
 }
 
@@ -782,13 +787,21 @@ export function activityLogHtml(s: DashboardSnapshot, st: ViewState): string {
 }
 
 const C_COLS: Col[] = [{ label: 'To' }, { label: 'Message' }, { label: 'Channel' }, { label: 'Status', status: true }, { label: 'Updated', num: true }, { label: 'By' }, LOG_COL];
+/** Page buttons stay bounded at 100+ clients: first, last, current \u00b11, gaps as 0. */
+export function pagerWindow(page: number, pageCount: number): number[] {
+  if (pageCount <= 7) return Array.from({ length: pageCount }, (_, i) => i + 1);
+  const keep = [...new Set([1, page - 1, page, page + 1, pageCount])].filter((n) => n >= 1 && n <= pageCount).sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const n of keep) { if (out.length && n - out[out.length - 1] > 1) out.push(0); out.push(n); }
+  return out;
+}
 export function messages(s: DashboardSnapshot, st: ViewState): string {
   const { records: allRecords, realCount, sampleCount, hiddenSampleCount } = buildMessageRecords(s, st.res, st.showTest);
   const now = st.now ?? Date.now();
   const tz = st.tz || 'America/New_York';
   const today = todayInTz(now, tz);
   const msgView = st.msgView ?? 'list';
-  const sort = st.msgSort ?? 'newest';
+  const sort = st.msgSort ?? 'az';
   const statusCounts = new Map<string, number>();
   for (const r of allRecords) statusCounts.set(r.statusKind, (statusCounts.get(r.statusKind) ?? 0) + 1);
 
@@ -823,10 +836,13 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
     query: st.msgQuery,
     today,
   });
-  const sorted = sortMessages(filtered, sort);
+  const sorted = sortMessages(filtered, sort === 'oldest' ? 'oldest' : 'newest');
   // 3.4.18: one thread per client/project/customer; pagination counts threads, not messages.
+  // Marco Dec 24: the client list is alphabetical by default so 100+ clients stay findable;
+  // newest/oldest activity remain one tap away in the sort select.
   const threads = groupMessageThreads(sorted);
-  if (sort === 'oldest') threads.reverse();
+  if (sort === 'az') threads.sort((a, b) => a.recipient.localeCompare(b.recipient, undefined, { sensitivity: 'base' }));
+  else if (sort === 'oldest') threads.reverse();
   const paged = paginateMessages(threads, st.msgPage ?? 1, 10);
 
   const clearFilters = hasActiveFilters({status:st.commStatus,prospect:st.msgProspect,channel:st.msgChannel,date:st.msgDate,query:st.msgQuery}) ? '<button type="button" class="btn btn-sm" data-msg-clear-filters>Clear filters</button>' : '';
@@ -837,7 +853,7 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
       <label class="field"><span class="sr-only">Filter by prospect</span><select id="msg-prospect"><option value="">All recipients</option>${recipientOpts.map((name) => `<option value="${esc(name)}"${st.msgProspect === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
       <label class="field"><span class="sr-only">Filter by channel</span><select id="msg-channel"><option value="">All channels</option>${channelOpts.map((ch) => `<option value="${esc(ch)}"${st.msgChannel === ch ? ' selected' : ''}>${esc(ch)}</option>`).join('')}</select></label>
       <label class="field"><span class="sr-only">Filter by date</span><select id="msg-date"><option value=""${!st.msgDate ? ' selected' : ''}>All dates</option><option value="today"${st.msgDate === 'today' ? ' selected' : ''}>Today</option><option value="7d"${st.msgDate === '7d' ? ' selected' : ''}>Last 7 days</option><option value="30d"${st.msgDate === '30d' ? ' selected' : ''}>Last 30 days</option></select></label>
-      <label class="field"><span class="sr-only">Sort messages</span><select id="msg-sort"><option value="newest"${sort === 'newest' ? ' selected' : ''}>Newest first</option><option value="oldest"${sort === 'oldest' ? ' selected' : ''}>Oldest first</option></select></label>
+      <label class="field"><span class="sr-only">Sort clients</span><select id="msg-sort"><option value="az"${sort === 'az' ? ' selected' : ''}>Clients A\u2013Z</option><option value="newest"${sort === 'newest' ? ' selected' : ''}>Newest activity</option><option value="oldest"${sort === 'oldest' ? ' selected' : ''}>Oldest activity</option></select></label>
     </div>
   </div>`;
 
@@ -858,11 +874,11 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
       <span class="msg-pager-info" aria-live="polite">Showing ${paged.start}\u2013${paged.end} of ${paged.total} ${paged.total === 1 ? 'thread' : 'threads'}</span>
       <div class="msg-pager-btns">
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page - 1}"${paged.hasPrev ? '' : ' disabled'}>Previous</button>
-        ${paged.pageNumbers.map((pn) => `<button type="button" class="btn btn-sm" data-msg-page="${pn}"${pn === paged.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
+        ${pagerWindow(paged.page, paged.totalPages).map((pn) => pn === 0 ? '<span class="pager-gap" aria-hidden="true">\u2026</span>' : `<button type="button" class="btn btn-sm" data-msg-page="${pn}"${pn === paged.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button>
       </div>
     </nav>`;
-    bodyHtml = `<div class="msg-split"><nav class="thread-index" aria-label="Clients">${paged.items.map((t)=>`<a href="#messages" data-thread-jump="${esc(t.id)}">${esc(t.recipient)}${t.records.some((r)=>r.statusKind==='reply')?' <span class="badge warn">Reply</span>':''}</a>`).join('')}</nav><ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul></div>${pagerHtml}`;
+    bodyHtml = `<div class="msg-split"><nav class="thread-index" aria-label="Clients, alphabetical">${paged.items.map((t)=>`<a href="#messages" data-thread-jump="${esc(t.id)}"><span class="thread-index-name">${esc(t.recipient)}</span>${t.records.some((r)=>r.statusKind==='reply')?'<span class="badge warn">Reply</span>':''}</a>`).join('')}</nav><ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul></div>${pagerHtml}`;
   }
 
   return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;

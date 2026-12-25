@@ -330,9 +330,11 @@ t('3.4 polish: prospect drawer hides repeated Stage & unrecorded wall behind Mor
   const info = itemInfo({ ...snap, prospects: [p] }, 'prospect:p1');
   assert.ok(!info.facts.some(([k]) => k === 'Stage'), 'Stage badge already shown in header');
   assert.ok(info.facts.some(([k]) => k === 'Area'));
-  assert.ok(info.extraFacts.some(([k]) => k === 'Website'));
+  assert.ok(!info.extraFacts.some(([k]) => k === 'Website'), 'unrecorded rows are gone entirely (Marco Dec 24)');
+  assert.ok(info.extraFacts.some(([k]) => k === 'Found'));
   const html = infoHtml(info);
   assert.match(html, /More details/);
+  assert.match(html, /Less details/);
   assert.match(html, /title="How strong a fit/);
   const cleaned = dedupeSyncedText('Slow booking page.\nExtra custom note line.\nReal unique insight.', ['Slow booking page.', 'Extra custom note line.']);
   assert.equal(cleaned, 'Real unique insight.');
