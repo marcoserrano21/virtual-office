@@ -94,8 +94,8 @@ function chair(color: string) {
   const g = new THREE.Group();
   g.add(at(cyl(0.2, 0.2, 0.025, METAL, 10), 0, 0.02, 0));
   g.add(at(cyl(0.022, 0.022, CHAIR_H - 0.06, METAL, 6), 0, (CHAIR_H - 0.06) / 2 + 0.03, 0));
-  g.add(at(rbox(0.42, 0.07, 0.4, color, 0.03), 0, CHAIR_H - 0.02, 0));
-  g.add(at(rbox(0.4, 0.32, 0.06, color, 0.03), 0, CHAIR_H + 0.2, -0.2));
+  g.add(at(rbox(0.44, 0.1, 0.42, color, 0.045, 2), 0, CHAIR_H - 0.02, 0));
+  g.add(at(rbox(0.42, 0.36, 0.09, color, 0.04, 2), 0, CHAIR_H + 0.2, -0.2));
   g.add(at(box(0.04, 0.2, 0.03, METAL), 0, CHAIR_H + 0.05, -0.2));
   return g;
 }
@@ -207,13 +207,20 @@ function fabricMat(color: string) {
 function sofa(len: number, color: string) {
   const fab = fabricMat(color);
   const fabDark = fabricMat(tint(color, 0.88));
-  // 1.4.0: simplified to five soft blocks (one seat slab, no legs, no split cushions).
+  // 3.6.0 cozy pilot: puffy split cushions with deep round-overs, one small
+  // terracotta accent pillow. Still baked static geometry, no new materials.
   const g = new THREE.Group();
-  g.add(at(rbox(len, 0.18, 0.8, fabDark, 0.05), 0, 0.09, 0));
-  g.add(at(rbox(len - 0.3, 0.08, 0.62, fab, 0.04), 0, SOFA_H - 0.04, 0.06));
-  g.add(at(rbox(len, 0.4, 0.2, fab, 0.07), 0, 0.39, -0.31));
-  g.add(at(rbox(0.16, 0.3, 0.8, fabDark, 0.06), -len / 2 + 0.06, 0.27, 0));
-  g.add(at(rbox(0.16, 0.3, 0.8, fabDark, 0.06), len / 2 - 0.06, 0.27, 0));
+  g.add(at(rbox(len, 0.18, 0.8, fabDark, 0.07, 2), 0, 0.09, 0));
+  const seats = Math.max(1, Math.round(len / 0.85));
+  const cw = (len - 0.34) / seats;
+  for (let i = 0; i < seats; i++) {
+    const x = -((seats - 1) * cw) / 2 + i * cw;
+    g.add(at(rbox(cw - 0.03, 0.13, 0.6, fab, 0.06, 2), x, SOFA_H - 0.02, 0.07));
+    g.add(at(rbox(cw - 0.03, 0.34, 0.17, fab, 0.07, 2), x, 0.42, -0.29));
+  }
+  g.add(at(rbox(0.18, 0.34, 0.8, fabDark, 0.08, 2), -len / 2 + 0.07, 0.28, 0));
+  g.add(at(rbox(0.18, 0.34, 0.8, fabDark, 0.08, 2), len / 2 - 0.07, 0.28, 0));
+  if (len > 1.4) g.add(at(rbox(0.3, 0.3, 0.11, fabricMat(P.terra), 0.09, 2), -len / 2 + 0.42, 0.44, -0.16));
   return g;
 }
 
@@ -559,7 +566,7 @@ function planter(len: number, seed: number) {
 }
 
 /** 2.3 (spec 1.17): the floor lettering ink follows the room lighting. Rendered unlit, so these are the colors you see. */
-const LABEL_DAY = '#1f1b18', LABEL_NIGHT = '#efe7da';
+const LABEL_DAY = '#171310', LABEL_NIGHT = '#fff6e8';
 
 export async function buildWorld(): Promise<World> {
   let labelMat: THREE.MeshBasicMaterial;

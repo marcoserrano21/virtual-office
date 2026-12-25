@@ -12,7 +12,8 @@ import { findPath, walkable, nearestWalkable } from './nav';
 
 const WALK = 2.35; // 3.5.1: a little faster, this is a big office
 const BRISK = 3.5; // Shift
-const TALK_R = 1.7;
+const TALK_R = 2.05;
+const TALK_KEEP_R = 2.45; // hysteresis so the prompt does not flicker as a bot strolls
 const BODY_GAP = 0.52;
 
 export interface MarcoEls {
@@ -63,6 +64,7 @@ export class MarcoControl {
   private joyVec = { x: 0, z: 0 };
   private path: P[] = [];
   private pathBot: BotAgent | null = null;
+  private pathBotSince = 0;
   private seated = true;
   private pose: 'sit' | 'stand' | 'walk' = 'sit';
   private near: BotAgent | null = null;
@@ -123,7 +125,7 @@ export class MarcoControl {
     const path = findPath(this.pos, p);
     if (!path || path.length < 2) return false;
     this.path = path.slice(1);
-    this.pathBot = null;
+    this.pathBot = null; this.pathBotSince = 0;
     this.showMarker(path[path.length - 1]);
     this.stand();
     this.o.kick(600);
@@ -133,21 +135,23 @@ export class MarcoControl {
   /** Walk over to a bot and open the conversation on arrival (tap a bot). */
   walkToBot(bot: BotAgent): boolean {
     const bp = bot.root.position;
+    if (Math.hypot(this.pos.x - bp.x, this.pos.z - bp.z) < TALK_R) { this.openTalk(bot); return true; }
     // Stand a comfortable step away, on the side Marco is coming from.
     const dx = this.pos.x - bp.x;
     const dz = this.pos.z - bp.z;
     const d = Math.hypot(dx, dz) || 1;
     const want = { x: bp.x + (dx / d) * 0.95, z: bp.z + (dz / d) * 0.95 };
-    const spot = nearestWalkable(want.x, want.z, 1.6) ?? nearestWalkable(bp.x, bp.z, 1.6);
-    if (!spot) return false;
+    const spot = nearestWalkable(want.x, want.z, 2.4) ?? nearestWalkable(bp.x, bp.z, 2.4);
+    if (!spot) { this.openTalk(bot); return true; }
     if (Math.hypot(this.pos.x - spot.x, this.pos.z - spot.z) < 0.25) {
       this.openTalk(bot);
       return true;
     }
     const path = findPath(this.pos, spot);
-    if (!path || path.length < 2) return false;
+    if (!path || path.length < 2) { this.openTalk(bot); return true; }
     this.path = path.slice(1);
     this.pathBot = bot;
+    this.pathBotSince = performance.now();
     this.showMarker(spot);
     this.stand();
     this.o.kick(600);
@@ -157,8 +161,10 @@ export class MarcoControl {
   /** E key / prompt tap: talk to the nearest bot, or sit at Marco's desk. */
   interact(): void {
     if (this.talking) { this.closeTalk(); return; }
-    if (this.seated) { this.stand(); return; }
+    this.updateNear();
+    // A nearby bot wins over Stand up: E near Iggy always talks to Iggy.
     if (this.near) { this.openTalk(this.near); return; }
+    if (this.seated) { this.stand(); return; }
     if (this.nearBook) { this.toggleBook(); return; }
     if (this.nearSit) { this.sitAt(this.nearSit.seat); return; }
     if (this.nearDesk) this.sit();
@@ -169,16 +175,20 @@ export class MarcoControl {
     this.o.kick(400);
   }
   jump(): void {
-    if (this.seated || this.jumpY > 0 || this.talking) return;
-    this.jumpV = this.o.reduced() ? 1.6 : 2.6;
-    this.o.kick(500);
+    if (this.jumpY > 0 || this.talking) return;
+    // Space always does something visible: from a chair it stands Marco up first,
+    // then hops. A taller arc reads clearly at the default whole-office zoom.
+    if (this.seated) this.stand();
+    this.jumpV = this.o.reduced() ? 2.6 : 4.1;
+    this.o.kick(650);
   }
 
   openTalk(bot: BotAgent): void {
     if (this.talking === bot) return;
     this.closeTalk();
     this.path = [];
-    this.pathBot = null;
+    this.pathBot = null; this.pathBotSince = 0;
+    this.pathBotSince = 0;
     this.vel.x = 0; this.vel.z = 0;
     this.stand();
     this.talking = bot;
@@ -188,7 +198,7 @@ export class MarcoControl {
     this.faceToward(bp.x, bp.z);
     const m = bot.member;
     this.o.els.talkName.textContent = m.shortName;
-    this.o.els.talkTitle.textContent = m.scenery ? `${m.title} · background character` : m.title;
+    this.o.els.talkTitle.textContent = `${m.scenery ? `${m.title} · background character` : m.title}${document.documentElement.dataset.demo === '1' ? ' · sample conversation' : ''}`;
     this.say(this.greeting(bot));
     this.renderChoices(bot);
     this.o.els.talk.hidden = false;
@@ -284,7 +294,7 @@ export class MarcoControl {
       if (!moveKeys.includes(k) || this.o.inputBlocked()) return;
       this.keys.add(k);
       this.path = [];
-      this.pathBot = null;
+      this.pathBot = null; this.pathBotSince = 0;
       this.closeTalk();
       this.stand();
       e.preventDefault();
@@ -314,7 +324,7 @@ export class MarcoControl {
       if (Math.hypot(dx, dy) < 0.14) { dx = 0; dy = 0; }
       this.joyVec = { x: dx, z: dy };
       this.o.els.joyKnob.style.transform = `translate(${dx * 26}px, ${dy * 26}px)`;
-      if (dx || dy) { this.path = []; this.pathBot = null; this.closeTalk(); this.stand(); this.o.kick(400); }
+      if (dx || dy) { this.path = []; this.pathBot = null; this.pathBotSince = 0; this.closeTalk(); this.stand(); this.o.kick(400); }
     };
     joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
     joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
@@ -330,8 +340,18 @@ export class MarcoControl {
 
   // ---------- per-frame step ----------
 
-  /** Advance Marco by dt. Returns true while he (or a conversation) needs smooth frames. */
+  /** Advance Marco by dt. Returns true while he (or a conversation) needs smooth frames.
+   *  Low-performance devices get fixed substeps: a 2fps frame must not move Marco
+   *  over a metre, overshoot a path waypoint, and oscillate forever. */
   step(dt: number): boolean {
+    if (dt <= 0) return this.moving || !!this.talking;
+    const n = Math.min(15, Math.max(1, Math.ceil(dt / (1 / 30))));
+    let active = false;
+    for (let i = 0; i < n; i++) active = this.stepOnce(dt / n) || active;
+    return active;
+  }
+
+  private stepOnce(dt: number): boolean {
     if (dt <= 0) return this.moving || !!this.talking;
     const marco = this.o.marco;
     const root = marco.root;
@@ -348,11 +368,11 @@ export class MarcoControl {
       const dz = tgt.z - root.position.z;
       const d = Math.hypot(dx, dz);
       const last = this.path.length === 1;
-      if (d < (last ? 0.06 : 0.22)) {
+      if (d < (last ? 0.14 : 0.38)) {
         this.path.shift();
         if (!this.path.length && this.pathBot) {
           const bot = this.pathBot;
-          this.pathBot = null;
+          this.pathBot = null; this.pathBotSince = 0;
           this.openTalk(bot);
         }
       } else {
@@ -419,7 +439,7 @@ export class MarcoControl {
     // Jump: smooth human arc, lands soft, never while seated.
     if (this.jumpV !== 0 || this.jumpY > 0) {
       this.jumpY += this.jumpV * dt;
-      this.jumpV -= 9.5 * dt;
+      this.jumpV -= 9.0 * dt;
       if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; }
     }
     root.position.y = this.jumpY;
@@ -430,6 +450,18 @@ export class MarcoControl {
       this.o.onPortal(portal.href, portal.label);
     } else if (!portal) this.portalFired = '';
 
+    // If the bot strolled toward Marco (ambient life), start talking as soon as
+    // they are in conversation range instead of walking to a stale spot.
+    if (this.pathBot) {
+      const bp = this.pathBot.root.position;
+      // Reliability backstop: a blocked route never leaves Open chat silent.
+      if (this.pathBotSince && performance.now() - this.pathBotSince > 30000) {
+        const bot = this.pathBot; this.pathBot = null; this.pathBotSince = 0; this.path = []; this.openTalk(bot);
+      }
+      else if (Math.hypot(bp.x - root.position.x, bp.z - root.position.z) < TALK_R) {
+        const bot = this.pathBot; this.pathBot = null; this.pathBotSince = 0; this.path = []; this.openTalk(bot);
+      }
+    }
     // Proximity prompt.
     this.updateNear();
     this.syncPrompt();
@@ -516,7 +548,7 @@ export class MarcoControl {
 
   private updateNear(): void {
     let best: BotAgent | null = null;
-    let bestD = TALK_R;
+    let bestD = this.near ? TALK_KEEP_R : TALK_R;
     for (const a of this.o.agents) {
       if (a.isLead) continue;
       const d = Math.hypot(a.root.position.x - this.pos.x, a.root.position.z - this.pos.z);
@@ -533,13 +565,15 @@ export class MarcoControl {
     const el = this.o.els.prompt;
     let text = '';
     if (!this.talking) {
-      if (this.seated) text = 'Stand up';
-      else if (this.near) text = `Talk to ${this.near.member.shortName}`;
+      if (this.near) text = `Talk to ${this.near.member.shortName}`;
+      else if (this.seated) text = 'Stand up';
       else if (this.nearBook) text = this.carryingBook ? 'Put the book back' : this.nearBook.label;
       else if (this.nearSit) text = this.nearSit.label;
       else if (this.nearDesk) text = 'Sit at your desk';
     }
-    this.o.els.hint.style.visibility = text || this.talking ? 'hidden' : '';
+    // Hint visibility is owned by the info toggle; never leave a bar with hidden text.
+    this.o.els.hint.style.visibility = '';
+    this.o.els.hint.style.opacity = this.talking ? '0' : '';
     if (text === this.promptText) return;
     this.promptText = text;
     el.hidden = !text;
