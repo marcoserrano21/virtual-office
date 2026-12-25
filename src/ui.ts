@@ -179,6 +179,18 @@ export class Tags {
       it.depth = this.v.z;
     }
     items.sort(this.order);
+    // Phones: cap visible name bubbles. Marco, selected, hovered and problem
+    // states win; the rest rotate in through the turn system instead of
+    // covering the office. Tap a bot or open the bot list for any name.
+    if (width <= 640) {
+      let shown = 0;
+      for (const it of items) {
+        if (!it.ok) continue;
+        const keep = it.pri >= 2.1 || it.a.isLead;
+        if (!keep && shown >= 7) it.ok = false;
+        else shown++;
+      }
+    }
     const placed = this.placed;
     placed.length = 0;
     for (const it of items) {

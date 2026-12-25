@@ -9,3 +9,4 @@ dist/
 .tmp/
 # 1.8.0: screenshots and previews never go in the repo. Scripts write to /tmp/office-shots/<topic>/.
 screenshots/
+dist-preview/

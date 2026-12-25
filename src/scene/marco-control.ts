@@ -6,11 +6,12 @@
 
 import * as THREE from 'three';
 import type { BotAgent } from './agents';
-import { MARCO_SEAT, openFloorAt, type P } from './layout';
+import { MARCO_SEAT, MARCO_SIT_SPOTS, BOOK_SPOTS, PORTALS, openFloorAt, type P, type Seat, type SitSpot, type BookSpot } from './layout';
+import { PERSONAS } from './personas';
 import { findPath, walkable, nearestWalkable } from './nav';
 
-const WALK = 1.7; // same ground speed as the bots
-const BRISK = 2.6; // Shift
+const WALK = 2.35; // 3.5.1: a little faster, this is a big office
+const BRISK = 3.5; // Shift
 const TALK_R = 1.7;
 const BODY_GAP = 0.52;
 
@@ -43,6 +44,8 @@ export interface MarcoOpts {
   inputBlocked: () => boolean;
   /** Move the orbit target (and camera with it) toward Marco; snap under reduce motion. */
   followCamera: (x: number, z: number, dt: number, snap: boolean) => void;
+  /** Enter a portal room: open that page. */
+  onPortal: (href: string, label: string) => void;
 }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -64,6 +67,14 @@ export class MarcoControl {
   private pose: 'sit' | 'stand' | 'walk' = 'sit';
   private near: BotAgent | null = null;
   private nearDesk = false;
+  private nearSit: SitSpot | null = null;
+  private nearBook: BookSpot | null = null;
+  private seatedSeat: Seat = MARCO_SEAT;
+  private carryingBook = false;
+  private bookMesh: THREE.Mesh;
+  private jumpY = 0;
+  private jumpV = 0;
+  private portalFired = '';
   talking: BotAgent | null = null;
   follow = true;
   private marker: THREE.Mesh;
@@ -80,6 +91,12 @@ export class MarcoControl {
     this.marker.rotation.x = -Math.PI / 2;
     this.marker.position.y = 0.02;
     opts.scene.add(this.marker);
+    // The book Marco can pick up in the Library or his office.
+    this.bookMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.15), new THREE.MeshLambertMaterial({ color: '#d85a38' }));
+    this.bookMesh.position.set(0, -0.36, 0.1);
+    this.bookMesh.rotation.x = -0.5;
+    this.bookMesh.visible = false;
+    opts.marco.avatar.armL.add(this.bookMesh);
     this.bindInput();
     this.syncPrompt();
   }
@@ -95,7 +112,7 @@ export class MarcoControl {
       x: +this.pos.x.toFixed(2), z: +this.pos.z.toFixed(2), speed: +this.speed.toFixed(2),
       seated: this.seated, path: this.path.length,
       near: this.near?.member.shortName ?? null,
-      talking: this.talking?.member.shortName ?? null, follow: this.follow,
+      talking: this.talking?.member.shortName ?? null, follow: this.follow, jumpY: +this.jumpY.toFixed(2), book: this.carryingBook,
     };
   }
 
@@ -140,8 +157,21 @@ export class MarcoControl {
   /** E key / prompt tap: talk to the nearest bot, or sit at Marco's desk. */
   interact(): void {
     if (this.talking) { this.closeTalk(); return; }
+    if (this.seated) { this.stand(); return; }
     if (this.near) { this.openTalk(this.near); return; }
-    if (this.nearDesk && !this.seated) this.sit();
+    if (this.nearBook) { this.toggleBook(); return; }
+    if (this.nearSit) { this.sitAt(this.nearSit.seat); return; }
+    if (this.nearDesk) this.sit();
+  }
+  private toggleBook(): void {
+    this.carryingBook = !this.carryingBook;
+    this.bookMesh.visible = this.carryingBook;
+    this.o.kick(400);
+  }
+  jump(): void {
+    if (this.seated || this.jumpY > 0 || this.talking) return;
+    this.jumpV = this.o.reduced() ? 1.6 : 2.6;
+    this.o.kick(500);
   }
 
   openTalk(bot: BotAgent): void {
@@ -186,6 +216,9 @@ export class MarcoControl {
   // ---------- conversation copy (real status only) ----------
 
   private greeting(bot: BotAgent): string {
+    const persona = PERSONAS[bot.member.key];
+    if (persona && bot.member.key !== 'iggy') return `${persona.greet} ${persona.iggy}`;
+    if (persona) return persona.greet;
     const e = bot.eff;
     const name = bot.member.shortName;
     if (bot.member.scenery) return `Hey Marco. I'm ${name}, part of the room here. ${bot.member.about}`;
@@ -206,29 +239,33 @@ export class MarcoControl {
   private renderChoices(bot: BotAgent): void {
     const box = this.o.els.talkChoices;
     box.replaceChildren();
-    const choices: [string, () => string][] = [
-      ['What are you working on?', () => bot.eff.line && bot.eff.state !== 'idle'
-        ? bot.eff.line
-        : bot.member.responsibilities[0] ?? bot.member.role],
-      ['What do you need from me?', () => {
-        switch (bot.eff.state) {
-          case 'waiting': return bot.eff.line || 'A decision from you, then I can move.';
-          case 'blocked': return 'Nothing from you. I need a teammate to unblock me.';
-          case 'error': return 'A look at the error when you have a minute.';
-          case 'working': return 'Nothing right now. I will flag you if that changes.';
-          default: return 'Nothing right now. Point me at the next thing whenever.';
-        }
-      }],
-      ['Keep it up', () => `Thanks, Marco. Back to it.`],
-    ];
-    for (const [label, reply] of choices) {
+    const persona = PERSONAS[bot.member.key];
+    const add = (label: string, fn: () => void) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'talk-choice';
       b.textContent = label;
-      b.addEventListener('click', () => { this.say(reply()); this.o.kick(300); });
+      b.addEventListener('click', () => { fn(); this.o.kick(300); });
       box.append(b);
+    };
+    if (persona) {
+      for (const topic of persona.topics) {
+        let step = 0;
+        add(topic.label, () => {
+          this.say(topic.lines[Math.min(step, topic.lines.length - 1)]);
+          step++;
+          if (step >= topic.lines.length) step = 0;
+        });
+      }
+      add('What do you need from me?', () => this.say(
+        bot.eff.state === 'waiting' ? (bot.eff.line || 'A decision from you, then I can move.')
+        : bot.eff.state === 'error' ? 'A look at the error when you have a minute.'
+        : 'Nothing right now. Iggy has the queue; you make the calls.'));
+      add('See you', () => { this.say(persona.farewell); setTimeout(() => this.closeTalk(), 650); });
+      return;
     }
+    add('What are you working on?', () => this.say(bot.eff.line || bot.member.role));
+    add('Keep it up', () => this.say('Thanks, Marco. Back to it.'));
   }
 
   // ---------- input ----------
@@ -242,6 +279,7 @@ export class MarcoControl {
       const k = e.key.toLowerCase();
       if (k === 'shift') { this.keys.add('shift'); return; }
       if (k === 'e' && !this.o.inputBlocked()) { this.interact(); return; }
+      if ((k === ' ' || k === 'spacebar') && !this.o.inputBlocked()) { this.jump(); e.preventDefault(); return; }
       if (k === 'escape' && this.talking) { this.closeTalk(); return; }
       if (!moveKeys.includes(k) || this.o.inputBlocked()) return;
       this.keys.add(k);
@@ -368,7 +406,7 @@ export class MarcoControl {
     const wantPose = this.seated ? 'sit' : sp > 0.15 ? 'walk' : 'stand';
     if (wantPose !== this.pose) {
       this.pose = wantPose;
-      marco.avatar.setPose(wantPose === 'sit' ? 'rest' : wantPose, wantPose === 'sit' ? MARCO_SEAT : undefined);
+      marco.avatar.setPose(wantPose === 'sit' ? 'rest' : wantPose, wantPose === 'sit' ? this.seatedSeat : undefined);
     }
 
     // Crowd body, so walking bots give Marco the same personal space as each other.
@@ -377,6 +415,20 @@ export class MarcoControl {
     if (sp > 0.05) { b.hx = this.vel.x / sp; b.hz = this.vel.z / sp; }
     b.walking = sp > 0.15;
     b.room = openFloorAt(root.position.x, root.position.z);
+
+    // Jump: smooth human arc, lands soft, never while seated.
+    if (this.jumpV !== 0 || this.jumpY > 0) {
+      this.jumpY += this.jumpV * dt;
+      this.jumpV -= 9.5 * dt;
+      if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; }
+    }
+    root.position.y = this.jumpY;
+    // Portal rooms: stepping inside opens Dashboard / Invoicing.
+    const portal = PORTALS.find((pt) => root.position.x > pt.trigger.x0 && root.position.x < pt.trigger.x1 && root.position.z > pt.trigger.z0 && root.position.z < pt.trigger.z1);
+    if (portal && this.portalFired !== portal.id) {
+      this.portalFired = portal.id;
+      this.o.onPortal(portal.href, portal.label);
+    } else if (!portal) this.portalFired = '';
 
     // Proximity prompt.
     this.updateNear();
@@ -396,7 +448,7 @@ export class MarcoControl {
     if (this.follow && (this.moving || this.talking)) {
       this.o.followCamera(root.position.x, root.position.z, dt, this.o.reduced());
     }
-    return this.moving || !!this.talking || this.markerT > 0;
+    return this.moving || !!this.talking || this.markerT > 0 || this.jumpY > 0;
   }
 
   private inputVector(): P | null {
@@ -434,16 +486,18 @@ export class MarcoControl {
     this.o.marco.avatar.setPose('stand');
   }
 
-  private sit(): void {
+  private sit(): void { this.sitAt(MARCO_SEAT); }
+  private sitAt(seat: Seat): void {
     const root = this.o.marco.root;
-    root.position.set(MARCO_SEAT.pos.x, 0, MARCO_SEAT.pos.z);
-    root.rotation.y = MARCO_SEAT.facing;
+    root.position.set(seat.pos.x, 0, seat.pos.z);
+    root.rotation.y = seat.facing;
     this.vel.x = 0; this.vel.z = 0;
     this.path = [];
     this.seated = true;
+    this.seatedSeat = seat;
     this.pose = 'sit';
-    this.o.marco.avatar.placeAccessory(MARCO_SEAT.deskItem!);
-    this.o.marco.avatar.setPose('rest', MARCO_SEAT);
+    if (seat === MARCO_SEAT) this.o.marco.avatar.placeAccessory(MARCO_SEAT.deskItem!);
+    this.o.marco.avatar.setPose('rest', seat);
     this.syncPrompt();
     this.o.kick(400);
   }
@@ -470,6 +524,8 @@ export class MarcoControl {
     }
     this.near = best;
     this.nearDesk = !this.seated && Math.hypot(MARCO_SEAT.pos.x - this.pos.x, MARCO_SEAT.pos.z - this.pos.z) < 1.35;
+    this.nearSit = this.seated ? null : MARCO_SIT_SPOTS.find((sp) => Math.hypot(sp.seat.pos.x - this.pos.x, sp.seat.pos.z - this.pos.z) < 1.15) ?? null;
+    this.nearBook = this.seated ? null : BOOK_SPOTS.find((b) => Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z) < 1.25) ?? null;
   }
 
   private promptText = '';
@@ -477,7 +533,10 @@ export class MarcoControl {
     const el = this.o.els.prompt;
     let text = '';
     if (!this.talking) {
-      if (this.near) text = `Talk to ${this.near.member.shortName}`;
+      if (this.seated) text = 'Stand up';
+      else if (this.near) text = `Talk to ${this.near.member.shortName}`;
+      else if (this.nearBook) text = this.carryingBook ? 'Put the book back' : this.nearBook.label;
+      else if (this.nearSit) text = this.nearSit.label;
       else if (this.nearDesk) text = 'Sit at your desk';
     }
     this.o.els.hint.style.visibility = text || this.talking ? 'hidden' : '';

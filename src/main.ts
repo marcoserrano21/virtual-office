@@ -481,6 +481,7 @@ async function boot() {
     reduced: () => reduce,
     kick: (ms) => kick(ms),
     onViewCard: (id) => { marcoCtl.closeTalk(); flyTo(id); },
+    onPortal: (href) => { location.href = href; },
     inputBlocked: () => !!card.botId || hud.anyOpen,
     followCamera: (x, z, dt, snap) => {
       controls.maxTargetRadius = 19;
@@ -505,22 +506,21 @@ async function boot() {
     },
   });
 
-  // Controls hint: hidden until the small i button (top right) shows it; choice persists.
+  // Controls hint: shows for the first 5 seconds, then hides until the i button is tapped.
   {
     const infoBtn = document.getElementById('marco-info') as HTMLButtonElement | null;
     const hintEl = document.getElementById('marco-hint');
+    let manual = false;
     const applyHint = (show: boolean) => {
       if (hintEl) hintEl.hidden = !show;
       infoBtn?.setAttribute('aria-expanded', String(show));
       infoBtn?.classList.toggle('on', show);
     };
-    let showHint = false;
-    try { showHint = localStorage.getItem('vo.marcoHint.v1') === 'shown'; } catch { /* private mode */ }
-    applyHint(showHint);
+    applyHint(true);
+    setTimeout(() => { if (!manual) applyHint(false); }, 5000);
     infoBtn?.addEventListener('click', () => {
-      showHint = !showHint;
-      applyHint(showHint);
-      try { localStorage.setItem('vo.marcoHint.v1', showHint ? 'shown' : 'hidden'); } catch { /* private mode */ }
+      manual = true;
+      applyHint(!!hintEl?.hidden);
     });
   }
 
@@ -1048,7 +1048,7 @@ async function boot() {
 
   /** 1.8.0: strolls only when nothing else is going on and motion is welcome. */
   const AMBIENT_TEST = params.get('ambient') === '1';
-  const lifeAllowed = () => (!PERF_FIXED || AMBIENT_TEST) && !reduce && Avatar.ambientOn && !sim.running && !intro && !!lastSnap && !paused();
+  const lifeAllowed = () => (!PERF_FIXED || AMBIENT_TEST) && !reduce && !sim.running && !intro && !!lastSnap && !paused(); // ambient walking is office life, not Simulate work; phone timing caps walkers
   const ambientTick = () => {
     timer = 0;
     if (paused()) return;

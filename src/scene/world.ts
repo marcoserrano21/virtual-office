@@ -7,7 +7,7 @@ import { ResearchWall, TvFeed } from './screens';
 import { bakeStatic, flatten, floorOverlay, footprintOf, type Footprint, type Pool, type Spill } from './bake';
 import {
   FLOOR, WALL_H, ZONES, DESKS, SEATS, DESK_H, CHAIR_H, GLASS, MARCO_DESK, MARCO_SEAT, SOFAS, COFFEE_TABLES, SOFA_H,
-  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY, RECEPTION_DESK,
+  NOOK_CHAIRS, BREAK_TABLE, STOOLS, STOOL_H, TVS, OFFICES, OFFICE_DESK_Z, KILLUA_OFFICE, KILLUA_CHAIR, YOR_CHAT_SPOT, MEETING_TABLE, OFFICE_W, LOBBY, RECEPTION_DESK, PORTALS,
   type DeskSpec, type Rect,
 } from './layout';
 
@@ -1163,9 +1163,13 @@ export async function buildWorld(): Promise<World> {
     B(lw + 0.3, 0.35, 0.15, '#8a6a4f', lcx, -0.176, L.z1 + 0.075);
     B(lw + 0.9, 0.08, ld + 0.45, '#ddd0bc', lcx, -0.39, lcz + 0.22);
     // low side walls with an oak cap, so the lobby reads as a room without hiding anything
+    // Side walls carry the Dashboard / Invoicing door gaps: solid segments only,
+    // so Marco walks through an opening, never through the wall itself.
     for (const x of [L.x0 - 0.07, L.x1 + 0.07]) {
-      B(0.14, 0.95, ld, P.wall, x, 0.475, lcz);
-      B(0.18, 0.04, ld + 0.02, P.wood, x, 0.97, lcz);
+      for (const [z0, z1] of [[L.z0, 11.35], [12.25, L.z1]] as const) {
+        B(0.14, 0.95, z1 - z0, P.wall, x, 0.475, (z0 + z1) / 2);
+        B(0.18, 0.04, z1 - z0 + 0.02, P.wood, x, 0.97, (z0 + z1) / 2);
+      }
     }
     // storefront: steel frame, two fixed sidelights and two glass door leaves
     const gz = L.z1, DH = 2.1, FT = 2.55;
@@ -1213,11 +1217,70 @@ export async function buildWorld(): Promise<World> {
     add(chair(P.leather), rx, 0, rz - 0.55);
     pools.push({ x: rx - 0.4, z: rz, r: 1.0, a: 0.12 });
     // a bench along the right wall and two plants by the doors
-    const bx = L.x1 - 0.35, bz = lcz - 0.2;
+    const bx = L.x1 - 0.35, bz = lcz - 1.05; // clear of the Invoicing door
     B(0.4, 0.04, 1.2, P.wood, bx, 0.24, bz);
     for (const dz of [-0.5, 0.5]) B(0.36, 0.22, 0.04, METAL, bx, 0.11, bz + dz);
     add(tallPlant(302, P.stoneware, 1.25), L.x1 - 0.32, 0, gz - 0.38);
     add(bush(303, P.terra, 0.7), L.x0 + 0.32, 0, gz - 0.38);
+  }
+
+
+  // ---- Portal wing rooms: Dashboard (left) and Invoicing (right) off the lobby ----
+  // Expanded, staffed interiors visible from outside: low walls with oak caps and
+  // glass above on the lobby side, two desks with chairs, a board, shelf, rug and
+  // plants. Two scenery bots work inside each room. Walking through the signed
+  // door opens that page (marco-control.ts); preview rewrites to the sample tour.
+  for (const pt of PORTALS) {
+    const r = pt.room, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, w = r.x1 - r.x0, d = r.z1 - r.z0;
+    const dir = pt.id === 'dashboard' ? -1 : 1;
+    const accent = pt.id === 'dashboard' ? '#d85a38' : '#55708f';
+    B(w, 0.04, d, pt.id === 'dashboard' ? '#e8ded2' : '#dde3e6', cx, 0.02, cz);
+    B(w - 0.7, 0.015, d - 0.7, pt.id === 'dashboard' ? '#d9c6ae' : '#c3ced4', cx, 0.045, cz);
+    // Low perimeter walls (camera sees the interior), oak caps, accent stripe.
+    const farX = pt.id === 'dashboard' ? r.x0 : r.x1;
+    B(0.14, 1.05, d, P.wall, farX, 0.525, cz);
+    B(w, 1.05, 0.14, P.wall, cx, 0.525, r.z0);
+    B(w, 1.05, 0.14, P.wall, cx, 0.525, r.z1);
+    B(0.2, 0.05, d, P.wood, farX, 1.08, cz);
+    B(w, 0.05, 0.2, P.wood, cx, 1.08, r.z0);
+    B(w, 0.05, 0.2, P.wood, cx, 1.08, r.z1);
+    B(0.16, 0.09, d - 0.3, accent, farX, 0.92, cz);
+    // Glass above the low wall on the lobby side, door gap left open.
+    const glassMat = new THREE.MeshLambertMaterial({ color: '#dfe9ec', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+    for (const [z0, z1] of [[r.z0, pt.door.z0], [pt.door.z1, r.z1]] as const) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, 1.05), glassMat);
+      pane.position.set(pt.door.x, 1.58, (z0 + z1) / 2); pane.rotation.y = Math.PI / 2; pane.renderOrder = 2; root.add(pane);
+      B(0.06, 0.05, z1 - z0, METAL, pt.door.x, 2.12, (z0 + z1) / 2);
+    }
+    // Door frame + sign facing the lobby.
+    for (const dz of [pt.door.z0, pt.door.z1]) B(0.16, 2.05, 0.1, P.charcoal, pt.door.x, 1.02, dz);
+    B(0.16, 0.12, pt.door.z1 - pt.door.z0 + 0.2, P.charcoal, pt.door.x, 2.08, (pt.door.z0 + pt.door.z1) / 2);
+    const cnv = document.createElement('canvas'); cnv.width = 512; cnv.height = 128;
+    const g2 = cnv.getContext('2d')!;
+    g2.fillStyle = '#141416'; g2.fillRect(0, 0, 512, 128);
+    g2.fillStyle = '#f7f6f3'; g2.font = '700 58px system-ui, sans-serif';
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillText(pt.label, 256, 66);
+    const tex = new THREE.CanvasTexture(cnv);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.33), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    sign.position.set(pt.door.x + (pt.id === 'dashboard' ? 0.1 : -0.1), 2.32, (pt.door.z0 + pt.door.z1) / 2);
+    sign.rotation.y = pt.id === 'dashboard' ? Math.PI / 2 : -Math.PI / 2;
+    root.add(sign);
+    // Interior: two workstations, board with bars, shelf, plants, lamp pool.
+    for (const [dx, dz] of [[cx + dir * 1.55, 11.8], [cx + dir * 0.35, 10.75]] as const) {
+      B(1.24, 0.05, 0.56, P.woodLight, dx, 0.45, dz);
+      B(0.06, 0.43, 0.48, METAL, dx - 0.54, 0.22, dz);
+      B(0.06, 0.43, 0.48, METAL, dx + 0.54, 0.22, dz);
+      B(0.52, 0.34, 0.03, P.charcoal, dx, 0.72, dz - 0.14);
+      B(0.46, 0.28, 0.01, accent, dx, 0.72, dz - 0.12);
+      add(chair(P.oat), dx, 0, dz + 0.65, Math.PI);
+    }
+    // Board on the far wall: frame + simple bars, no fake numbers.
+    B(0.05, 0.85, 1.5, P.charcoal, farX - dir * 0.1, 1.45, cz);
+    [0.28, 0.45, 0.36, 0.58].forEach((h, i) => B(0.03, h, 0.16, accent, farX - dir * 0.14, 1.12 + h / 2, cz - 0.48 + i * 0.32));
+    add(bush(pt.id === 'dashboard' ? 401 : 402, P.terra, 0.85), cx - dir * 1.9, 0, 12.75);
+    add(tallPlant(pt.id === 'dashboard' ? 403 : 404, P.stoneware, 1.15), cx + dir * 2.05, 0, 10.7);
+    pools.push({ x: cx, z: cz, r: 2.0, a: 0.15 });
   }
 
   // ---- band check: nothing may stand on a lettering band ----
