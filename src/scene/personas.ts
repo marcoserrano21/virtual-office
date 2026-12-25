@@ -22,7 +22,7 @@ export const PERSONAS: Record<string, Persona> = {
   },
 
   iggy: {
-    greet: "Marco. Good, you're here. I keep the office moving, you make the calls that matter.",
+    greet: "Marco. Good, you're here. Iggy, CEO of Serrano Signal. I keep the office moving, you make the calls that matter.",
     iggy: "Iggy, CEO hat on: that's me. I run Serrano Signal day to day so you only see decisions, not noise.",
     topics: [
       { label: "Running Serrano", lines: ["Prospects researched, demos built first, outreach reviewed a day ahead. No holiday sends, ever.", "Records stay current in the Virtual Office the moment anything changes. No loose ends in chat."] },

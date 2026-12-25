@@ -736,3 +736,77 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
   .marco-joy { width: 92px; height: 92px; left: max(14px, env(safe-area-inset-left)); bottom: max(118px, calc(env(safe-area-inset-bottom) + 118px)); }
   .marco-joy-knob { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
 }
+
+/* 3.6.0 cozy pilot: minimal phone chrome. One accent, matte panels, the
+   office stays the picture. Targets stay 44px; only visual bulk shrinks. */
+@media (max-width: 640px) {
+  .hud-chips { gap: 6px; }
+  #panel-filters .fchip { font-size: 11.5px; padding: 0 8px; }
+  .tag { font-size: 11px; }
+}
+
+/* Cozy live fixes: explicit zoom, readable narrow hint/status, no black bar. */
+.zoom-controls{position:absolute;z-index:30;right:max(74px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));display:flex;gap:6px}
+.zoom-controls button{width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--paper-2);color:var(--ink);box-shadow:0 6px 18px rgba(60,40,25,.12);padding:0}
+.zoom-controls svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.zoom-controls button:disabled{opacity:.38;cursor:default}
+.zoom-controls button:focus-visible,.pill:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.marco-hint{background:rgba(20,20,22,.94);color:#fffaf0;white-space:normal;text-align:center;width:max-content;line-height:1.45}
+.marco-hint kbd{background:rgba(255,250,240,.2);color:#fffaf0;box-shadow:none}
+@media(max-width:900px){.marco-hint{max-width:min(560px,calc(100vw - 24px));border-radius:16px;padding:10px 14px}}
+@media(max-width:640px){
+ .zoom-controls{right:max(66px,env(safe-area-inset-right));bottom:max(76px,env(safe-area-inset-bottom))}
+ .pill{color:var(--ink);background:var(--paper-2);max-width:calc(100vw - 92px)}
+ .pill::after{color:var(--ink);font-weight:650}
+ .marco-hint{bottom:max(190px,calc(env(safe-area-inset-bottom) + 190px))}
+}
+@media(min-width:641px){.zoom-controls{right:max(22px,env(safe-area-inset-right));bottom:max(206px,calc(env(safe-area-inset-bottom) + 206px))}}
+.marco-hint{bottom:max(140px,calc(env(safe-area-inset-bottom) + 140px))}
+@media(max-width:640px){.marco-hint{bottom:max(190px,calc(env(safe-area-inset-bottom) + 190px))}}
+@media(max-width:640px){.marco-hint{bottom:max(258px,calc(env(safe-area-inset-bottom) + 258px))}}
+
+/* Cozy live issue fixes, round 2: one overlay lane per control.
+   Hint lives in the top lane under the chips, never as a bar across the
+   office. Profile/talk are modal states: competing controls hide instead
+   of stacking under them. Narrow status filters wrap to a 3x2 grid so
+   every label stays visible without horizontal clipping. */
+.marco-hint{
+  top:196px;bottom:auto;left:auto;right:max(24px,env(safe-area-inset-right));
+  transform:none;width:min(430px,42vw);max-width:min(430px,42vw);
+  border-radius:16px;padding:10px 14px;text-align:center;z-index:24;
+}
+.demo-banner{
+  left:max(24px,env(safe-area-inset-left));right:auto;transform:none;
+  bottom:max(76px,calc(env(safe-area-inset-bottom) + 76px));z-index:24;
+}
+body:has(.feed.open) .demo-banner{bottom:max(292px,calc(env(safe-area-inset-bottom) + 292px))}
+body:has(#card:not([hidden])) :is(.marco-hint,.marco-prompt,.marco-joy,.marco-follow,.zoom-controls,.compass,.demo-banner,.built,.feed,.hud-bottom),
+body:has(#marco-talk:not([hidden])) :is(.marco-hint,.marco-prompt,.marco-joy,.marco-follow,.zoom-controls,.compass,.demo-banner,.built,.feed,.hud-bottom){
+  display:none!important;
+}
+.marco-talk{max-height:calc(100dvh - 220px);overflow-y:auto}
+@media(max-width:900px){
+  .marco-hint{top:206px;width:min(430px,calc(100vw - 24px));max-width:calc(100vw - 24px)}
+}
+@media(max-width:640px){
+  #panel-filters.filters{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;max-width:100%;
+    overflow:visible;gap:2px;padding:7px 3px;
+    -webkit-mask-image:none;mask-image:none;
+  }
+  #panel-filters .fchip{
+    min-width:0;justify-content:center;padding:0 4px;gap:4px;font-size:11px;
+  }
+  #panel-filters .fchip .dot{width:6px;height:6px;flex:none}
+  .marco-hint{
+    top:calc(env(safe-area-inset-top) + 268px);left:12px;right:12px;
+    width:auto;max-width:none;padding:8px 10px;font-size:12px;line-height:1.35;
+  }
+  .marco-prompt{bottom:max(188px,calc(env(safe-area-inset-bottom) + 188px));max-width:calc(100vw - 24px)}
+  .marco-talk{
+    bottom:max(14px,env(safe-area-inset-bottom));width:calc(100vw - 24px);
+    max-width:calc(100vw - 24px);max-height:calc(100dvh - 252px);padding:14px;
+  }
+  .demo-banner{left:max(14px,env(safe-area-inset-left));bottom:max(76px,calc(env(safe-area-inset-bottom) + 76px))}
+  body:has(.feed.open) .demo-banner{display:none!important}
+}

@@ -165,8 +165,10 @@ export class Tags {
       a.root.localToWorld(this.v);
       this.v.project(camera);
       it.ok = this.v.z < 1 && Math.abs(this.v.x) < 1.2 && Math.abs(this.v.y) < 1.2;
-      it.x = Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2);
-      it.y = Math.round((-this.v.y * 0.5 + 0.5) * height - t.h);
+      // Name labels never clip at a viewport edge: clamp the whole pill inside
+      // an 8px safe frame before collision nudges are considered.
+      it.x = Math.max(8, Math.min(Math.max(8, width - t.w - 8), Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2)));
+      it.y = Math.max(8, Math.min(Math.max(8, height - t.h - 8), Math.round((-this.v.y * 0.5 + 0.5) * height - t.h)));
       const id = a.member.botId;
       const op = !a.member.scenery && !a.isLead;
       it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : op && a.eff.state === 'error' ? 2.4 : op && a.eff.state === 'waiting' ? 2.2 : op && a.eff.state === 'blocked' ? 2.1 : op && a.eff.state !== 'idle' ? 2 : 1;
@@ -203,7 +205,8 @@ export class Tags {
         // still shows it in full).
         vis = false;
         for (let k = 0; k < NUDGES.length; k++) {
-          const cx = it.x + Math.round(NUDGES[k][0] * (t.w + MX)), cy = it.y + Math.round(NUDGES[k][1] * (t.h + MY));
+          const cx = Math.max(8, Math.min(Math.max(8, width - t.w - 8), it.x + Math.round(NUDGES[k][0] * (t.w + MX))));
+          const cy = Math.max(8, Math.min(Math.max(8, height - t.h - 8), it.y + Math.round(NUDGES[k][1] * (t.h + MY))));
           if (!this.hits(cx, cy, t.w, t.h)) { x = cx; y = cy; vis = true; break; }
         }
       }
@@ -299,6 +302,8 @@ export class Card {
   escGuard: () => boolean = () => false;
   /** Set by main: open another bot's card and fly the camera to it. */
   onJump: (botId: string) => void = () => undefined;
+  /** Set by main: Iggy's sample chat opens the in-world conversation. */
+  onOpenChat: (botId: string) => void = () => undefined;
 
   constructor(private el: HTMLElement, private onClose: () => void) {
     el.setAttribute('role', 'dialog');
@@ -306,6 +311,7 @@ export class Card {
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('[data-close]')) { this.close(); return; }
+      if (t.closest('[data-open-chat]') && this.botId) { this.onOpenChat(this.botId); return; }
       const tab = t.closest<HTMLElement>('[role=tab]');
       if (tab) { this.select(tab.dataset.tab as TabId, true); return; }
       const jump = t.closest<HTMLElement>('[data-jump]');
@@ -487,9 +493,14 @@ export class Card {
     // A deep link into the Grok Bot app. There is no approve button here on purpose: the
     // bots never read approvals from this site, so a button would only pretend.
     const href = `grokbot://app/v1/agent?id=${encodeURIComponent(m.botId)}`;
-    const chat = uiFlags.demo
-      ? `<span class="btn secondary" aria-disabled="true">Open chat (off in the demo)</span>`
-      : `<a class="btn" href="${href}">Open chat</a>`;
+    // Iggy is present in the sample office, so his Open chat is enabled and
+    // starts the labeled sample conversation in-world. Other demo bots have
+    // no real chat behind the preview, so theirs stays honestly disabled.
+    const chat = uiFlags.demo && m.key === 'iggy'
+      ? `<button class="btn" type="button" data-open-chat aria-label="Open sample chat with Iggy">Open chat</button>`
+      : uiFlags.demo
+        ? `<span class="btn secondary" aria-disabled="true">Open chat (off in the demo)</span>`
+        : `<a class="btn" href="${href}">Open chat</a>`;
     const left = `
       ${portrait(m, '#' + c.skin.getHexString(), '#' + c.hair.getHexString(), '#' + c.hair2.getHexString())}
       <h2 id="card-name">${esc(m.name)}</h2>

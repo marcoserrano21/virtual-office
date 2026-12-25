@@ -14,8 +14,8 @@ interface Look {
 }
 
 const LOOKS: Record<Phase, Look> = {
-  morning: { sky: '#fff1df', ground: '#b39a80', hemi: 1.1, sun: '#ffe6c8', sunI: 1.9, fill: '#e3e8ec', fillI: 0.4, bg: '#f1ebe1', window: '#e4dccb', shade: 0.55, exposure: 1.0 },
-  afternoon: { sky: '#fff4e4', ground: '#b59a7e', hemi: 1.15, sun: '#fff0dc', sunI: 2.0, fill: '#e3e6e8', fillI: 0.35, bg: '#f1ebe1', window: '#dcd7cb', shade: 0.55, exposure: 1.0 },
+  morning: { sky: '#fff3e2', ground: '#bfae97', hemi: 1.22, sun: '#ffe9cf', sunI: 1.55, fill: '#e6ebee', fillI: 0.42, bg: '#f3ede2', window: '#e9e1d2', shade: 0.5, exposure: 0.98 },
+  afternoon: { sky: '#fff5e6', ground: '#bfae97', hemi: 1.26, sun: '#fff1de', sunI: 1.65, fill: '#e6eaec', fillI: 0.38, bg: '#f3ede2', window: '#e2dccd', shade: 0.5, exposure: 0.98 },
   // 1.4.0: evening and night keep one warm color temperature indoors (no blue fill), and the
   // night ambient is lifted so the room reads as lamp-lit, never muddy. See docs/CURRENT-STATE.md, Design (full notes: git show f9209e6:docs/DESIGN.md).
   evening: { sky: '#f4d9bf', ground: '#8f6f58', hemi: 0.95, sun: '#ffc796', sunI: 1.25, fill: '#d9cbbf', fillI: 0.3, bg: '#dcc9b4', window: '#d9a98a', shade: 0.95, exposure: 1.0 },

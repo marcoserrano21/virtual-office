@@ -34,9 +34,9 @@ export interface TierSettings {
 }
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { dprCap: 1.5, dprStill: 3, antialias: true, ambientMs: 333, fpsCap: 60, rugPpu: 128, ambientLoops: true, artPx: 1024, aniso: 8, screen: 1, tv: 2, usage: 1 },
-  medium: { dprCap: 1.25, dprStill: 3, antialias: true, ambientMs: 500, fpsCap: 60, rugPpu: 112, ambientLoops: true, artPx: 1024, aniso: 8, screen: 0.75, tv: 2, usage: 1 },
-  low: { dprCap: 1.0, dprStill: 3, antialias: false, ambientMs: 1000, fpsCap: 30, rugPpu: 96, ambientLoops: false, artPx: 512, aniso: 4, screen: 0.75, tv: 2, usage: 1024 / 1400 },
+  high: { dprCap: 1.5, dprStill: 2, antialias: true, ambientMs: 333, fpsCap: 60, rugPpu: 128, ambientLoops: true, artPx: 1024, aniso: 8, screen: 1, tv: 2, usage: 1 },
+  medium: { dprCap: 1.25, dprStill: 1.75, antialias: true, ambientMs: 500, fpsCap: 60, rugPpu: 112, ambientLoops: true, artPx: 1024, aniso: 8, screen: 0.75, tv: 2, usage: 1 },
+  low: { dprCap: 1.0, dprStill: 1.25, antialias: false, ambientMs: 1000, fpsCap: 30, rugPpu: 96, ambientLoops: false, artPx: 512, aniso: 4, screen: 0.75, tv: 2, usage: 1024 / 1400 },
 };
 
 /** After this long with no interaction, ambient redraws slow to once a second. */
@@ -57,9 +57,12 @@ export function detectTier(): Tier {
   // deviceMemory is missing on Safari and Firefox. Treating the gap as 4 GB
   // used to pin every iPhone, and every many-core Mac, a tier too low.
   const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+  // Save-Data is the user asking for cheap: never start above medium.
+  const saveData = (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData === true;
   const tiny = mem != null && mem <= 2;
   const modest = mem != null && mem <= 4;
   if (cores <= 2 || tiny) return 'low';
+  if (saveData) return isMobileDevice() ? 'low' : 'medium';
   if (isMobileDevice()) return cores <= 4 || modest ? 'low' : 'medium';
   return cores <= 4 || modest ? 'medium' : 'high';
 }
@@ -77,7 +80,7 @@ export function pixelRatioFor(o: {
   dprScale: number;
 }): number {
   let cap = o.still ? o.settings.dprStill : o.settings.dprCap;
-  if (o.mobile && !o.still) cap = Math.min(cap, 1.25);
+  if (o.mobile) cap = Math.min(cap, o.still ? 1.75 : 1.25);
   const device = o.device > 0 ? o.device : 1;
   const scale = o.dprScale > 0 ? o.dprScale : 1;
   return Math.max(0.5, Math.round(Math.min(device, cap) * scale * 100) / 100);
@@ -99,7 +102,7 @@ export class FrameMonitor {
     if (gapMs <= 0 || gapMs > 250) return; // a pause, not a slow frame
     this.sum += gapMs;
     this.n++;
-    const window = this.probing ? 45 : 120;
+    const window = this.probing ? 30 : 120;
     if (this.n < window) return;
     const avg = this.sum / this.n;
     this.sum = 0;

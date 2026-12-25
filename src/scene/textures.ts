@@ -202,11 +202,11 @@ export function labelAtlas(zones: Zone[]): { texture: THREE.CanvasTexture; uv: {
     g.save();
     g.translate(p.x, p.y);
     const lines = zone.label.toUpperCase().split('\n');
-    const baseSize = (lines.length > 1 ? 0.26 : 0.34) * ppu;
+    const baseSize = (lines.length > 1 ? 0.32 : 0.44) * ppu;
     let size = baseSize;
     const maxW = Math.max(p.W - 0.18 * ppu, (zone.rect.x1 - zone.rect.x0) * ppu - 0.16 * ppu * 5);
     const measureWith = (text: string, tr: number) => { g.font = `700 ${size}px ${SANS}`; return g.measureText(text).width + tr * size * (text.length - 1); };
-    const tracking = Math.max(...lines.map((t) => measureWith(t, 0.18))) > maxW ? 0.14 : 0.18;
+    const tracking = Math.max(...lines.map((t) => measureWith(t, 0.12))) > maxW ? 0.08 : 0.12;
     const measure = (text: string) => measureWith(text, tracking);
     while (Math.max(...lines.map(measure)) > maxW && size > 8) size *= 0.95;
     g.fillStyle = '#ffffff';
@@ -217,7 +217,8 @@ export function labelAtlas(zones: Zone[]): { texture: THREE.CanvasTexture; uv: {
       const total = measure(text);
       const yy = bandMid + (li - (lines.length - 1) / 2) * size * 1.3;
       let xx = (p.W - total) / 2;
-      for (const ch of text) { g.fillText(ch, xx, yy); xx += g.measureText(ch).width + tracking * size; }
+      g.lineWidth = Math.max(2, size * 0.09); g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineJoin = 'round';
+      for (const ch of text) { g.strokeText(ch, xx, yy); g.fillText(ch, xx, yy); xx += g.measureText(ch).width + tracking * size; }
     });
     g.restore();
   });

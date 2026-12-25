@@ -34,7 +34,7 @@ writeFileSync(join(out, 'index.html'), `<!doctype html>
 <title>Virtual Office preview</title>
 <meta http-equiv="refresh" content="0; url=/demo/">
 </head><body><p>Opening the sample office. <a href="/demo/">Tap here if it does not open.</a></p>
-<script>location.replace('/demo/');</script></body></html>
+</body></html>
 `);
 
 // Portal doors and nav point at /dashboard and /invoicing. In preview those
@@ -51,6 +51,15 @@ writeFileSync(join(out, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
   '  Cache-Control: no-store',
+  // 3.6.0: preview gets production-grade headers. Sample data only, and the
+  // page must not be framed, sniffed, or allowed to phone anywhere else.
+  "  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+  '  X-Content-Type-Options: nosniff',
+  '  X-Frame-Options: DENY',
+  '  Referrer-Policy: same-origin',
+  '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
+  '  Cross-Origin-Opener-Policy: same-origin',
+  '  Strict-Transport-Security: max-age=31536000',
   '/demo/assets/*',
   '  Cache-Control: public, max-age=31536000, immutable',
   '',
@@ -61,6 +70,8 @@ const banned = [
   { re: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i, why: 'real UUID (bot id?)' },
   { re: /serranosignal\.com/i, why: 'private production domain' },
   { re: /\/api\/(dashboard|invoicing|state|status)/, why: 'private API path' },
+  { re: /<script(?![^>]*\bsrc=)[^>]*>/i, why: 'inline script (CSP would block it)' },
+  { re: /(sk_live|rk_live|whsec_|BEGIN [A-Z ]*PRIVATE KEY)/, why: 'secret-shaped string' },
 ];
 const walk = (dir) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);

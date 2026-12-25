@@ -398,7 +398,14 @@ async function boot() {
   }
   addEventListener('keydown', () => skipIntro());
   // Any touch or click on the scene takes over from a glide in progress.
-  canvas.addEventListener('pointerdown', () => { if (intro) skipIntro(); fly = null; });
+  // 3.6.0 cozy pilot: after 14s untouched the camera drifts very slowly
+  // (ambient presence, reference-video DNA). Any input stops it at once;
+  // reduced motion, perf-fixed runs, and an open card never drift.
+  let lastInteract = performance.now();
+  const stopDrift = () => { lastInteract = performance.now(); controls.autoRotate = false; };
+  canvas.addEventListener('pointerdown', () => { if (intro) skipIntro(); fly = null; stopDrift(); });
+  canvas.addEventListener('wheel', stopDrift, { passive: true });
+  addEventListener('keydown', stopDrift);
 
   // Compass: points the way the camera faces, relative to the starting view. One tap resets.
   const compass = document.getElementById('compass') as HTMLButtonElement;
@@ -413,11 +420,33 @@ async function boot() {
     compass.classList.toggle('turned', Math.abs(off) > 3);
   };
   compass.addEventListener('click', () => resetView());
+  const zoomInBtn = document.getElementById('zoom-in') as HTMLButtonElement;
+  const zoomOutBtn = document.getElementById('zoom-out') as HTMLButtonElement;
+  const syncZoom = () => {
+    const d = camera.position.distanceTo(controls.target);
+    zoomInBtn.disabled = d <= controls.minDistance + 0.01;
+    zoomOutBtn.disabled = d >= controls.maxDistance - 0.01;
+  };
+  const zoomBy = (factor: number) => {
+    if (intro) skipIntro();
+    fly = null;
+    const now = sphNow();
+    const dist = Math.min(controls.maxDistance, Math.max(controls.minDistance, now.dist * factor));
+    placeCamera(controls.target.clone(), { ...now, dist }); controls.update(); kick(300);
+    syncZoom();
+  };
+  zoomInBtn.addEventListener('click', () => zoomBy(0.72));
+  zoomOutBtn.addEventListener('click', () => zoomBy(1.38));
+  controls.addEventListener('change', syncZoom);
+  syncZoom();
   addEventListener('keydown', (e) => {
-    if (e.key !== 'r' && e.key !== 'R') return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input, textarea, select, [contenteditable]') || card.botId) return;
+    if (t.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.key === '+' || e.key === '=') { zoomBy(0.72); e.preventDefault(); return; }
+    if (e.key === '-' || e.key === '_') { zoomBy(1.38); e.preventDefault(); return; }
+    if (e.key !== 'r' && e.key !== 'R') return;
+    if (card.botId) return;
     resetView();
   });
 
@@ -505,6 +534,9 @@ async function boot() {
       camera.position.z += mz;
     },
   });
+
+  // Open chat means chat now (sample conversation), not a cross-office walk.
+  card.onOpenChat = (id) => { const a = byId.get(id); card.close(); if (a) marcoCtl.openTalk(a); };
 
   // Controls hint: shows for the first 5 seconds, then hides until the i button is tapped.
   {
@@ -875,6 +907,9 @@ async function boot() {
       marcoWalk: (x: number, z: number) => marcoCtl.walkToPoint({ x, z }),
       marcoVisit: (botId: string) => { const a = byId.get(botId); return a ? marcoCtl.walkToBot(a) : false; },
       marcoTalk: () => marcoCtl.interact(),
+      /** Test-only placement for proximity-prompt QA. */
+      marcoPlace: (x: number, z: number) => { const m = byId.get('marco')!; m.root.position.set(x, 0, z); marcoCtl.step(0.016); kick(300); },
+      marcoOpenTalk: (botId: string) => { const a = byId.get(botId); if (a) marcoCtl.openTalk(a); return !!a; },
       /** Open a bot's card the same way search and the Team tab do (fly there, then open). */
       openCard: (botId: string) => { if (byId.has(botId)) flyTo(botId); },
       /** 1.8.0: every bot's floor position and whether it walks, for the personal-space checks. */
@@ -1058,6 +1093,12 @@ async function boot() {
     const walking = step(now, 0.5);
     if (marcoActive) { kick(); return; }
     if (walking || now < busyUntil) { kick(); return; }
+    if (!reduce && !PERF_FIXED && !card.botId && now - lastInteract > 14000) {
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.22; // one slow orbit in about four and a half minutes
+      kick(400);
+      return;
+    }
     // Nothing is moving: spend the idle tick on a sharper picture. The next walk drops it again.
     if (!stillSharp) applyPixels(true);
     // Time-of-day check rides on this slow tick, never on its own timer.

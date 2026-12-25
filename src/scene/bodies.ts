@@ -1,4 +1,4 @@
-// Draws every bot's body with five instanced meshes (torso, head, thighs, shins, arms),
+// Draws every bot's rounded blob body with five instanced meshes (torso, head, thighs, shins, arms),
 // so the whole team costs five draw calls no matter how many bots there are.
 // Each part's vertices carry a "slot" saying which of the bot's colors it uses
 // (fixed, skin, shirt, pants, hair, hair tips). The bot's colors ride along per instance.
@@ -37,53 +37,88 @@ function partGeometry(parts: Part[]): THREE.BufferGeometry {
   return out;
 }
 
-const TORSO = partGeometry([
-  [0.36, 0.4, 0.21, 0, 0.2, 0, SHIRT],
-  [0.2, 0.03, 0.18, 0, 0.41, 0, SKIN],
+// 3.6.0 cozy diorama pilot: original blob-capsule characters inspired by the
+// reference video's DNA (rounded body, dark oval face plate, white dot eyes,
+// stub limbs), never a copy of its mascot. Rounded forms ride the same five
+// instanced meshes, so draw calls do not grow. Segment counts stay low for
+// weak GPUs; identity still comes from each bot's colors and hair.
+type Shape = [geo: THREE.BufferGeometry, x: number, y: number, z: number, slot: number, fixed?: string, feat?: number, rz?: number, sx?: number, sy?: number, sz?: number];
+function shapeGeometry(shapes: Shape[]): THREE.BufferGeometry {
+  const geos = shapes.map(([g, x, y, z, slot, fixed, feat = 0, rz = 0, sx = 1, sy = 1, sz = 1]) => {
+    if (rz) g.rotateZ(rz);
+    g.scale(sx, sy, sz);
+    g.translate(x, y, z);
+    g.deleteAttribute('uv');
+    const n = g.attributes.position.count;
+    const c = new THREE.Color(fixed ?? '#ffffff');
+    const col = new Float32Array(n * 3);
+    const sl = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; sl[i * 2] = slot; sl[i * 2 + 1] = feat; }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('slot', new THREE.Float32BufferAttribute(sl, 2));
+    return g;
+  });
+  const out = mergeGeometries(geos, false)!;
+  geos.forEach((g) => g.dispose());
+  return out;
+}
+const blob = (r: number) => new THREE.SphereGeometry(r, 18, 14);
+const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 12);
+
+// Chibi proportions (researched, original designs): about 2.5 head-units tall,
+// head near 40% of height, short wide torso, stub limbs, eyes low on the face.
+// Hair shape, outfit colors, and silhouette carry each bot's identity; no
+// copyrighted character design is copied.
+const TORSO = shapeGeometry([
+  [capsule(0.21, 0.1), 0, 0.2, 0, SHIRT, undefined, 0, 0, 1, 1, 0.8],
+  [blob(0.2), 0, 0.045, 0, PANTS, undefined, 0, 0, 1.02, 0.42, 0.82],
+  [blob(0.13), 0, 0.375, 0, HAIR2, undefined, 0, 0, 1.15, 0.32, 0.95],
+  [blob(0.09), 0, 0.41, 0, SKIN, undefined, 0, 0, 1, 0.45, 0.9],
 ]);
 const F = FEAT;
-const HEAD = partGeometry([
-  [0.28, 0.27, 0.27, 0, 0.135, 0, SKIN],
-  [0.3, 0.07, 0.29, 0, 0.28, -0.005, HAIR],
-  [0.3, 0.2, 0.06, 0, 0.17, -0.13, HAIR],
-  [0.04, 0.045, 0.01, -0.065, 0.15, 0.137, FIXED, '#2a2421'],
-  [0.04, 0.045, 0.01, 0.065, 0.15, 0.137, FIXED, '#2a2421'],
-  [0.04, 0.02, 0.01, -0.095, 0.1, 0.136, FIXED, '#d99a83'],
-  [0.04, 0.02, 0.01, 0.095, 0.1, 0.136, FIXED, '#d99a83'],
+const HEAD = shapeGeometry([
+  [blob(0.165), 0, 0.15, 0, SKIN, undefined, 0, 0, 0.98, 1.02, 0.95],
+  // dark oval face plate with two white dot eyes: the reference read, original proportions
+  [blob(0.115), 0, 0.145, 0.105, FIXED, '#26221f', 0, 0, 0.92, 1.05, 0.42],
+  [blob(0.016), -0.045, 0.165, 0.152, FIXED, '#fff8ee'],
+  [blob(0.016), 0.045, 0.165, 0.152, FIXED, '#fff8ee'],
+  [blob(0.17), 0, 0.21, -0.035, HAIR, undefined, 0, 0, 1, 0.82, 0.98],
+  [blob(0.15), 0, 0.1, -0.085, HAIR, undefined, 0, 0, 1.02, 1.05, 0.62],
   // long: hair down past the shoulders, tips in the second hair color
-  [0.3, 0.2, 0.05, 0, 0.0, -0.14, HAIR, undefined, F.long],
-  [0.29, 0.1, 0.05, 0, -0.14, -0.14, HAIR2, undefined, F.long],
+  [new THREE.BoxGeometry(0.3, 0.2, 0.05), 0, 0.0, -0.14, HAIR, undefined, F.long],
+  [new THREE.BoxGeometry(0.29, 0.1, 0.05), 0, -0.14, -0.14, HAIR2, undefined, F.long],
   // sides: locks framing the face
-  [0.035, 0.2, 0.2, -0.155, 0.13, -0.02, HAIR, undefined, F.sides],
-  [0.035, 0.2, 0.2, 0.155, 0.13, -0.02, HAIR, undefined, F.sides],
+  [new THREE.BoxGeometry(0.035, 0.2, 0.2), -0.155, 0.13, -0.02, HAIR, undefined, F.sides],
+  [new THREE.BoxGeometry(0.035, 0.2, 0.2), 0.155, 0.13, -0.02, HAIR, undefined, F.sides],
   // bob: chin-length all round
-  [0.045, 0.22, 0.26, -0.16, 0.12, -0.01, HAIR, undefined, F.bob],
-  [0.045, 0.22, 0.26, 0.16, 0.12, -0.01, HAIR, undefined, F.bob],
-  [0.32, 0.22, 0.07, 0, 0.12, -0.13, HAIR, undefined, F.bob],
+  [new THREE.BoxGeometry(0.045, 0.22, 0.26), -0.16, 0.12, -0.01, HAIR, undefined, F.bob],
+  [new THREE.BoxGeometry(0.045, 0.22, 0.26), 0.16, 0.12, -0.01, HAIR, undefined, F.bob],
+  [new THREE.BoxGeometry(0.32, 0.22, 0.07), 0, 0.12, -0.13, HAIR, undefined, F.bob],
   // bangs: fringe over the forehead
-  [0.3, 0.06, 0.04, 0, 0.235, 0.135, HAIR, undefined, F.bangs],
+  [new THREE.BoxGeometry(0.3, 0.06, 0.04), 0, 0.235, 0.135, HAIR, undefined, F.bangs],
   // spiky: three spikes on top, tips in the second color
-  [0.08, 0.1, 0.09, -0.09, 0.33, 0, HAIR2, undefined, F.spiky, 0.35],
-  [0.08, 0.12, 0.09, 0, 0.34, 0.02, HAIR2, undefined, F.spiky],
-  [0.08, 0.1, 0.09, 0.09, 0.33, 0, HAIR2, undefined, F.spiky, -0.35],
+  [new THREE.BoxGeometry(0.08, 0.1, 0.09), -0.09, 0.33, 0, HAIR2, undefined, F.spiky, 0.35],
+  [new THREE.BoxGeometry(0.08, 0.12, 0.09), 0, 0.34, 0.02, HAIR2, undefined, F.spiky],
+  [new THREE.BoxGeometry(0.08, 0.1, 0.09), 0.09, 0.33, 0, HAIR2, undefined, F.spiky, -0.35],
   // twin tails
-  [0.07, 0.3, 0.07, -0.19, 0.08, -0.07, HAIR, undefined, F.twin],
-  [0.07, 0.3, 0.07, 0.19, 0.08, -0.07, HAIR, undefined, F.twin],
+  [new THREE.BoxGeometry(0.07, 0.3, 0.07), -0.19, 0.08, -0.07, HAIR, undefined, F.twin],
+  [new THREE.BoxGeometry(0.07, 0.3, 0.07), 0.19, 0.08, -0.07, HAIR, undefined, F.twin],
   // pony: a bun at the back
-  [0.12, 0.1, 0.08, 0, 0.24, -0.18, HAIR, undefined, F.pony],
+  [new THREE.BoxGeometry(0.12, 0.1, 0.08), 0, 0.24, -0.18, HAIR, undefined, F.pony],
   // band: dark blindfold band across the eyes
-  [0.295, 0.06, 0.285, 0, 0.155, 0, FIXED, '#24232a', F.band],
+  [new THREE.BoxGeometry(0.295, 0.06, 0.285), 0, 0.155, 0, FIXED, '#24232a', F.band],
   // glasses: one thin frame line
-  [0.24, 0.018, 0.01, 0, 0.178, 0.141, FIXED, '#2a2421', F.glasses],
+  [new THREE.BoxGeometry(0.24, 0.018, 0.01), 0, 0.178, 0.141, FIXED, '#2a2421', F.glasses],
 ]);
-const THIGH = partGeometry([[0.13, LEG, 0.14, 0, -LEG / 2, 0, PANTS]]);
-const SHIN = partGeometry([
-  [0.125, LEG, 0.135, 0, -LEG / 2, 0, PANTS],
-  [0.13, 0.05, 0.19, 0, -LEG + 0.005, 0.03, FIXED, '#2e2723'],
+HEAD.scale(1.26, 1.22, 1.26);
+const THIGH = shapeGeometry([[capsule(0.072, LEG - 0.1), 0, -LEG / 2, 0, PANTS, undefined, 0, 0, 1, 1, 0.9]]);
+const SHIN = shapeGeometry([
+  [capsule(0.066, LEG - 0.1), 0, -LEG / 2, 0, PANTS, undefined, 0, 0, 1, 1, 0.9],
+  [blob(0.07), 0, -LEG + 0.01, 0.035, FIXED, '#2e2723', 0, 0, 0.95, 0.42, 1.45],
 ]);
-const ARM = partGeometry([
-  [0.11, 0.2, 0.12, 0, -0.09, 0, SHIRT],
-  [0.1, 0.14, 0.11, 0, -0.26, 0, SKIN],
+const ARM = shapeGeometry([
+  [capsule(0.062, 0.07), 0, -0.085, 0, SHIRT],
+  [blob(0.056), 0, -0.225, 0, SKIN],
 ]);
 
 function bodyMaterial() {

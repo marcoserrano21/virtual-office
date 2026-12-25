@@ -104,6 +104,8 @@
             <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk Marco around the office</dd>
             <dt><kbd>E</kbd></dt><dd>Talk to the nearest bot</dd>
             <dt><kbd>R</kbd></dt><dd>Back to the starting view</dd>
+            <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Zoom in or out</dd>
+            <dt><kbd>Space</kbd></dt><dd>Stand up and jump</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
           </dl>
@@ -124,6 +126,10 @@
         <ul id="roster-list"></ul>
       </section>
       <section id="card" class="card" hidden aria-live="polite"></section>
+      <div class="zoom-controls" role="group" aria-label="Zoom office view">
+        <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
       <button id="compass" class="compass" type="button" aria-label="Reset view (R)" title="Reset view ( R )">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><g class="needle"><path class="n" d="M12 4.5l2.6 7.5h-5.2z"/><path class="s" d="M12 19.5l-2.6-7.5h5.2z"/></g></svg>
       </button>

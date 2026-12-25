@@ -7,6 +7,7 @@ import type { With } from './with';
 import { etMidnight } from './time';
 
 const PLAN: [string, BotState, string, number, string?][] = [
+  ['iggy', 'working', 'CEO running Serrano Signal day to day', 2],
   ['killua', 'working', 'Lining up the sprint plan', 3],
   ['kurapika', 'waiting', 'Needs a yes on the spec', 26 * 60],
   ['lelouch', 'done', 'Quarter themes drafted', 9],
