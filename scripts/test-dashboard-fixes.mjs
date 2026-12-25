@@ -80,5 +80,50 @@ for (const [name, css] of [['dashboard', dashCss], ['invoicing', invCss]]) {
   check(css.includes('.menu-pop .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%'), `${name}: theme segmented equal thirds, no dead space`);
 }
 
+
+// Marco Dec 24 evening: calendar filters wrap smaller, no scrollbars.
+check(calCss.includes('.cal-filters{flex-wrap:wrap;overflow:visible'), 'calendar filter chips wrap, all visible');
+check(calCss.includes('.cal-presets{flex-wrap:wrap;overflow:visible'), 'calendar presets wrap, no scrollbar');
+check(calCss.includes('.cal-filters .fchip{min-height:38px'), 'calendar filter chips smaller');
+// Sync today inside sidebar navigation, one button, freshness row on mobile.
+check(dashHtml.includes('class="side-sync" data-sync-today'), 'Sync today in sidebar navigation');
+check((dashHtml.match(/data-sync-today/g) ?? []).length === 1, 'exactly one Sync today button');
+check(main.includes("freshRow.append(syncBtn)"), 'Sync today moves to freshness row below desktop');
+check(dashCss.includes('body.side-collapsed .side-sync-lbl{display:none}'), 'collapsed sidebar sync is icon only');
+// Top nav sticky, viewport-centered, no shift from the sidebar offset.
+check(dashCss.includes('header.top{margin-left:calc(-1 * var(--side-w))'), 'dashboard header pulled to full viewport width so nav centers');
+const headCss = read('../src/styles/header.css');
+check(headCss.includes('header.top { position: sticky; top: 0;'), 'top nav sticky');
+check(headCss.includes('grid-template-columns: minmax(0,1fr) auto minmax(0,1fr)'), 'equal side columns pin nav to center');
+
+
+// Marco Dec 24: Messages filters, no Clear bar, chip X, multi-select, one size.
+check(!view.includes('Clear filters</button>'), 'no Clear filters top bar in Messages');
+check(view.includes('chip-x') && view.includes('Remove ${label} filter'), 'selected chip carries inline X');
+check(main.includes("cur.includes(v) ? cur.filter"), 'status chips multi-select toggle');
+const msgModel = read('../src/messages-model.ts');
+check(msgModel.includes("statusQ.split(',')"), 'filterMessages accepts multi status');
+check(dashCss.includes('.msg-filters{grid-template-columns:repeat(5,minmax(0,1fr))}'), 'search and dropdowns equal columns');
+check(dashCss.includes('.msg-filters .field input,.msg-filters .field select{box-sizing:border-box;width:100%;height:48px'), 'search and dropdowns same height');
+
+
+// Marco Dec 24: Personalization reduced-motion toggle + page fades.
+check(dashHtml.includes('data-motion-toggle') && invHtml.includes('data-motion-toggle'), 'Reduce motion toggle in Dashboard and Invoicing Personalization');
+const motion = read('../src/motion.ts');
+check(motion.includes("'de.reduceMotion'") && motion.includes('prefers-reduced-motion'), 'motion toggle shares office key, OS fallback');
+const headCss2 = read('../src/styles/header.css');
+check(headCss2.includes('@view-transition') && headCss2.includes('html[data-reduce-motion="1"] body { animation: none; }'), 'page fade respects reduced motion');
+check(dashCss.includes('.panel-host.screen-fade'), 'dashboard screen fade on tab change');
+check(main.includes('st.tab !== lastRenderedTab'), 'fade only on tab change, never auto-sync');
+
+// Marco Dec 24 late: sidebar icons one slot; Synced line first 5s only.
+check(dashCss.includes('.nav .tabs [role="tab"],.nav .side-sync,.nav .side-foot .hd-btn'), 'sidebar rows share one icon padding');
+check(dashCss.includes('.nav .tabs{align-self:stretch;width:100%'), 'tab list stretches full sidebar width, not centered shrink-wrap');
+check(dashCss.includes('flex:0 0 20px'), 'sidebar icons fixed 20px slot');
+check(dashCss.includes('body.side-collapsed .side-foot .hd-bell .tab-n'), 'collapsed alerts badge cannot shift bell');
+check(main.includes('const FRESH_INTRO_MS = 5_000'), 'Synced line intro is 5 seconds');
+check(main.includes('fresh-gone') && dashCss.includes('.fresh.fresh-gone{display:none}'), 'Synced line disappears after intro');
+check(main.includes('urgent = !!loadError'), 'errors bring the freshness line back');
+
 if (fails) process.exit(1);
 console.log('dashboard fixes guard pass');

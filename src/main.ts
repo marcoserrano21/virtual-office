@@ -9,9 +9,10 @@ import { Avatar } from './scene/bot';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
+import { MarcoControl } from './scene/marco-control';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, QuotaError, type Snapshot } from './api';
-import { clearQuotaCircuit, nextDelay, openQuotaCircuit, quotaRetryAt, readQuotaCircuit } from './autosync';
+import { POLL_MS, clearQuotaCircuit, nextDelay, openQuotaCircuit, quotaRetryAt, readQuotaCircuit } from './autosync';
 import { PollLeader } from './poll-leader';
 import { Tags, Card, uiFlags, filterOfAgent } from './ui';
 import { Simulation } from './sim';
@@ -27,7 +28,6 @@ import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
 const PERF_FIXED = params.get('perf') === 'fixed';
-const POLL_MS = 60000; // 3.4.16: visible leader tab only, 60s (was every tab at 15s)
 /** How far the view target may wander from the middle of the floor. */
 const MAX_TARGET_RADIUS = 13;
 const FRESH_DONE_MS = 2 * 60 * 1000;
@@ -456,10 +456,78 @@ async function boot() {
   card.escGuard = () => hud.anyOpen;
   card.onJump = (id) => flyTo(id);
 
+  // ---------- playable Marco (3.5.0) ----------
+  let followGlided = false;
+  const marcoCtl = new MarcoControl({
+    marco: byId.get('marco')!,
+    agents,
+    camera,
+    canvas,
+    scene,
+    els: {
+      prompt: document.getElementById('marco-prompt') as HTMLButtonElement,
+      talk: document.getElementById('marco-talk')!,
+      talkName: document.getElementById('talk-name')!,
+      talkTitle: document.getElementById('talk-title')!,
+      talkLine: document.getElementById('talk-line')!,
+      talkChoices: document.getElementById('talk-choices')!,
+      talkClose: document.getElementById('talk-close') as HTMLButtonElement,
+      talkCard: document.getElementById('talk-card') as HTMLButtonElement,
+      joy: document.getElementById('marco-joy')!,
+      joyKnob: document.getElementById('marco-joy-knob')!,
+      hint: document.getElementById('marco-hint')!,
+      followBtn: document.getElementById('marco-follow') as HTMLButtonElement,
+    },
+    reduced: () => reduce,
+    kick: (ms) => kick(ms),
+    onViewCard: (id) => { marcoCtl.closeTalk(); flyTo(id); },
+    inputBlocked: () => !!card.botId || hud.anyOpen,
+    followCamera: (x, z, dt, snap) => {
+      controls.maxTargetRadius = 19;
+      const dx = x - controls.target.x;
+      const dz = z - controls.target.z;
+      const dist = Math.hypot(dx, dz);
+      if (!followGlided && dist > 6 && !snap) {
+        // First move: one smooth glide to Marco instead of a long camera drag.
+        followGlided = true;
+        const now = sphNow();
+        glide(new THREE.Vector3(x, 0, z), { ...now, dist: Math.min(now.dist, controls.minDistance + 0.45 * (controls.maxDistance - controls.minDistance)) }, 900);
+        return;
+      }
+      followGlided = true;
+      const k = snap ? 1 : 1 - Math.exp(-4.5 * dt);
+      const mx = dx * k;
+      const mz = dz * k;
+      controls.target.x += mx;
+      controls.target.z += mz;
+      camera.position.x += mx;
+      camera.position.z += mz;
+    },
+  });
+
+  // Controls hint: hidden until the small i button (top right) shows it; choice persists.
+  {
+    const infoBtn = document.getElementById('marco-info') as HTMLButtonElement | null;
+    const hintEl = document.getElementById('marco-hint');
+    const applyHint = (show: boolean) => {
+      if (hintEl) hintEl.hidden = !show;
+      infoBtn?.setAttribute('aria-expanded', String(show));
+      infoBtn?.classList.toggle('on', show);
+    };
+    let showHint = false;
+    try { showHint = localStorage.getItem('vo.marcoHint.v1') === 'shown'; } catch { /* private mode */ }
+    applyHint(showHint);
+    infoBtn?.addEventListener('click', () => {
+      showHint = !showHint;
+      applyHint(showHint);
+      try { localStorage.setItem('vo.marcoHint.v1', showHint ? 'shown' : 'hidden'); } catch { /* private mode */ }
+    });
+  }
+
   let listsTimer: ReturnType<typeof setTimeout> | 0 = 0;
   const refreshUI = () => {
-    // 2.3 (spec 1.12): no summary line; the Needs you banner and the filter counts carry the counts
-    hud.needs();
+    // 2.3 (spec 1.12): no summary line, no top Needs-you bubble (Marco, Dec 24); the Alerts bell count, Latest box and filter counts carry it
+    hud.alerts();
     if (card.botId) card.refresh(byId.get(card.botId)!);
     applyFilter();
     // The bot list and filter counts are plain DOM. Rebuilding them on every status change
@@ -514,8 +582,25 @@ async function boot() {
     if (touch && performance.now() - p.t > TAP_MS) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const id = pick(e.clientX, e.clientY, touch);
-    if (id) { if (hud.anyOpen) hud.close(false); card.open(byId.get(id)!); tags.hovered = touch ? null : id; }
-    else card.close();
+    if (id && id !== 'marco') {
+      // 3.5.0: tapping a bot sends Marco over to talk; the card is one tap inside.
+      if (hud.anyOpen) hud.close(false);
+      card.close();
+      marcoCtl.walkToBot(byId.get(id)!);
+      tags.hovered = touch ? null : id;
+    } else if (id === 'marco') {
+      if (hud.anyOpen) hud.close(false);
+      card.open(byId.get(id)!);
+    } else {
+      // 3.5.0: tapping the floor walks Marco there.
+      ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const floorHit = new THREE.Vector3();
+      if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), floorHit)) {
+        card.close();
+        marcoCtl.walkToPoint({ x: floorHit.x, z: floorHit.z });
+      } else card.close();
+    }
     kick();
   };
   canvas.addEventListener('pointerup', (e) => endPointer(e, false));
@@ -785,6 +870,11 @@ async function boot() {
         return { x: (headV.x * 0.5 + 0.5) * innerWidth, y: (-headV.y * 0.5 + 0.5) * innerHeight };
       },
       cardFor: () => card.botId,
+      /** 3.5.0: playable Marco state and drivers for QA. */
+      marco: () => marcoCtl.state(),
+      marcoWalk: (x: number, z: number) => marcoCtl.walkToPoint({ x, z }),
+      marcoVisit: (botId: string) => { const a = byId.get(botId); return a ? marcoCtl.walkToBot(a) : false; },
+      marcoTalk: () => marcoCtl.interact(),
       /** Open a bot's card the same way search and the Team tab do (fly there, then open). */
       openCard: (botId: string) => { if (byId.has(botId)) flyTo(botId); },
       /** 1.8.0: every bot's floor position and whether it walks, for the personal-space checks. */
@@ -931,13 +1021,15 @@ async function boot() {
     if (stillSharp) applyPixels(false);
     const flying = stepFly(now);
     const moving = controls.update();
+    const dtFrame = Math.min((now - lastTick) / 1000, 0.5);
+    const marcoActive = marcoCtl.step(Math.max(0, dtFrame));
     const walking = step(now, 0.5);
     const glowing = glow.update(now);
     let lit = false;
     if (lighting.blending) { lit = lighting.tick(Date.now(), now - lastLight); }
     lastLight = now;
     const cutting = world.cutaway(camera.position, now, reduce);
-    const busy = flying || moving || walking || glowing || lit || cutting || now < busyUntil;
+    const busy = flying || moving || walking || marcoActive || glowing || lit || cutting || now < busyUntil;
     // keep the frame cap on low-end devices
     const minGap = 1000 / set.fpsCap - 2;
     if (now - lastDraw >= minGap) {
@@ -962,7 +1054,9 @@ async function boot() {
     if (paused()) return;
     const now = performance.now();
     life.tick(now, lifeAllowed());
+    const marcoActive = marcoCtl.step(Math.min((now - lastTick) / 1000, 0.5));
     const walking = step(now, 0.5);
+    if (marcoActive) { kick(); return; }
     if (walking || now < busyUntil) { kick(); return; }
     // Nothing is moving: spend the idle tick on a sharper picture. The next walk drops it again.
     if (!stillSharp) applyPixels(true);

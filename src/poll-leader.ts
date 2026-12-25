@@ -27,7 +27,7 @@ export class PollLeader {
     return claimLeadership(this.store(), this.key, this.id, Date.now());
   }
 
-  /** Keep the lease warm between 60s polls so followers do not steal it mid-cycle. */
+  /** Keep the lease warm between 5-minute polls so followers do not steal it mid-cycle. */
   startHeartbeat(): void {
     if (this.timer) return;
     this.timer = window.setInterval(() => { if (document.visibilityState === 'visible') this.isLeader(); }, LEADER_CHECK_MS);

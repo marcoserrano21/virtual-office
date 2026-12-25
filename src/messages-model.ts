@@ -274,8 +274,10 @@ export function filterMessages(records: readonly MessageRecord[], opts: MessageF
     if (prospectQ && r.prospectKey?.toLowerCase() !== prospectQ && norm(r.recipient) !== prospectQ) return false;
     if (channelQ && norm(r.channel) !== channelQ) return false;
     if (statusQ) {
-      const isKind = (MESSAGE_STATUS_KINDS as readonly string[]).includes(statusQ);
-      if (isKind ? r.statusKind !== statusQ : r.comm?.status !== statusQ) return false;
+      // Multi-select: comma-joined kinds (legacy single values still work).
+      const wanted = statusQ.split(',').map((v) => v.trim()).filter(Boolean);
+      const match = wanted.some((w) => (MESSAGE_STATUS_KINDS as readonly string[]).includes(w) ? r.statusKind === w : r.comm?.status === w);
+      if (!match) return false;
     }
     if (dateQ) {
       const day = r.sentDate ?? r.comm?.updated ?? '';

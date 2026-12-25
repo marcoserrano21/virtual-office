@@ -1,5 +1,5 @@
 // Phase 1: the pure parts of what the HUD shows about statuses. Filter chips and their
-// counts, the summary line, the "Needs you" list and the server clock offset. No DOM and
+// counts, the summary line, the alerts-bell count and the server clock offset. No DOM and
 // no Three.js, so node runs the unit tests straight from this file (scripts/test-status-view.mjs).
 import { waitingQueue, validTs, type FreshKind, type Queued, type StatusLike } from './freshness.ts';
 import { formatET } from './time.ts';
@@ -174,7 +174,7 @@ interface LeadFilterable {
 }
 /**
  * Drops the lead's ids from everything a snapshot says about statuses: the bot rows (so
- * chips, summary counts, the needs banner and the Live check never see him), the history
+ * chips, summary counts, the alerts count and the Live check never see him), the history
  * feed and today's done, waiting and error lists. Read side only; nothing stored changes.
  * The Worker already leaves him out; this keeps an old row from ever showing if it didn't.
  */

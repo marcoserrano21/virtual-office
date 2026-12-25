@@ -81,6 +81,13 @@ export class BotAgent {
    * status, so this is decor, never a status. Active bots only sit at a desk for real work.
    */
   deskIdle = false;
+  /** 3.5.0: Marco is driven by the player (marco-control.ts); status pushes never move him. */
+  playerControlled = false;
+  /** 3.5.0: stride speed factor for the player walk, so feet match ground speed. */
+  playerSpeed = 0;
+  /** 3.5.0: held in conversation with Marco; a walk pauses, then resumes. */
+  talking = false;
+  private talkRestore: { rot: number } | null = null;
   private static ranks = 0;
   private static sceneryN = 0;
 
@@ -244,7 +251,7 @@ export class BotAgent {
     if (opts.gather !== undefined) this.gather = opts.gather;
     if (prev.state !== next.state || prev.stale !== next.stale || prev.line !== next.line || gatherKey(prevGather) !== gatherKey(this.gather)) BotAgent.wake();
     if (this.isLead) {
-      this.avatar.setPose(deskPose(next), MARCO_SEAT);
+      if (!this.playerControlled) this.avatar.setPose(deskPose(next), MARCO_SEAT);
       return;
     }
     // Real work keeps a bot at its desk; idle (or no status yet) means a break. Only a fresh
@@ -384,6 +391,34 @@ export class BotAgent {
   }
 
   /**
+   * 3.5.0: Marco walked up and started a conversation. The bot turns to face him and
+   * greets (a seated bot turns in the chair and keeps its desk pose family via greet
+   * only when standing; seated bots just turn). A walking bot pauses where it is.
+   */
+  reactToMarco(faceAngle: number): void {
+    if (this.talking) return;
+    this.talking = true;
+    this.talkRestore = { rot: this.avatar.root.rotation.y };
+    this.avatar.root.rotation.y = faceAngle;
+    this.body.walking = false;
+    if (this.walking || this.spot === 'visit' || this.spot === 'handoff' || (this.spot === 'lounge' && this.breakPose() !== 'relax')) this.avatar.setPose('greet');
+  }
+
+  /** 3.5.0: conversation over; back to the seat pose and heading, walks resume. */
+  endReact(): void {
+    if (!this.talking) return;
+    this.talking = false;
+    if (this.walking) {
+      this.body.walking = true;
+      this.avatar.setPose('walk');
+    } else {
+      if (this.talkRestore) this.avatar.root.rotation.y = this.talkRestore.rot;
+      this.seatPose();
+    }
+    this.talkRestore = null;
+  }
+
+  /**
    * 1.8.0, ambient life: a bot with nothing going on strolls somewhere else. An idle bot on
    * a break moves to a free spot in another break area (lounge, cafe or library). A scenery
    * bot may also swap between its desk and a break. Only idle bots, never one with real
@@ -422,6 +457,11 @@ export class BotAgent {
    */
   update(dt: number, animDt = dt): boolean {
     const b = this.body;
+    // 3.5.0: held in conversation with Marco; the walk waits, the greet loop plays.
+    if (this.talking && !this.isLead) {
+      if (animDt > 0) this.avatar.update(animDt);
+      return true;
+    }
     if (this.walking && this.path.length) {
       const pos = this.avatar.root.position;
       const rail = this.rail;
@@ -469,7 +509,7 @@ export class BotAgent {
       }
     }
     // the stride slows with the walk, so a bot waiting its turn doesn't moonwalk in place
-    if (animDt > 0) this.avatar.update(this.walking ? animDt * Math.max(0.2, b.speed) : animDt);
+    if (animDt > 0) this.avatar.update(this.isLead && this.playerControlled ? animDt * Math.max(0, this.playerSpeed) : this.walking ? animDt * Math.max(0.2, b.speed) : animDt);
     return this.walking;
   }
 }

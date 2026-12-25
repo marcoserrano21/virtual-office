@@ -9,7 +9,7 @@ import type { LightMode } from '../scene/lighting';
 import { formatET } from '../scene/textures';
 import { BUILT_WITH, CHANGELOG_URL } from '../copy';
 import { esc, relTime, stateLabel, freshOf, dotOf, uiFlags } from '../ui';
-import { urgencyCompare, ageLabel, agoLabel, validTs } from '../freshness';
+import { urgencyCompare, agoLabel, validTs } from '../freshness';
 import { feedKnown, filterCounts, needsOf, officeNow, pillView, type Filter, type FetchStatus } from '../status-view';
 
 export type { Filter } from '../status-view';
@@ -43,7 +43,7 @@ export class Hud {
   private sel = 0;
   private rosterKey = '';
   private feedKey = '';
-  private needsKey = '';
+  private alertsKey = -1;
   private byId: Map<string, BotAgent>;
   private phone = matchMedia('(max-width: 640px)');
 
@@ -111,10 +111,6 @@ export class Hud {
     $('feed-list').addEventListener('click', (e) => {
       const li = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]');
       if (li) this.hooks.fly(li.dataset.bot!);
-    });
-    $('needs').addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]');
-      if (b) this.hooks.fly(b.dataset.bot!);
     });
     $('roster-list').addEventListener('click', (e) => {
       const li = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]');
@@ -382,30 +378,24 @@ export class Hud {
     }).join('');
   }
 
-  // ---------- waiting on Marco banner (Phase 1) ----------
+  // ---------- alerts bell count ----------
   /**
-   * Who needs Marco, with ages. Errors first (they stay until a newer status replaces
-   * them), then waiting oldest first. Hidden when nobody needs him or the feed never loaded.
+   * Dec 24, 2026 (Marco): no top "Needs you" bubble. It duplicated the office
+   * markers and the Latest box. The count lives on the Alerts bell instead
+   * (errors + waiting on Marco, active bots only); the bell opens Dashboard
+   * alerts, and Latest, the Error/Waiting chips and the urgency-sorted bot
+   * list carry the detail in the office.
    */
-  needs(now = officeNow()) {
-    const el = $('needs');
-    // Same gate as the chips: scenery simulation states are not people waiting on Marco.
+  alerts(now = officeNow()) {
     const bots = this.agents.filter((a) => isActiveBot(a.member));
-    const { errors, queue, label } = needsOf(bots.map((a) => ({ botId: a.member.botId, ...a.eff })), now, feedKnown(uiFlags.feed, uiFlags.demo));
-    const key = [errors.map((e) => e.botId + e.since), queue.map((q) => q.botId + q.since), Math.floor(now / 60000)].join('|');
-    if (key === this.needsKey) return;
-    this.needsKey = key;
-    if (!label) { el.hidden = true; el.innerHTML = ''; return; }
-    const name = (id: string) => this.byId.get(id)?.member.shortName ?? 'A bot';
-    const items: string[] = [];
-    for (const e of errors) {
-      items.push(`<li><button type="button" class="err" data-bot="${esc(e.botId)}"><b>${esc(name(e.botId))}</b> hit a problem, ${esc(agoLabel(e.ageMs))}</button></li>`);
-    }
-    for (const q of queue) {
-      items.push(`<li><button type="button" class="lvl-${q.level}" data-bot="${esc(q.botId)}"><b>${esc(name(q.botId))}</b> ${esc(ageLabel(q.ageMs))}</button></li>`);
-    }
-    el.hidden = false;
-    el.innerHTML = `<span class="nlabel">${esc(label)}</span><ul>${items.join('')}</ul>`;
+    const { errors, queue } = needsOf(bots.map((a) => ({ botId: a.member.botId, ...a.eff })), now, feedKnown(uiFlags.feed, uiFlags.demo));
+    const n = errors.length + queue.length;
+    if (n === this.alertsKey) return;
+    this.alertsKey = n;
+    const badge = document.getElementById('needs-n');
+    if (badge) badge.textContent = n ? String(n) : '';
+    const bell = document.querySelector<HTMLElement>('.hd-bell');
+    if (bell) bell.setAttribute('aria-label', n ? `Alerts, ${n} need${n === 1 ? 's' : ''} you` : 'Alerts');
   }
 
   // ---------- about + footer ----------

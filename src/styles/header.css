@@ -16,7 +16,7 @@
 html[data-theme="dark"] .logo-mark { color: var(--c-dk-accent); }
 .hd-word { margin: 0; font: 700 var(--t-md)/1.2 var(--font); color: var(--ink); white-space: nowrap; }
 @media (max-width: 719px) { .hd-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
-.views { justify-self: center; display: inline-flex; padding: var(--s-1); border-radius: var(--r-pill); background: var(--tray, var(--surface-2)); }
+.views { grid-column: 2; justify-self: center; display: inline-flex; padding: var(--s-1); border-radius: var(--r-pill); background: var(--tray, var(--surface-2)); }
 .views a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); color: var(--ink); font: 500 var(--t-md)/1 var(--font); text-decoration: none; }
 @media (max-width: 719px) { .site-head{--hd-gutter:12px} .logo-mark{width:28px} .views{max-width:100%;overflow-x:auto;scrollbar-width:none} .views::-webkit-scrollbar{display:none} .views a{min-height:44px;padding:0 12px;font-size:var(--t-sm);white-space:nowrap} .hd-btn{min-width:44px;min-height:44px} }
 @media (max-width: 399px) { .views a { padding: 0 10px; } }
@@ -97,3 +97,17 @@ a.hd-btn { text-decoration: none; }
 .hd-actions{gap:var(--s-2)}
 .site-head{padding-left:max(var(--hd-gutter),env(safe-area-inset-left));padding-right:max(var(--hd-gutter),env(safe-area-inset-right))}
 @media(max-width:719px){.site-head{padding-top:max(var(--s-3),env(safe-area-inset-top));padding-bottom:var(--s-3);row-gap:var(--s-3)}}
+
+/* Marco Dec 24: smooth page/screen fades where they fit. Opacity only, so
+   nothing shifts layout. Off when Reduce motion is on (Settings toggle or OS). */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; animation-timing-function: ease; }
+@keyframes vo-page-fade { from { opacity: 0; } to { opacity: 1; } }
+body { animation: vo-page-fade 160ms ease-out; }
+html[data-reduce-motion="1"] body { animation: none; }
+html[data-reduce-motion="1"]::view-transition-old(root),
+html[data-reduce-motion="1"]::view-transition-new(root) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  body { animation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

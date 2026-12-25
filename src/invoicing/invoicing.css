@@ -500,3 +500,5 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 /* Settings theme segmented: three equal columns fill the track, no dead space. */
 .menu-pop .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;box-sizing:border-box}
 .menu-pop .seg button{min-width:0;padding-inline:var(--s-2);text-align:center}
+.menu-pop .motion-switch{display:flex;align-items:center;gap:var(--s-3);min-height:44px;padding:0 var(--s-2);font:600 var(--t-sm)/1.2 var(--font);color:var(--ink);cursor:pointer}
+.menu-pop .motion-switch input{width:24px;height:24px;flex:none}

@@ -8,29 +8,27 @@ import {
 } from '../src/autosync.ts';
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok  ', name); };
 
-t('poll 60s inside 90s stale budget', () => {
-  assert.equal(POLL_MS, 60000);
+t('poll 5m inside stale budget (Marco Dec 24)', () => {
+  assert.equal(POLL_MS, 300000);
   assert.ok(POLL_MS < STALE_MS);
-  assert.equal(nextDelay(0), 60000);
-  assert.equal(nextDelay(false), 60000);
+  assert.equal(nextDelay(0), 300000);
+  assert.equal(nextDelay(false), 300000);
 });
-t('backoff schedule 1m/2m/5m/10m/15m cap, never faster than normal', () => {
-  assert.deepEqual([...BACKOFF_MS], [60000, 120000, 300000, 600000, 900000]);
-  assert.equal(nextDelay(1), 60000);
-  assert.equal(nextDelay(2), 120000);
-  assert.equal(nextDelay(3), 300000);
-  assert.equal(nextDelay(4), 600000);
-  assert.equal(nextDelay(5), 900000);
+t('backoff schedule 5m/10m/15m cap, never faster than normal', () => {
+  assert.deepEqual([...BACKOFF_MS], [300000, 600000, 900000]);
+  assert.equal(nextDelay(1), 300000);
+  assert.equal(nextDelay(2), 600000);
+  assert.equal(nextDelay(3), 900000);
   assert.equal(nextDelay(99), 900000);
-  assert.equal(nextDelay(true), 60000);
+  assert.equal(nextDelay(true), 300000);
   for (let i = 1; i <= 10; i++) assert.ok(nextDelay(i) >= POLL_MS);
 });
 t('jitter adds at most 20% and clamps', () => {
-  assert.equal(nextDelay(2, 0), 120000);
-  assert.equal(nextDelay(2, 1), 144000);
-  assert.equal(nextDelay(2, 5), 144000);
-  assert.equal(nextDelay(2, -1), 120000);
-  assert.ok(nextDelay(3, 0.5) > 300000 && nextDelay(3, 0.5) <= 360000);
+  assert.equal(nextDelay(2, 0), 600000);
+  assert.equal(nextDelay(2, 1), 720000);
+  assert.equal(nextDelay(2, 5), 720000);
+  assert.equal(nextDelay(2, -1), 600000);
+  assert.ok(nextDelay(3, 0.5) > 900000 && nextDelay(3, 0.5) <= 1080000);
 });
 t('leader lease: one leader, no stealing, expiry takeover, release', () => {
   const m = new Map();
@@ -49,11 +47,11 @@ t('leader lease: one leader, no stealing, expiry takeover, release', () => {
 });
 t('fresh states live/stale/offline/update-ready/paused', () => {
   assert.equal(freshState({ lastCheckedAt: 1000, now: 31000, online: true }), 'live');
-  assert.equal(freshState({ lastCheckedAt: 1000, now: 92000, online: true }), 'stale');
+  assert.equal(freshState({ lastCheckedAt: 1000, now: 332000, online: true }), 'stale');
   assert.equal(freshState({ lastCheckedAt: 1000, now: 2000, online: false }), 'offline');
   assert.equal(freshState({ lastCheckedAt: 1000, now: 2000, online: true, pendingUpdate: true }), 'update-ready');
   assert.equal(freshState({ lastCheckedAt: 1000, now: 2000, online: true, pausedUntil: 999999 }), 'paused');
-  assert.match(freshLabel({ lastCheckedAt: 0, now: 5000, online: true }), /Live · checked 5s ago/);
+  assert.match(freshLabel({ lastCheckedAt: 0, now: 5000, online: true }), /Live · checked 5s ago · auto-sync 5m/);
   assert.match(freshLabel({ lastCheckedAt: 0, now: 5000, online: true, pausedUntil: 999999 }), /Live feed paused/);
 });
 t('quota error detection (read + written, body shapes)', () => {
