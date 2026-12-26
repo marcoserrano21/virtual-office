@@ -579,8 +579,17 @@ async function boot() {
     if (onTag) return onTag;
     ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(hitboxes, false)[0];
-    if (hit) return hit.object.userData.botId as string;
+    // overlapping hitboxes: projected center nearest the click wins
+    const hits = ray.intersectObjects(hitboxes, false);
+    if (hits.length) {
+      let bestId = hits[0].object.userData.botId as string, bestD = Infinity;
+      for (const hit of hits) {
+        headV.setFromMatrixPosition(hit.object.matrixWorld); headV.y += 0.1; headV.project(camera);
+        const d = Math.hypot((headV.x * 0.5 + 0.5) * innerWidth - cx, (-headV.y * 0.5 + 0.5) * innerHeight - cy);
+        if (d < bestD) { bestD = d; bestId = hit.object.userData.botId as string; }
+      }
+      return bestId;
+    }
     if (!touch) return null;
     // nearest bot to the finger, within a finger's width
     let best: string | null = null, bestD = 34;

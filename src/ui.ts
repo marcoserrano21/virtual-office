@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { ABOUT_ME, WORDMARK } from './copy';
+import { FACES, DEFAULT_FACE } from './scene/faces';
+import { HAIR_SPECS, DEFAULT_HAIR } from './scene/hair';
 import { classify, ageLabel, agoLabel, validTs, type Freshness } from './freshness';
 import { etMidnight } from './time';
 import { feedKnown, feedWords, filterOfKind, officeNow, cardText, relTime, type Filter, type FeedState } from './status-view';
@@ -255,22 +257,95 @@ const ME_TABS: { id: TabId; label: string }[] = [
   { id: 'about', label: 'About me' }, { id: 'projects', label: 'Projects' }, { id: 'team', label: 'Team' },
 ];
 
-/** A small voxel face in CSS that matches the bot's 3D look (hair, skin, shirt). */
-function portrait(m: TeamMember, skin: string, hair: string, hair2: string) {
-  const pieces = new Set(m.look?.pieces ?? ['short']);
-  const has = (p: string) => pieces.has(p as never);
-  const parts = [
-    has('long') ? '<i class="pv-long"></i>' : '',
-    has('twin') ? '<i class="pv-twin l"></i><i class="pv-twin r"></i>' : '',
-    has('pony') ? '<i class="pv-pony"></i>' : '',
-    '<i class="pv-shirt"></i><i class="pv-head"></i><i class="pv-eye l"></i><i class="pv-eye r"></i><i class="pv-cap"></i>',
-    has('sides') || has('bob') ? `<i class="pv-side l${has('bob') ? ' bob' : ''}"></i><i class="pv-side r${has('bob') ? ' bob' : ''}"></i>` : '',
-    has('bangs') ? '<i class="pv-bangs"></i>' : '',
-    has('spiky') ? '<i class="pv-spike a"></i><i class="pv-spike b"></i><i class="pv-spike c"></i>' : '',
-    has('band') ? '<i class="pv-band"></i>' : '',
-    has('glasses') ? '<i class="pv-glasses"></i>' : '',
-  ].join('');
-  return `<div class="portrait" aria-hidden="true" data-skin="${skin}" data-hair="${hair}" data-hair2="${hair2}" data-shirt="${COLORS[m.color]}">${parts}</div>`;
+/**
+ * Chibi portrait matching the 3D face (3.6.1): round skin head, large
+ * gradient irises low on the face, lash lines, brows, blush, small mouth,
+ * and the bot's hair clumps, drawn as inline SVG from the same face spec
+ * the office uses (scene/faces.ts). Original drawing per character.
+ */
+export function portrait(m: TeamMember, skin: string, hair: string, hair2: string) {
+  const spec = FACES[m.key] ?? DEFAULT_FACE;
+  const gid = `iris-${m.key}`;
+  const eye = (cx: number, side: 1 | -1) => {
+    const droop = spec.eyes === 'sleepy' ? 3.4 : spec.eyes === 'gentle' ? 1.2 : 0;
+    const top = 40 + droop;
+    return `<path d="M ${cx - 6} 49 Q ${cx} ${top - 3} ${cx + 6} 46 Q ${cx + 3} 56 ${cx} 56.5 Q ${cx - 4} 56 ${cx - 6} 49 Z" fill="#fffaf2"/>
+      <ellipse cx="${cx}" cy="49" rx="4.4" ry="${6.6 - droop * 0.5}" fill="url(#${gid})"/>
+      <ellipse cx="${cx}" cy="49" rx="1.7" ry="3.2" fill="#140b06"/>
+      <circle cx="${cx - 1.6}" cy="45.6" r="1.7" fill="#fff"/><circle cx="${cx + 1.9}" cy="52.6" r="0.9" fill="#fff"/>
+      <path d="M ${cx - 6} 49 Q ${cx} ${top - 3.4} ${cx + side * 7.4} ${45 - (spec.eyes === 'sharp' || spec.eyes === 'determined' ? 2 : 0)}" fill="none" stroke="#241611" stroke-width="${2.1 * (spec.lash ?? 1)}" stroke-linecap="round"/>
+      <path d="M ${cx - 5.4} ${36.5 + spec.brow * 1.6} Q ${cx} 33.6 ${cx + 5.6} ${35.6 - spec.brow}" fill="none" stroke="${hair}" stroke-width="${1.9 * (spec.browThick ?? 1)}" stroke-linecap="round"/>`;
+  };
+  const mouth = spec.mouth === 'open' || spec.mouth === 'grin'
+    ? `<path d="M 39 62 Q 44 69.5 49 62 Q 44 64.6 39 62 Z" fill="#7a2e2a"/><ellipse cx="44" cy="65.4" rx="2.6" ry="1.5" fill="#e88a92"/>${spec.mouth === 'grin' ? '<rect x="40" y="61.6" width="8" height="1.8" fill="#fffaf2"/>' : ''}`
+    : spec.mouth === 'flat' ? '<path d="M 41 63.5 L 47 63.5" stroke="#8a4a3a" stroke-width="1.7" stroke-linecap="round"/>'
+    : spec.mouth === 'smirk' ? '<path d="M 40 63 Q 45 65.6 48.6 60.8" fill="none" stroke="#8a4a3a" stroke-width="1.7" stroke-linecap="round"/>'
+    : spec.mouth === 'cat' ? '<path d="M 38.6 61.8 Q 41.4 65 44 62 Q 46.6 65 49.4 61.8" fill="none" stroke="#8a4a3a" stroke-width="1.7" stroke-linecap="round"/>'
+    : '<path d="M 40 62 Q 44 66.4 48 62" fill="none" stroke="#8a4a3a" stroke-width="1.7" stroke-linecap="round"/>';
+  const blush = spec.blush > 0.02
+    ? `<ellipse cx="28.5" cy="56" rx="5.4" ry="2.8" fill="#f48282" opacity="${0.62 * spec.blush}"/><ellipse cx="59.5" cy="56" rx="5.4" ry="2.8" fill="#f48282" opacity="${0.62 * spec.blush}"/>` : '';
+  const freckles = spec.freckles
+    ? '<g fill="#96603a" opacity="0.55"><circle cx="34" cy="55" r="0.8"/><circle cx="37.4" cy="56.4" r="0.8"/><circle cx="50.6" cy="56.4" r="0.8"/><circle cx="54" cy="55" r="0.8"/></g>' : '';
+  // Hair drawn from the same per-character spec as the 3D mesh (hair.ts),
+  // so the card silhouette matches the office: fringe shape and length,
+  // part, side/back length, spikes, tails, asymmetry, accessory.
+  const hs = HAIR_SPECS[m.key] ?? DEFAULT_HAIR;
+  const seed = [...m.key].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const hash = (i: number) => { const v = Math.sin(seed * 1.7 + i * 47.3) * 43758.5453; return v - Math.floor(v); };
+  const backY = 40 + hs.back * 26;
+  const back = hs.back > 0.45
+    ? `<path d="M 18 36 Q 15 ${backY} 24 ${backY + 6} L 64 ${backY + 6} Q 73 ${backY} 70 36 Q 44 ${16 - hs.vol[1] * 4} 18 36 Z" fill="${hair}"/><path d="M 21 ${backY - 4} L 67 ${backY - 4} L 64 ${backY + 6} L 24 ${backY + 6} Z" fill="${hair2}"/>` : '';
+  const tailY = 34 + hs.tailLen * 30;
+  const tails = hs.tail === 'twin'
+    ? `<path d="M 19 28 Q 7 50 12 ${tailY} L 21 ${tailY - 3} Q 19 48 24 32 Z" fill="${hair}"/><path d="M 69 28 Q 81 50 76 ${tailY} L 67 ${tailY - 3} Q 69 48 64 32 Z" fill="${hair}"/><path d="M 12 ${tailY - 8} L 21 ${tailY - 11} L 21 ${tailY - 3} L 12 ${tailY} Z M 76 ${tailY - 8} L 67 ${tailY - 11} L 67 ${tailY - 3} L 76 ${tailY} Z" fill="${hair2}"/>`
+    : hs.tail === 'braids'
+    ? [0, 1, 2, 3].map((i) => `<circle cx="${i % 2 ? 15 : 19}" cy="${36 + i * hs.tailLen * 9}" r="5.2" fill="${i === 3 ? hair2 : hair}"/><circle cx="${i % 2 ? 73 : 69}" cy="${36 + i * hs.tailLen * 9}" r="5.2" fill="${i === 3 ? hair2 : hair}"/>`).join('')
+    : hs.tail === 'pony' ? `<circle cx="44" cy="${15 - hs.vol[1] * 3}" r="7" fill="${hair}"/>` : '';
+  // fringe: seven clump points across the forehead, lengths by fringe type
+  const fringePts = Array.from({ length: 7 }, (_, i) => {
+    const t = i / 6;
+    let len = 1;
+    if (hs.fringe === 'jagged') len = 0.72 + 0.55 * hash(i);
+    else if (hs.fringe === 'curtain') len = 0.45 + 0.85 * Math.abs(2 * t - 1);
+    else if (hs.fringe === 'swept') len = 0.55 + 0.95 * (hs.part >= 0 ? t : 1 - t);
+    else if (hs.fringe === 'mshape') len = 0.75 + 0.45 * Math.cos((t - 0.5) * 12.566);
+    else if (hs.fringe === 'longpoints') len = 1.25 - 0.55 * Math.abs(2 * t - 1);
+    else if (hs.fringe === 'none') len = 0;
+    const x = 22 + i * 7.3 + hs.part * 3;
+    const y = 27 + len * hs.fringeLen * 13;
+    return `L ${x.toFixed(1)} ${y.toFixed(1)} L ${(x + 3.6).toFixed(1)} ${(27 + len * hs.fringeLen * 4).toFixed(1)}`;
+  }).join(' ');
+  const crownY = 21 - hs.vol[1] * 7;
+  const fringe = `<path d="M 18 40 Q ${18 - hs.vol[0] * 2} ${crownY} 44 ${crownY - 1} Q ${70 + hs.vol[0] * 2} ${crownY} 70 40 ${fringePts} Z" fill="${hair}"/>`;
+  const sideL = 40 + hs.side * (1 + hs.asym) * 22, sideR = 40 + hs.side * (1 - hs.asym) * 22;
+  const sides = hs.side > 0.4
+    ? `<path d="M 19 32 Q 15 ${(32 + sideL) / 2} 20 ${sideL} L 25 ${sideL - 5} Q 23 44 24 33 Z" fill="${hair}"/><path d="M 69 32 Q 73 ${(32 + sideR) / 2} 68 ${sideR} L 63 ${sideR - 5} Q 65 44 64 33 Z" fill="${hair}"/>` : '';
+  const spikePts = Array.from({ length: hs.spikes }, (_, i) => {
+    const t = hs.spikes === 1 ? 0.5 : i / (hs.spikes - 1);
+    const x = 24 + t * 40;
+    const h = (0.75 + 0.5 * hash(i + 20)) * hs.spikeLen * 15;
+    const lean = hs.spikeDir * 6 + (t - 0.5) * 10;
+    return `<path d="M ${x - 5} 24 L ${(x + lean).toFixed(1)} ${(24 - h).toFixed(1)} L ${x + 5} 24 Z" fill="${hair}"/><path d="M ${(x + lean * 0.7).toFixed(1)} ${(24 - h * 0.72).toFixed(1)} L ${(x + lean).toFixed(1)} ${(24 - h).toFixed(1)} L ${(x + 3).toFixed(1)} ${(24 - h * 0.6).toFixed(1)} Z" fill="${hair2}"/>`;
+  }).join('');
+  const accessory = hs.accessory === 'ornaments'
+    ? '<g fill="#e3b83c"><path d="M20 30 L8 18 L24 20 Z"/><path d="M68 30 L80 18 L64 20 Z"/><circle cx="19" cy="38" r="4" fill="none" stroke="#e3b83c" stroke-width="2.4"/><circle cx="69" cy="38" r="4" fill="none" stroke="#e3b83c" stroke-width="2.4"/><ellipse cx="44" cy="17" rx="3" ry="4.4"/></g>'
+    : hs.accessory === 'band' ? '<rect x="17" y="41" width="54" height="13" rx="6" fill="#24232a"/>'
+    : hs.accessory === 'glasses' ? '<g fill="none" stroke="#2a2421" stroke-width="1.8"><circle cx="35" cy="49" r="8.6"/><circle cx="53" cy="49" r="8.6"/><path d="M 43.6 47 L 44.4 47 M 26.4 46 L 20 43 M 61.6 46 L 68 43"/></g>'
+    : hs.accessory === 'headband' ? '<path d="M 19 34 Q 44 12 69 34" fill="none" stroke="#8a6a4a" stroke-width="4.5"/>'
+    : hs.accessory === 'clip' ? '<path d="M 60 24 L 68 14 L 70 26 Z" fill="#f2c94c"/><circle cx="65" cy="27" r="3" fill="#f2c94c"/>'
+    : '';
+  return `<div class="portrait" aria-hidden="true"><svg viewBox="0 0 88 88" width="88" height="88" role="presentation">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${spec.iris[0]}"/><stop offset="0.45" stop-color="${spec.iris[1]}"/><stop offset="1" stop-color="${spec.iris[2]}"/>
+    </linearGradient></defs>
+    ${back}${tails}
+    <path d="M 26 88 Q 28 74 44 73 Q 60 74 62 88 Z" fill="${COLORS[m.color]}"/>
+    <circle cx="20.5" cy="47" r="4.4" fill="${skin}"/><circle cx="67.5" cy="47" r="4.4" fill="${skin}"/>
+    <ellipse cx="44" cy="43" rx="24.5" ry="23.5" fill="${skin}"/>
+    ${blush}${freckles}${eye(35, -1)}${eye(53, 1)}
+    <path d="M 45.2 56.5 Q 43.8 58.6 45.4 59.4" fill="none" stroke="#96603a" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+    ${mouth}${fringe}${sides}${spikePts}${accessory}
+  </svg></div>`;
 }
 
 /** Apply portrait and team swatch colors via CSSOM so strict style-src 'self' needs no unsafe-inline. */
