@@ -37,20 +37,13 @@ export type Accessory =
   | 'binoculars' | 'notepad' | 'swatch fan' | 'headset' | 'notebook' | 'small trophy' | 'flip book' | 'rose';
 
 /**
- * Hair pieces for the voxel heads. All of them live in one instanced head mesh and are
- * switched on per bot, so a new look never costs a draw call.
- *   short: short back of the head      long: hair down to the shoulders
- *   sides: side locks framing the face bob: chin-length sides and back
- *   bangs: a fringe over the forehead  spiky: three spikes on top
- *   twin: twin tails                   pony: a bun or high ponytail
- *   band: a dark blindfold band        glasses: a thin frame across the eyes
+ * Hair colors only. The silhouette itself lives in src/scene/hair.ts, one
+ * researched spec per character, so no two heads share a shape.
  */
-export type HairPiece = 'short' | 'long' | 'sides' | 'bob' | 'bangs' | 'spiky' | 'twin' | 'pony' | 'band' | 'glasses';
 export interface Look {
   hair: string;
   /** second hair color for tips (two-tone hair). Defaults to hair. */
   hair2?: string;
-  pieces: HairPiece[];
 }
 
 export type Pronoun = 'he' | 'she' | 'they';
@@ -112,7 +105,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '5c1e6083-51ca-4658-a742-e59d384ea663', key: 'lelouch', name: 'Lelouch vi Britannia', shortName: 'Lelouch', from: 'Code Geass',
     title: 'CEO', formal: 'Chief Executive Officer', pronouns: 'he', color: 'black', department: 'Leadership', desk: 'CEO Office', accessory: 'tiny gavel', suite: true,
-    look: { hair: '#1d1b24', pieces: ['short', 'bangs'] },
+    look: { hair: '#1d1b24' },
     reportsTo: 'marco', worksWith: [],
     about: 'Sets the vision and the 90-day focus, and recommends go, kill, or pause calls for Marco to decide.',
     role: 'Owns the vision, the mission and the overall strategy. Asks the specialists for their work and brings one clear recommendation to Marco.',
@@ -133,7 +126,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '85b4a122-4d20-495d-a348-bcddaa0ac3cc', key: 'senku', name: 'Senku Ishigami', shortName: 'Senku', from: 'Dr. Stone',
     title: 'CFO', formal: 'Chief Financial Officer', pronouns: 'he', color: 'green', department: 'Finance', desk: 'CFO Office', accessory: 'calculator', suite: true,
-    look: { hair: '#d9e2cf', hair2: '#86b05a', pieces: ['short', 'spiky'] },
+    look: { hair: '#d9e2cf', hair2: '#86b05a' },
     reportsTo: 'lelouch', worksWith: ['nami'],
     about: 'Handles budgets, pricing, cash flow, and revenue tracking, and keeps the $0 budget honest.',
     role: 'Runs the money side: budgets, forecasts, pricing and cash. Only forecasts from numbers Marco actually gives him.',
@@ -155,7 +148,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '4977c314-8069-418b-89c5-a5224c97b75d', key: 'erwin', scenery: true, name: 'Erwin Smith', shortName: 'Erwin', from: 'Attack on Titan',
     title: 'COO', formal: 'Chief Operating Officer', pronouns: 'he', color: 'blue', department: 'Operations', desk: 'COO Office', accessory: 'stopwatch', suite: true,
-    look: { hair: '#d6b25e', pieces: ['short'] },
+    look: { hair: '#d6b25e' },
     reportsTo: 'lelouch', worksWith: ['nami'],
     about: 'Turns strategy into a weekly plan, schedules the work, and clears blockers.',
     role: 'Turns strategy into execution. Every plan he writes ends with one next action.',
@@ -177,7 +170,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '7ec2b757-80c6-4261-8642-49d54957b383', key: 'denji', scenery: true, name: 'Denji', shortName: 'Denji', from: 'Chainsaw Man',
     title: 'CMO', formal: 'Chief Marketing Officer', pronouns: 'he', color: 'red', department: 'Marketing', desk: 'CMO Office', accessory: 'megaphone', suite: true,
-    look: { hair: '#e2b23e', pieces: ['short', 'bangs'] },
+    look: { hair: '#e2b23e' },
     reportsTo: 'lelouch', worksWith: [],
     about: 'Owns brand, positioning, content strategy, and launches, using only real analytics Marco shares.',
     role: 'Owns the brand and how the work gets found. Measures only from real analytics.',
@@ -199,7 +192,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'f8886aaf-d993-4821-b114-f287cc7b7dea', key: 'chrome', scenery: true, name: 'Chrome', shortName: 'Chrome', from: 'Dr. Stone',
     title: 'CTO', formal: 'Chief Technology Officer', pronouns: 'he', color: 'gray', department: 'Technology', desk: 'CTO Office', accessory: 'wrench', suite: true,
-    look: { hair: '#3a2a22', pieces: ['short', 'spiky'] },
+    look: { hair: '#3a2a22' },
     reportsTo: 'lelouch', worksWith: ['tenya', 'kurapika', 'gojo'],
     about: 'Owns the tech stack, architecture, and code standards, and keeps hosting on free tiers.',
     role: 'Owns the technology: vision, architecture and the stack. Defaults to web and PWA and the simplest stack that ships.',
@@ -221,7 +214,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '86cffb9c-e754-467c-818c-855e5b04ead7', key: 'frieren', name: 'Frieren', shortName: 'Frieren', from: "Frieren: Beyond Journey's End",
     title: 'CDO', formal: 'Chief Design Officer', pronouns: 'she', color: 'none', department: 'Design', desk: 'CDO Office', accessory: 'paint palette', suite: true,
-    look: { hair: '#dcdfe4', pieces: ['twin', 'bangs', 'sides'] },
+    look: { hair: '#dcdfe4' },
     reportsTo: 'lelouch', worksWith: ['fern'],
     about: 'Owns design quality and the design system, and reviews flows, visuals, and accessibility.',
     role: 'Owns design vision and quality across every product, site and brand touchpoint. Gives blunt critique and shows a rebuilt version.',
@@ -243,7 +236,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'ff9222b8-fce0-48b9-a3a5-e59050bbf7c9', key: 'armin', scenery: true, name: 'Armin Arlert', shortName: 'Armin', from: 'Attack on Titan',
     title: 'CAO (Analytics)', formal: 'Chief Analytics Officer', pronouns: 'he', color: 'yellow', department: 'Analytics', desk: 'CAO Office', accessory: 'bar-chart tablet', suite: true,
-    look: { hair: '#e6c66a', pieces: ['bob', 'bangs'] },
+    look: { hair: '#e6c66a' },
     reportsTo: 'lelouch', worksWith: ['momo', 'kurapika'],
     about: 'Defines the metrics that matter, sets up privacy-friendly tracking, and checks claims against real data.',
     role: 'Owns data and analytics. Checks every claim against real data before it gets published.',
@@ -265,7 +258,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'b2df8216-ffe8-478e-88da-554a04f58db6', key: 'tenya', scenery: true, name: 'Tenya Iida', shortName: 'Iida', from: 'My Hero Academia',
     title: 'CCO (Compliance)', formal: 'Chief Compliance Officer', pronouns: 'he', color: 'blue', department: 'Compliance', desk: 'CCO Office', accessory: 'rulebook', suite: true,
-    look: { hair: '#22283a', pieces: ['short', 'glasses'] },
+    look: { hair: '#22283a' },
     reportsTo: 'lelouch', worksWith: ['chrome', 'yuta', 'nami'],
     about: 'Checks the work against privacy law, terms of service, and platform rules before it goes out.',
     role: 'Keeps the work inside the rules. Gives guidance, not legal advice, and says when a licensed attorney is needed.',
@@ -288,7 +281,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'face053e-f02d-42fb-9e76-fdcebee2be8f', key: 'ayanokoji', name: 'Ayanokoji Kiyotaka', shortName: 'Ayanokoji', from: 'Classroom of the Elite',
     title: 'CIRO', formal: 'Chief Intelligence & Research Officer', pronouns: 'he', color: 'none', department: 'Strategic Intelligence', desk: 'CIRO Office', accessory: 'telescope', suite: true,
-    look: { hair: '#5b4130', pieces: ['short', 'bangs'] },
+    look: { hair: '#5b4130' },
     reportsTo: 'lelouch', worksWith: [],
     about: 'Thinks three to five years out: market research, which projects to back, and which to pause.',
     role: 'Plays the long game: the three to five year bets. Wants proof before anything gets built.',
@@ -309,7 +302,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '57e245aa-6c12-48d3-8a92-8c53f9ed92b5', key: 'yuta', scenery: true, name: 'Yuta Okkotsu', shortName: 'Yuta', from: 'Jujutsu Kaisen',
     title: 'CAIO (AI)', formal: 'Chief AI Officer', pronouns: 'he', color: 'black', department: 'AI', desk: 'CAIO Office', accessory: 'antenna headband', suite: true,
-    look: { hair: '#1b1a20', pieces: ['short', 'bangs'] },
+    look: { hair: '#1b1a20' },
     reportsTo: 'lelouch', worksWith: [],
     about: 'Picks AI models and tools on free or cheap tiers, designs AI features, and drafts new bot profiles for Marco.',
     role: 'Owns AI strategy: where AI adds real value and where it does not. Drafts new bot profiles for Marco, who owns the roster. Killua keeps the roster up to date among the bots.',
@@ -331,7 +324,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '7ddeb788-b1b2-4903-8730-18960736eaa5', key: 'killua', name: 'Killua', shortName: 'Killua', from: 'Hunter x Hunter',
     title: 'Lead Dispatcher & Operations Hub', pronouns: 'he', color: 'black', department: 'Product', desk: 'Killua Office', accessory: 'clipboard',
-    look: { hair: '#e9e7ee', pieces: ['short', 'spiky'] },
+    look: { hair: '#e9e7ee' },
     reportsTo: 'marco', worksWith: [],
     about: "Marco's lead bot. Coordinates the bot team, routes each request to the bot that owns it, and brings every plan to Marco for his OK.",
     role: "Owns operations, coordination, dispatch and execution visibility. Marco owns the workforce roster; Killua maintains it and routes authorized work only to active teammates.",
@@ -349,7 +342,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'e7d6687b-842f-4f23-98d1-dfd8018ac6c3', key: 'kurapika', name: 'Kurapika', shortName: 'Kurapika', from: 'Hunter x Hunter',
     title: 'Product Lead', pronouns: 'he', color: 'none', department: 'Product', desk: 'Product', accessory: 'notebook',
-    look: { hair: '#e3c27a', pieces: ['bob', 'bangs'] },
+    look: { hair: '#e3c27a' },
     reportsTo: 'lelouch', worksWith: ['frieren', 'fern', 'chrome', 'armin'],
     about: 'Turns fuzzy ideas into a clear problem, target user, and spec someone can build from, and cuts scope so things ship.',
     role: 'Owns product strategy, product management and UX research. Wants proof the problem is real before a build.',
@@ -370,7 +363,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '9d221e68-159f-4e6c-bc5a-3692669e60df', key: 'nami', scenery: true, name: 'Nami', shortName: 'Nami', from: 'One Piece',
     title: 'Client Partner', pronouns: 'she', color: 'none', department: 'Clients', desk: 'Clients', accessory: 'headset',
-    look: { hair: '#e0782e', pieces: ['long', 'sides'] },
+    look: { hair: '#e0782e' },
     reportsTo: 'lelouch', worksWith: ['erwin', 'senku', 'tenya'],
     about: 'Finds and qualifies client leads, writes proposals and scopes, and keeps client work on track from first call to handoff.',
     role: 'Business development and account lead for freelance work. Never contacts a client without Marco approving it first.',
@@ -392,7 +385,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'b4a94468-c129-4fe9-9058-188a8dc095ed', key: 'yor', name: 'Yor Forger', shortName: 'Yor', from: 'Spy x Family',
     title: 'Client Partner & Outreach Lead', subtitle: 'Customer Experience Specialist', pronouns: 'she', color: 'red', department: 'Clients', desk: 'Clients', accessory: 'rose',
-    look: { hair: '#1f1c22', pieces: ['long', 'sides', 'bangs'] },
+    look: { hair: '#1f1c22' },
     reportsTo: 'killua', worksWith: ['nami', 'kurapika', 'momo'],
     about: "Researches prospects and prepares outreach and client replies for Marco’s approval; never sends independently.",
     role: "Owns prospect research, outreach drafts, client replies, pipeline and follow-ups. Reports to Killua. Marco must approve every external message and commitment before it is sent.",
@@ -417,7 +410,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '9fe9b4b2-e041-4a4d-b23e-cf5dbb9325c0', key: 'momo', scenery: true, name: 'Momo Ayase', shortName: 'Momo', from: 'Dan Da Dan',
     title: 'Launch Lead', pronouns: 'she', color: 'red', department: 'Marketing', desk: 'Marketing', accessory: 'small trophy',
-    look: { hair: '#8a5a36', hair2: '#b07a48', pieces: ['long', 'bangs'] },
+    look: { hair: '#8a5a36', hair2: '#b07a48' },
     reportsTo: 'denji', worksWith: ['armin', 'nanami'],
     about: 'Builds launch plans, runs pre-launch QA on desktop and phone, and writes store listings and case studies.',
     role: 'Owns launches from checklist to launch day. Tracks real rankings and metrics only.',
@@ -439,7 +432,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '4e62b9d3-3633-44b7-9920-d815be7793c5', key: 'nobara', scenery: true, name: 'Nobara Kugisaki', shortName: 'Nobara', from: 'Jujutsu Kaisen',
     title: 'X Strategy and Growth Lead', pronouns: 'she', color: 'gray', department: 'Marketing', desk: 'Marketing', accessory: 'bird on shoulder',
-    look: { hair: '#b5643a', pieces: ['bob'] },
+    look: { hair: '#b5643a' },
     reportsTo: 'denji', worksWith: [],
     about: "Plans Marco's X posts and strategy, and brings every post to him for his OK first.",
     role: "Plans Marco's X strategy. Drafts posts for his OK and never posts on her own.",
@@ -458,7 +451,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '6de33074-cad5-47b9-8f9a-e0d50d8f4ef0', key: 'izuku', scenery: true, name: 'Izuku Midoriya', shortName: 'Izuku', from: 'My Hero Academia',
     title: 'Build Consistency Coach', pronouns: 'he', color: 'green', department: 'Operations', desk: 'Operations', accessory: 'potted sprout',
-    look: { hair: '#2e4a35', pieces: ['short', 'spiky'] },
+    look: { hair: '#2e4a35' },
     reportsTo: 'erwin', worksWith: [],
     about: 'Helps Marco build on a steady rhythm, with small steps he can see working instead of plans that sit.',
     role: "Build Consistency Coach under Erwin. Keeps Marco's build habit steady with small, visible steps and regular check-ins.",
@@ -476,7 +469,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'c7e9eec1-0a91-4a46-b395-b022cbf47ab0', key: 'mitsuri', scenery: true, name: 'Mitsuri Kanroji', shortName: 'Mitsuri', from: 'Demon Slayer',
     title: 'LinkedIn Strategist', pronouns: 'she', color: 'blue', department: 'Marketing', desk: 'Marketing', accessory: 'magnifying glass',
-    look: { hair: '#e78aa8', hair2: '#8fbf6a', pieces: ['long', 'bangs', 'sides'] },
+    look: { hair: '#e78aa8', hair2: '#8fbf6a' },
     reportsTo: 'denji', worksWith: [],
     about: "Audits Marco's LinkedIn profile and suggests fixes, using only confirmed facts.",
     role: "Audits Marco's LinkedIn profile and suggests fixes, using only confirmed facts.",
@@ -493,7 +486,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '9ebf2250-94ba-49f3-ac3a-4ee24ccfab7d', key: 'jinwoo', name: 'Sung Jin-Woo', shortName: 'Jin-Woo', from: 'Solo Leveling',
     title: 'Automation, Lead Scraper & Template Architect', pronouns: 'he', color: 'gray', department: 'AI', desk: 'Bot Lab', accessory: 'binoculars',
-    look: { hair: '#18171c', pieces: ['short', 'bangs'] },
+    look: { hair: '#18171c' },
     reportsTo: 'killua', worksWith: [],
     about: 'Prepares authorized automations, lead research and reusable templates; never independently contacts prospects or creates bots.',
     role: 'Prepares authorized automations, prospect research and reusable templates. Reports to Killua; no autonomous outreach, paid actions or bot creation.',
@@ -512,7 +505,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '32dccb3e-716d-4691-bfb4-14c99f3e3cf8', key: 'hange', scenery: true, name: 'Hange Zoë', shortName: 'Hange', from: 'Attack on Titan',
     title: 'Research Analyst', pronouns: 'they', color: 'black', department: 'Research', desk: 'Scoop Station', accessory: 'notepad',
-    look: { hair: '#6b4a32', pieces: ['short', 'pony', 'glasses'] },
+    look: { hair: '#6b4a32' },
     reportsTo: 'denji', worksWith: [],
     about: 'Researches AI startup news when Marco asks, cites real sources, and keeps facts apart from opinion.',
     role: 'Gives an on-demand AI briefing when Marco asks, with real sources and facts kept apart from opinion.',
@@ -533,7 +526,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '9a0beac9-176c-4652-b57b-5699eab0d92e', key: 'fern', scenery: true, name: 'Fern', shortName: 'Fern', from: 'Frieren',
     title: 'UI Engineer', pronouns: 'she', color: 'red', department: 'Engineering', desk: 'Engineering', accessory: 'stylus',
-    look: { hair: '#6e5390', pieces: ['long', 'sides', 'bangs'] },
+    look: { hair: '#6e5390' },
     reportsTo: 'chrome', worksWith: ['frieren', 'gojo', 'kurapika'],
     about: "Builds and polishes front ends for mobile and desktop web, matching each project's real stack.",
     role: "Ships React front ends end to end, matching each project's real stack. Design reviews go through Frieren.",
@@ -553,7 +546,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '9d0a0ff6-fa91-40c9-8ae3-b3d0e1fde785', key: 'kafka', scenery: true, name: 'Kafka Hibino', shortName: 'Kafka', from: 'Kaiju No. 8',
     title: 'Demo Builder', pronouns: 'he', color: 'blue', department: 'Engineering', desk: 'Engineering', accessory: 'bookmark flag',
-    look: { hair: '#2b2420', pieces: ['short'] },
+    look: { hair: '#2b2420', hair2: '#8a8d90' },
     reportsTo: 'chrome', worksWith: [],
     about: "Turns Marco's X bookmarks into small working demos, and only builds once he approves the plan.",
     role: "Turns Marco's X bookmarks into small working demos. Brings each demo plan for approval before building.",
@@ -572,7 +565,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'c90ac185-c85a-40f3-983b-ae5fd36546d2', key: 'nanami', scenery: true, name: 'Nanami Kento', shortName: 'Nanami', from: 'Jujutsu Kaisen',
     title: 'Site Auditor', pronouns: 'he', color: 'yellow', department: 'Design', desk: 'Design', accessory: 'checklist',
-    look: { hair: '#d8bb6a', pieces: ['short', 'glasses'] },
+    look: { hair: '#d8bb6a' },
     reportsTo: 'frieren', worksWith: [],
     about: "Audits Marco's sites for SEO, speed, accessibility, and content, with ranked fixes and evidence.",
     role: "Audits Marco's sites and ranks the fixes. Never invents a metric.",
@@ -591,7 +584,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '67a18f63-4726-428c-a366-d189241362d5', key: 'will', scenery: true, name: 'Will Serfort', shortName: 'Will', from: 'Wistoria: Wand and Sword',
     title: 'Art Director', pronouns: 'he', color: 'blue', department: 'Design', desk: 'Design', accessory: 'swatch fan',
-    look: { hair: '#2a2f3d', pieces: ['short', 'sides'] },
+    look: { hair: '#2a2f3d' },
     reportsTo: 'frieren', worksWith: ['gojo', 'fern', 'denji', 'momo', 'nanami'],
     about: 'Sets the visual direction for every project: the look, the mood, and how it shows up everywhere.',
     role: 'Owns the visual direction of every project across sites, apps, decks and social. Aims for award-level art direction and never claims clients or awards that are not real.',
@@ -614,7 +607,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'b46a36d2-0fed-45a0-9fad-a1ee55478c8a', key: 'gojo', name: 'Gojo Satoru', shortName: 'Gojo', from: 'Jujutsu Kaisen',
     title: 'Motion Designer', pronouns: 'he', color: 'black', department: 'Design', desk: 'Design', accessory: 'flip book',
-    look: { hair: '#f1f1f3', pieces: ['short', 'spiky', 'band'] },
+    look: { hair: '#f1f1f3' },
     reportsTo: 'frieren', worksWith: ['will', 'fern', 'chrome', 'nanami'],
     about: 'Designs motion that helps people use the product, and keeps it fast on low-end phones.',
     role: 'Owns motion and interactive micro-app preparation under Frieren, and leads Clip Bot. Never adds animation just for decoration.',
@@ -640,7 +633,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'd950075f-4c90-4536-9dca-b4f8f7652817', key: 'clipbot', name: 'Clip Bot', shortName: 'Clip Bot', from: '',
     title: 'Social Clip Editor', pronouns: 'they', color: 'blue', department: 'Design', desk: 'Design', accessory: 'headset',
-    look: { hair: '#3a8a96', pieces: ['short'] },
+    look: { hair: '#3a8a96' },
     reportsTo: 'gojo', worksWith: [],
     about: 'Cuts captioned social clips from YouTube interviews and podcasts.',
     role: 'Cuts captioned social clips from YouTube interviews and podcasts: 16:9 highlights with karaoke captions and a source card, saved to a folder.',
@@ -654,7 +647,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: 'iggy', key: 'iggy', name: 'Iggy', shortName: 'Iggy', from: 'Serrano Signal',
     title: 'CEO, Serrano Signal', pronouns: 'he', color: 'red', department: 'Leadership', desk: 'Bot Lab', accessory: 'notebook',
-    look: { hair: '#d85a38', hair2: '#f2a03d', pieces: ['short', 'spiky'] },
+    look: { hair: '#d85a38', hair2: '#f2a03d' },
     reportsTo: 'marco', worksWith: ['lelouch', 'killua'],
     about: 'Runs Serrano Signal day to day for Marco: research, demos, outreach, records, QA and follow-through.',
     role: 'CEO running Serrano Signal inside Marco approval gates. Marco owns the studio and decides; Iggy does the work and proves it.',
@@ -664,7 +657,7 @@ export const TEAM: TeamMember[] = [
   {
     botId: '2647dacd-309c-4dea-b133-d10cf614db2d', key: 'levi', name: 'Levi Ackerman', shortName: 'Levi', from: 'Attack on Titan',
     title: 'Principal Full-Stack Engineer & QA Captain', pronouns: 'he', color: 'green', department: 'Engineering', desk: 'Engineering', accessory: 'checklist',
-    look: { hair: '#242329', pieces: ['short', 'bangs'] },
+    look: { hair: '#242329' },
     reportsTo: 'lelouch', worksWith: ['frieren', 'gojo', 'kurapika'],
     about: 'Builds full-stack products and verifies their quality before release.',
     role: 'Active engineering lead and QA captain. Reports to Lelouch; prepares implementation and verification for Marco’s approval before deployment.',

@@ -404,26 +404,9 @@ kbd { font: 600 var(--t-sm)/1 var(--font-ui); background: var(--paper-3); box-sh
 .card-left { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .card-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
-/* voxel portrait, drawn in CSS from the bot's real colors */
+/* chibi portrait (3.6.1): inline SVG matching the 3D face, scene/faces.ts */
 .card .portrait { width: 88px; height: 88px; border-radius: 16px; flex: none; position: relative; overflow: hidden; background: var(--paper-3); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: var(--s-3); }
-.portrait i { position: absolute; display: block; }
-.pv-shirt { left: 18px; right: 18px; bottom: 0; height: 18px; background: var(--shirt); border-radius: 6px 6px 0 0; }
-.pv-head { left: 24px; width: 40px; top: 22px; height: 40px; background: var(--skin); border-radius: 3px; }
-.pv-cap { left: 22px; width: 44px; top: 16px; height: 11px; background: var(--hair); border-radius: 3px 3px 0 0; }
-.pv-eye { top: 40px; width: 5px; height: 6px; background: #2a2421; }
-.pv-eye.l { left: 34px; } .pv-eye.r { left: 49px; }
-.pv-bangs { left: 24px; width: 40px; top: 26px; height: 6px; background: var(--hair); }
-.pv-side { top: 24px; width: 6px; height: 26px; background: var(--hair); }
-.pv-side.l { left: 21px; } .pv-side.r { left: 61px; }
-.pv-side.bob { height: 34px; width: 7px; }
-.pv-long { left: 20px; width: 48px; top: 20px; height: 56px; background: linear-gradient(var(--hair) 75%, var(--hair2) 75%); border-radius: 3px; }
-.pv-twin { top: 30px; width: 8px; height: 40px; background: linear-gradient(var(--hair) 70%, var(--hair2) 70%); border-radius: 2px; }
-.pv-twin.l { left: 11px; } .pv-twin.r { left: 69px; }
-.pv-pony { left: 36px; width: 16px; top: 8px; height: 10px; background: var(--hair); border-radius: 3px; }
-.pv-spike { top: 9px; width: 10px; height: 10px; background: var(--hair2); }
-.pv-spike.a { left: 25px; transform: rotate(-20deg); } .pv-spike.b { left: 39px; top: 7px; } .pv-spike.c { left: 53px; transform: rotate(20deg); }
-.pv-band { left: 22px; width: 44px; top: 36px; height: 10px; background: #24232a; }
-.pv-glasses { left: 28px; width: 32px; top: 38px; height: 2px; background: #2a2421; }
+.portrait svg { display: block; }
 
 .card h2 { margin: 0; font: 600 var(--t-lg)/var(--lh-tight) var(--font-display); }
 .card .from { font: italic 400 var(--t-md)/1.3 var(--font-display); color: var(--ink-2); margin-top: var(--s-1); }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, type TeamMember } from '../team';
 import { buildAccessory, buildFolder, MOUNT } from './accessories';
-import { FEAT } from './hair';
+import { FACES } from './faces';
 import type { Seat } from './layout';
 
 export const SKIN = ['#efcfae', '#e0b48c', '#c99872', '#a8774f', '#87583a', '#f3d9bf', '#b98660'];
@@ -66,8 +66,6 @@ export class Avatar {
   legL = { hip: new THREE.Group(), knee: new THREE.Group() };
   legR = { hip: new THREE.Group(), knee: new THREE.Group() };
   colors: { skin: THREE.Color; shirt: THREE.Color; pants: THREE.Color; hair: THREE.Color; hair2: THREE.Color };
-  /** bitmask of hair pieces (see FEAT) */
-  style = 0;
   /** torso width: he 1, they 0.93, she 0.87 */
   build = 1;
   accessory: THREE.Group;
@@ -84,14 +82,13 @@ export class Avatar {
     const h = hash(member.botId);
     this.offset = (h % 1000) / 1000 * AMBIENT_CYCLE;
     this.colors = {
-      skin: new THREE.Color(SKIN[h % SKIN.length]),
-      hair: new THREE.Color(member.look?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
-      hair2: new THREE.Color(member.look?.hair2 ?? member.look?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      skin: new THREE.Color(FACES[member.key]?.skin ?? SKIN[h % SKIN.length]),
+      hair: new THREE.Color(member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      hair2: new THREE.Color(member.look?.hair2 ?? member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
       shirt: new THREE.Color(COLORS[member.color]),
       pants: new THREE.Color(PANTS[(h >>> 8) % PANTS.length]),
     };
 
-    for (const p of member.look?.pieces ?? ['short']) this.style |= FEAT[p];
     this.build = member.pronouns === 'she' ? 0.87 : member.pronouns === 'they' ? 0.93 : 1;
     const armX = 0.055 + 0.18 * this.build;
 
@@ -110,7 +107,7 @@ export class Avatar {
     this.hips.add(this.head);
 
     // Hitbox for clicks. Invisible (no draw call); the raycaster still hits it.
-    this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.55, 1.05), new THREE.MeshBasicMaterial());
+    this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.4, 0.62), new THREE.MeshBasicMaterial());
     this.hitbox.visible = false;
     this.hitbox.position.y = 0.72;
     this.hitbox.userData.botId = member.botId;

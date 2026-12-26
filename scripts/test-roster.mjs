@@ -32,10 +32,17 @@ t('28 bots plus Marco, with 12 active and 16 scenery and unique keys and IDs', (
   assert.equal(new Set(TEAM.map(m => m.key)).size, TEAM.length);
   assert.deepEqual(TEAM.filter(m => !m.lead && !m.scenery).map(m=>m.key).sort(), activeKeys.sort());
 });
-t('original identities, departments, desks and looks retained', () => {
-  for (const old of baseline) for (const field of ['botId','name','shortName','from','look','department','desk']) {
+t('original identities, departments, desks and hair colors retained', () => {
+  // 3.6.2: hair silhouette moved to per-character specs (scene/hair.ts);
+  // look now carries colors only, so compare colors, not the old pieces.
+  for (const old of baseline) for (const field of ['botId','name','shortName','from','department','desk']) {
     if (old.key === 'ayanokoji' && (field === 'department' || field === 'desk')) continue;
     assert.deepEqual(byKey(old.key)[field], old[field], `${old.key}: ${field}`);
+  }
+  for (const old of baseline) {
+    if (!old.look) continue;
+    assert.equal(byKey(old.key).look.hair, old.look.hair, `${old.key}: hair color`);
+    if (old.look.hair2) assert.equal(byKey(old.key).look.hair2, old.look.hair2, `${old.key}: hair2 color`);
   }
 });
 t('Ayanokoji is the active CIRO, same id, name, look and private office', () => {
@@ -47,7 +54,7 @@ t('Ayanokoji is the active CIRO, same id, name, look and private office', () => 
   assert.equal(m.name, old.name);
   assert.equal(m.shortName, old.shortName);
   assert.equal(m.from, old.from);
-  assert.deepEqual(m.look, old.look);
+  assert.equal(m.look.hair, old.look.hair);
   assert.equal(m.accessory, 'telescope');
   assert.equal(m.reportsTo, 'lelouch');
   assert.equal(m.title, 'CIRO');
@@ -72,11 +79,11 @@ t('approved reporting lines, no scenery routing manager or collaborator', () => 
   assert.deepEqual(chainOf(byKey('clipbot').botId, ROSTER), ['gojo','frieren','lelouch','marco'].map(k=>byKey(k).botId));
   assert.equal(canHandOff(byKey('clipbot').botId,byKey('gojo').botId,ROSTER), true);
 });
-t('Levi uses verified identity and supported character parts', () => {
+t('Levi uses verified identity', () => {
   const m=byKey('levi'); assert.ok(m);
   assert.equal(m.botId,'2647dacd-309c-4dea-b133-d10cf614db2d');
   assert.equal(m.title,'Principal Full-Stack Engineer & QA Captain');
-  assert.deepEqual(m.look.pieces,['short','bangs']); assert.equal(m.accessory,'checklist');
+  assert.equal(m.accessory,'checklist');
 });
 t('one finite, unique desk per bot, all inside their zones', () => {
   assert.equal(SEATS.size,28); assert.equal(DESKS.length,28);
