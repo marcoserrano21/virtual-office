@@ -75,7 +75,7 @@ t('extracts real events from all 5+ record sources, real message timeLabel, excl
   const sent = msgEv.find((e) => e.kind === 'message-sent' && e.day === '2026-12-19');
   assert.ok(sent);
   assert.equal(sent.timeLabel, '10:00 PM');
-  assert.ok(msgEv.some((e) => e.kind === 'message-followup' && e.day === '2026-12-22'));
+  assert.ok(msgEv.some((e) => e.kind === 'prospect-step' && e.day === '2026-12-22')); assert.ok(!msgEv.some((e) => e.kind === 'message-followup'));
 
   // Different timezone where createdAt falls on Dec 20 != sentDate Dec 19 -> no fake timeLabel
   const msgEvUtc = buildCalendarEvents({ snapshot: snap, res }, { scope: 'messages', showTest: false, today: '2026-12-20', tz: 'Europe/Berlin' });
@@ -252,25 +252,24 @@ t('3.4.6 pass 4: Work, Messages, and Invoices calendars include sample events la
     tab: 'work', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, now: NOW,
     workView: 'calendar', res: sampleOnlyRes, tz: 'America/New_York',
   });
-  assert.match(workHtml, /All <span class="n">3</);
-  assert.match(workHtml, /0 real · 3 sample events shown/);
-  assert.match(workHtml, /cal-dot tone-[a-z]+ is-sample/);
-  assert.match(workHtml, /cal-ev-dot tone-[a-z]+ is-sample/);
-  assert.match(workHtml, /cal-sample-tag">Sample</);
+  assert.match(workHtml, /data-spiral-filter="all" aria-pressed="true">All <span class="sp-filter-n">5</);
+  assert.match(workHtml, /0 real · 5 sample dates</);
+  assert.match(workHtml, /sp-tile sp-tile-(cell|row) cat-[a-z]+ is-sample/);
+  assert.match(workHtml, /Next 3 days/);
   assert.doesNotMatch(workHtml, /style="/);
 
   const msgCalHtml = messages(sampleOnlySnap, {
     tab: 'messages', query: '', prospectStatus: '', commStatus: '', showTest: false, week: null, now: NOW,
     msgView: 'calendar', res: sampleOnlyRes, tz: 'America/New_York',
   });
-  assert.match(msgCalHtml, /All <span class="n">3</);
-  assert.match(msgCalHtml, /cal-sample-tag">Sample</);
-  assert.match(msgCalHtml, /0 real · 3 sample events shown/);
+  assert.match(msgCalHtml, /All <span class="n">2</);
+  assert.match(msgCalHtml, /Next 3 days/);
+  assert.match(msgCalHtml, /0 real · 2 sample events</);
 
   const invEv = buildCalendarEvents({ invoices: sampleOnlyRes.invoices }, { scope: 'invoices', showTest: true, today: TODAY });
   const invCalHtml = renderCalendarHtml(invEv, defaultCalendarState(TODAY), { scope: 'invoices', today: TODAY, tz: 'America/New_York' });
   assert.match(invCalHtml, /All <span class="n">1</);
-  assert.match(invCalHtml, /cal-sample-tag">Sample</);
+  assert.match(invCalHtml, /Next 3 days/);
   assert.equal(summarize(sampleOnlyRes.invoices, TODAY).draftCents, 0);
   assert.equal(summarize(sampleOnlyRes.invoices, TODAY).collectedCents, 0);
 });

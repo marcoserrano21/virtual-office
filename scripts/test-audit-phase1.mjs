@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { foundingState } from '../src/founding.ts';
+import { buildMessageRecords, filterMessages } from '../src/messages-model.ts';
+import { buildCalendarEvents } from '../src/calendar-model.ts';
+assert.equal(foundingState({}).open,3);
+assert.equal(foundingState({agreements:[{client:'A',sprint:'discovery',priceCents:40000,status:'sent'}]}).open,3,'sent does not claim');
+assert.equal(foundingState({agreements:[{client:'A',prospectKey:'prospect:a',sprint:'discovery',priceCents:40000,status:'accepted',acceptedDate:'2026-12-26'}],invoices:[{client:'A',status:'paid',amountCents:20000}]}).claimed,1,'signed dedupes paid');
+assert.equal(foundingState({proposals:[{prospectKey:'prospect:b',clientName:'B',company:'B',sprint:'discovery',founding:true,foundingConfirmed:true,priceCents:40000}],invoices:[{client:'B',status:'paid',amountCents:20000,paidDate:'2026-12-26'}]}).claimed,1,'paid claims');
+const snap={version:2,generatedAt:0,example:false,scorecards:[],prospects:[{id:'b',name:'B',area:null,status:'Contacted',found:null,by:null,note:null,confidence:null,nextStep:'Follow up',nextStepDue:'2026-12-28',test:false,source:null,hasBody:false}],communications:[],projects:[],shelf:[]};
+const res={now:0,snapshot:snap,receivedAt:0,goal:{amount:5000,date:'2027-06-30',updatedAt:null,isDefault:true},proposals:[{prospectKey:'prospect:b',clientName:'B',company:'B',sprint:'discovery',founding:true,foundingConfirmed:true,priceCents:40000}],ops:{sends:[{id:1,key:'prospect:b',recipient:'B',channel:'Email',template:'follow-up',body:'hi',sentDate:'2026-12-21',replyDue:'2026-12-24',outcome:null,createdAt:1,sendKind:'actually-sent'}]}};
+const rec=buildMessageRecords(snap,res,false).records;
+assert.equal(rec[0].replyDue,'2026-12-28','prospect date is single truth');
+assert.equal(filterMessages(rec,{query:'founding',today:'2026-12-26'}).length,1,'founding search filters in');
+assert.equal(filterMessages(rec,{query:'zzz',today:'2026-12-26'}).length,0,'search filters out');
+const ev=buildCalendarEvents({snapshot:snap,res},{scope:'messages',showTest:false,today:'2026-12-26',tz:'America/New_York'});
+assert.equal(ev.filter(e=>e.kind==='message-followup').length,0,'calendar no derived duplicate');
+assert.equal(ev.filter(e=>e.kind==='prospect-step').length,1);
+console.log('audit phase1 guard pass');

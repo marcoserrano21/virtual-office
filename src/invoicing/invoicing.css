@@ -502,3 +502,12 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 .menu-pop .seg button{min-width:0;padding-inline:var(--s-2);text-align:center}
 .menu-pop .motion-switch{display:flex;align-items:center;gap:var(--s-3);min-height:44px;padding:0 var(--s-2);font:600 var(--t-sm)/1.2 var(--font);color:var(--ink);cursor:pointer}
 .menu-pop .motion-switch input{width:24px;height:24px;flex:none}
+
+/* 3.6.3 chevron breathing (Marco Dec 25): disc 36px, 16px from right edge,
+   16px clear of label text, select chevron 18px from edge. */
+.void-reissue>summary,.deleted-invoices>summary,.menu-export>summary{padding:var(--s-3) 68px var(--s-3) var(--s-4)}
+.void-reissue>summary::before,.deleted-invoices>summary::before,.menu-export>summary::before{right:16px;width:36px;height:36px}
+.void-reissue>summary::after,.deleted-invoices>summary::after,.menu-export>summary::after{right:25px}
+.field select,select{padding-left:16px;padding-right:48px;background-position:right 18px center}
+
+.founding-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:4px 0}.founding-label{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5c5a57);margin:0}.founding-value{font-size:1.25rem;font-weight:750;margin:4px 0}.founding-seats{font-size:24px;letter-spacing:6px;margin:0}.founding-pill{text-decoration:none}

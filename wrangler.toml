@@ -25,3 +25,21 @@ crons = ["*/5 * * * *"]
 # Secrets (never in this file): SITE_PASSWORD, SESSION_SECRET, STATUS_TOKEN
 # Prod:  printf '%s' "$VALUE" | npx wrangler secret put NAME
 # Local: .dev.vars (gitignored)
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# Phase 2 KV snapshot: create namespace, then uncomment with its id.
+# [[kv_namespaces]]
+# binding = "SNAPSHOT_KV"
+# id = "REPLACE_WITH_NAMESPACE_ID"

@@ -37,6 +37,10 @@ import { autofillJob, autofillMessage, autofillNotes, autofillProposal } from '.
 import { todayInTz, type CalendarEventKind, type CalendarMode, type CalendarPresetId, type CalendarScope } from '../calendar-model';
 import { applyCalendarDay, applyCalendarNav, applyCalendarPreset, defaultCalendarState } from '../calendar-ui';
 import {
+  applySpiralDay, applySpiralFilter, applySpiralNav, applySpiralSort, attachSpiralGestures,
+  type SpiralFilter, type SpiralSort,
+} from '../spiral-calendar';
+import {
   DASHBOARD_STALE_KEY, QUOTA_MESSAGE, QUOTA_WRITE_MESSAGE, clearQuotaCircuit, conflictAction,
   freshLabel, isQuotaBody, nextDelay, openQuotaCircuit, quotaRetryFromBody, readQuotaCircuit,
   readStaleCache, writeStaleCache,
@@ -181,28 +185,15 @@ function renderTabs() {
 }
 
 let lastRenderedTab = '';
-// Marco Dec 24: the Synced/Live line shows for the first 5 seconds after the
-// dashboard first loads normally, then disappears. Errors, offline, quota and
-// update-ready states always come back; hiding those would hide a real problem.
-const FRESH_INTRO_MS = 5_000;
-let freshIntroDone = false;
-let freshIntroTimer = 0;
+// Phase 1 audit: freshness stays visible. Trust beats a clean header.
 function updateFresh(now = Date.now()) {
   const el = $('fresh');
-  el.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : COPY.loading;
+  const syncAt = Math.max(data?.sync?.todayAt ?? 0, data?.receivedAt ?? 0) || null;
+  const records = syncAt ? `Records ${Math.max(0, Math.round((now-syncAt)/60000))}m old` : 'Records not synced';
+  const runner = data?.ops?.runner?.lastRunAt ? 'Runner checked in' : 'Runner not scheduled';
+  el.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})} · ${records} · ${runner}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})} · ${records} · ${runner}` : COPY.loading;
   el.classList.toggle('err', !!loadError);
-  const urgent = !!loadError || !navigator.onLine || pendingUpdate || quotaUntil !== null && quotaUntil > now;
-  if (urgent || !data) { el.classList.remove('fresh-fading', 'fresh-gone'); return; }
-  if (freshIntroDone) { el.classList.remove('fresh-fading'); el.classList.add('fresh-gone'); return; }
-  el.classList.remove('fresh-fading', 'fresh-gone');
-  if (!freshIntroTimer) {
-    freshIntroTimer = window.setTimeout(() => {
-      freshIntroDone = true;
-      if (loadError || !navigator.onLine || pendingUpdate) return; // urgent state owns the line
-      el.classList.add('fresh-fading');
-      window.setTimeout(() => { if (freshIntroDone && !loadError && navigator.onLine && !pendingUpdate) el.classList.add('fresh-gone'); }, 320);
-    }, FRESH_INTRO_MS);
-  }
+  el.classList.remove('fresh-fading','fresh-gone');
 }
 function render(focusPanel = false) {
   const now = Date.now();
@@ -1594,6 +1585,7 @@ function commands(): Cmd[] {
   cmd('insights', 'Go to Insights & strategy', 'funnel, audits and recommendations', () => { location.hash = 'scorecards'; });
   cmd('export-all-csv', 'Export all CSVs', 'prospects, jobs, messages, activity, invoices, scorecards', () => { void runExport('all'); });
   cmd('new-job', 'New job…', 'start a job', () => openNewJob());
+  cmd('founding', 'Founding spots', 'founding $400 discovery first 3 signed paid', () => { location.hash='scorecards'; });
   cmd('invoicing', 'Open invoicing', 'invoices and letters', () => { location.href = '/invoicing'; });
   cmd('alerts', 'Open alerts', 'notifications', () => { renderNotifs(); if (!notifDlg.open) notifDlg.showModal(); $('notifs-title').focus(); });
   cmd('bench', 'Go to bench', 'parked prospects', () => { st.boardKind='prospect'; st.workView='list'; st.prospectStatus='Recommended'; location.hash='work'; render(); });
@@ -2028,6 +2020,11 @@ $<HTMLFormElement>('frule-form').addEventListener('submit', async (e) => {
 
 // ---------- filters, search, week picker (delegated, since the panel re-renders) ----------
 const panel = $('panel');
+attachSpiralGestures(panel, { nav: (dir) => {
+  const today = todayInTz(Date.now(), marcoTz());
+  st.workCal = applySpiralNav(st.workCal ?? defaultCalendarState(today), dir, today);
+  render();
+} });
 panel.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const p = t.closest<HTMLButtonElement>('[data-pstatus]');
@@ -2111,6 +2108,28 @@ panel.addEventListener('click', (e) => {
     else boardApi.openAddProspect(day);
     return;
   }
+  const spNav = t.closest<HTMLButtonElement>('[data-spiral-nav]');
+  if (spNav) {
+    const today = todayInTz(Date.now(), marcoTz());
+    st.workCal = applySpiralNav(st.workCal ?? defaultCalendarState(today), spNav.dataset.spiralNav as 'prev' | 'today' | 'next', today);
+    render(); panel.querySelector<HTMLButtonElement>(`[data-spiral-nav="${spNav.dataset.spiralNav}"]`)?.focus({ preventScroll: true }); return;
+  }
+  const spDay = t.closest<HTMLButtonElement>('[data-spiral-day]');
+  if (spDay) {
+    const today = todayInTz(Date.now(), marcoTz());
+    st.workCal = applySpiralDay(st.workCal ?? defaultCalendarState(today), spDay.dataset.spiralDay!);
+    render(); panel.querySelector<HTMLButtonElement>(`[data-spiral-day="${spDay.dataset.spiralDay}"]`)?.focus({ preventScroll: true }); return;
+  }
+  const spFilter = t.closest<HTMLButtonElement>('[data-spiral-filter]');
+  if (spFilter) {
+    const today = todayInTz(Date.now(), marcoTz());
+    st.workCal = applySpiralFilter(st.workCal ?? defaultCalendarState(today), spFilter.dataset.spiralFilter as SpiralFilter);
+    render(); panel.querySelector<HTMLButtonElement>(`[data-spiral-filter="${spFilter.dataset.spiralFilter}"]`)?.focus({ preventScroll: true }); return;
+  }
+  if (t.closest('[data-spiral-sheet-close]')) {
+    if (st.workCal) st.workCal = { ...st.workCal, spiralSheetDay: null, spiralDir: null };
+    render(); return;
+  }
   const calKind = t.closest<HTMLButtonElement>('[data-cal-kind]');
   if (calKind) {
     const [sc, kd] = calKind.dataset.calKind!.split(':') as [CalendarScope, CalendarEventKind | ''];
@@ -2159,6 +2178,11 @@ panel.addEventListener('input', (e) => {
 });
 panel.addEventListener('change', (e) => {
   const t = e.target as HTMLSelectElement;
+  if (t.matches('[data-spiral-sort]')) {
+    const today = todayInTz(Date.now(), marcoTz());
+    st.workCal = applySpiralSort(st.workCal ?? defaultCalendarState(today), t.value as SpiralSort);
+    render(); panel.querySelector<HTMLSelectElement>('[data-spiral-sort]')?.focus({ preventScroll: true }); return;
+  }
   if (t.id === 'week-select') { st.week = t.value; render(); $<HTMLSelectElement>('week-select').focus(); }
   else if (t.id === 'insights-show-test') {
     st.insightsIncludeTest = (t as unknown as HTMLInputElement).checked;

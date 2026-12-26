@@ -783,7 +783,7 @@ body:has(#marco-talk:not([hidden])) :is(.marco-hint,.marco-prompt,.marco-joy,.ma
   #panel-filters .fchip .dot{width:6px;height:6px;flex:none}
   .marco-hint{
     top:calc(env(safe-area-inset-top) + 268px);left:12px;right:12px;
-    width:auto;max-width:none;padding:8px 10px;font-size:12px;line-height:1.35;
+    width:auto;max-width:none;padding:8px 10px;font-size:.72rem;line-height:1.35;
   }
   .marco-prompt{bottom:max(188px,calc(env(safe-area-inset-bottom) + 188px));max-width:calc(100vw - 24px)}
   .marco-talk{
@@ -793,3 +793,5 @@ body:has(#marco-talk:not([hidden])) :is(.marco-hint,.marco-prompt,.marco-joy,.ma
   .demo-banner{left:max(14px,env(safe-area-inset-left));bottom:max(76px,calc(env(safe-area-inset-bottom) + 76px))}
   body:has(.feed.open) .demo-banner{display:none!important}
 }
+
+.founding-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:4px 0}.founding-label{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.72;margin:0}.founding-value{font-size:1.25rem;font-weight:750;margin:4px 0}.founding-seats{font-size:24px;letter-spacing:6px;margin:0}.founding-pill{text-decoration:none}

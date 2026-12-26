@@ -38,6 +38,7 @@ export interface MessageRecord {
   outcome: string | null;
   replyDue: string | null;
   followupReason: string | null;
+  searchText?: string;
   test: boolean;
   comm: Communication | null;
   send: MessageSend | null;
@@ -112,6 +113,8 @@ export function buildMessageRecords(
   );
   const testCommKeys = new Set(s.communications.filter((c) => c.test).map((c) => `comm:${c.id}`));
 
+  const foundingKeys = new Set<string>();
+  for (const pr of res?.proposals ?? []) if (pr.founding) { foundingKeys.add(pr.prospectKey); foundingKeys.add(norm(pr.company || pr.clientName)); }
   const repliedKeys = new Set<string>();
   for (const t of res?.taps ?? []) {
     if (!t.undoneAt && t.kind === 'replied') repliedKeys.add(t.key);
@@ -190,8 +193,9 @@ export function buildMessageRecords(
       sentDate: latestSend?.sentDate ?? (c.status === 'Sent' ? c.updated : null),
       timestamp,
       outcome: latestSend?.outcome ?? (c.status === 'Follow-up required' ? 'Follow-up required' : repliedKeys.has(key) ? 'Replied' : latestSend ? 'Awaiting reply' : null),
-      replyDue: latestSend?.replyDue ?? null,
-      followupReason: latestSend?.replyDue ? '+3 business days after outreach' : null,
+      replyDue: matchedProspect?.nextStepDue ?? latestSend?.replyDue ?? null,
+      followupReason: matchedProspect?.nextStepDue ? 'Prospect next-step date' : latestSend?.replyDue ? '+3 business days after outreach' : null,
+      searchText: foundingKeys.has(matchedProspect ? `prospect:${matchedProspect.id}` : '') || foundingKeys.has(norm(c.who)) ? 'founding founding spot $400 discovery' : '',
       test: c.test || Boolean(matchedProspect?.test),
       comm: c,
       send: latestSend,
@@ -233,6 +237,7 @@ export function buildMessageRecords(
     }
 
     const meta = sendStatusMeta(send);
+    const linkedProspect = prospectKey ? prospectsByKey.get(prospectKey) : undefined;
     records.push({
       id: `send:${send.id}`,
       source: 'send',
@@ -248,8 +253,9 @@ export function buildMessageRecords(
       sentDate: send.sentDate,
       timestamp: send.createdAt || dayToMs(send.sentDate),
       outcome: send.outcome ?? meta.defaultOutcome,
-      replyDue: meta.statusKind === 'reply' ? null : send.replyDue,
-      followupReason: meta.statusKind === 'reply' ? null : '+3 business days after outreach',
+      replyDue: meta.statusKind === 'reply' ? null : linkedProspect?.nextStepDue ?? send.replyDue,
+      followupReason: meta.statusKind === 'reply' ? null : linkedProspect?.nextStepDue ? 'Prospect next-step date' : '+3 business days after outreach',
+      searchText: foundingKeys.has(prospectKey ?? '') || foundingKeys.has(norm(recipient)) ? 'founding founding spot $400 discovery' : '',
       test: isTest,
       comm: null,
       send,
@@ -287,7 +293,7 @@ export function filterMessages(records: readonly MessageRecord[], opts: MessageF
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateQ) && day !== dateQ) return false;
     }
     if (words.length) {
-      const hay = [r.recipient, r.title, r.copy ?? '', r.channel, r.outcome ?? '', r.statusLabel, r.sentDate ?? '']
+      const hay = [r.recipient, r.title, r.copy ?? '', r.channel, r.outcome ?? '', r.statusLabel, r.sentDate ?? '', r.replyDue ?? '', r.searchText ?? '']
         .join('\n')
         .toLowerCase();
       if (!words.every((w) => hay.includes(w))) return false;

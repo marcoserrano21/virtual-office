@@ -20,7 +20,7 @@ export function parseBotTokens(raw: string | undefined): { botId: string; token:
     if (i < 1) continue;
     const botId = part.slice(0, i).trim();
     const token = part.slice(i + 1).trim();
-    if (/^[0-9a-f-]{36}$/.test(botId) && token.length >= 32) out.push({ botId, token });
+    if (/^[0-9a-f-]{36}$/.test(botId) && token.length >= 32 && !out.some(x=>x.botId===botId||x.token===token)) out.push({ botId, token });
   }
   return out;
 }

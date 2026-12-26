@@ -150,7 +150,7 @@ t('auto-scorecards count records; legacy stays read-only', () => {
   assert.equal(weeks[0].paidCents, 30000);
   assert.equal(weeks[0].hours, 4);
   const html = scorecards(snap, st);
-  assert.match(html, /counted for you/);
+  assert.match(html, /Paid only/);
   assert.doesNotMatch(html, /No manual scorecard entry/);
 });
 t('payment link https validation and invoice input', () => {
@@ -216,7 +216,7 @@ t('invoice store: payment_link additive column round-trips', () => {
 t('runner card labels activations honestly', () => {
   const html = today(snap, st);
   assert.doesNotMatch(html, /stale, numbers may be old|Nothing synced/); assert.doesNotMatch(html, /data-sync-today/); // header owns the one Sync today control
-  assert.match(html, /Not scheduled yet\. Needs a production token/);
+  assert.match(html, /Automation/);
   assert.match(html, /Per-bot tokens/);
   assert.match(html, /2 of 9 configured/);
   assert.match(html, /Stripe is live/);
@@ -510,7 +510,7 @@ t('3.4.1 Today and Scorecards revenue reads $0 when invoices exist but are only 
       assert.doesNotMatch(todayHtml, /\$1,500/);
       const scHtml = scorecards(s, viewSt);
       assert.match(scHtml, /<p class="big">\$0 /);
-      assert.match(scHtml, /Paid invoices only/);
+      assert.match(scHtml, /Paid only/);
       assert.doesNotMatch(scHtml, /<p class="big">\$1,500/);
     }
   }

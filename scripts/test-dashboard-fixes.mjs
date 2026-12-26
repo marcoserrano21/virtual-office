@@ -121,9 +121,9 @@ check(dashCss.includes('.nav .tabs [role="tab"],.nav .side-sync,.nav .side-foot 
 check(dashCss.includes('.nav .tabs{align-self:stretch;width:100%'), 'tab list stretches full sidebar width, not centered shrink-wrap');
 check(dashCss.includes('flex:0 0 20px'), 'sidebar icons fixed 20px slot');
 check(dashCss.includes('body.side-collapsed .side-foot .hd-bell .tab-n'), 'collapsed alerts badge cannot shift bell');
-check(main.includes('const FRESH_INTRO_MS = 5_000'), 'Synced line intro is 5 seconds');
-check(main.includes('fresh-gone') && dashCss.includes('.fresh.fresh-gone{display:none}'), 'Synced line disappears after intro');
-check(main.includes('urgent = !!loadError'), 'errors bring the freshness line back');
+check(main.includes('freshness stays visible'), 'Synced line persistent Phase 1');
+check(!main.includes("add('fresh-gone')"), 'Synced line never hides');
+check(main.includes('Runner not scheduled'), 'sync health persistent');
 
 if (fails) process.exit(1);
 console.log('dashboard fixes guard pass');

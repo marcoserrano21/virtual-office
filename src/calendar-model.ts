@@ -89,6 +89,8 @@ export interface CalendarEvent {
   invoiceId?: number;
   activityId?: number;
   status: string;
+  /** Client/project/business this date belongs to (spiral calendar icon + grouping). */
+  entity?: string;
   timeLabel?: string;
   isPast: boolean;
   isOverdue: boolean;
@@ -222,7 +224,7 @@ export function buildCalendarEvents(
         day: p.nextStepDue,
         kind: 'prospect-step',
         scope: evScope,
-        title: `${p.name}: ${p.nextStep || 'Next step'}`,
+        title: `${p.name}: ${p.nextStep || 'Next step'}`, entity: p.name,
         sub: `${p.status}${p.contact ? ` · ${p.contact}` : ''}`,
         tone: isOverdue ? 'alert' : 'warn',
         href: `#prospect:${p.id}`,
@@ -248,7 +250,7 @@ export function buildCalendarEvents(
           day: full.job.dueDate,
           kind: 'job-due',
           scope: 'work',
-          title: `${full.job.client} · ${full.job.sprint} sprint due`,
+          title: `${full.job.client} · ${full.job.sprint} sprint due`, entity: full.job.client,
           sub: `${full.job.status} · ${full.job.phase}`,
           tone: isOverdue ? 'alert' : closed ? 'ok' : 'info',
           href: `#job:${full.job.id}`,
@@ -268,7 +270,7 @@ export function buildCalendarEvents(
           day: t.due,
           kind: 'job-task',
           scope: 'work',
-          title: `${t.title}`,
+          title: `${t.title}`, entity: full.job.client,
           sub: `${full.job.client} · ${t.owner} · ${t.status}`,
           tone: isOverdue ? 'alert' : done ? 'ok' : t.status === 'blocked' ? 'warn' : 'plain',
           href: `#job:${full.job.id}`,
@@ -291,7 +293,7 @@ export function buildCalendarEvents(
         day: d.validUntil,
         kind: 'proposal-valid',
         scope: 'work',
-        title: `Proposal valid until: ${d.projectName}`,
+        title: `Proposal valid until: ${d.projectName}`, entity: d.company || d.clientName,
         sub: `${d.company || d.clientName} · ${d.status}`,
         tone: d.status === 'approved' || d.status === 'sent' ? 'info' : 'warn',
         href: `#${d.prospectKey}`,
@@ -330,7 +332,7 @@ export function buildCalendarEvents(
           day: send.sentDate,
           kind: 'message-sent',
           scope: 'messages',
-          title: `${label}: ${who}`,
+          title: `${label}: ${who}`, entity: who,
           sub: `${send.channel}${send.outcome ? ` · ${send.outcome}` : ''}`,
           tone: send.sendKind === 'reply' || send.sendKind === 'actually-sent' ? 'ok' : 'info',
           href,
@@ -343,14 +345,15 @@ export function buildCalendarEvents(
           test: isTest,
         });
       }
-      if (send.sendKind !== 'reply' && isCalendarDay(send.replyDue)) {
+      const linkedProspect = send.key.startsWith('prospect:') ? prospectsByKey.get(send.key) : undefined;
+      if (send.sendKind !== 'reply' && isCalendarDay(send.replyDue) && !isCalendarDay(linkedProspect?.nextStepDue)) {
         const isOverdue = send.replyDue < today;
         out.push({
           id: `message-followup:${send.id}:${send.replyDue}`,
           day: send.replyDue,
           kind: 'message-followup',
           scope: 'messages',
-          title: `Follow-up due: ${who}`,
+          title: `Follow-up due: ${who}`, entity: who,
           sub: `${send.channel} · +3 business days after outreach`,
           tone: isOverdue ? 'alert' : 'warn',
           href,
@@ -374,7 +377,7 @@ export function buildCalendarEvents(
         : e.status === 'scheduled' ? 'warn' : e.status === 'cancelled' ? 'alert' : 'info';
       out.push({
         id: `activity:${e.id}:${e.date}`, day: e.date, kind: 'activity', scope: 'messages',
-        title: `${ACTIVITY_TYPE_LABELS[e.type]}: ${e.title}`,
+        title: `${ACTIVITY_TYPE_LABELS[e.type]}: ${e.title}`, entity: e.relatedLabel || 'Serrano Signal',
         sub: `${e.channel} · ${ACTIVITY_STATUS_LABELS[e.status]}${e.relatedLabel ? ` · ${e.relatedLabel}` : ''}${e.response ? ` · ${e.response}` : ''}`,
         tone, href: `#activity:${e.id}`, activityId: e.id,
         status: ACTIVITY_STATUS_LABELS[e.status],
@@ -398,7 +401,7 @@ export function buildCalendarEvents(
           day: inv.dueDate,
           kind: 'invoice-due',
           scope: 'invoices',
-          title: `${inv.number} due · ${inv.client}`,
+          title: `${inv.number} due · ${inv.client}`, entity: inv.client,
           sub: `${ds === 'overdue' ? 'Overdue' : inv.status === 'draft' ? 'Draft' : 'Sent'}`,
           tone: isOverdue ? 'alert' : inv.status === 'draft' ? 'plain' : 'warn',
           href: `/invoicing#inv-${inv.id}`,
@@ -415,7 +418,7 @@ export function buildCalendarEvents(
           day: inv.paidDate,
           kind: 'invoice-paid',
           scope: 'invoices',
-          title: `${inv.number} paid · ${inv.client}`,
+          title: `${inv.number} paid · ${inv.client}`, entity: inv.client,
           sub: 'Paid',
           tone: 'ok',
           href: `/invoicing#inv-${inv.id}`,

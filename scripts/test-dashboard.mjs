@@ -202,7 +202,7 @@ t('every tab renders for the example and for an empty snapshot', () => {
     assert.ok(tabBody(ex, { ...st, tab }).length > 100, tab);
     assert.ok(tabBody(empty, { ...st, tab }).length > 20, tab);
   }
-  assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /counted for you/);
+  assert.match(scorecards(ex, { ...st, week: '2030-01-14' }), /Paid only/);
   assert.match(scorecards(ex, st), /legacy manual scorecards.*read-only/s, 'manual scorecards are legacy read-only in 3.2');
   assert.match(noData(), /Start here/); assert.match(noData(), /Sync today/);
 });

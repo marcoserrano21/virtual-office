@@ -30,6 +30,11 @@ export interface CalendarState {
   kindFilter: CalendarEventKind | '';
   activePreset: CalendarPresetId | null;
   range: CalendarRange;
+  /** 3.6.3 spiral calendar (Work): category filter, upcoming sort, open day sheet, flip direction. */
+  spiralFilter?: 'all' | 'clients' | 'projects' | 'business';
+  spiralSort?: 'soonest' | 'overdue' | 'az';
+  spiralSheetDay?: string | null;
+  spiralDir?: 'next' | 'prev' | null;
 }
 
 export const defaultCalendarState = (today: string): CalendarState => ({
@@ -180,15 +185,16 @@ export function renderCalendarHtml(
   <div class="cal-filters" role="group" aria-label="Filter calendar events">
     ${chipBtn('', 'All', allEvents.length)}
     ${kinds.map((k) => chipBtn(k, CALENDAR_KIND_LABEL[k], counts.get(k) ?? 0)).join('')}
-  </div>${sampleTotal > 0 ? `\n  <p class="note cal-sample-note">${realTotal} real · ${sampleTotal} sample ${sampleTotal === 1 ? 'event' : 'events'} shown (sample events labeled Sample; money totals remain excluded).</p>` : ''}`;
+  </div>${sampleTotal > 0 ? `\n  <p class="note cal-sample-note">${realTotal} real · ${sampleTotal} sample ${sampleTotal === 1 ? 'event' : 'events'}</p>` : ''}`;
 
   const sched = upcomingSchedule(filtered, today, 10);
+  const next3 = sched.upcoming.filter((ev) => ev.day <= addCalendarDays(today, 2));
   const upcomingInner = `${sched.overdue.length ? `<div class="cal-card"><h3>Overdue (${sched.overdue.length})</h3><ul class="cal-ev-list">${sched.overdue.map((ev) => eventRowHtml(ev, linkMode, true)).join('')}</ul></div>` : ''}
     <div class="cal-card">
-      <h3>Upcoming schedules</h3>
-      ${sched.upcoming.length
-        ? `<ul class="cal-ev-list">${sched.upcoming.map((ev) => eventRowHtml(ev, linkMode, true)).join('')}</ul>`
-        : `<p class="cal-empty">${esc(allEvents.length ? 'No upcoming dated items match this filter.' : SCOPE_EMPTY[scope])}</p>`}
+      <h3>Next 3 days</h3>
+      ${next3.length
+        ? `<ul class="cal-ev-list">${next3.map((ev) => eventRowHtml(ev, linkMode, true)).join('')}</ul>`
+        : '<p class="cal-empty">Nothing due.</p>'}
     </div>
     ${sched.recentHistory.length ? `<details class="cal-fold"><summary>Recent history (${sched.recentHistory.length})</summary><ul class="cal-ev-list">${sched.recentHistory.map((ev) => eventRowHtml(ev, linkMode, true)).join('')}</ul></details>` : ''}`;
 
@@ -244,12 +250,12 @@ export function renderCalendarHtml(
           </div>
           ${agenda.length
             ? `<ul class="cal-ev-list">${agenda.map((ev) => eventRowHtml(ev, linkMode, isMultiRange)).join('')}</ul>`
-            : `<p class="cal-empty">${esc(allEvents.length ? (isMultiRange ? 'Nothing scheduled in this range.' : 'Nothing scheduled on this day.') : SCOPE_EMPTY[scope])}</p>`}
+            : `<p class="cal-empty">${esc(allEvents.length ? (isMultiRange ? 'Nothing scheduled.' : 'Nothing scheduled.') : SCOPE_EMPTY[scope])}</p>`}
         </div>
       </div>
     </div>`;
 
-    body = `<div class="cal-layout is-month cal-stage">${shell}<section class="cal-upcoming" aria-label="Upcoming schedules and appointments">${upcomingInner}</section></div>`;
+    body = `<div class="cal-layout is-month cal-stage">${shell}<section class="cal-upcoming" aria-label="Next 3 days">${upcomingInner}</section></div>`;
   } else if (state.mode === 'week') {
     const cols = weekGrid(state.anchorDay, filtered, today, state.selectedDay, state.range);
     body = `<div class="cal-week cal-stage">${cols.map((c, i) => `
@@ -259,7 +265,7 @@ export function renderCalendarHtml(
           ? `<ul class="cal-ev-list">${c.events.map((ev) => eventRowHtml(ev, linkMode)).join('')}</ul>`
           : `<p class="cal-empty">Open</p>`}
       </div>`).join('')}</div>
-      <section class="cal-upcoming" aria-label="Upcoming schedules and appointments">${upcomingInner}</section>`;
+      <section class="cal-upcoming" aria-label="Next 3 days">${upcomingInner}</section>`;
   } else {
     const agenda = dayAgenda(state.anchorDay, filtered);
     const addLabel = SCOPE_ADD_LABEL[scope];
@@ -270,9 +276,9 @@ export function renderCalendarHtml(
       </div>
       ${agenda.length
         ? `<ul class="cal-ev-list">${agenda.map((ev) => eventRowHtml(ev, linkMode)).join('')}</ul>`
-        : `<p class="cal-empty">${esc(allEvents.length ? 'Nothing scheduled on this day.' : SCOPE_EMPTY[scope])}</p>`}
+        : `<p class="cal-empty">${esc(allEvents.length ? 'Nothing scheduled.' : SCOPE_EMPTY[scope])}</p>`}
     </div>
-    <section class="cal-upcoming" aria-label="Upcoming schedules and appointments">${upcomingInner}</section>`;
+    <section class="cal-upcoming" aria-label="Next 3 days">${upcomingInner}</section>`;
   }
 
   return `<section class="cal-wrap" data-cal-scope="${scope}" aria-label="${esc(scope)} history and calendar">${topBar}${body}</section>`;
