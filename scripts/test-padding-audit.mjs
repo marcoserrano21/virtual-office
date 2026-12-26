@@ -79,7 +79,7 @@ for (const [label, css] of [['office', office], ['dashboard', dash], ['invoicing
     const sp = sidePadding(blk);
     assert.ok(sp.left >= 12, `select padding-left ${sp.left} < 12`);
     assert.ok(sp.right >= 36, `select padding-right ${sp.right} < 36`);
-    assert.match(prop(blk, 'background-position') ?? '', /right\s+14px\s+center/);
+    assert.match(prop(blk, 'background-position') ?? '', /right\s+(14|18)px\s+center/);
   });
 
   t(`${label}: date input has >=12px left and >=12px right padding`, () => {

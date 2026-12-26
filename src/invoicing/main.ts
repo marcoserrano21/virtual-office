@@ -24,6 +24,7 @@ import {
   readStaleCache, writeStaleCache,
 } from '../autosync';
 import { PollLeader } from '../poll-leader';
+import { foundingState, foundingSeats } from '../founding';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme();
@@ -43,6 +44,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 type Sort = 'newest' | 'oldest' | 'due' | 'amount';
 let data: InvoicingResponse | null = null;
+let foundingDash: DashboardResponse | null = null;
 let loadError = '';
 let locked = false;
 let query = '';
@@ -133,6 +135,7 @@ async function load(quiet = false, manual = false) {
     pendingUpdate = false;
     try { new BroadcastChannel('virtual-office').postMessage({ invoicing: true, invoicingData: data }); } catch { /* older browser */ }
     locked = false;
+    try { foundingDash = await api<DashboardResponse>('/api/dashboard'); } catch { /* invoice fallback */ }
   } catch (e) {
     if (!quotaOpen()) pollFailures += 1;
     loadError = quotaOpen() ? QUOTA_MESSAGE : e instanceof Error ? e.message : 'Could not load invoicing.';
@@ -164,6 +167,10 @@ const badge = (inv: Invoice) => {
   return `<span class="badge ${TONE[s]}"><span class="dot" aria-hidden="true"></span>${STATUS_LABEL[s]}</span>`;
 };
 
+function foundingHtml(): string {
+  const f = foundingState({ agreements: foundingDash?.agreements ?? [], proposals: foundingDash?.proposals ?? [], jobs: foundingDash?.jobs ?? [], invoices: data!.invoices });
+  return `<section class="card card-pad founding-card" aria-label="Founding spots"><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">${esc(f.label)}</p><p class="note">Claims on signed agreement or first payment.</p></div><p class="founding-seats" aria-label="${f.claimed} of ${f.total} claimed">${foundingSeats(f)}</p></div></section>`;
+}
 function summaryHtml(): string {
   const s = data!.summary;
   const stat = (label: string, cents: number, cls = '') =>
@@ -173,8 +180,8 @@ function summaryHtml(): string {
     ${stat('Overdue', s.overdueCents, s.overdueCount ? 'is-overdue' : '')}
     ${stat('Paid this month', s.paidMonthCents)}
   </ul>
-  ${(s.byCurrency?.length?`<p class="note">By currency (never mixed): ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
-  ${s.draftCount ? `<p class="note drafts-note">Drafts not sent yet: ${formatMoney(s.draftCents)} across ${plural(s.draftCount, 'draft', 'drafts')} (excluded from outstanding).</p>` : ''}
+  ${(s.byCurrency?.length?`<p class="note">By currency: ${s.byCurrency.map(g=>`${g.currency} outstanding ${formatCurrencyMinor(g.outstandingMinor,g.currency)} · collected ${formatCurrencyMinor(g.collectedMinor,g.currency)}`).join(' | ')}</p>`:'')}
+  ${s.draftCount ? `<p class="note drafts-note">Drafts: ${formatMoney(s.draftCents)} · ${plural(s.draftCount, 'draft', 'drafts')}, not in outstanding.</p>` : ''}
   </section>`;
 }
 
@@ -194,7 +201,7 @@ function readyHtml(): string {
   const body = ready.length
     ? `<ul class="list">${ready.map((r) => `<li class="item ready-item">
         <p class="item-title">${esc(r.projectTitle)} <span class="badge">${r.source === 'job' ? 'Job' : 'Project'}</span></p>
-        <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span>${r.source === 'job' ? ' (50% half)' : ' recorded'}` : ' · no value recorded'}</p>
+        <p class="item-sub">${esc(r.client ?? 'No client')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span>${r.source === 'job' ? ' (50% half)' : ' recorded'}` : ' · no value'}</p>
         <p class="item-meta">${r.source === 'job' ? `${r.invoiceKind === 'deposit' ? 'Deposit half, ready now' : 'Final half, job delivered'}` : `Delivered${r.updated ? ` · updated ${fmtDay(r.updated)}` : ''}`}</p>
         ${r.source === 'job'
           ? `<button type="button" class="btn btn-sm btn-primary" data-ready-job="${r.jobId}:${r.invoiceKind}">Create ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>`
@@ -205,8 +212,8 @@ function readyHtml(): string {
     ? `<details class="void-reissue"><summary>Void/deleted job invoices suppressed from Ready (${voided.length}) — open to re-issue</summary>
         <ul class="list">${voided.map((r) => `<li class="item ready-item">
           <p class="item-title">${esc(r.projectTitle)} <span class="badge">Voided</span></p>
-          <p class="item-sub">${esc(r.client ?? 'Client not recorded')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span> (50% half)` : ''}</p>
-          <p class="item-meta">Suppressed because a void or deleted invoice exists for this job half.</p>
+          <p class="item-sub">${esc(r.client ?? 'No client')}${r.amountCents !== null ? ` · <span class="num">${formatMoney(r.amountCents)}</span> (50% half)` : ''}</p>
+          <p class="item-meta">Void/deleted invoice exists.</p>
           <button type="button" class="btn btn-sm" data-reissue-job="${r.jobId}:${r.invoiceKind}">Re-issue ${r.invoiceKind} invoice<span class="sr-only"> for ${esc(r.client ?? r.projectTitle)}</span></button>
         </li>`).join('')}</ul></details>`
     : '';
@@ -254,7 +261,7 @@ function invoiceHtml(inv: Invoice): string {
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
       ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
             ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
-      ${inv.test ? '<p class="inv-next">Sample. Excluded from totals.</p>' : inv.status === 'void' ? '<p class="inv-next">Void. Excluded from totals.</p>' : ''}
+      ${inv.test ? '<p class="inv-next">Sample · $0 in totals.</p>' : inv.status === 'void' ? '<p class="inv-next">Void · $0 in totals.</p>' : ''}
     </div>
     <div class="inv-side"><p class="inv-amount">${formatMoney(inv.amountCents,currencyOr(inv.currency))} ${currencyOr(inv.currency)}</p></div>
     ${actionsHtml(inv)}
@@ -279,7 +286,7 @@ function deletedHtml(): string {
   const deleted = data!.deletedInvoices ?? [];
   if (!deleted.length) return '';
   return `<details class="deleted-invoices"><summary>Deleted invoices (${deleted.length})</summary>
-    <p class="note">Audit record retained. Numbers are never reused; deleted invoices stay out of lists, calendar, CSV and totals.</p>
+    <p class="note">Audit record kept. Numbers never reused.</p>
     <ul class="list">${deleted.map((inv) => `<li class="item deleted-item">
       <span><strong>${esc(inv.number)}</strong> · ${esc(inv.client)}${inv.test ? ' <span class="badge test">Sample</span>' : ''}<br><span class="item-meta">${STATUS_LABEL[inv.status]} · Deleted ${fmtDay(new Date(inv.deletedAt).toISOString().slice(0, 10))}${inv.jobId ? ` · Job #${inv.jobId}` : ''}</span></span>
       <span class="inv-amount">${formatMoney(inv.amountCents, currencyOr(inv.currency))} ${currencyOr(inv.currency)}</span>
@@ -304,7 +311,7 @@ function listHtml(): string {
   invPage = page.page;
   const shown = page.shown;
   const body = !all.length
-    ? `<p class="empty-line">No invoices yet. Use New invoice above.</p>`
+    ? `<p class="empty-line">No invoices yet.</p>`
     : !shown.length
       ? `<div class="empty"><p class="empty-title">Nothing matches</p><div class="empty-cta"><button type="button" class="btn btn-sm" data-clear-inv-filters>Clear filters</button></div></div>`
       : `<ul class="list">${shown.map(invoiceHtml).join('')}</ul>${paginationHtml(page)}`;
@@ -326,7 +333,7 @@ function listHtml(): string {
   const sampleCount = all.filter((inv) => inv.test).length;
   const realCount = all.length - sampleCount;
   const sampleNote = sampleCount > 0
-    ? `<p class="note">${realCount} real · ${sampleCount} sample. Sample contributes $0.</p>`
+    ? `<p class="note">${realCount} real · ${sampleCount} sample ($0).</p>`
     : '';
   return `<section class="section" aria-labelledby="list-h">
     <div class="section-head inv-head"><h2 id="list-h">Invoices</h2>${viewSwitch}<span class="count" aria-live="polite">${filtered.length} of ${plural(all.length, 'invoice', 'invoices')}</span></div>
@@ -380,7 +387,7 @@ function render() {
   const search = document.getElementById('inv-search') as HTMLInputElement | null;
   const hadFocus = search !== null && document.activeElement === search;
   const caret = hadFocus ? search.selectionStart : null;
-  panel.innerHTML = summaryHtml() + readyHtml() + listHtml();
+  panel.innerHTML = foundingHtml() + summaryHtml() + readyHtml() + listHtml();
   if (location.hash === '#new') {
     history.replaceState(null, '', '/invoicing');
     openEdit(null);

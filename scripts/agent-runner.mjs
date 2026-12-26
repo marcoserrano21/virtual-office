@@ -22,6 +22,13 @@
 // answered an error, 2 = bad usage or missing env. Nothing is scheduled yet;
 // docs/CURRENT-STATE.md has the hourly cron example Marco can install.
 
+import { openSync, closeSync, unlinkSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const lockPath=join(tmpdir(),'virtual-office-agent-runner.lock');
+try{const st=statSync(lockPath);if(Date.now()-st.mtimeMs<10*60000){console.log('agent-runner: duplicate run skipped (lock held)');process.exit(0);}unlinkSync(lockPath);}catch{}
+let lockFd;try{lockFd=openSync(lockPath,'wx');}catch{console.log('agent-runner: duplicate run skipped (lock held)');process.exit(0);}
+process.on('exit',()=>{try{closeSync(lockFd);unlinkSync(lockPath);}catch{}});
 const USAGE = 'usage: OFFICE_URL=... OFFICE_STATUS_TOKEN=... node scripts/agent-runner.mjs [--dry-run] [--claim]';
 
 const args = process.argv.slice(2);
@@ -70,10 +77,12 @@ async function call(path, method = 'GET', body = null) {
 const list = (v) => (Array.isArray(v) ? v : []);
 
 try {
-  const [researchBody, jobsBody] = await Promise.all([
+  const [researchBody, jobsBody, alertsBody] = await Promise.all([
     call('/api/research/queue'),
     call('/api/agent/jobs'),
+    call('/api/automation/alerts').catch(() => ({ alerts: [] })),
   ]);
+  for (const a of list(alertsBody?.alerts)) console.log(`  alert ${a.severity}: ${a.title} — ${a.detail} [${(a.channels||[]).join(', ')}]`);
   const research = list(researchBody?.jobs);
   const pending = research.filter((j) => j && j.status === 'pending');
   const researching = research.filter((j) => j && j.status === 'researching');

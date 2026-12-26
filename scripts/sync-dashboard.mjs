@@ -24,7 +24,8 @@
 // without it the script refuses, so a local test never hits the live site by accident).
 // Reads OFFICE_URL and OFFICE_STATUS_TOKEN from env, falling back to ~/.config/virtual-office/env,
 // or --local-dev-vars to use the throwaway STATUS_TOKEN from .dev.vars. Never prints the token.
-import { readFileSync, readdirSync, existsSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, openSync, closeSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { buildSnapshot } from './lib/dashboard-parse.mjs';
@@ -88,6 +89,12 @@ export function toV1(v) {
 }
 
 async function main() {
+  if (flag('--post') || flag('--if-changed')) {
+    const lockPath = join(tmpdir(), 'virtual-office-sync.lock');
+    try { const st = statSync(lockPath); if (Date.now() - st.mtimeMs < 10 * 60000) { console.log('sync: duplicate run skipped (lock held)'); return; } unlinkSync(lockPath); } catch {}
+    let fd; try { fd = openSync(lockPath, 'wx'); } catch { console.log('sync: duplicate run skipped (lock held)'); return; }
+    process.on('exit', () => { try { closeSync(fd); unlinkSync(lockPath); } catch {} });
+  }
   let snap;
   if (flag('--fixture')) {
     snap = JSON.parse(readFileSync(new URL('./fixtures/dashboard-example.json', import.meta.url), 'utf8'));

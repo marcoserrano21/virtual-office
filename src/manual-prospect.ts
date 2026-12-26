@@ -84,7 +84,7 @@ export function parseProspectInput(raw: unknown, now: number): Result<ProspectIn
   return {
     ok: true,
     value: {
-      name, area: cleanText(r.area, 80), status, confidence, note: cleanText(r.note, 200),
+      name, area: cleanText(r.area, 80), status, confidence, note: cleanText(r.note, 500),
       website, contact, nextStep: cleanText(r.nextStep, 160), nextStepDue, ...cleanIntl(r), found,
       test: r.test === true,
       clientId: typeof r.clientId === 'string' ? r.clientId : null,

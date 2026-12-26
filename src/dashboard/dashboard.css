@@ -1701,3 +1701,29 @@ html[data-reduce-motion="1"] .panel-host.screen-fade { animation: none; }
 }
 html[data-reduce-motion="1"] .fresh{transition:none}
 @media (prefers-reduced-motion:reduce){.fresh{transition:none}}
+
+/* 3.6.3 chevron breathing (Marco Dec 25): every chevron >=16px from edges
+   and neighbors, measured. Fold disc 36px, 24px edge padding desktop. */
+.fold-summary{grid-template-columns:minmax(0,1fr) 48px 36px;gap:var(--s-4);padding:var(--s-3) var(--s-5)}
+.fold-chev{width:36px;height:36px}
+.thread-summary{grid-template-columns:minmax(0,1fr) auto 36px;gap:var(--s-4)}
+.drawer-fold>summary,.job-fold>summary,.legacy-sc>summary,.guide-fold>summary,.zero-fold>summary,
+.agreement-terms>summary,.ins-table-fold>summary,.cal-fold>summary,.inbox-snoozed>summary,
+.runner-check>summary,.goal-log>summary,.menu-export>summary{padding:var(--s-3) 68px var(--s-3) var(--s-4)}
+.drawer-fold>summary::before,.job-fold>summary::before,.legacy-sc>summary::before,.guide-fold>summary::before,
+.zero-fold>summary::before,.agreement-terms>summary::before,.ins-table-fold>summary::before,
+.cal-fold>summary::before,.inbox-snoozed>summary::before,.runner-check>summary::before,
+.goal-log>summary::before,.menu-export>summary::before{right:16px;width:36px;height:36px}
+.drawer-fold>summary::after,.job-fold>summary::after,.legacy-sc>summary::after,.guide-fold>summary::after,
+.zero-fold>summary::after,.agreement-terms>summary::after,.ins-table-fold>summary::after,
+.cal-fold>summary::after,.inbox-snoozed>summary::after,.runner-check>summary::after,
+.goal-log>summary::after,.menu-export>summary::after{right:25px}
+@media(max-width:719px){
+  .fold-summary{padding:var(--s-3) var(--s-4);gap:var(--s-3)}
+  .thread-summary{grid-template-columns:minmax(0,1fr) 36px;gap:var(--s-3)}
+}
+.field select,.task-status select,.phase-controls select,select{padding-left:16px;padding-right:48px;background-position:right 18px center}
+
+.founding-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:4px 0}.founding-label{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5c5a57);margin:0}.founding-value{font-size:1.25rem;font-weight:750;margin:4px 0}.founding-seats{font-size:24px;letter-spacing:6px;margin:0}.founding-pill{text-decoration:none}
+
+.money-path{font-weight:700;margin:8px 0;color:var(--ink)}

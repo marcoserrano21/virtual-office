@@ -12,6 +12,7 @@ export interface Snapshot {
   today: TodaySummary;
   historySince: number | null;
   usage: UsageSnap | null;
+  founding?: { total: number; claimed: number; open: number; label: string };
   /** Phase 1: lastPush is bot status pushes only (not usage, not the cron heartbeat) */
   feed: { lastPush: number | null; lastUsagePush?: number | null; lastHeartbeat: number | null; watchingSince: number | null; silentForMs: number | null; healthy: boolean };
 }

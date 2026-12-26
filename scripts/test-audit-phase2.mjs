@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { evaluateAutomation, emptyAutomation, openAlerts } from '../src/automation.ts';
+import { validateBackup } from '../worker/snapshot-cache.ts';
+const now=Date.parse('2026-12-26T15:00:00Z');
+let s=evaluateAutomation(emptyAutomation(),{now,syncAt:null,externalAt:null,runnerAt:null,queueDepth:2,backupAt:null,quotaExceeded:false});
+assert(openAlerts(s).length>=4); assert(openAlerts(s)[0].channels.join()=='dashboard,chat,email');
+let s2=evaluateAutomation(s,{now:now+60000,syncAt:null,externalAt:null,runnerAt:null,queueDepth:2,backupAt:null,quotaExceeded:false});
+assert.equal(openAlerts(s2).length,openAlerts(s).length,'alerts dedupe daily');
+assert.equal(validateBackup({savedAt:now,data:{snapshot:{prospects:[{}],communications:[]},jobs:[],invoices:[]}},now).ok,true);
+const demo=readFileSync('demo-ops.html','utf8');assert(!demo.includes('Live · checked'));assert(demo.includes('no live runner'));
+const css=readFileSync('src/styles/calendar.css','utf8');assert(css.includes('border-left-color:transparent'),'rings open loop not zero');
+const wr=readFileSync('wrangler.toml','utf8');assert(wr.includes('[observability]'));assert(wr.includes('SNAPSHOT_KV'));
+console.log('audit phase2 guard pass');

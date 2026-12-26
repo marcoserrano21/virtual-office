@@ -5,6 +5,7 @@
 // a "send" record is Marco saying he sent it himself, outside the app.
 import { addBusinessDays, etDay, weekOf, type Tap } from './dashboard-taps.ts';
 import type { Result } from './dashboard-model.ts';
+import { emptyAutomation, type AutomationState } from './automation.ts';
 
 const err = (error: string): Result<never> => ({ ok: false, error });
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -64,8 +65,9 @@ export interface OpsState {
   syncRequestedAt: number | null;
   runner: RunnerStatus | null;
   botTokens: BotTokenReadiness | null;
+  automation: AutomationState;
 }
-export const emptyOps = (): OpsState => ({ snoozes: {}, reviewed: {}, notifRead: {}, sends: [], syncRequestedAt: null, runner: null, botTokens: null });
+export const emptyOps = (): OpsState => ({ snoozes: {}, reviewed: {}, notifRead: {}, sends: [], syncRequestedAt: null, runner: null, botTokens: null, automation: emptyAutomation() });
 
 /** Minimal invoice facts the dashboard needs (scorecards, overdue, notifications). */
 export interface InvoiceFact {

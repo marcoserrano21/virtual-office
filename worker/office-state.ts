@@ -24,7 +24,7 @@ import { ensureAgreementSchema, listAgreements, createAgreementForProposal, setA
 import type { AgreementStatusInput } from '../src/agreement';
 import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, deleteInvoice, changeInvoiceStatus, invoiceCsv, readInvoices, invoiceById } from './invoice-store';
 import { placeholderBlockFields } from '../src/placeholder-lint';
-import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat } from './ops-store';
+import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat, automationTick, ackAutomationAlert, recordBackup } from './ops-store';
 import { ensureActivitySchema, readActivity, createActivity, updateActivity, deleteActivity } from './activity-store';
 import type { ActivityInput } from '../src/activity-log';
 import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
@@ -95,6 +95,7 @@ export interface OfficeSnapshot {
   /** When the history log started. Changes before this were never recorded. */
   historySince: number | null;
   usage: UsageReading | null;
+  founding: { total: number; claimed: number; open: number; label: string };
   feed: {
     /** Phase 1: last status push from a bot. Usage pushes and the cron heartbeat don't count. */
     lastPush: number | null;
@@ -169,6 +170,8 @@ export class OfficeState extends DurableObject<Env> {
       ...probe('triggers', () => this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'`).one().n),
       ...probe('metaRows', () => this.sql.exec<{ n: number }>(`SELECT COUNT(value) AS n FROM meta`).one().n),
       ...probe('statusRows', () => this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM status`).one().n),
+      automation: readOps(this.q, Date.now()).automation,
+      version: '3.7.1-phase2',
     };
   }
 
@@ -957,7 +960,13 @@ export class OfficeState extends DurableObject<Env> {
 
   async heartbeat(now: number): Promise<void> {
     this.setMeta('lastHeartbeat', String(now));
+    const ops = readOps(this.q, now);
+    const sync = this.syncState();
+    automationTick(this.q, { now, syncAt: Math.max(sync.todayAt ?? 0, sync.postAt ?? 0) || null, externalAt: sync.externalAt, runnerAt: ops.runner?.lastRunAt ?? null, queueDepth: ops.runner?.queueDepth ?? null, backupAt: ops.automation.backupAt, quotaExceeded: isQuotaErrorText(this.migrationError) || isQuotaErrorText(this.metaError) });
   }
+  async automationAlerts() { return readOps(this.q, Date.now()).automation; }
+  async ackAutomation(id: string, now: number) { return ackAutomationAlert(this.q, id, now); }
+  async markBackup(at: number, source: string) { return recordBackup(this.q, at, source); }
 
   async snapshot(now: number): Promise<OfficeSnapshot> {
     const rows = this.sql
@@ -1012,6 +1021,7 @@ export class OfficeState extends DurableObject<Env> {
       historySince: numOrNull(this.getMeta('historySince')),
       usage: usageRaw ? (JSON.parse(usageRaw) as UsageReading) : null,
       feed: feedOf({ bots, watchingSince, lastUsagePush, lastHeartbeat }, now),
+      founding: (() => { try { const r=this.sql.exec<{n:number}>(`SELECT COUNT(*) n FROM (SELECT lower(prospect_key) k FROM agreement WHERE status='accepted' AND sprint='discovery' AND price_cents=40000 UNION SELECT lower(coalesce(j.prospect_key,j.client)) FROM job j JOIN job_invoice ji ON ji.job_id=j.id JOIN invoice i ON i.id=ji.invoice_id WHERE j.sprint='discovery' AND j.price_cents=40000 AND coalesce(j.test,0)=0 AND i.status='paid' AND i.deleted_at IS NULL)`).one(); const claimed=Math.min(3,Number(r.n)||0); const open=3-claimed; return {total:3,claimed,open,label:`${open} founding ${open===1?'spot':'spots'} open · $400 Discovery · first 3`}; } catch { return {total:3,claimed:0,open:3,label:'3 founding spots open · $400 Discovery · first 3'}; } })(),
     };
   }
 

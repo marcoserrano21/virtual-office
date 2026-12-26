@@ -47,10 +47,14 @@ writeFileSync(join(out, '_redirects'), [
   '',
 ].join('\n'));
 
+// Phase 6 cache split: HTML is no-store, hashed assets immutable, and the
+// two never share a rule. The old /* no-store + /demo/assets/* immutable
+// pair emitted duplicate Cache-Control headers; a device that cached HTML
+// from one deploy and requested deleted hashed CSS from the next rendered
+// unstyled native buttons (solid black day cells in a dark color-scheme).
 writeFileSync(join(out, '_headers'), [
   '/*',
   '  X-Robots-Tag: noindex, nofollow',
-  '  Cache-Control: no-store',
   // 3.6.0: preview gets production-grade headers. Sample data only, and the
   // page must not be framed, sniffed, or allowed to phone anywhere else.
   "  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
@@ -60,6 +64,12 @@ writeFileSync(join(out, '_headers'), [
   '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
   '  Cross-Origin-Opener-Policy: same-origin',
   '  Strict-Transport-Security: max-age=31536000',
+  '/',
+  '  Cache-Control: no-store',
+  '/demo/',
+  '  Cache-Control: no-store',
+  '/demo/*.html',
+  '  Cache-Control: no-store',
   '/demo/assets/*',
   '  Cache-Control: public, max-age=31536000, immutable',
   '',

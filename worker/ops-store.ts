@@ -4,6 +4,7 @@
 // safe because nothing existing is altered.
 import { replyDueFor, SEND_KINDS, type MessageSend, type OpsAction, type OpsState, type RunnerStatus, type SendInput, type SendKind } from '../src/ops';
 import type { Q } from './tap-store';
+import { emptyAutomation, evaluateAutomation, type AutomationInputs, type AutomationState } from '../src/automation';
 
 export function ensureOpsSchema(q: Q): void {
   q(`CREATE TABLE IF NOT EXISTS ops_kv (
@@ -68,6 +69,7 @@ export function readOps(q: Q, now: number): OpsState {
     syncRequestedAt: getJson<number | null>(q, 'syncRequestedAt', null),
     runner: getJson<RunnerStatus | null>(q, 'runner', null),
     botTokens: null, // filled by the Worker from env; never stored, never a secret value
+    automation: getJson<AutomationState>(q, 'automation', emptyAutomation()),
   };
 }
 
@@ -114,4 +116,20 @@ export function recordHeartbeat(q: Q, beat: Omit<RunnerStatus, 'lastRunAt'>, now
   const syncRequestedAt = getJson<number | null>(q, 'syncRequestedAt', null);
   if (syncRequestedAt) setJson(q, 'syncRequestedAt', null, now);
   return { ...runner, syncRequestedAt };
+}
+
+export function automationTick(q:Q,inp:AutomationInputs):AutomationState{
+ const prev=getJson<AutomationState>(q,'automation',emptyAutomation());
+ if(prev.killSwitch)return prev;
+ if(prev.leaseUntil&&prev.leaseUntil>inp.now){const skipped={...prev,skippedDuplicates:prev.skippedDuplicates+1};setJson(q,'automation',skipped,inp.now);return skipped;}
+ setJson(q,'automation',{...prev,leaseUntil:inp.now+120000},inp.now);
+ const next=evaluateAutomation(prev,inp);setJson(q,'automation',next,inp.now);return next;
+}
+export function ackAutomationAlert(q:Q,id:string,now:number):AutomationState{
+ const prev=getJson<AutomationState>(q,'automation',emptyAutomation());
+ const next={...prev,alerts:prev.alerts.map(a=>a.id===id?{...a,ackedAt:now}:a)};setJson(q,'automation',next,now);return next;
+}
+export function recordBackup(q:Q,at:number,source:string):AutomationState{
+ const prev=getJson<AutomationState>(q,'automation',emptyAutomation());
+ const next={...prev,backupAt:at,backupSource:source};setJson(q,'automation',next,at);return next;
 }

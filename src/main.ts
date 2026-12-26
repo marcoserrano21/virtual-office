@@ -730,11 +730,13 @@ async function boot() {
       el.dataset.state = 'demo';
       el.dataset.short = 'Sample';
       document.getElementById('feed-pill-text')!.textContent = 'Open sample feed';
+      document.getElementById('founding-pill')!.textContent = '3 founding spots open · Sample';
       el.setAttribute('aria-label', 'Open activity feed. Sample data, not live.');
       el.title = 'Open activity feed';
       return;
     }
     hud.pill(lastSnap, fetchSt);
+    const fp=document.getElementById('founding-pill'); if(fp && lastSnap?.founding) fp.textContent=lastSnap.founding.label;
   };
   const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 

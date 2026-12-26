@@ -28,6 +28,8 @@ import {
   filterActivity, sortActivity, type ActivityEntry, type ActivityStatus,
 } from '../activity-log';
 import { defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
+import { renderSpiralCalendarHtml } from '../spiral-calendar';
+import { foundingState, foundingSeats } from '../founding';
 
 export const TABS = [
   { id: 'today', label: COPY.tabs.today },
@@ -338,7 +340,9 @@ ${row('Runner last run', runner?.lastRunAt ? `${ageLabel(runner.lastRunAt, now)}
 ${row('Sync SLA', freshnessSla(syncAt,now).state==='breach'?'Breached (48h+)':freshnessSla(syncAt,now).state==='warn'?'Aging (24h+)':syncAt?'Within SLA':'Unknown', freshnessSla(syncAt,now).state==='ok'?'ok':'warn')}
 ${row('Runner SLA', runnerSla(runner?.lastRunAt,runner?.queueDepth,now).label, runnerSla(runner?.lastRunAt,runner?.queueDepth,now).blocked?'alert':'warn')}
 ${row('Queue depth', runner ? `${runner.queueDepth} (${runner.researchPending} research, ${runner.agentTasks} agent tasks)` : 'Unknown until first heartbeat', runner && runner.queueDepth ? 'warn' : 'plain')}
-${row('Runner schedule', 'Not scheduled yet. Needs a production token and a cron you install.', 'warn')}
+${row('Automation', res?.ops?.automation?.lastTickAt ? `Checked ${ageLabel(res.ops.automation.lastTickAt, now)} · next 5m · ${res.ops.automation.alerts.filter(a=>!a.ackedAt).length} alerts` : 'Scheduled every 5m', res?.ops?.automation?.alerts.some(a=>!a.ackedAt) ? 'warn' : 'ok')}
+${row('Backup', res?.ops?.automation?.backupAt ? `${ageLabel(res.ops.automation.backupAt, now)} · ${res.ops.automation.backupSource ?? 'saved'}` : 'No KV backup yet', res?.ops?.automation?.backupAt ? 'ok' : 'warn')}
+${row('Alerts', 'Dashboard · chat · email outbox', 'plain')}
 ${tok ? row('Shared agent token', tok.sharedTokenSet ? 'Set' : 'Not set', tok.sharedTokenSet ? 'ok' : 'alert') : ''}
 ${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} configured${tok.requireBotTokens ? ' · required for status pushes' : ' · shared token still accepted'}`, tok.perBotConfigured >= tok.perBotTotal ? 'ok' : 'warn') : ''}
 </ul>
@@ -346,7 +350,7 @@ ${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} con
 <li>${tok?.sharedTokenSet ? 'Done' : 'To do'}: shared STATUS_TOKEN set on the Worker (value never shown here)</li>
 <li>${tok && tok.perBotConfigured >= tok.perBotTotal ? 'Done' : 'To do'}: per-bot tokens for every active bot (${tok ? `${tok.perBotConfigured}/${tok.perBotTotal}` : 'unknown'})</li>
 <li>${tok?.requireBotTokens ? 'Done' : 'To do'}: REQUIRE_BOT_TOKENS=1 once every bot has its own token</li>
-<li>To do: schedule the overnight runner with a production token. It never approves or sends.</li>
+<li>Runner: every 15m daytime, hourly overnight. Duplicate runs skip. Never approves or sends.</li>
 <li>Stripe is live: send a real Stripe invoice only after a confirmed yes plus written scope; letters only show Pay online when you paste a real link.</li>
 </ul></details>
 </section>`;
@@ -451,6 +455,10 @@ ${groups.map(([label, hint, rows, empty], i) => `<details class="queue-fold"${i 
 </section>`;
 }
 
+export function foundingHtml(st: ViewState): string {
+  const f = foundingState({ agreements: st.res?.agreements ?? [], proposals: st.res?.proposals ?? [], jobs: st.res?.jobs ?? [], invoices: st.res?.invoices ?? [] });
+  return `<section class="card card-pad section founding-card" aria-label="Founding spots"><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">${esc(f.label)}</p><p class="note">Claims on signed agreement or first payment, owner Iggy.</p><p class="money-path" aria-label="Money path">Discovery → Design → Launch → Care Plan</p></div><p class="founding-seats" aria-label="${f.claimed} of ${f.total} claimed">${foundingSeats(f)}</p></div></section>`;
+}
 export function today(s: DashboardSnapshot, st: ViewState): string {
   const now = st.now ?? Date.now();
   const blocked = visible(s.communications, st.showTest).map(c=>({c,f:messengerFallback(c.channel,c.who)})).filter(x=>x.f);
@@ -458,7 +466,7 @@ export function today(s: DashboardSnapshot, st: ViewState): string {
   const counts = dashboardCounts(s, st.showTest, st);
   const pulse = `<p class="pulse-line" aria-label="Business pulse">${counts.prospectsInPlay} prospects in play · ${counts.openJobs} open jobs · <a href="#scorecards" data-tab-link="scorecards">Scorecards</a></p>`;
   const guide = visible(s.prospects, st.showTest).length === 0 ? startGuideHtml(s, st, now) : '';
-  return `<div class="stack">${guide}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}${overdueHtml(st.res, now, st.showTest)}${pulse}${runnerStatusLine(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  return `<div class="stack">${guide}${foundingHtml(st)}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}${overdueHtml(st.res, now, st.showTest)}${pulse}${runnerStatusLine(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
@@ -595,7 +603,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   ];
   const keyHtml = `<section class="section" aria-labelledby="key-sc-h">${sectionHead('key-sc-h', 'The four numbers that matter', `<span class="aside">Week of ${esc(fmtDay(cur.week))}</span>`)}<ul class="stats kpis">${keyMetrics.map((m) => stat(m.label, m.value)).join('')}</ul></section>`;
   const autoBody = `<ul class="stats kpis">${metrics.filter((m) => m.n > 0).map((m) => stat(m.label, m.value, m.note)).join('') || '<li><p class="note">Nothing logged yet this week.</p></li>'}</ul>${metrics.some((m) => m.n === 0) ? `<p class="note">At zero: ${esc(metrics.filter((m) => m.n === 0).map((m) => m.label).join(', '))}.</p>` : ''}`;
-  const auto = `<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week in full</span><span class="fold-hint">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${invFacts.length ? `<p class="note">Paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}, counted for you from the records.</p>` : '<p class="note">counted for you from the records.</p>'}${autoBody}</div></details>`;
+  const auto = `<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week in full</span><span class="fold-hint">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body"><p class="note">Paid only${invFacts.some((i) => i.status === 'void') ? ' · void excluded' : ''}.</p>${autoBody}</div></details>`;
   const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.proposals || w.jobsStarted || w.paidCents || w.hours);
   const quietWeeks = weeks.length - activeWeeks.length;
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
@@ -616,7 +624,7 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
 ${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${goalCard}${keyHtml}<details class="score-fold score-group"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week</span><span class="fold-hint">Full week and past weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details></div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
+  return `<div class="stack">${goalCard}${foundingHtml(st)}${keyHtml}<details class="score-fold score-group"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week</span><span class="fold-hint">Full week and past weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details></div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -1036,10 +1044,10 @@ export function work(s: DashboardSnapshot, st: ViewState): string {
   const tz = st.tz || 'America/New_York';
   const today = todayInTz(st.now ?? Date.now(), tz);
   const body = view === 'calendar'
-    ? renderCalendarHtml(
-        buildCalendarEvents({ snapshot: s, res: st.res }, { scope: 'work', showTest: true, today, tz }),
+    ? renderSpiralCalendarHtml(
+        buildCalendarEvents({ snapshot: s, res: st.res }, { scope: 'all', showTest: true, today, tz }),
         st.workCal ?? defaultCalendarState(today),
-        { scope: 'work', today, tz, linkMode: 'dashboard' },
+        { today },
       )
     : view === 'list'
       ? kind === 'prospect' ? prospects(s, st) : projects(s, st)

@@ -221,4 +221,8 @@ for (const [theme, vars] of [['day', day], ['night', night]]) {
 // waiting and Marco's gold must not be the same color again
 if (day['s-waiting'] === day['s-lead']) { fail++; console.log('FAIL waiting and lead share a color'); }
 if (fail) { console.error(`${fail} pair(s) below WCAG AA`); process.exit(1); }
+// phase3 calendar + portal pairs (hardcoded surfaces Marco flagged)
+for (const [label,fg,bg] of [['cal overdue light','#b3261e','#ffffff'],['cal overdue dark','#f2a49c','#1c1c1f'],['portal sub light','#45433f','#efede8'],['portal sub dark','#d6d3cc','#242428'],['demo badge alert','#8f3a26','#f6dcd3'],['demo badge alert dark','#f6b8a5','#47231a']]) {
+  const r=ratio(parse(fg,{}),parse(bg,{})); console.log((r>=4.5?'ok  ':'FAIL')+' '+label.padEnd(22)+' '+r.toFixed(2)+':1'); if(r<4.5) process.exitCode=1;
+}
 console.log('all UI text pairs meet WCAG AA (4.5:1); Phase 1 state dots and dashboard field borders meet 3:1');

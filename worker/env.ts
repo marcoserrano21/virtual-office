@@ -15,4 +15,6 @@ export interface Env {
   BOT_TOKENS?: string;
   /** 2.0, optional var: "1" turns the shared token off for /api/status. */
   REQUIRE_BOT_TOKENS?: string;
+  SNAPSHOT_KV?: KVNamespace;
+  AUTOMATION_KILL_SWITCH?: string;
 }

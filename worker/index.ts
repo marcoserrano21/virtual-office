@@ -26,7 +26,7 @@ import type { Env } from './env';
 import { loginPage } from './login-page';
 import { safeNext } from './safe-next';
 import { isQuotaErrorText, quotaRetryAt } from '../src/autosync';
-import { defaultSnapshotCache, loadSnapshot, saveSnapshot, staleBody } from './snapshot-cache';
+import { defaultSnapshotCache, loadSnapshot, loadSnapshotKv, saveSnapshot, saveSnapshotKv, staleBody, validateBackup } from './snapshot-cache';
 
 export { OfficeState } from './office-state';
 
@@ -413,7 +413,7 @@ export default {
     catch (err) {
       // Controlled 500 + log line instead of Cloudflare Error 1101 (uncaught exception).
       const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-      console.error('virtual-office fetch failed', req.method, new URL(req.url).pathname, message);
+      console.error(JSON.stringify({event:'fetch_failed',method:req.method,path:new URL(req.url).pathname,error:message,at:new Date().toISOString()}));
       if (isQuotaErrorText(message)) {
         quotaUntil = quotaRetryAt(Date.now());
         const qpath = new URL(req.url).pathname;
@@ -447,9 +447,9 @@ async function snapshotResponse(req: Request, env: Env, download: boolean): Prom
     sessionVersionOf(env.SESSION_SECRET, readCookie(req, DASH_COOKIE), now, 'dash'),
   ]);
   if (siteV === null || dashV === null || siteV !== dashV) return json({ error: 'unauthorized' }, 401);
+  const kvSnap = env.SNAPSHOT_KV ? await loadSnapshotKv(env.SNAPSHOT_KV, now).catch(() => null) : null;
   const cache = defaultSnapshotCache();
-  if (!cache) return null;
-  const snap = await loadSnapshot(cache, now).catch(() => null);
+  const snap = kvSnap ?? (cache ? await loadSnapshot(cache, now).catch(() => null) : null);
   if (!snap) return null;
   const body = staleBody(snap);
   const headers: Record<string, string> = {
@@ -492,7 +492,7 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
     // record data or secrets) so an outage is diagnosable without log access.
     if (path === '/api/health') {
       if (req.method !== 'GET') return json({ error: 'method not allowed, use GET' }, 405);
-      try { return withHeaders(json(await office(env).health()), { 'Cache-Control': 'no-store' }); }
+      try { const h=await office(env).health() as Record<string,unknown>; return withHeaders(json({...h,kvConfigured:!!env.SNAPSHOT_KV,botTokensConfigured:parseBotTokens(env.BOT_TOKENS).length,botTokensTotal:ACTIVE_TEAM.length,requireBotTokens:env.REQUIRE_BOT_TOKENS==='1'}), { 'Cache-Control': 'no-store' }); }
       catch (err) { return withHeaders(json({ ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) }, 500), { 'Cache-Control': 'no-store' }); }
     }
     // Public: fonts used by the login page, and the bot push endpoints (bearer auth).
@@ -574,6 +574,18 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       return json(r.changed ? { changed: true, ask: { id: r.ask!.id, decision: r.ask!.decision }, trips: r.trips, tripConfirmed: r.tripOk, confirm: countsKey(counts) } : { changed: false });
     }
 
+    if (path === '/api/automation/alerts' || path === '/api/automation/alerts/ack') {
+      if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+      if (path.endsWith('/ack')) {
+        if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+        const body = await readJson(req); if (body instanceof Response) return body;
+        if (typeof body.id !== 'string' || body.id.length > 120) return json({ error: 'id required' }, 400);
+        return json({ ok: true, automation: await office(env).ackAutomation(body.id, Date.now()) });
+      }
+      if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+      const automation = await office(env).automationAlerts();
+      return withHeaders(json({ automation, alerts: automation.alerts.filter((a) => !a.ackedAt) }), { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+    }
     if (path === '/api/research/queue' || /^\/api\/research\/\d+\/(claim|complete|fail)$/.test(path)) {
       if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
       if (path === '/api/research/queue') {
@@ -720,10 +732,10 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
         requireBotTokens: env.REQUIRE_BOT_TOKENS === '1',
       };
       const cache = defaultSnapshotCache();
-      if (cache) {
-        const save = saveSnapshot(cache, dash as unknown as Record<string, unknown>, Date.now()).catch(() => {});
-        if (ctx) ctx.waitUntil(save); else await save;
-      }
+      const saves: Promise<unknown>[] = [];
+      if (cache) saves.push(saveSnapshot(cache, dash as unknown as Record<string, unknown>, Date.now()).catch(() => {}));
+      if (env.SNAPSHOT_KV) saves.push(saveSnapshotKv(env.SNAPSHOT_KV, dash as unknown as Record<string, unknown>, Date.now()).then(() => office(env).markBackup(Date.now(), 'kv')).catch(() => {}));
+      if (saves.length) { const save = Promise.all(saves); if (ctx) ctx.waitUntil(save); else await save; }
       return withHeaders(json(dash), { 'Cache-Control': 'private, no-store' });
     }
     // 3.4.17: one-click JSON backup of the last-good snapshot (live copy is
@@ -732,6 +744,11 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       const snap = await snapshotResponse(req, env, true);
       if (snap) return snap;
       return json({ error: 'no_snapshot', detail: 'No saved snapshot yet. Open the dashboard once while live data works, then export again.' }, 404);
+    }
+    if (path === '/api/dashboard/backup/validate') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const body = await readJson(req, 2 * 1024 * 1024); if (body instanceof Response) return body;
+      return json(validateBackup(body, Date.now()));
     }
     if (path === '/api/dashboard/sync-today') {
       if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });

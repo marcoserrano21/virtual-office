@@ -205,3 +205,250 @@ html[data-theme="dark"] .cal-shell{box-shadow:none}
   .cal-preset-group{flex:1 1 100%;flex-wrap:wrap}
   .cal-preset{white-space:normal}
 }
+
+/* 3.6.3 spiral calendar (Marco Dec 25): spiral-bound month page, Mon-Sun,
+   no gridlines, emoji squircle tiles, black-circle today, green check done,
+   red overdue flag. Original design; tokens only, no highlighted borders. */
+.sp-wrap{--sp-surface:var(--surface,var(--c-surface));--sp-tray:var(--surface-2,var(--c-tray));--sp-ink:var(--ink,var(--c-char));--sp-ink2:var(--ink-2,var(--c-ink-2));--sp-muted:var(--muted,var(--c-muted));display:grid;gap:var(--s-4);min-width:0;max-width:100%}
+.sp-filters{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--sp-tray);border-radius:14px;width:fit-content;max-width:100%}
+.sp-filter{min-height:44px;padding:8px 16px;border:0;border-radius:11px;background:transparent;color:var(--sp-ink2);font:600 var(--t-sm)/1.2 var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.sp-filter[aria-pressed="true"]{background:var(--sp-ink);color:var(--sp-surface);font-weight:700}
+.sp-filter-n{font-variant-numeric:tabular-nums;font-weight:600}
+.sp-sample-note{margin:0}
+.sp-layout{display:grid;gap:var(--s-5);min-width:0;perspective:1400px}
+@media (min-width:1180px){.sp-layout{grid-template-columns:minmax(0,600px) minmax(320px,1fr);align-items:start}}
+.sp-page{position:relative;margin-top:16px;background:var(--sp-surface);border-radius:20px;padding:var(--s-5) var(--s-4) var(--s-4);box-shadow:0 2px 4px rgba(20,20,22,.05),0 16px 36px -16px rgba(20,20,22,.22);transform-origin:50% 0;min-width:0}
+.sp-binding{position:absolute;top:0;left:24px;right:24px;display:flex;justify-content:space-between;pointer-events:none}
+.sp-ring{position:relative;width:11px;height:34px;margin-top:-13px;border:3px solid var(--sp-ink2);border-left-color:transparent;border-radius:50%;background:transparent;box-sizing:border-box;opacity:.9;transform:rotate(7deg);filter:drop-shadow(0 1px 0 rgba(20,20,22,.18))}
+.sp-ring::after{content:"";position:absolute;left:1px;bottom:2px;width:5px;height:5px;border-radius:50%;background:var(--sp-tray);box-shadow:inset 0 1px 2px rgba(20,20,22,.35)}
+.sp-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--s-3);margin-top:var(--s-5)}
+.sp-month{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:0;color:var(--sp-ink)}
+.sp-year{color:var(--sp-muted);font-weight:600}
+.sp-total{display:flex;align-items:baseline;gap:10px;margin:var(--s-2) 0 0;color:var(--sp-ink)}
+.sp-odo{display:inline-flex;font-size:44px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.sp-odo-digit{display:inline-block;height:1em;overflow:hidden}
+.sp-odo-strip{display:flex;flex-direction:column;transform:translateY(calc(var(--sp-d,0) * -1em))}
+.sp-odo-digit[data-digit="1"]{--sp-d:1}.sp-odo-digit[data-digit="2"]{--sp-d:2}.sp-odo-digit[data-digit="3"]{--sp-d:3}.sp-odo-digit[data-digit="4"]{--sp-d:4}.sp-odo-digit[data-digit="5"]{--sp-d:5}.sp-odo-digit[data-digit="6"]{--sp-d:6}.sp-odo-digit[data-digit="7"]{--sp-d:7}.sp-odo-digit[data-digit="8"]{--sp-d:8}.sp-odo-digit[data-digit="9"]{--sp-d:9}
+.sp-odo-digit:nth-child(2) .sp-odo-strip{animation-delay:70ms}.sp-odo-digit:nth-child(3) .sp-odo-strip{animation-delay:140ms}
+.sp-odo-strip>span{height:1em;line-height:1}
+.sp-total-label{font-size:var(--t-md);font-weight:600;color:var(--sp-ink2)}
+.sp-context{display:flex;flex-wrap:wrap;gap:6px 14px;margin:var(--s-2) 0 0;font-size:var(--t-sm);color:var(--sp-muted)}
+.sp-overdue-note{color:#b3261e;font-weight:700}
+.sp-nav{display:flex;align-items:center;gap:6px}
+.sp-nav-btn,.sp-sheet-close{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:var(--sp-tray);color:var(--sp-ink);cursor:pointer;flex:none}
+.sp-nav-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
+.sp-today-btn{min-height:44px;padding:8px 16px;border:0;border-radius:12px;background:var(--sp-tray);color:var(--sp-ink);font:700 var(--t-sm)/1.2 var(--font);cursor:pointer}
+.sp-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:var(--s-5);text-align:center;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--sp-muted)}
+.sp-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:6px}
+.sp-cell{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:68px;padding:7px 2px 5px;border:0;border-radius:14px;background:transparent;color:var(--sp-ink);font:600 var(--t-sm)/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;min-width:0}
+.sp-cell.is-out{color:var(--sp-muted)}
+.sp-day-num{display:grid;place-items:center;width:27px;height:27px;border-radius:50%}
+.sp-cell.is-today .sp-day-num{background:var(--sp-ink);color:var(--sp-surface);font-weight:700}
+.sp-cell.is-selected:not(.is-today){background:var(--sp-tray)}
+.sp-cell.is-selected .sp-day-num{font-weight:700}
+.sp-stack{display:flex;align-items:center;justify-content:center;min-height:30px;max-width:100%}
+.sp-stack .sp-tile{margin-left:-7px}
+.sp-stack .sp-tile:first-child{margin-left:0}
+.sp-tile{position:relative;display:grid;place-items:center;flex:none;border-radius:32%;background:var(--sp-tray)}
+.sp-tile-cell{width:30px;height:30px;font-size:15px}
+.sp-tile-row{width:48px;height:48px;font-size:23px;border-radius:15px}
+.sp-tile.cat-clients{background:#fde8df}
+.sp-tile.cat-projects{background:#e2ecfd}
+.sp-tile.cat-business{background:#e4f3e2}
+
+.sp-tile-date{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border-radius:999px;background:var(--sp-ink);color:var(--sp-surface);font-size:9.5px;font-weight:700;line-height:1;box-sizing:border-box}
+.sp-tile-row .sp-tile-date{min-width:19px;height:19px;font-size:10.5px;top:-7px;right:-7px}
+.sp-tile-flag{position:absolute;bottom:-5px;right:-5px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;line-height:1}
+.sp-tile-flag.is-done{background:#1e7d32}
+.sp-tile-flag.is-overdue{background:#c62828}
+.sp-overflow{display:grid;place-items:center;width:26px;height:26px;margin-left:-7px;border-radius:32%;background:var(--sp-ink);color:var(--sp-surface);font-size:11px;font-weight:700;flex:none;z-index:1}
+.sp-hint{margin:var(--s-4) 0 0;text-align:center;font-size:12px;color:var(--sp-muted)}
+.sp-side{display:grid;gap:var(--s-4);align-content:start;min-width:0}
+.sp-sheet,.sp-upcoming{background:var(--sp-surface);border-radius:16px;padding:var(--s-4);display:grid;gap:var(--s-3);min-width:0}
+.sp-sheet-head,.sp-upcoming-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
+.sp-sheet-head h4,.sp-upcoming-head h4{margin:0;font-size:var(--t-md);font-weight:700;color:var(--sp-ink)}
+.sp-sort{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);font-weight:600;color:var(--sp-muted)}
+.sp-sort select{min-height:44px;padding:8px 12px;border-radius:11px;background:var(--sp-tray);color:var(--sp-ink);font:600 var(--t-sm)/1.2 var(--font);border:0}
+.sp-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 14px;border:0;border-radius:14px;background:var(--sp-tray);color:var(--sp-ink);text-align:left;text-decoration:none;font:inherit;box-sizing:border-box;min-width:0}
+a.sp-row,button.sp-row{cursor:pointer}
+.sp-row-body{display:grid;gap:2px;min-width:0}
+.sp-row-name{font-size:var(--t-sm);font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.sp-row-sub{font-size:12px;color:var(--sp-muted);line-height:1.3;overflow-wrap:anywhere}
+.sp-row-when{font-size:12px;font-weight:700;color:var(--sp-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.sp-row-when.is-overdue{color:#b3261e}
+.sp-empty{margin:0;font-size:var(--t-sm);color:var(--sp-muted)}
+.sp-filter:focus-visible,.sp-nav-btn:focus-visible,.sp-today-btn:focus-visible,.sp-sheet-close:focus-visible,.sp-row:focus-visible,.sp-sort select:focus-visible{outline:2px solid var(--sp-ink);outline-offset:2px}
+.sp-cell:focus-visible{outline:2px solid var(--sp-ink);outline-offset:-2px}
+@media (hover:hover){
+  .sp-filter:not([aria-pressed="true"]):hover,.sp-nav-btn:hover,.sp-today-btn:hover,.sp-sheet-close:hover{background:var(--sp-surface);color:var(--sp-ink)}
+  .sp-cell:hover{background:var(--sp-tray)}
+  a.sp-row:hover,button.sp-row:hover{filter:brightness(.97)}
+}
+html[data-theme="dark"] .sp-tile.cat-clients{background:#4a2c20}
+html[data-theme="dark"] .sp-tile.cat-projects{background:#24334d}
+html[data-theme="dark"] .sp-tile.cat-business{background:#24402a}
+html[data-theme="dark"] .sp-overdue-note,html[data-theme="dark"] .sp-row-when.is-overdue{color:#f2a49c}
+@media (max-width:560px){
+  .sp-page{padding:var(--s-4) var(--s-2) var(--s-3)}
+  .sp-month{font-size:27px}.sp-odo{font-size:36px}
+  .sp-cell{min-height:60px;padding:6px 0 4px}
+  .sp-tile-cell{width:26px;height:26px;font-size:13px}
+  .sp-stack{min-height:26px}
+  .sp-overflow{width:23px;height:23px}
+  .sp-row{grid-template-columns:auto minmax(0,1fr);gap:12px}
+  .sp-row-when{grid-column:2}
+  .sp-filter{padding:8px 12px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .sp-page.flip-next{animation:sp-flip-next 460ms cubic-bezier(.22,.9,.28,1)}
+  .sp-page.flip-prev{animation:sp-flip-prev 460ms cubic-bezier(.22,.9,.28,1)}
+  @keyframes sp-flip-next{from{transform:rotateX(-64deg);opacity:.35}to{transform:rotateX(0);opacity:1}}
+  @keyframes sp-flip-prev{from{transform:rotateX(64deg);opacity:.35}to{transform:rotateX(0);opacity:1}}
+  .sp-odo-strip{animation:sp-odo 620ms cubic-bezier(.2,.85,.25,1) both;}
+  @keyframes sp-odo{from{transform:translateY(0)}to{transform:translateY(calc(var(--sp-d) * -1em))}}
+  .sp-rows>li{animation:sp-row-in 340ms ease-out both}
+  .sp-rows>li:nth-child(2){animation-delay:45ms}.sp-rows>li:nth-child(3){animation-delay:90ms}.sp-rows>li:nth-child(4){animation-delay:135ms}.sp-rows>li:nth-child(5){animation-delay:180ms}.sp-rows>li:nth-child(6){animation-delay:225ms}.sp-rows>li:nth-child(n+7){animation-delay:270ms}
+  @keyframes sp-row-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .sp-sheet{animation:sp-sheet-in 300ms cubic-bezier(.22,.9,.28,1)}
+  @keyframes sp-sheet-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .sp-cell,.sp-filter,.sp-nav-btn,.sp-today-btn,.sp-row{transition:background-color 160ms ease-out,color 160ms ease-out,transform 160ms ease-out}
+  .sp-cell:active{transform:scale(.96)}
+}
+@media (prefers-reduced-motion:reduce){
+  .sp-page,.sp-odo-strip,.sp-rows>li,.sp-sheet{animation:none!important}
+  .sp-cell,.sp-filter,.sp-nav-btn,.sp-today-btn,.sp-row{transition:none!important}
+}
+@media (forced-colors:active){
+  .sp-page,.sp-sheet,.sp-upcoming,.sp-row{border:1px solid CanvasText}
+  .sp-cell.is-today .sp-day-num,.sp-tile-date,.sp-overflow{forced-color-adjust:none;background:Highlight;color:HighlightText}
+}
+
+/* 3.6.3 chevron breathing (Marco Dec 25): nav chevrons 12px from neighbors,
+   page padding 24px desktop / 12px phone, head gap 16px. */
+.sp-nav{gap:var(--s-3)}
+.sp-head{gap:var(--s-4)}
+.sp-page{padding:var(--s-5) var(--s-5) var(--s-4)}
+.cal-bar,.cal-nav,.cal-meta{gap:var(--s-3)}
+.cal-head{gap:var(--s-4);padding:var(--s-4) var(--s-5) var(--s-3)}
+@media (max-width:560px){
+  .sp-page{padding:var(--s-4) var(--s-3) var(--s-3)}
+  .sp-nav{gap:var(--s-2)}
+}
+
+/* Phase 3: emoji optically centered in tile + row (measured in QA) */
+.sp-tile-icon{display:grid;place-items:center;line-height:1;width:100%;height:100%;transform:translateY(-1px)}
+.sp-row{align-items:center}
+.sp-row>.sp-tile{align-self:center;justify-self:center}
+
+/* Phase 3 flip like original: bottom lift, spiral rotate, curl roll, gradient shadow, next month underneath */
+.sp-page{transform-origin:50% 0;will-change:transform}
+.sp-page::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(20,20,22,var(--sp-shade,0)),transparent 55%);z-index:3}
+.sp-roll{position:absolute;left:0;right:0;top:0;height:64px;border-radius:0 0 50% 50%/0 0 100% 100%;background:linear-gradient(180deg,#d8d5cd,#f7f6f3 45%,#b9b5ab);box-shadow:0 24px 32px -12px rgba(20,20,22,.45);z-index:4;pointer-events:none;transform-origin:50% 0}
+@media (prefers-reduced-motion:no-preference){
+  .sp-page.flip-next{animation:sp-lift-next 780ms cubic-bezier(.22,.9,.28,1)}
+  .sp-page.flip-prev{animation:sp-lift-prev 780ms cubic-bezier(.22,.9,.28,1)}
+  .sp-page.flip-next .sp-roll{animation:sp-roll-next 780ms cubic-bezier(.22,.9,.28,1) both}
+  .sp-page.flip-prev .sp-roll{animation:sp-roll-prev 780ms cubic-bezier(.22,.9,.28,1) both}
+  @keyframes sp-lift-next{0%{transform:rotateX(-72deg) scaleY(.96);filter:brightness(.92)}55%{transform:rotateX(-18deg);filter:brightness(.97)}100%{transform:rotateX(0)}}
+  @keyframes sp-lift-prev{0%{transform:rotateX(58deg) scaleY(.97);filter:brightness(.94)}100%{transform:rotateX(0)}}
+  @keyframes sp-roll-next{0%{transform:translateY(46vh) scaleY(1.6);opacity:1}55%{transform:translateY(18vh) scaleY(1.25);opacity:1}100%{transform:translateY(-70px) scaleY(.4);opacity:0}}
+  @keyframes sp-roll-prev{0%{transform:translateY(-70px) scaleY(.4);opacity:0}45%{opacity:1}100%{transform:translateY(46vh) scaleY(1.6);opacity:0}}
+}
+@media (prefers-reduced-motion:reduce){.sp-roll{display:none}.sp-page{animation:none!important}}
+@media (max-width:560px){.sp-row>.sp-tile{grid-row:1/span 2;align-self:center}}
+
+/* Phase 4: cluster containment, page-anchored flip roll (no vh, no blank black panel) */
+.sp-stack{flex-wrap:wrap;width:100%;row-gap:3px;column-gap:0;justify-content:center;align-content:center}
+.sp-stack.is-multi .sp-tile-cell{width:24px;height:24px;font-size:12.5px}
+.sp-stack.is-multi .sp-tile{margin-left:-5px}
+.sp-stack.is-multi .sp-tile:first-child{margin-left:0}
+.sp-stack.is-multi .sp-tile-date{display:none}
+.sp-stack.is-crowded .sp-tile-cell{width:22px;height:22px;font-size:11.5px}
+.sp-stack.is-crowded .sp-overflow{width:21px;height:21px;margin-left:-5px;font-size:10px}
+.sp-cell{overflow:hidden}
+@media (max-width:560px){
+  .sp-stack.is-multi .sp-tile-cell{width:20px;height:20px;font-size:11px}
+  .sp-stack.is-crowded .sp-tile-cell{width:18px;height:18px;font-size:10px}
+  .sp-stack.is-crowded .sp-overflow{width:18px;height:18px;font-size:9px}
+  .sp-cell{min-height:64px}
+}
+.sp-roll{top:auto;bottom:0;height:72px;background:linear-gradient(180deg,color-mix(in srgb,var(--sp-surface) 72%,#8f8a7e),var(--sp-surface) 48%,color-mix(in srgb,var(--sp-surface) 78%,#6f6a5f));box-shadow:0 18px 28px -14px rgba(20,20,22,.38)}
+html[data-theme="dark"] .sp-roll{background:linear-gradient(180deg,#3a3a3e,#55534d 48%,#2c2c2f)}
+@media (prefers-reduced-motion:no-preference){
+  .sp-page.flip-next{animation:sp-lift-next 780ms cubic-bezier(.22,.9,.28,1)}
+  .sp-page.flip-prev{animation:sp-lift-prev 780ms cubic-bezier(.22,.9,.28,1)}
+  @keyframes sp-lift-next{0%{transform:rotateX(-14deg);filter:brightness(.98)}45%{transform:rotateX(-7deg);filter:brightness(.99)}100%{transform:rotateX(0)}}
+  @keyframes sp-lift-prev{0%{transform:rotateX(12deg);filter:brightness(.98)}100%{transform:rotateX(0)}}
+  /* Roll anchored to the page itself: starts at the page bottom edge, travels to the spiral */
+  @keyframes sp-roll-next{0%{bottom:0;transform:scaleY(1.35);opacity:.96}55%{bottom:52%;transform:scaleY(1.15);opacity:.96}100%{bottom:calc(100% - 8px);transform:scaleY(.35);opacity:0}}
+  @keyframes sp-roll-prev{0%{bottom:calc(100% - 8px);transform:scaleY(.35);opacity:0}30%{opacity:.96}100%{bottom:0;transform:scaleY(1.35);opacity:0}}
+}
+
+/* Phase 5 (Marco Dec 26): dark calendar never solid black/unreadable.
+   Explicit sp tokens for both themes on every surface (dashboard, invoicing,
+   sample tour), day dialog matches theme, controls/dates contrast-checked. */
+html[data-theme="light"] .sp-wrap{--sp-surface:#ffffff;--sp-tray:#efede8;--sp-ink:#141416;--sp-ink2:#3a3936;--sp-muted:#5c5a57;color-scheme:light}
+html[data-theme="dark"] .sp-wrap{--sp-surface:#1c1c1f;--sp-tray:#2a2a2e;--sp-ink:#f7f6f3;--sp-ink2:#e4e2dc;--sp-muted:#c9c6bf;color-scheme:dark}
+@media (prefers-color-scheme:dark){
+  html:not([data-theme="light"]) .sp-wrap{--sp-surface:#1c1c1f;--sp-tray:#2a2a2e;--sp-ink:#f7f6f3;--sp-ink2:#e4e2dc;--sp-muted:#c9c6bf;color-scheme:dark}
+  html:not([data-theme="light"]) .sp-tile.cat-clients{background:#4a2c20}
+  html:not([data-theme="light"]) .sp-tile.cat-projects{background:#24334d}
+  html:not([data-theme="light"]) .sp-tile.cat-business{background:#24402a}
+  html:not([data-theme="light"]) .sp-overdue-note,html:not([data-theme="light"]) .sp-row-when.is-overdue{color:#f2a49c}
+  html:not([data-theme="light"]) .sp-roll{background:linear-gradient(180deg,#3a3a3e,#55534d 48%,#2c2c2f)}
+}
+.sp-page,.sp-sheet,.sp-upcoming{color:var(--sp-ink)}
+.sp-sheet .sp-row,.sp-upcoming .sp-row{background:var(--sp-tray);color:var(--sp-ink)}
+.sp-sheet-close{color:var(--sp-ink)}
+@media (prefers-contrast:more){
+  html[data-theme="dark"] .sp-wrap{--sp-surface:#161618;--sp-tray:#26262a;--sp-ink:#ffffff;--sp-ink2:#ffffff;--sp-muted:#e8e8e8}
+  html[data-theme="light"] .sp-wrap{--sp-surface:#ffffff;--sp-tray:#ffffff;--sp-ink:#000000;--sp-ink2:#000000;--sp-muted:#333333}
+}
+
+/* Phase 6 (Marco Dec 26): day cells solid black on live device in both
+   themes despite local QA. Root-cause hardening, all layers at once:
+   1. Cells were background:transparent <button>s. If the stylesheet is
+      stale/mismatched (cached HTML pointing at a deleted hashed CSS) or a
+      WebView paints native button chrome, the OS button face shows through:
+      black in a dark color-scheme, in both app themes. Cells now carry an
+      explicit themed background and appearance:none, so no native face and
+      no transparency can ever read as a black cell.
+   2. .sp-page::before shade sat at z-index 3, above the unpositioned grid.
+      It now sits under the content; head/dow/grid stack above it.
+   3. .sp-roll is invisible unless its flip animation is actually running,
+      so a paused/throttled animation can never leave a band over the cells.
+   4. prefers-contrast no longer uses a pure-black page surface.
+   5. forced-colors gets explicit Canvas/CanvasText cells. */
+.sp-page{isolation:isolate}
+.sp-page::before{z-index:0}
+.sp-binding{z-index:2}
+.sp-head,.sp-dow,.sp-grid{position:relative;z-index:1}
+.sp-roll{z-index:2;opacity:0;visibility:hidden}
+.sp-cell,.sp-filter,.sp-nav-btn,.sp-today-btn,.sp-sheet-close,.sp-row{
+  -webkit-appearance:none;appearance:none;background-image:none;opacity:1}
+.sp-cell{background-color:var(--sp-surface);color:var(--sp-ink)}
+.sp-cell.is-out{background-color:var(--sp-surface);color:var(--sp-muted)}
+.sp-cell.is-selected:not(.is-today){background-color:var(--sp-tray)}
+.sp-filter{background-color:transparent}
+.sp-filter[aria-pressed="true"]{background-color:var(--sp-ink);color:var(--sp-surface)}
+@media (hover:hover){.sp-cell:hover{background-color:var(--sp-tray)}}
+@media (prefers-reduced-motion:no-preference){
+  .sp-page.flip-next .sp-roll,.sp-page.flip-prev .sp-roll{visibility:visible}
+  @keyframes sp-roll-next{0%{bottom:0;transform:scaleY(1.35);opacity:.96;visibility:visible}55%{bottom:52%;transform:scaleY(1.15);opacity:.96;visibility:visible}100%{bottom:calc(100% - 8px);transform:scaleY(.35);opacity:0;visibility:hidden}}
+  @keyframes sp-roll-prev{0%{bottom:calc(100% - 8px);transform:scaleY(.35);opacity:0;visibility:hidden}30%{opacity:.96;visibility:visible}100%{bottom:0;transform:scaleY(1.35);opacity:0;visibility:hidden}}
+}
+@media (prefers-contrast:more){
+  html[data-theme="dark"] .sp-wrap{--sp-surface:#161618;--sp-tray:#26262a;--sp-ink:#ffffff;--sp-ink2:#ffffff;--sp-muted:#e8e8e8}
+  html[data-theme="light"] .sp-wrap{--sp-surface:#ffffff;--sp-tray:#e8e6df;--sp-ink:#000000;--sp-ink2:#000000;--sp-muted:#333333}
+  .sp-cell{background-color:var(--sp-tray)}
+  .sp-cell.is-selected:not(.is-today){background-color:var(--sp-surface)}
+}
+@media (forced-colors:active){
+  .sp-page,.sp-sheet,.sp-upcoming{background:Canvas;color:CanvasText}
+  .sp-cell{background:Canvas;color:CanvasText}
+  .sp-cell.is-out{color:GrayText}
+  .sp-cell.is-selected:not(.is-today){background:Highlight;color:HighlightText}
+  .sp-tile{background:Canvas;border:1px solid CanvasText}
+  .sp-roll,.sp-page::before{display:none}
+}
