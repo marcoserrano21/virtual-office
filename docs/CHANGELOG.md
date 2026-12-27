@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.9.5 Modal section gaps and less text
+
+Dec 27, 2026. Marco: prospect modal Message thread and Proposals boxes touched; drawer section containers now own a measured gap so concatenated sections cannot collapse together. Redundant subtitle/subtext removed or shortened across pop-up modals; safety, money, sample and privacy notes kept.
+
 ## 3.9.4 Message copy stability and box borders
 
 Dec 27, 2026. Marco: prospect modal Message copy button shifted when tapped; summary box is now one fixed 52px height/padding/background open and closed, body grows downward only, scroll anchoring off. Light neutral 1px borders (`--box-line`, never accent/highlighted) on boxes, pop-up modals, sections inside sections, divs inside divs and tables across Dashboard, Invoicing and the sample tour, so starts and ends read clearly in dark and light.

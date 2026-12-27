@@ -183,7 +183,7 @@ export function infoHtml(info: ItemInfo): string {
   const extra = info.extraFacts?.length
     ? `<details class="drawer-fold more-fold"><summary><span class="more-lbl">More details</span><span class="less-lbl">Less details</span></summary><div class="drawer-fold-body">${factsDl(info.extraFacts)}</div></details>`
     : '';
-  return `<div class="drawer-badges">${info.badges}</div><section class="drawer-sect" aria-label="Overview"><h3 class="drawer-sect-h">Overview</h3>${main}${extra}</section><p class="note">${esc(info.note)}</p>`;
+  return `<div class="drawer-badges">${info.badges}</div><section class="drawer-sect" aria-label="Overview"><h3 class="drawer-sect-h">Overview</h3>${main}${extra}</section>${info.kind === 'Client message' ? `<p class="note">${esc(info.note)}</p>` : ''}`;
 }
 
 /**
@@ -262,7 +262,7 @@ export function prospectNoteHtml(
       `<label class="field"><span>${esc(s.label)}</span><textarea name="${s.key}" rows="${s.key === 'script' ? 5 : 2}" placeholder="${esc(s.placeholder)}">${esc(prefilled[s.key] ?? parsed[s.key])}</textarea></label>`).join('');
     return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}"><form class="pnote-form" data-pnote-form="${esc(key)}" novalidate>
 <div class="row-btns act-row"><strong>Edit prospect notes</strong></div>
-<p class="note">Saved here across syncs with emails, phones and secret lines stripped.</p>
+<p class="note">Emails, phones and secret lines are stripped.</p>
 ${prefillBanner}${legacyField}${fields}
 <p class="note" data-pnote-count>${count} / ${NOTE_TEXT_MAX} characters</p>
 <p class="form-err" data-pnote-err role="alert"></p>
@@ -281,7 +281,6 @@ ${prefillBanner}${legacyField}${fields}
   }).join('');
   return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}">
 <div class="row-btns act-row"><strong>Prospect notes</strong><span class="spacer"></span>${note ? `<span class="note">Updated ${esc(fmtTime(note.updatedAt))}</span>` : ''}<button type="button" class="btn btn-sm" data-pnote-edit="${esc(key)}">Edit notes</button></div>
-<p class="note">Saved here across syncs—guidance placeholders are never saved or sent.</p>
 ${legacyBlock}${blocks}
 </section>`;
 }
@@ -290,7 +289,7 @@ ${legacyBlock}${blocks}
  *  Display only: records keep living in Messages; nothing is moved or rewritten. */
 export function messageThreadHtml(records: readonly MessageRecord[]): string {
   if (!records.length) {
-    return `<section class="marco-note drawer-sect" aria-label="Message thread"><h3 class="drawer-sect-h">Message thread</h3><p class="note">No messages logged for this client yet. Use Log message below when you reach out.</p></section>`;
+    return `<section class="marco-note drawer-sect" aria-label="Message thread"><h3 class="drawer-sect-h">Message thread</h3><p class="note">No messages logged.</p></section>`;
   }
   const items = [...records].sort((a, b) => a.timestamp - b.timestamp).map((r) => `<li class="tap-row thread-row">
     <span class="tap-what"><strong>${esc(r.title)}</strong> ${badge(r.statusLabel, r.tone as never)}
