@@ -25,4 +25,9 @@ ok(!detail.includes('guidance placeholders are never saved'),'redundant prospect
 ok(!main.includes('ID and links unchanged'),'redundant history subtext removed');
 ok(!jobs.includes('Phase and status changes log'),'redundant job subtext removed');
 ok(detail.includes('Emails, phones and secret lines are stripped'),'privacy subtext kept');
+ok(dash.includes('.legacy-sc{width:100%;max-width:100%;margin-inline:auto'),'archive centered full width');
+ok(dash.includes('.legacy-sc>summary{box-sizing:border-box;width:100%'),'archive summary centered box');
+ok(dash.includes('.ins-card .ins-sub{padding:var(--s-3)'),'sub-sections inset');
+ok(dash.includes('.ins-table-fold .table-wrap,.score-fold-body .ins-table-fold .table-wrap{padding:var(--s-3)'),'tables inset in folds');
+ok(dash.includes('.ins-rec,.ins-audit{padding:var(--s-3)'),'record rows inset');
 console.log(`modal-borders ${pass}/${pass}`);
