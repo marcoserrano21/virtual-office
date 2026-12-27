@@ -1847,3 +1847,37 @@ table.rows tr{border:1px solid var(--box-line)}
 .goal-box>.note{margin:0}
 dialog .marco-note+ .marco-note,dialog .drawer-sect+ .drawer-sect,
 dialog .job-sect+ .job-sect{margin-top:0}
+
+/* 3.9.6 Marco Dec 27: EVERY Scorecards dropdown opened = breathing space.
+   Nested folds, cards, sub-sections, tables, rows and the record-health
+   archive never touch each other or their parent edges. The archive box is
+   centered full width with no empty outer strip when closed. */
+.score-fold-body{padding:var(--s-4);gap:var(--s-4)}
+.score-fold-body>*{margin:0;min-width:0}
+.score-fold .score-fold{margin:0}
+.score-fold .ins-card{padding:var(--s-4);gap:var(--s-3);margin:0}
+.ins-card>*{margin:0;min-width:0}
+.ins-card .ins-sub{padding:var(--s-3);background:var(--surface);border:1px solid var(--box-line);border-radius:var(--r-md)}
+.ins-sub>*{margin:0}
+.ins-card .ins-table-fold{margin:0}
+.ins-table-fold .table-wrap,.score-fold-body .ins-table-fold .table-wrap{padding:var(--s-3);margin:0;background:var(--surface)}
+.ins-card>.table-wrap,.ins-sub>.table-wrap{padding:var(--s-3);background:var(--surface);border-radius:var(--r-md)}
+.table-wrap table{margin:0}
+.ins-table th,.ins-table td,.funnel th,.funnel td{padding:var(--s-2) var(--s-3)}
+.ins-rec-list,.ins-audit-list{gap:var(--s-3)}
+.ins-rec,.ins-audit{padding:var(--s-3);background:var(--surface);border:1px solid var(--box-line);border-radius:var(--r-md)}
+.ins-grid,.stats{gap:var(--s-3)}
+.ins-stat,.stat{padding:var(--s-3)}
+.score-glossary{margin:0;padding:var(--s-3) var(--s-4) var(--s-4)}
+.legacy-sc{width:100%;max-width:100%;margin-inline:auto;justify-self:stretch;align-self:start;border:0;background:transparent;gap:var(--s-4)}
+.legacy-sc>summary{box-sizing:border-box;width:100%;max-width:100%;margin-inline:auto;min-height:56px;display:flex;align-items:center;border:1px solid var(--box-line);border-radius:var(--r-md);padding:var(--s-3) 68px var(--s-3) var(--s-4)}
+.legacy-sc>.card{margin:0;width:100%;box-sizing:border-box}
+.legacy-sc .funnel{margin-top:var(--s-3)}
+@media(max-width:719px){
+  .score-fold-body{padding:var(--s-3);gap:var(--s-3)}
+  .score-fold .ins-card{padding:var(--s-3)}
+  .ins-card .ins-sub,.ins-table-fold .table-wrap,.ins-card>.table-wrap,.ins-sub>.table-wrap{padding:var(--s-2)}
+  .legacy-sc{gap:var(--s-3)}
+}
+.legacy-sc>.card+.card{margin-top:var(--s-4)}
+@media(max-width:719px){.legacy-sc>.card+.card{margin-top:var(--s-3)}}
