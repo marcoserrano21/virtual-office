@@ -154,6 +154,8 @@ export class Tags {
   private order = (p: { pri: number; depth: number }, q: { pri: number; depth: number }) => q.pri - p.pri || p.depth - q.depth;
 
   update(camera: THREE.Camera, width: number, height: number, selected: string | null, now = performance.now()) {
+    const topSafe = width <= 640 ? 184 : 96;
+    const bottomSafe = width <= 640 ? 112 : 68;
     const items = this.items;
     if (items.length !== this.agents.length) {
       items.length = 0;
@@ -167,10 +169,9 @@ export class Tags {
       a.root.localToWorld(this.v);
       this.v.project(camera);
       it.ok = this.v.z < 1 && Math.abs(this.v.x) < 1.2 && Math.abs(this.v.y) < 1.2;
-      // Name labels never clip at a viewport edge: clamp the whole pill inside
-      // an 8px safe frame before collision nudges are considered.
+      // Name labels never clip at a viewport edge or under top/bottom HUD lanes.
       it.x = Math.max(8, Math.min(Math.max(8, width - t.w - 8), Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2)));
-      it.y = Math.max(8, Math.min(Math.max(8, height - t.h - 8), Math.round((-this.v.y * 0.5 + 0.5) * height - t.h)));
+      it.y = Math.max(topSafe, Math.min(Math.max(topSafe, height - t.h - bottomSafe), Math.round((-this.v.y * 0.5 + 0.5) * height - t.h)));
       const id = a.member.botId;
       const op = !a.member.scenery && !a.isLead;
       it.pri = expanded ? 4 : id === selected ? 3 : t.faded ? 0.5 : a.isLead ? 2.5 : op && a.eff.state === 'error' ? 2.4 : op && a.eff.state === 'waiting' ? 2.2 : op && a.eff.state === 'blocked' ? 2.1 : op && a.eff.state !== 'idle' ? 2 : 1;
@@ -208,7 +209,7 @@ export class Tags {
         vis = false;
         for (let k = 0; k < NUDGES.length; k++) {
           const cx = Math.max(8, Math.min(Math.max(8, width - t.w - 8), it.x + Math.round(NUDGES[k][0] * (t.w + MX))));
-          const cy = Math.max(8, Math.min(Math.max(8, height - t.h - 8), it.y + Math.round(NUDGES[k][1] * (t.h + MY))));
+          const cy = Math.max(topSafe, Math.min(Math.max(topSafe, height - t.h - bottomSafe), it.y + Math.round(NUDGES[k][1] * (t.h + MY))));
           if (!this.hits(cx, cy, t.w, t.h)) { x = cx; y = cy; vis = true; break; }
         }
       }

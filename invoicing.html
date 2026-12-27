@@ -99,14 +99,14 @@
         <label class="field"><span>Issued</span><input name="issuedDate" type="date" required /></label>
         <label class="field"><span>Due</span><input name="dueDate" type="date" required /></label>
       </div>
-      <fieldset class="stack bare intl-fields"><legend>International / remote</legend><div class="padd-grid">
+      <details class="intl-fold"><summary>International / remote</summary><fieldset class="stack bare intl-fields"><legend class="sr-only">International / remote</legend><div class="padd-grid">
 <label class="field"><span>Country</span><input name="country" maxlength="80" placeholder="Germany" /></label>
 <label class="field"><span>Timezone</span><input name="timezone" maxlength="64" list="tz-list" placeholder="Europe/Berlin" /></label>
 <label class="field"><span>Currency</span><select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>AUD</option><option>CAD</option><option>CHF</option><option>NZD</option><option>SGD</option></select></label>
 <label class="field"><span>Language</span><input name="language" maxlength="35" placeholder="de, ja, en-AU" /></label>
 <label class="field"><span>Phone country code</span><input name="phoneCode" maxlength="8" placeholder="+49" /></label>
 <label class="field"><span>Address country</span><input name="addressCountry" maxlength="80" /></label></div>
-<label class="field"><span>Async / delivery note</span><textarea name="asyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence, who covers while asleep…"></textarea></label></fieldset>
+<label class="field"><span>Async / delivery note</span><textarea name="asyncNote" rows="2" maxlength="500" placeholder="Reply window, handoff cadence, who covers while asleep…"></textarea></label></fieldset></details>
 <datalist id="tz-list"><option value="America/New_York"></option><option value="Europe/Berlin"></option><option value="Europe/London"></option><option value="Asia/Tokyo"></option><option value="Australia/Sydney"></option><option value="America/Toronto"></option><option value="Asia/Singapore"></option><option value="Pacific/Auckland"></option></datalist><label class="field"><span>Tax / VAT / GST note <span class="hint">your note only, not tax advice</span></span><textarea name="taxNote" rows="2" maxlength="500" placeholder="VAT reverse charge note, GST included…"></textarea></label><label class="field"><span>Payment method note</span><textarea name="paymentNote" rows="2" maxlength="500" placeholder="Wise, bank transfer, Stripe…"></textarea></label><label class="field"><span>Payment link <span class="hint">optional, https only, e.g. a Stripe invoice link</span></span><input name="paymentLink" type="url" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://invoice.stripe.com/…" /></label>
       <label class="field"><span>Notes <span class="hint">optional, only you see these</span></span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>
       <section class="live-letter" aria-labelledby="inv-live-h"><h3 id="inv-live-h">Letter preview, updates as you type</h3><div id="inv-live" class="letter-sheet"></div></section>
@@ -180,9 +180,9 @@
     <a href="/">Office</a>
     <a href="/dashboard">Dashboard</a>
     <a href="/invoicing" aria-current="page">Invoicing</a>
-    <button type="button" id="inv-bbar-new">+ New</button>
   </nav>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span></div>
+  <script src="/boot-watchdog.js" defer></script>
   <script type="module" src="/src/invoicing/main.ts"></script>
 </body>
 </html>

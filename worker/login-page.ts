@@ -26,13 +26,14 @@ const CSS = `@font-face{font-family:Satoshi;src:url(/fonts/satoshi-400.woff2) fo
 @font-face{font-family:Satoshi;src:url(/fonts/satoshi-500.woff2) format("woff2");font-weight:500;font-style:normal;font-display:swap}
 @font-face{font-family:Satoshi;src:url(/fonts/satoshi-500.woff2) format("woff2");font-weight:600;font-style:normal;font-display:swap}
 @font-face{font-family:Satoshi;src:url(/fonts/satoshi-700.woff2) format("woff2");font-weight:700;font-style:normal;font-display:swap}
-:root{color-scheme:light dark;--paper:#f7f6f3;--ink:#141416;--muted:#5c5a57;--terra:#d85a38;--accent:#b14a2e;--card:#ffffff;--field:#ffffff;--control:#5c5a57;--btn:#141416;--btn-ink:#f7f6f3;--btn-hover:#2a2a2e;--err:#8f3a26;--focus:#b14a2e}
-@media (prefers-color-scheme:dark){:root{--paper:#141416;--ink:#f7f6f3;--muted:#b7b4ae;--accent:#ec8466;--card:#1c1c1f;--field:#1c1c1f;--control:#9a978f;--btn:#f7f6f3;--btn-ink:#141416;--btn-hover:#e4e2dc;--err:#f6b8a5;--focus:#ec8466}}
+:root{color-scheme:light dark;--paper:#f7f6f3;--ink:#141416;--muted:#5c5a57;--terra:#d85a38;--accent:#b14a2e;--card:#ffffff;--field:#ffffff;--control:#5c5a57;--box-line:rgba(20,20,22,.16);--btn:#141416;--btn-ink:#f7f6f3;--btn-hover:#2a2a2e;--err:#8f3a26;--focus:var(--ink)}
+@media (prefers-color-scheme:dark){:root{--paper:#141416;--ink:#f7f6f3;--muted:#b7b4ae;--accent:#ec8466;--card:#1c1c1f;--field:#1c1c1f;--control:#9a978f;--box-line:rgba(247,246,243,.18);--btn:#f7f6f3;--btn-ink:#141416;--btn-hover:#e4e2dc;--err:#f6b8a5;--focus:var(--ink)}}
 @media (prefers-contrast:more){:root{--muted:var(--ink);--control:var(--ink);--accent:#8a3820;--focus:var(--ink)}}
 @media (prefers-contrast:more) and (prefers-color-scheme:dark){:root{--paper:#000000;--card:#000000;--field:#000000;--accent:#f4a68f}}
 *{box-sizing:border-box}
+a,button,input{-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}
-body{background:var(--paper);color:var(--ink);font-family:Satoshi,system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+body{background:var(--paper);color:var(--ink);font-family:Satoshi,system-ui,sans-serif;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
 main{width:100%;max-width:380px}
 .logo-mark{display:block;width:72px;height:auto;aspect-ratio:190/96;margin-bottom:18px;color:var(--terra);overflow:visible}
 @media (prefers-contrast:more){.logo-mark{color:var(--accent)}}
@@ -40,23 +41,24 @@ main{width:100%;max-width:380px}
 h1{font-family:Satoshi,system-ui,sans-serif;font-weight:700;font-size:clamp(28px,8vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
 p.hook{margin:0 0 8px;font-size:17px;line-height:1.4;color:var(--ink)}
 p.sub{color:var(--muted);margin:0 0 32px;font-size:15px;line-height:1.5}
-p.notice{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink);background:var(--card);border-radius:10px;padding:10px 12px}
-form{background:var(--card);border-radius:14px;padding:22px}
-label{display:block;font-size:13px;font-weight:600;margin-bottom:8px}
+p.notice{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink);background:var(--card);border:1px solid var(--box-line);border-radius:12px;padding:12px}
+form{background:var(--card);border:1px solid var(--box-line);border-radius:16px;padding:22px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
 label+input{margin-bottom:0}
 .hint{display:block;font-size:12px;font-weight:400;color:var(--muted);margin:6px 0 0}
 .field+.field{margin-top:14px}
-input[type=password],input[type=text]{width:100%;font:inherit;font-size:16px;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid var(--control);background:var(--field);color:var(--ink)}
-input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-button{margin-top:16px;width:100%;min-height:44px;font:inherit;font-weight:700;font-size:15px;padding:12px;border:0;border-radius:10px;background:var(--btn);color:var(--btn-ink);cursor:pointer}
+input[type=password],input[type=text]{width:100%;font:inherit;font-size:16px;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--control);background:var(--field);color:var(--ink)}
+input:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--ink)}
+button{margin-top:16px;width:100%;min-height:48px;font:inherit;font-weight:700;font-size:15px;padding:12px;border:0;border-radius:12px;background:var(--btn);color:var(--btn-ink);cursor:pointer}
 button:hover{background:var(--btn-hover)}
-button:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px;box-shadow:none}
+button[type=submit]:focus-visible{outline:2px solid var(--ink);outline-offset:2px;box-shadow:inset 0 0 0 2px var(--btn-ink)}
 .err{color:var(--err);font-size:14px;margin:12px 0 0}
 footer{margin-top:22px;color:var(--muted);font-size:12px;line-height:1.5}
 footer a{color:var(--accent);display:inline-flex;align-items:center;min-height:44px}
 .alt{margin-top:8px;background:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .alt:hover{background:transparent;color:var(--accent)}
-.pw-wrap{position:relative}.pw-wrap input{padding-right:76px}.pw-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:auto;margin:0;min-height:44px;min-width:44px;padding:6px 10px;background:transparent;color:var(--accent);font-size:13px}.pw-toggle:hover{background:transparent;text-decoration:underline}
+.pw-wrap{position:relative}.pw-wrap input{padding-right:76px}.pw-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:auto;margin:0;min-height:44px;min-width:44px;padding:6px 10px;background:transparent;color:var(--accent);font-size:14px}.pw-toggle:hover{background:transparent;text-decoration:underline}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media (forced-colors:active){.logo-mark{color:CanvasText}form,p.notice{border:1px solid CanvasText}input{border:1px solid CanvasText}button{border:1px solid ButtonText}}`;
 

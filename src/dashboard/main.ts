@@ -10,7 +10,7 @@ import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';
 import { convertWallTime, currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
-import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testBreakdownNote, testCount, type TabId, type ViewState, type WorkView } from './view';
+import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, lastSyncAt, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testBreakdownNote, testCount, type TabId, type ViewState, type WorkView } from './view';
 import { renderTemplate, replyDueFor } from '../ops';
 import { ACTIVITY_STATUS_LABELS, ACTIVITY_TYPE_LABELS, parseActivityInput, type ActivityEntry } from '../activity-log';
 import { COPY } from './copy';
@@ -46,6 +46,10 @@ import {
   readStaleCache, writeStaleCache,
 } from '../autosync';
 import { PollLeader } from '../poll-leader';
+import { emptySignalState, signalUnreadCount, SIGNAL_BODY_MAX, type SignalMessageApi } from './signal-view';
+import { attachModalStepper } from '../ui/modal-stepper';
+import { runSubmitMorph } from '../ui/submit-morph';
+import { createSkeletonGate } from '../ui/skeleton';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
@@ -56,7 +60,7 @@ initMotion(); initRemote();
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = {
   tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
-  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'az', msgPage: 1, msgView: 'list', threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
+  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'az', msgPage: 1, msgView: 'list', signal: emptySignalState(), msgFiltersOpen: false, actFiltersOpen: false, workFiltersOpen: false, threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
 };
 let data: DashboardResponse | null = null;
 let loadError = '';
@@ -106,10 +110,11 @@ let drawerRevision: number | string | undefined;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number; activity?: number } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number; activity?: number; signal?: boolean } {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === 'alerts') return { tab: 'today', item: null, alerts: true };
   if (h === 'search') return { tab: null, item: null, search: true };
+  if (h === 'signal') return { tab: 'messages', item: null, signal: true };
   const am = /^activity:(\d+)$/.exec(h);
   if (am) return { tab: 'messages', item: null, activity: Number(am[1]) };
   const jm = /^job:(\d+)$/.exec(h);
@@ -165,11 +170,23 @@ function captureFoldState(panel: HTMLElement) {
   if (!renderedTab) return;
   for (const [el, key] of foldKeys(panel, renderedTab)) foldState.set(key, el.open);
 }
+const desktopFilterMq = matchMedia('(min-width: 720px)');
+function syncDesktopFilterSheets(root: ParentNode = $('panel')) {
+  const desk = desktopFilterMq.matches;
+  for (const det of root.querySelectorAll<HTMLDetailsElement>('details.filter-sheet')) {
+    if (desk) { det.open = true; continue; }
+    const k = det.dataset.filterSheet;
+    det.open = k === 'msg' ? !!st.msgFiltersOpen : k === 'act' ? !!st.actFiltersOpen : k === 'work' ? !!st.workFiltersOpen : false;
+  }
+}
+desktopFilterMq.addEventListener('change', () => syncDesktopFilterSheets());
+
 function restoreFoldState(panel: HTMLElement) {
   for (const [el, key] of foldKeys(panel, st.tab)) {
     const open = foldState.get(key);
     if (open !== undefined) el.open = open;
   }
+  syncDesktopFilterSheets(panel);
   renderedTab = st.tab;
 }
 
@@ -188,12 +205,21 @@ let lastRenderedTab = '';
 // Phase 1 audit: freshness stays visible. Trust beats a clean header.
 function updateFresh(now = Date.now()) {
   const el = $('fresh');
-  const syncAt = Math.max(data?.sync?.todayAt ?? 0, data?.receivedAt ?? 0) || null;
+  const syncAt = lastSyncAt(data);
   const records = syncAt ? `Records ${Math.max(0, Math.round((now-syncAt)/60000))}m old` : 'Records not synced';
   const runner = data?.ops?.runner?.lastRunAt ? 'Runner checked in' : 'Runner not scheduled';
-  el.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})} · ${records} · ${runner}` : data ? `${freshness(data)} · ${freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})} · ${records} · ${runner}` : COPY.loading;
+  const stateTxt = freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:!!loadError,pausedUntil:quotaUntil});
+  el.textContent = loadError ? `${loadError} · ${stateTxt} · ${records} · ${runner}` : data ? `${stateTxt} · ${freshness(data)} · ${records} · ${runner}` : COPY.loading;
   el.classList.toggle('err', !!loadError);
   el.classList.remove('fresh-fading','fresh-gone');
+  const syncBtn = document.querySelector<HTMLButtonElement>('[data-sync-today]');
+  if (syncBtn) syncBtn.disabled = (!data && !loadError) || $('refresh').getAttribute('aria-busy') === 'true';
+}
+function renderWithFocus(selector: string) {
+  render();
+  if (!selector) return;
+  const next = $('panel').querySelector<HTMLElement>(selector);
+  next?.focus({ preventScroll: true });
 }
 function render(focusPanel = false) {
   const now = Date.now();
@@ -237,11 +263,23 @@ function render(focusPanel = false) {
   if (delN) delN.textContent = String(delCount);
   const filesBody = document.getElementById('files-body');
   if (filesBody) filesBody.innerHTML = filesHtml(s, st.showTest);
-  if (!data && !loadError) panel.innerHTML = dashboardSkeletonHtml(st.tab);
+  if (!data && !loadError) {
+    if (showDashSkeleton) {
+      panel.innerHTML = dashboardSkeletonHtml(st.tab);
+      const slowEl = panel.querySelector<HTMLElement>('.sk-slow');
+      if (slowEl) slowEl.hidden = !dashSkeletonSlow;
+    } else {
+      panel.innerHTML = '';
+    }
+  }
   else if (!s) panel.innerHTML = loadError ? `<div class="card empty"><p class="empty-title">${esc(COPY.loadFailedTitle)}</p><p>${esc(COPY.loadFailedBody)}</p><button type="button" class="btn" id="retry">${esc(COPY.tryAgain)}</button></div>` : noData();
   else {
-    // Preserve focus/caret on #msg-search across live typing re-renders.
-    const msgSearch = (document.getElementById('msg-search') ?? document.getElementById('activity-search')) as HTMLInputElement | null;
+    // Preserve focus/caret on #msg-search / #activity-search / #signal-search across live typing re-renders.
+    const msgSearch = (document.activeElement?.id === 'signal-search'
+      ? document.getElementById('signal-search')
+      : document.activeElement?.id === 'activity-search'
+        ? document.getElementById('activity-search')
+        : document.getElementById('msg-search') ?? document.getElementById('activity-search')) as HTMLInputElement | null;
     const msgHadFocus = msgSearch !== null && document.activeElement === msgSearch;
     const msgCaret = msgHadFocus ? msgSearch.selectionStart : null;
     // Avoid duplicate #compose ids when Messages tab mounts its own compose dialog.
@@ -336,7 +374,15 @@ function route(fromHashChange: boolean) {
     openFiles();
     return;
   }
+  if (parsed.signal) {
+    if (openKey) closeDrawer(false);
+    st.tab = 'messages'; st.msgView = 'signal';
+    render(fromHashChange);
+    void loadSignalRoom({ markReadAfterView: true });
+    return;
+  }
   if (parsed.activity) {
+    cancelSignalReadTimer();
     if (openKey) closeDrawer(false);
     st.tab = 'messages'; st.msgView = 'activity'; st.actHighlight = parsed.activity;
     st.actQuery = ''; st.actType = ''; st.actStatus = ''; st.actChannel = ''; st.actPage = 1;
@@ -347,6 +393,9 @@ function route(fromHashChange: boolean) {
   if (tab) {
     if (legacy) { applyLegacy(parsed); history.replaceState(null, '', `#${tab}`); }
     if (openKey) closeDrawer(false);
+    const leftSignal = tab !== 'messages' || st.msgView === 'signal';
+    if (leftSignal) cancelSignalReadTimer();
+    if (tab === 'messages' && st.msgView === 'signal') st.msgView = 'list';
     const changed = st.tab !== tab;
     st.tab = tab;
     render(fromHashChange && changed);
@@ -364,6 +413,7 @@ function route(fromHashChange: boolean) {
   }
 }
 addEventListener('hashchange', () => route(true));
+addEventListener('popstate', () => route(true));
 $('tabs').addEventListener('keydown', (e) => {
   const i = TABS.findIndex((t) => t.id === st.tab);
   // focus the new tab after the hashchange render (which moves focus to the panel), so arrow keys keep working
@@ -608,6 +658,8 @@ function proposalHtml(key: string): string {
   return `<section class="marco-note drawer-sect proposals" aria-label="Proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet.</p>'}</section>`;
 }
 let proposalKey = '';
+let proposalClientId = '';
+let proposalClientSig = '';
 function fillProposalFormFor(key: string) {
   const p = eff()?.prospects.find((x) => `prospect:${x.id}` === key) ?? null;
   const noteText = key ? data?.notes?.[key]?.text ?? null : null;
@@ -640,6 +692,9 @@ function openProposal(key: string) {
   }
   const form = $('proposal-form') as HTMLFormElement;
   form.reset();
+  proposalClientId = '';
+  proposalClientSig = '';
+  proposalStepper.reset();
   const pickerRow = document.getElementById('proposal-prospect-row');
   const picker = document.getElementById('proposal-prospect') as HTMLSelectElement | null;
   if (pickerRow && picker) {
@@ -708,23 +763,95 @@ document.addEventListener('click', async (e) => {
 });
 $('proposal-sprint').addEventListener('change', updateProposalPrice);
 $('proposal-founding').addEventListener('change', updateProposalPrice);
-$('proposal-form').addEventListener('submit', async (e) => {
+const proposalFormEl = $('proposal-form') as HTMLFormElement;
+const propFieldWrap = (name: string) => proposalFormEl.querySelector<HTMLElement>(`[name="${name}"]`)?.closest<HTMLElement>('.field, .switch');
+const proposalStepper = attachModalStepper({
+  dialog: $('proposal') as HTMLDialogElement,
+  form: proposalFormEl,
+  errEl: $('proposal-err'),
+  steps: [
+    { label: 'Client & project', elements: [proposalFormEl.querySelector<HTMLElement>(':scope > p.note'), document.getElementById('proposal-prospect-row'), propFieldWrap('clientName'), propFieldWrap('company'), propFieldWrap('projectName')] },
+    { label: 'Problem & metrics', elements: [propFieldWrap('coreProblem'), propFieldWrap('problemDetail'), proposalFormEl.querySelector<HTMLElement>('[name="metric"]')?.closest<HTMLElement>('.padd-grid')] },
+    { label: 'Outcomes', elements: [propFieldWrap('successOutcome'), propFieldWrap('primaryOutcome'), propFieldWrap('operationalOutcome'), propFieldWrap('measurementOutcome')] },
+    { label: 'Sprint & pricing', elements: [propFieldWrap('sprint'), propFieldWrap('founding'), propFieldWrap('foundingConfirmed'), document.getElementById('proposal-price'), proposalFormEl.querySelector<HTMLElement>('.intl-fold')] },
+  ],
+  validateStep(step) {
+    const req = (name: string, label: string) => {
+      const el = proposalFormEl.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (el && !el.value.trim()) return { ok: false, msg: `${label} is required.`, focusEl: el };
+      el?.removeAttribute('aria-invalid');
+      return null;
+    };
+    if (step === 0) return req('clientName', 'Client name') ?? req('projectName', 'Suggested project') ?? { ok: true };
+    if (step === 1) return req('coreProblem', 'Core problem') ?? req('problemDetail', 'Problem detail') ?? { ok: true };
+    if (step === 2) return req('successOutcome', 'Success outcome') ?? req('primaryOutcome', 'Primary outcome') ?? req('operationalOutcome', 'Operational outcome') ?? req('measurementOutcome', 'Measurement outcome') ?? { ok: true };
+    if (step === 3) {
+      const founding = (proposalFormEl.elements.namedItem('founding') as HTMLInputElement | null)?.checked;
+      const confirmed = proposalFormEl.elements.namedItem('foundingConfirmed') as HTMLInputElement | null;
+      if (founding && confirmed && !confirmed.checked) return { ok: false, msg: 'Confirm a founding slot is open first.', focusEl: confirmed };
+      return { ok: true };
+    }
+    return { ok: true };
+  },
+});
+proposalFormEl.addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target as HTMLFormElement;
+  const errEl = $('proposal-err');
+  const reqFields: [string, string][] = [
+    ['clientName', 'Client name'],
+    ['projectName', 'Suggested project'],
+    ['coreProblem', 'Core problem'],
+    ['problemDetail', 'Problem detail'],
+    ['successOutcome', 'Success outcome'],
+    ['primaryOutcome', 'Primary outcome'],
+    ['operationalOutcome', 'Operational outcome'],
+    ['measurementOutcome', 'Measurement outcome'],
+  ];
+  form.querySelectorAll('[aria-invalid="true"]').forEach((n) => n.removeAttribute('aria-invalid'));
+  for (const [name, label] of reqFields) {
+    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+    if (el && !el.value.trim()) {
+      errEl.textContent = `${label} is required.`;
+      el.setAttribute('aria-invalid', 'true');
+      proposalStepper.jumpToField(el);
+      return;
+    }
+  }
   const fd = new FormData(form);
+  if (fd.get('founding') === 'on' && fd.get('foundingConfirmed') !== 'on') {
+    const cf = form.elements.namedItem('foundingConfirmed') as HTMLInputElement | null;
+    errEl.textContent = 'Confirm a founding slot is open first.';
+    cf?.setAttribute('aria-invalid', 'true');
+    proposalStepper.jumpToField(cf);
+    return;
+  }
+  errEl.textContent = '';
   const metric = String(fd.get('metric') ?? '').trim();
-  const body: Record<string, unknown> = {
+  const bodyNoId: Record<string, unknown> = {
     prospectKey: proposalKey, clientName: fd.get('clientName'), company: fd.get('company') || null,
     projectName: fd.get('projectName'), coreProblem: fd.get('coreProblem'), problemDetail: fd.get('problemDetail'),
     sprint: fd.get('sprint'), founding: fd.get('founding') === 'on', foundingConfirmed: fd.get('foundingConfirmed') === 'on',
     successOutcome: fd.get('successOutcome'), primaryOutcome: fd.get('primaryOutcome'),
     operationalOutcome: fd.get('operationalOutcome'), measurementOutcome: fd.get('measurementOutcome'),
     metrics: metric ? [{ metric, baseline: fd.get('baseline'), target: fd.get('target'), measuredBy: fd.get('measuredBy') }] : [], country:fd.get('country')||null,timezone:fd.get('timezone')||undefined,currency:fd.get('currency')||'USD',language:fd.get('language')||undefined,phoneCode:fd.get('phoneCode')||null,addressCountry:fd.get('addressCountry')||null,asyncNote:fd.get('asyncNote')||null,
-    clientId: newClientId(),
   };
-  const r = await fetch('/api/dashboard/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
-  if (!r.ok || !j.ok) { $('proposal-err').textContent = j.error ?? 'Not generated. Check the fields.'; return; }
+  const sig = JSON.stringify(bodyNoId);
+  if (!proposalClientId || (proposalClientSig && proposalClientSig !== sig)) {
+    proposalClientId = newClientId();
+  }
+  proposalClientSig = sig;
+  const body: Record<string, unknown> = { ...bodyNoId, clientId: proposalClientId };
+  const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const ok = await runSubmitMorph(submitBtn, async () => {
+    const r = await fetch('/api/dashboard/proposal', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
+    if (!r.ok || !j.ok) { errEl.textContent = j.error ?? 'Not generated. Check the fields.'; return false; }
+    return true;
+  }, announce, 'Proposal draft generated.');
+  if (!ok) return;
+  proposalClientId = '';
+  proposalClientSig = '';
   ($('proposal') as HTMLDialogElement).close();
   await load();
   if (openKey) void openItem(openKey);
@@ -1290,12 +1417,8 @@ function setupJargonAndProposalUi() {
     h.textContent = text;
     field.after(h);
   };
-  attachAfter('#padd-form select[name="status"]', 'Stage tracks pipeline position; Confidence rates fit from low to high.');
-  attachAfter('#cedit-form select[name="confidence"]', 'Confidence rates fit based on the brief (low to high), not a guarantee.');
-  attachAfter('#proposal-founding', 'Founding slot: $400 rate reserved for the first 3 clients only (regular $600).');
-  attachAfter('#job-new-founding', 'Founding slot: $400 rate reserved for the first 3 clients only (regular $600).');
   const palQEl = document.getElementById('palette-q') as HTMLInputElement | null;
-  if (palQEl) palQEl.placeholder = 'Search items or type > for commands (Add prospect, Generate proposal, New invoice, Log message)';
+  if (palQEl) palQEl.placeholder = 'Search items or type > for commands';
   const palFoot = document.querySelector('.palette-foot');
   if (palFoot && !palFoot.textContent?.includes('commands')) {
     palFoot.innerHTML = '<kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>&gt;</kbd> commands · <kbd>Esc</kbd> to close';
@@ -1347,6 +1470,7 @@ function applyNewJobProspect(pkey: string | null) {
 function openNewJob(prefill?: { client?: string; prospectKey?: string }) {
   const form = $<HTMLFormElement>('job-new-form');
   form.reset();
+  jobNewStepper.reset();
   newJobProspectKey = prefill?.prospectKey ?? null;
   const sel = document.getElementById('job-new-prospect') as HTMLSelectElement | null;
   if (sel) {
@@ -1369,21 +1493,50 @@ $('job-new-sprint').addEventListener('change', () => {
 });
 $('job-new-founding').addEventListener('change', jobNewPrice);
 $('job-new-price-input').addEventListener('input', jobNewPrice);
-$('job-new-form').addEventListener('submit', async (e) => {
+const jobNewFormEl = $('job-new-form') as HTMLFormElement;
+const jobFieldWrap = (name: string) => jobNewFormEl.querySelector<HTMLElement>(`[name="${name}"]`)?.closest<HTMLElement>('.field, .switch');
+const jobNewStepper = attachModalStepper({
+  dialog: $('job-new') as HTMLDialogElement,
+  form: jobNewFormEl,
+  errEl: $('job-new-err'),
+  steps: [
+    { label: 'Client & sprint', elements: [document.getElementById('job-new-prospect-row'), jobFieldWrap('client'), jobFieldWrap('sprint')] },
+    { label: 'Pricing & start', elements: [document.getElementById('job-new-price-row'), document.getElementById('job-new-founding-row'), document.getElementById('job-new-marketing'), jobFieldWrap('startDate'), document.getElementById('job-new-price')] },
+    { label: 'Options & remote', elements: [jobNewFormEl.querySelector<HTMLElement>('.intl-fold'), document.getElementById('job-new-test-row')] },
+  ],
+  validateStep(step) {
+    if (step === 0) {
+      const clientEl = jobNewFormEl.elements.namedItem('client') as HTMLInputElement;
+      if (!clientEl.value.trim()) return { ok: false, msg: 'Name the client.', focusEl: clientEl };
+      clientEl.removeAttribute('aria-invalid');
+    }
+    if (step === 1) {
+      if (jobNewPrice() <= 0) return { ok: false, msg: 'Enter a price above $0 (Marketing Strategy has no default price).', focusEl: jobNewFormEl.elements.namedItem('price') as HTMLElement };
+      const startEl = jobNewFormEl.elements.namedItem('startDate') as HTMLInputElement;
+      if (!startEl.value) return { ok: false, msg: 'Pick a start date.', focusEl: startEl };
+      startEl.removeAttribute('aria-invalid');
+    }
+    return { ok: true };
+  },
+});
+jobNewFormEl.addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target as HTMLFormElement;
   const fd = new FormData(form);
   const client = String(fd.get('client') ?? '').trim();
   const err = $('job-new-err');
-  if (!client) { err.textContent = 'Name the client.'; return; }
-  if (!fd.get('startDate')) { err.textContent = 'Pick a start date.'; return; }
-  if (jobNewPrice() <= 0) { err.textContent = 'Enter a price above $0 (Marketing Strategy has no default price).'; return; }
+  const clientEl = form.elements.namedItem('client') as HTMLInputElement;
+  const startEl = form.elements.namedItem('startDate') as HTMLInputElement;
+  if (!client) { err.textContent = 'Name the client.'; clientEl.setAttribute('aria-invalid', 'true'); jobNewStepper.jumpToField(clientEl); return; }
+  if (jobNewPrice() <= 0) { err.textContent = 'Enter a price above $0 (Marketing Strategy has no default price).'; jobNewStepper.jumpToField(form.elements.namedItem('price') as HTMLElement); return; }
+  if (!fd.get('startDate')) { err.textContent = 'Pick a start date.'; startEl.setAttribute('aria-invalid', 'true'); jobNewStepper.jumpToField(startEl); return; }
+  err.textContent = '';
   const go = $<HTMLButtonElement>('job-new-go');
-  go.disabled = true;
-  try {
-    const testChecked = (document.getElementById('job-new-test') as HTMLInputElement | null)?.checked === true;
+  const testChecked = (document.getElementById('job-new-test') as HTMLInputElement | null)?.checked === true;
+  await runSubmitMorph(go, async () => {
     await createJob({ client, sprint: fd.get('sprint'), priceCents: jobNewPrice(), startDate: fd.get('startDate'), test: testChecked, country:fd.get('country')||null,timezone:fd.get('timezone')||undefined,currency:fd.get('currency')||'USD',language:fd.get('language')||undefined,phoneCode:fd.get('phoneCode')||null,addressCountry:fd.get('addressCountry')||null,asyncNote:fd.get('asyncNote')||null, ...(newJobProspectKey ? { prospectKey: newJobProspectKey } : {}) }, err);
-  } finally { go.disabled = false; }
+    return !err.textContent;
+  }, announce, 'Job created.');
 });
 
 // ---------- Marco's note ----------
@@ -1744,18 +1897,21 @@ goalForm.addEventListener('submit', async (e) => {
     (v.error.startsWith('amount') ? amountEl : dateEl).focus();
     return;
   }
-  err.textContent = 'Saving…';
-  {
+  err.textContent = '';
+  const saveBtn = goalForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const ok = await runSubmitMorph(saveBtn, async () => {
     const r = await postJson('/api/dashboard/goal', v.value, 'PUT');
-    if (!r) return;
+    if (!r) return false;
     const body = r.body as { error?: string; goal: NonNullable<DashboardResponse['goal']> };
-    if (!r.ok) { err.textContent = failText(r, 'Not saved'); return; }
+    if (!r.ok) { err.textContent = failText(r, 'Not saved'); return false; }
     if (data) data.goal = body.goal;
-    err.textContent = '';
-    goalDlg.close();
-    render();
-    announce(`Goal saved: $${v.value.amount.toLocaleString('en-US')} by ${fmtDay(v.value.date)}.`);
-  }
+    return true;
+  }, announce, 'Goal saved.');
+  if (!ok) return;
+  err.textContent = '';
+  goalDlg.close();
+  render();
+  announce(`Goal saved: $${v.value.amount.toLocaleString('en-US')} by ${fmtDay(v.value.date)}.`);
 });
 
 // ---------- 2.1: one-tap logging ----------
@@ -2046,18 +2202,70 @@ panel.addEventListener('click', (e) => {
   const actDelete = t.closest<HTMLButtonElement>('[data-activity-delete]');
   if (actDelete) { void deleteActivityEntry(Number(actDelete.dataset.activityDelete)); return; }
   const actPage = t.closest<HTMLButtonElement>('[data-activity-page]');
-  if (actPage && !actPage.disabled) { st.actPage = Number(actPage.dataset.activityPage); render(); return; }
-  if (t.closest('[data-activity-clear]')) { st.actQuery = ''; st.actType = ''; st.actStatus = ''; st.actChannel = ''; st.actPage = 1; render(); return; }
+  if (actPage && !actPage.disabled) { const pn = Number(actPage.dataset.activityPage); st.actPage = pn; renderWithFocus(`[data-activity-page="${pn}"]`); return; }
+  if (t.closest('[data-activity-clear]')) { st.actQuery = ''; st.actType = ''; st.actStatus = ''; st.actChannel = ''; st.actPage = 1; renderWithFocus('#activity-search'); return; }
   if (t.closest('[data-export-activity]')) { void runExport('activity'); return; }
   const msgViewBtn = t.closest<HTMLButtonElement>('[data-msg-view]');
-  if (msgViewBtn) { st.msgView = msgViewBtn.dataset.msgView as 'list' | 'activity' | 'calendar'; render(); return; }
+  if (msgViewBtn) {
+    const mv = msgViewBtn.dataset.msgView as 'list' | 'signal' | 'activity' | 'calendar';
+    st.msgView = mv;
+    if (mv === 'signal') {
+      if (location.hash !== '#signal') history.pushState(null, '', '#signal');
+      renderWithFocus('[data-msg-view="signal"]');
+      void loadSignalRoom({ markReadAfterView: true });
+    } else {
+      cancelSignalReadTimer();
+      if (location.hash === '#signal') history.pushState(null, '', '#messages');
+      renderWithFocus(`[data-msg-view="${mv}"]`);
+    }
+    return;
+  }
   const msgPageBtn = t.closest<HTMLButtonElement>('[data-msg-page]');
-  if (msgPageBtn && !msgPageBtn.disabled) { st.msgPage = Number(msgPageBtn.dataset.msgPage); render(); panel.querySelector<HTMLElement>('.msg-pager')?.scrollIntoView({ block: 'nearest' }); return; }
-  if (t.closest('[data-msg-clear-filters]')) { st.commStatus = ''; st.msgProspect = ''; st.msgChannel = ''; st.msgDate = ''; st.msgQuery = ''; st.msgPage = 1; render(); return; }
+  if (msgPageBtn && !msgPageBtn.disabled) { const pn = Number(msgPageBtn.dataset.msgPage); st.msgPage = pn; renderWithFocus(`[data-msg-page="${pn}"]`); panel.querySelector<HTMLElement>('.msg-pager')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (t.closest('[data-msg-clear-filters]')) { st.commStatus = ''; st.msgProspect = ''; st.msgChannel = ''; st.msgDate = ''; st.msgQuery = ''; st.msgPage = 1; renderWithFocus('#msg-search'); return; }
   const threadPageBtn = t.closest<HTMLButtonElement>('[data-thread-page]');
-  if (threadPageBtn && !threadPageBtn.disabled) { const v = threadPageBtn.dataset.threadPage!; const i = v.lastIndexOf(':'); const id = v.slice(0, i); st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], page: Number(v.slice(i + 1)) }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); return; }
+  if (threadPageBtn && !threadPageBtn.disabled) { const v = threadPageBtn.dataset.threadPage!; const i = v.lastIndexOf(':'); const id = v.slice(0, i); st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], page: Number(v.slice(i + 1)) }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; renderWithFocus(`[data-thread-page="${CSS.escape(v)}"]`); return; }
   const threadClear = t.closest<HTMLButtonElement>('[data-thread-clear]');
-  if (threadClear) { const id = threadClear.dataset.threadClear!; st.threadTools ??= {}; st.threadTools[id] = {}; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); return; }
+  if (threadClear) { const id = threadClear.dataset.threadClear!; st.threadTools ??= {}; st.threadTools[id] = {}; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; renderWithFocus(`[data-thread-query="${CSS.escape(id)}"]`); return; }
+  const sigPin = t.closest<HTMLButtonElement>('[data-signal-pin]');
+  if (sigPin) {
+    const id = sigPin.dataset.signalPin!;
+    if (sigPin.disabled || signalPinBusy.has(id)) return;
+    const cur = st.signal?.messages.find((m) => m.id === id);
+    const nextPinned = cur ? !cur.pinned : sigPin.getAttribute('aria-pressed') !== 'true';
+    signalPinBusy.add(id);
+    sigPin.disabled = true;
+    sigPin.setAttribute('aria-busy', 'true');
+    void (async () => {
+      try {
+        const r = await postJson(`/api/signal/messages/${encodeURIComponent(id)}/pin`, { pinned: nextPinned });
+        if (!r || !r.ok) { showToast(r ? failText(r, 'Could not update pin') : 'Network error.'); return; }
+        const updated = (r.body as { message?: SignalMessageApi }).message;
+        if (updated && st.signal) {
+          st.signal.messages = st.signal.messages.map((m) => m.id === id ? updated : m);
+        }
+        renderWithFocus(`[data-signal-pin="${CSS.escape(id)}"]`);
+      } finally {
+        signalPinBusy.delete(id);
+        if (sigPin.isConnected) { sigPin.disabled = false; sigPin.removeAttribute('aria-busy'); }
+      }
+    })();
+    return;
+  }
+  if (t.closest('[data-signal-read]')) {
+    cancelSignalReadTimer();
+    void markSignalAllRead(true);
+    return;
+  }
+  if (t.closest('[data-signal-clear-search]')) {
+    if (st.signal) st.signal.query = '';
+    renderWithFocus('#signal-search');
+    return;
+  }
+  if (t.closest('[data-signal-retry]')) {
+    void loadSignalRoom({ force: true, markReadAfterView: st.tab === 'messages' && st.msgView === 'signal' });
+    return;
+  }
   const threadSummary = t.closest<HTMLElement>('[data-thread-fold] > summary');
   if (threadSummary) { const id = threadSummary.parentElement!.dataset.threadFold!; const open = new Set(st.openThreads ?? []); if ((threadSummary.parentElement as HTMLDetailsElement).open) open.delete(id); else open.add(id); st.openThreads = [...open]; }
   if (t.closest('[data-export-messages]')) { void runExport('messages'); return; }
@@ -2501,12 +2709,16 @@ document.addEventListener('submit', async (e) => {
   if (!parsed.ok) { if (err) err.textContent = parsed.error; return; }
   const id = val('activity-id');
   const save = activityField<HTMLButtonElement>('activity-save');
-  if (save) save.disabled = true;
-  const r = await postJson(id ? `/api/dashboard/activity/${id}` : '/api/dashboard/activity', parsed.value);
-  if (save) save.disabled = false;
-  if (!r) return;
-  if (!r.ok) { if (err) err.textContent = failText(r, 'Activity not saved'); return; }
-  const entry = (r.body as { entry: ActivityEntry }).entry;
+  let savedEntry: ActivityEntry | null = null;
+  const ok = await runSubmitMorph(save, async () => {
+    const r = await postJson(id ? `/api/dashboard/activity/${id}` : '/api/dashboard/activity', parsed.value);
+    if (!r) return false;
+    if (!r.ok) { if (err) err.textContent = failText(r, 'Activity not saved'); return false; }
+    savedEntry = (r.body as { entry: ActivityEntry }).entry;
+    return true;
+  }, announce, id ? 'Activity updated.' : 'Activity logged.');
+  if (!ok || !savedEntry) return;
+  const entry = savedEntry as ActivityEntry;
   activityField<HTMLDialogElement>('activity')?.close();
   st.tab = 'messages'; st.msgView = 'activity'; st.actHighlight = entry.id; st.actPage = 1;
   await load();
@@ -2621,9 +2833,34 @@ panel.addEventListener('input', (e) => {
   const t = e.target as HTMLElement;
   if (t.id === 'msg-search') { st.msgQuery = (t as HTMLInputElement).value; st.msgPage = 1; render(); }
   if (t.id === 'activity-search') { st.actQuery = (t as HTMLInputElement).value; st.actPage = 1; render(); }
+  if (t.id === 'signal-search' && st.signal) { st.signal.query = (t as HTMLInputElement).value; render(); }
+  if (t.id === 'signal-input' && st.signal) {
+    st.signal.draft = (t as HTMLTextAreaElement).value;
+    if (st.signal.formError && st.signal.draft.trim()) {
+      st.signal.formError = '';
+      const errEl = document.getElementById('signal-err');
+      if (errEl) errEl.textContent = '';
+      t.removeAttribute('aria-invalid');
+    }
+    const cap = document.getElementById('signal-cap');
+    if (cap) {
+      const len = st.signal.draft.length;
+      cap.textContent = len >= SIGNAL_BODY_MAX ? `${SIGNAL_BODY_MAX}-character limit reached` : len >= 1800 ? `${len} / ${SIGNAL_BODY_MAX}` : '';
+      cap.classList.toggle('is-warn', len >= 1800);
+    }
+  }
   const tq = t.closest<HTMLInputElement>('[data-thread-query]');
   if (tq) { const id = tq.dataset.threadQuery!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], query: tq.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; const pos = tq.selectionStart; render(); const next = panel.querySelector<HTMLInputElement>(`[data-thread-query="${CSS.escape(id)}"]`); next?.focus(); if (next && pos !== null) next.setSelectionRange(pos, pos); }
 });
+panel.addEventListener('toggle', (e) => {
+  const det = e.target as HTMLElement;
+  if (!(det instanceof HTMLDetailsElement)) return;
+  if (desktopFilterMq.matches) return;
+  const k = det.dataset.filterSheet;
+  if (k === 'msg') st.msgFiltersOpen = det.open;
+  else if (k === 'act') st.actFiltersOpen = det.open;
+  else if (k === 'work') st.workFiltersOpen = det.open;
+}, true);
 // 3.9.3: filter dropdown chevrons rotate like fold dropdowns. Native select
 // open state is not exposed, so mirror it: pointer/keyboard open toggles
 // .is-open on the label, change/blur/Escape/outside click closes it.
@@ -2645,19 +2882,60 @@ document.addEventListener('pointerdown', (e) => {
 panel.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
   filterSelect(e)?.closest('.field')?.classList.remove('is-open');
-  if (t.id === 'msg-prospect') { st.msgProspect = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
-  else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
-  else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
-  else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'az' | 'newest' | 'oldest'; st.msgPage = 1; render(); }
-  else if (t.closest('[data-thread-status]')) { const el = t.closest<HTMLSelectElement>('[data-thread-status]')!; const id = el.dataset.threadStatus!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], status: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
-  else if (t.closest('[data-thread-channel]')) { const el = t.closest<HTMLSelectElement>('[data-thread-channel]')!; const id = el.dataset.threadChannel!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], channel: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
-  else if (t.closest('[data-thread-sort]')) { const el = t.closest<HTMLSelectElement>('[data-thread-sort]')!; const id = el.dataset.threadSort!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], sort: el.value as 'newest' | 'oldest', page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; render(); }
-  else if (t.id === 'activity-type-filter') { st.actType = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
-  else if (t.id === 'activity-status-filter') { st.actStatus = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
-  else if (t.id === 'activity-channel-filter') { st.actChannel = (t as HTMLSelectElement).value; st.actPage = 1; render(); }
-  else if (t.id === 'activity-sort') { st.actSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.actPage = 1; render(); }
+  if (t.id === 'msg-prospect') { st.msgProspect = (t as HTMLSelectElement).value; st.msgPage = 1; renderWithFocus('#msg-prospect'); }
+  else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; renderWithFocus('#msg-channel'); }
+  else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; renderWithFocus('#msg-date'); }
+  else if (t.id === 'msg-sort') { st.msgSort = (t as HTMLSelectElement).value as 'az' | 'newest' | 'oldest'; st.msgPage = 1; renderWithFocus('#msg-sort'); }
+  else if (t.closest('[data-thread-status]')) { const el = t.closest<HTMLSelectElement>('[data-thread-status]')!; const id = el.dataset.threadStatus!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], status: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; renderWithFocus(`[data-thread-status="${CSS.escape(id)}"]`); }
+  else if (t.closest('[data-thread-channel]')) { const el = t.closest<HTMLSelectElement>('[data-thread-channel]')!; const id = el.dataset.threadChannel!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], channel: el.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; renderWithFocus(`[data-thread-channel="${CSS.escape(id)}"]`); }
+  else if (t.closest('[data-thread-sort]')) { const el = t.closest<HTMLSelectElement>('[data-thread-sort]')!; const id = el.dataset.threadSort!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], sort: el.value as 'newest' | 'oldest', page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; renderWithFocus(`[data-thread-sort="${CSS.escape(id)}"]`); }
+  else if (t.id === 'activity-type-filter') { st.actType = (t as HTMLSelectElement).value; st.actPage = 1; renderWithFocus('#activity-type-filter'); }
+  else if (t.id === 'activity-status-filter') { st.actStatus = (t as HTMLSelectElement).value; st.actPage = 1; renderWithFocus('#activity-status-filter'); }
+  else if (t.id === 'activity-channel-filter') { st.actChannel = (t as HTMLSelectElement).value; st.actPage = 1; renderWithFocus('#activity-channel-filter'); }
+  else if (t.id === 'activity-sort') { st.actSort = (t as HTMLSelectElement).value as 'newest' | 'oldest'; st.actPage = 1; renderWithFocus('#activity-sort'); }
 });
 document.addEventListener('submit', async (e) => {
+  const sigForm = (e.target as HTMLElement).closest<HTMLFormElement>('#signal-form');
+  if (sigForm && st.signal) {
+    e.preventDefault();
+    const ta = sigForm.querySelector<HTMLTextAreaElement>('#signal-input');
+    const body = (ta?.value ?? '').trim();
+    const errEl = sigForm.querySelector<HTMLElement>('#signal-err');
+    if (!body) {
+      st.signal.formError = 'Type a message before sending.';
+      if (errEl) errEl.textContent = st.signal.formError;
+      ta?.setAttribute('aria-invalid', 'true');
+      ta?.focus({ preventScroll: true });
+      return;
+    }
+    st.signal.formError = '';
+    if (errEl) errEl.textContent = '';
+    ta?.removeAttribute('aria-invalid');
+    const sendBtn = sigForm.querySelector<HTMLButtonElement>('#signal-send');
+    if (!signalDraftClientId || signalDraftBody !== body) {
+      signalDraftClientId = newClientId();
+      signalDraftBody = body;
+    }
+    let sentMsg: SignalMessageApi | null = null;
+    const ok = await runSubmitMorph(sendBtn, async () => {
+      const r = await postJson('/api/signal/messages', { clientId: signalDraftClientId, body });
+      if (!r) { st.signal!.formError = 'Could not reach Signal Room.'; return false; }
+      if (!r.ok) { st.signal!.formError = failText(r, 'Message not sent'); if (errEl) errEl.textContent = st.signal!.formError; return false; }
+      sentMsg = (r.body as { message?: SignalMessageApi }).message ?? null;
+      return true;
+    }, announce, 'Message sent.');
+    if (!ok) return;
+    signalDraftClientId = '';
+    signalDraftBody = '';
+    if (sentMsg) st.signal.messages = [...st.signal.messages, sentMsg];
+    const clearedSearch = !!st.signal.query;
+    st.signal.draft = '';
+    st.signal.query = '';
+    st.signal.statusNote = clearedSearch ? 'Message sent. Search cleared to show your message.' : '';
+    st.signal.unread = signalUnreadCount(st.signal.messages, 'marco');
+    renderWithFocus('#signal-input');
+    return;
+  }
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('#compose-form');
   if (!form) return;
   e.preventDefault();
@@ -2668,19 +2946,26 @@ document.addEventListener('submit', async (e) => {
   const to = document.getElementById('compose-to') as HTMLSelectElement | null;
   const selOpt = to?.selectedOptions[0];
   const recipient = selOpt?.dataset.recipient?.trim() || (selOpt?.textContent ?? '').split('·')[0]?.replace(/\s*\(Sample\)\s*$/i, '').trim() || null;
-  const r = await postJson('/api/dashboard/message-send', {
-    key,
-    channel: String(fd.get('channel') ?? 'Email'),
-    sentDate: String(fd.get('sentDate') ?? ''),
-    template: String(fd.get('template') ?? ''),
-    body: String(fd.get('body') ?? '').trim() || null,
-    recipient,
-    sendKind: String(fd.get('sendKind') ?? 'log-as-sent'),
-    outcome: String(fd.get('outcome') ?? '').trim() || null,
-  });
-  if (!r) return;
-  if (!r.ok) { err.textContent = failText(r, 'Not recorded'); return; }
-  const send = (r.body as { send: { channel: string; sentDate: string; replyDue: string; sendKind?: string } }).send;
+  const submitBtn = document.getElementById('compose-sent') as HTMLButtonElement | null;
+  let sendInfo: { channel: string; sentDate: string; replyDue: string; sendKind?: string } | null = null;
+  const ok = await runSubmitMorph(submitBtn, async () => {
+    const r = await postJson('/api/dashboard/message-send', {
+      key,
+      channel: String(fd.get('channel') ?? 'Email'),
+      sentDate: String(fd.get('sentDate') ?? ''),
+      template: String(fd.get('template') ?? ''),
+      body: String(fd.get('body') ?? '').trim() || null,
+      recipient,
+      sendKind: String(fd.get('sendKind') ?? 'log-as-sent'),
+      outcome: String(fd.get('outcome') ?? '').trim() || null,
+    });
+    if (!r) return false;
+    if (!r.ok) { err.textContent = failText(r, 'Not recorded'); return false; }
+    sendInfo = (r.body as { send: { channel: string; sentDate: string; replyDue: string; sendKind?: string } }).send;
+    return true;
+  }, announce, 'Logged.');
+  if (!ok || !sendInfo) return;
+  const send = sendInfo as { channel: string; sentDate: string; replyDue: string; sendKind?: string };
   err.textContent = '';
   (document.getElementById('compose') as HTMLDialogElement | null)?.close();
   await load();
@@ -2721,6 +3006,78 @@ async function fetchTimeout(url: string, ms: number): Promise<Response> {
   try { return await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: ctl.signal }); }
   finally { clearTimeout(t); }
 }
+let showDashSkeleton = false;
+let dashSkeletonSlow = false;
+const dashSkeletonGate = createSkeletonGate({
+  onShow: () => { showDashSkeleton = true; if (!data && !loadError) render(); },
+  onSlow: () => { dashSkeletonSlow = true; if (!data && !loadError) render(); },
+  onHide: () => { showDashSkeleton = false; dashSkeletonSlow = false; },
+});
+
+let signalReadTimer = 0;
+let signalPrefetched = false;
+let signalDraftClientId = '';
+let signalDraftBody = '';
+const signalPinBusy = new Set<string>();
+function cancelSignalReadTimer() {
+  clearTimeout(signalReadTimer);
+  signalReadTimer = 0;
+}
+
+async function loadSignalRoom(opts: { force?: boolean; markReadAfterView?: boolean } = {}) {
+  const { force = false, markReadAfterView = false } = opts;
+  const sig = st.signal ?? (st.signal = emptySignalState());
+  if (sig.loading && !force) return;
+  sig.loading = true;
+  sig.error = '';
+  const gate = createSkeletonGate({
+    onShow: () => { sig.slow = false; if (st.tab === 'messages' && st.msgView === 'signal') render(); },
+    onSlow: () => { sig.slow = true; if (st.tab === 'messages' && st.msgView === 'signal') render(); },
+  });
+  if (!sig.loaded && markReadAfterView) gate.start();
+  try {
+    const r = await fetchTimeout('/api/signal/messages', 10_000);
+    if (r.status === 401) return reauth(r);
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({})) as { error?: string };
+      sig.error = j.error ?? `Request failed (${r.status}).`;
+      return;
+    }
+    const j = await r.json() as { messages?: SignalMessageApi[] };
+    sig.messages = Array.isArray(j.messages) ? j.messages : [];
+    sig.unread = signalUnreadCount(sig.messages, 'marco');
+    sig.loaded = true;
+    sig.error = '';
+  } catch {
+    sig.error = 'Could not reach Signal Room. Check your connection and try again.';
+  } finally {
+    sig.loading = false;
+    gate.finish(() => {
+      if (st.tab === 'messages') render();
+      if (markReadAfterView && sig.loaded && sig.unread > 0 && st.tab === 'messages' && st.msgView === 'signal') {
+        cancelSignalReadTimer();
+        signalReadTimer = window.setTimeout(() => {
+          signalReadTimer = 0;
+          if (st.tab === 'messages' && st.msgView === 'signal' && document.visibilityState === 'visible' && st.signal && st.signal.unread > 0) {
+            void markSignalAllRead(false);
+          }
+        }, 1200);
+      }
+    });
+  }
+}
+
+async function markSignalAllRead(refocus: boolean) {
+  const sig = st.signal;
+  if (!sig) return;
+  const r = await postJson('/api/signal/read', {});
+  if (!r || !r.ok) { if (refocus) showToast(r ? failText(r, 'Could not mark read') : 'Network error.'); return; }
+  sig.messages = sig.messages.map((m) => m.from === 'marco' ? m : { ...m, receipts: { ...m.receipts, marco: 'read' } });
+  sig.unread = 0;
+  if (refocus) renderWithFocus('#signal-search');
+  else if (st.tab === 'messages' && st.msgView === 'signal') render();
+}
+
 async function load(background = false, manual = false) {
   if (background && (editing() || document.querySelector('dialog[open]'))) return;
   if (!manual && quotaOpen()) {
@@ -2729,9 +3086,10 @@ async function load(background = false, manual = false) {
     render();
     return;
   }
+  if (!data && !loadError) dashSkeletonGate.start();
   $('refresh').setAttribute('aria-busy', 'true');
   try {
-    const r = await fetchTimeout('/api/dashboard', 15_000);
+    const r = await fetchTimeout('/api/dashboard', 10_000);
     if (r.status === 401) return reauth(r);
     if (!r.ok) {
       const body = await r.json().catch(() => ({}));
@@ -2760,15 +3118,21 @@ async function load(background = false, manual = false) {
     $('refresh').removeAttribute('aria-busy');
     (window as unknown as { __voBooted?: boolean }).__voBooted = true; // boot watchdog: first load settled
   }
-  render();
-  if (openJobId !== null && jobWs.open) renderWorkspaceBody();
-  // A deep link (#comm:...) waits for the first data so it opens over the right tab.
-  // After that, auto-sync must never reopen a drawer Marco closed (Dec 24 stuck modal),
-  // and an open drawer only re-renders when the data actually changed.
-  const { item } = parseHash();
-  if (item && deepLinkPending && !openKey && !(openJobId !== null && jobWs.open)) { deepLinkPending = false; route(false); }
-  else if (openKey && data?.revision !== drawerRevision) void openItem(openKey);
-  drawerRevision = data?.revision;
+  dashSkeletonGate.finish(() => {
+    render();
+    if (openJobId !== null && jobWs.open) renderWorkspaceBody();
+    // A deep link (#comm:...) waits for the first data so it opens over the right tab.
+    // After that, auto-sync must never reopen a drawer Marco closed (Dec 24 stuck modal),
+    // and an open drawer only re-renders when the data actually changed.
+    const { item } = parseHash();
+    if (item && deepLinkPending && !openKey && !(openJobId !== null && jobWs.open)) { deepLinkPending = false; route(false); }
+    else if (openKey && data?.revision !== drawerRevision) void openItem(openKey);
+    drawerRevision = data?.revision;
+    if (data && !signalPrefetched && !st.signal?.loaded && !(st.tab === 'messages' && st.msgView === 'signal')) {
+      signalPrefetched = true;
+      void loadSignalRoom({ markReadAfterView: false });
+    }
+  });
 }
 const boardApi = initBoard({ data: () => data, shown: eff, post: postJson, refresh: refreshOpenViews, reload: () => load(), toast: showToast, announce, closeDrawer: () => closeDrawer() });
 
@@ -2791,8 +3155,10 @@ applyLegacy(first);
 let openFilesOnLoad = !!first.files;
 if ((first.legacy || first.files) && (first.tab || first.files)) history.replaceState(null, '', `#${first.tab ?? 'today'}`);
 st.tab = first.tab ?? 'today';
+if (first.signal) st.msgView = 'signal';
 if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity; }
 render();
+if (st.tab === 'messages' && st.msgView === 'signal') { signalPrefetched = true; void loadSignalRoom({ markReadAfterView: true }); }
 if (data) (window as unknown as { __voBooted?: boolean }).__voBooted = true; // cached render counts as booted
 void (pollLeader.isLeader() || !data ? load() : Promise.resolve()).then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 // Auto-sync: leader tab polls O(1) revision every 5 minutes, full fetch only on change.

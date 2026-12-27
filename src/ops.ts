@@ -266,6 +266,7 @@ export interface AutoWeek {
   week: string;
   prospects: number;
   sent: number;
+  replies: number;
   proposals: number;
   proposalsApproved: number;
   agreementsAccepted: number;
@@ -277,6 +278,7 @@ export interface AutoWeek {
 
 interface ScorecardInputs {
   prospects: { id?: string; found: string | null; test: boolean }[];
+  communications?: { id: string; test: boolean }[];
   proposals: { prospectKey?: string; createdAt: number | null; status: string; updatedAt: number | null }[];
   agreements: { prospectKey?: string; status: string; acceptedDate: string | null; updatedAt: number }[];
   jobs: {
@@ -291,9 +293,10 @@ interface ScorecardInputs {
 
 /**
  * The scorecard, counted from the records themselves: prospects found, sends
- * Marco logged, proposals generated/approved, agreements accepted, jobs
- * started, deliverables approved, invoice money paid, hours logged. No manual
- * entry; a number is 0 only when the records say so. Sample/test records are excluded.
+ * Marco logged, replies logged, proposals generated/approved, agreements accepted,
+ * jobs started, deliverables approved, invoice money paid, hours logged. No manual
+ * entry; a number is 0 only when the records say so. Sample/test and deleted records
+ * are excluded.
  */
 export function autoScorecards(input: ScorecardInputs, now: number, weeks = 8): AutoWeek[] {
   const thisWeek = weekOf(etDay(now));
@@ -302,24 +305,51 @@ export function autoScorecards(input: ScorecardInputs, now: number, weeks = 8): 
   for (let i = 0; i < weeks; i++) {
     const [y, m, d] = thisWeek.split('-').map(Number);
     const week = new Date(Date.UTC(y, m - 1, d - i * 7)).toISOString().slice(0, 10);
-    const w: AutoWeek = { week, prospects: 0, sent: 0, proposals: 0, proposalsApproved: 0, agreementsAccepted: 0, jobsStarted: 0, deliverablesApproved: 0, paidCents: 0, hours: 0 };
+    const w: AutoWeek = { week, prospects: 0, sent: 0, replies: 0, proposals: 0, proposalsApproved: 0, agreementsAccepted: 0, jobsStarted: 0, deliverablesApproved: 0, paidCents: 0, hours: 0 };
     out.push(w); byWeek.set(week, w);
   }
   const testProspectKeys = new Set(input.prospects.filter((p) => p.test && p.id).map((p) => `prospect:${p.id}`));
+  const testCommKeys = new Set((input.communications ?? []).filter((c) => c.test).map((c) => `comm:${c.id}`));
   const testJobKeys = new Set(
     input.jobs
       .filter((j) => j.job.test === true || (j.job.prospectKey && testProspectKeys.has(j.job.prospectKey)))
       .filter((j) => j.job.id !== undefined)
       .map((j) => `job:${j.job.id}`),
   );
-  const isTestKey = (k: string) => testProspectKeys.has(k) || testJobKeys.has(k);
+  const isTestKey = (k: string) => testProspectKeys.has(k) || testCommKeys.has(k) || testJobKeys.has(k);
   const at = (ms: number | null | undefined) => (ms ? byWeek.get(weekOf(etDay(ms))) : undefined);
   const on = (day: string | null | undefined) => (day ? byWeek.get(weekOf(day)) : undefined);
+  const sentWeekKeys = new Set<string>();
+  const replyWeekKeys = new Set<string>();
   for (const p of input.prospects) if (!p.test) { const w = on(p.found); if (w) w.prospects++; }
-  for (const s of input.sends) if (!isTestKey(s.key)) { const w = on(s.sentDate); if (w) w.sent++; }
+  for (const s of input.sends) {
+    if (isTestKey(s.key)) continue;
+    const w = on(s.sentDate);
+    if (!w) continue;
+    if (s.sendKind === 'reply') {
+      const rk = `${s.key}|${w.week}`;
+      if (!replyWeekKeys.has(rk)) { replyWeekKeys.add(rk); w.replies++; }
+    } else {
+      w.sent++;
+      sentWeekKeys.add(`${s.key}|${w.week}`);
+    }
+  }
   for (const t of input.taps) {
     if (t.undoneAt || isTestKey(t.key)) continue;
-    if (t.kind === 'sent') { const w = at(t.at); if (w) w.sent++; }
+    if (t.kind === 'sent') {
+      const w = at(t.at);
+      if (w) {
+        const sk = `${t.key}|${w.week}`;
+        if (!sentWeekKeys.has(sk)) { sentWeekKeys.add(sk); w.sent++; }
+      }
+    }
+    if (t.kind === 'replied') {
+      const w = at(t.at);
+      if (w) {
+        const rk = `${t.key}|${w.week}`;
+        if (!replyWeekKeys.has(rk)) { replyWeekKeys.add(rk); w.replies++; }
+      }
+    }
     if (t.kind === 'hours' && t.value && 'hours' in t.value) { const w = on(t.value.week); if (w) w.hours += t.value.hours; }
   }
   for (const p of input.proposals) {
@@ -336,11 +366,11 @@ export function autoScorecards(input: ScorecardInputs, now: number, weeks = 8): 
     const w = at(j.job.createdAt); if (w) w.jobsStarted++;
     for (const d of j.deliverables) if (d.status === 'Approved' || d.status === 'Delivered') { const x = at(d.updatedAt); if (x) x.deliverablesApproved++; }
   }
-  for (const inv of input.invoices) if (!inv.test && inv.status === 'paid' && inv.paidDate) { const w = on(inv.paidDate); if (w) w.paidCents += inv.amountCents; }
+  for (const inv of input.invoices) if (!inv.test && !inv.deletedAt && inv.status === 'paid' && inv.paidDate) { const w = on(inv.paidDate); if (w) w.paidCents += inv.amountCents; }
   return out;
 }
 
 export const paidTotalCents = (invoices: readonly InvoiceFact[]): number =>
-  invoices.filter((i) => !i.test && i.status === 'paid').reduce((n, i) => n + i.amountCents, 0);
+  invoices.filter((i) => !i.test && !i.deletedAt && i.status === 'paid').reduce((n, i) => n + i.amountCents, 0);
 export const outstandingCents = (invoices: readonly InvoiceFact[]): number =>
-  invoices.filter((i) => !i.test && i.status === 'sent').reduce((n, i) => n + i.amountCents, 0);
+  invoices.filter((i) => !i.test && !i.deletedAt && i.status === 'sent').reduce((n, i) => n + i.amountCents, 0);

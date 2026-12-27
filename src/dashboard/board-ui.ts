@@ -7,6 +7,8 @@ import { BOARDS, columnOf, fileFields, nameOf, rowOf, statusOf, type CardOp, typ
 import type { DashboardResponse, DashboardSnapshot } from '../dashboard-model';
 import { esc } from './view';
 import { COPY } from './copy';
+import { attachModalStepper } from '../ui/modal-stepper';
+import { runSubmitMorph } from '../ui/submit-morph';
 import { etToday, normalizeName } from '../manual-prospect';
 
 export interface Saved { ok: boolean; status: number; body: Record<string, unknown> & { error?: string } }
@@ -91,9 +93,11 @@ export function initBoard(ctx: BoardCtx) {
     const act = (id: string, label: string, cls = '') => `<li><button type="button" class="btn action-opt ${cls}" data-cm="${id}">${label}</button></li>`;
     // Marco Dec 24: Actions is a calm 2x2 grid, Edit / Move to / Generate Proposal / Delete.
     // Log lives in the drawer and on rows, so it no longer duplicates here.
+    // When opened from inside the prospect drawer (which already shows Generate Proposal), omit duplicate.
+    const drawerOpen = !!document.getElementById('drawer')?.hasAttribute('open');
     $('cmenu-actions').innerHTML = only ? '' : [
       ...(f ? [act('edit', 'Edit'), act('move', 'Move to\u2026')] : []),
-      ...(f?.kind === 'prospect' ? [act('proposal', 'Generate Proposal')] : []),
+      ...(f?.kind === 'prospect' && !drawerOpen ? [act('proposal', 'Generate Proposal')] : []),
       act('delete', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-del"/></svg>Delete', 'del-btn'),
     ].join('');
     ($('cmenu-actions') as HTMLElement).hidden = !!only;
@@ -238,8 +242,40 @@ export function initBoard(ctx: BoardCtx) {
   const padd = $<HTMLDialogElement>('padd');
   const paddForm = $<HTMLFormElement>('padd-form');
   let paddId = '', paddDupeOk = false;
+  const paddEls = {
+    name: paddForm.querySelector<HTMLElement>('input[name="name"]')?.closest<HTMLElement>('.field'),
+    area: paddForm.querySelector<HTMLElement>('input[name="area"]')?.closest<HTMLElement>('.field'),
+    stageRow: paddForm.querySelector<HTMLElement>('select[name="status"]')?.closest<HTMLElement>('.padd-grid'),
+    website: paddForm.querySelector<HTMLElement>('input[name="website"]')?.closest<HTMLElement>('.field'),
+    contact: paddForm.querySelector<HTMLElement>('input[name="contact"]')?.closest<HTMLElement>('.field'),
+    nextRow: paddForm.querySelector<HTMLElement>('input[name="nextStep"]')?.closest<HTMLElement>('.padd-grid'),
+    intl: paddForm.querySelector<HTMLElement>('.intl-fold'),
+    found: paddForm.querySelector<HTMLElement>('input[name="found"]')?.closest<HTMLElement>('.field'),
+    note: paddForm.querySelector<HTMLElement>('textarea[name="note"]')?.closest<HTMLElement>('.field'),
+    test: paddForm.querySelector<HTMLElement>('input[name="test"]')?.closest<HTMLElement>('.switch'),
+  };
+  const paddStepper = attachModalStepper({
+    dialog: padd,
+    form: paddForm,
+    errEl: $('padd-err'),
+    steps: [
+      { label: 'Basics', elements: [paddEls.name, paddEls.area, paddEls.stageRow] },
+      { label: 'Contact & next step', elements: [paddEls.website, paddEls.contact, paddEls.nextRow] },
+      { label: 'Notes & details', elements: [paddEls.found, paddEls.note, paddEls.test] },
+      { label: 'International', elements: [paddEls.intl] },
+    ],
+    validateStep(step) {
+      if (step === 0) {
+        const nameEl = paddForm.elements.namedItem('name') as HTMLInputElement;
+        if (!nameEl.value.trim()) return { ok: false, msg: 'Name is required.', focusEl: nameEl };
+        nameEl.removeAttribute('aria-invalid');
+      }
+      return { ok: true };
+    },
+  });
   function openAddProspect(dueDay?: string) {
     paddForm.reset();
+    paddStepper.reset();
     const statusSel = paddForm.elements.namedItem('status') as HTMLSelectElement;
     statusSel.innerHTML = BOARDS.prospect.map((c) => `<optgroup label="${esc(c.label)}">${c.statuses.map((s) => `<option>${esc(s)}</option>`).join('')}</optgroup>`).join('');
     paddId = newClientId(); paddDupeOk = false;
@@ -260,27 +296,32 @@ export function initBoard(ctx: BoardCtx) {
     const name = String(fd.get('name') ?? '').trim();
     const err = $('padd-err');
     const nameEl = paddForm.elements.namedItem('name') as HTMLInputElement;
-    if (!name) { err.textContent = 'Name is required.'; nameEl.setAttribute('aria-invalid', 'true'); nameEl.focus(); return; }
+    if (!name) { err.textContent = 'Name is required.'; nameEl.setAttribute('aria-invalid', 'true'); paddStepper.jumpToField(nameEl); return; }
     nameEl.removeAttribute('aria-invalid');
     // warn before the round trip when the name already exists; second submit confirms
     const dupe = (ctx.shown()?.prospects ?? []).find((x) => normalizeName(x.name) === normalizeName(name));
     if (dupe && !paddDupeOk) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(dupe.name); go.textContent = 'Add anyway'; go.focus(); return; }
-    go.disabled = true; err.textContent = 'Saving…';
-    const r = await ctx.post('/api/dashboard/prospect', {
-      name, area: String(fd.get('area') ?? '').trim() || null, status: String(fd.get('status') ?? 'New'),
-      confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
-      found: String(fd.get('found') ?? '') || null, test: fd.get('test') === 'on', clientId: paddId, allowDuplicate: paddDupeOk,
-      website: String(fd.get('website') ?? '').trim() || null, contact: String(fd.get('contact') ?? '').trim() || null,
-      nextStep: String(fd.get('nextStep') ?? '').trim() || null, nextStepDue: String(fd.get('nextStepDue') ?? '') || null, country:String(fd.get('country')??'').trim()||null, timezone:String(fd.get('timezone')??'').trim()||undefined, currency:String(fd.get('currency')??'USD'), language:String(fd.get('language')??'').trim()||undefined, phoneCode:String(fd.get('phoneCode')??'').trim()||null, addressCountry:String(fd.get('addressCountry')??'').trim()||null, asyncNote:String(fd.get('asyncNote')??'').trim()||null,
-    });
-    go.disabled = false;
-    if (!r) return;
-    if (!r.ok) {
-      if (r.body.duplicateName) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(String(r.body.duplicateName)); go.textContent = 'Add anyway'; }
-      else err.textContent = failText(r, 'Not added');
-      return;
-    }
-    const prospect = r.body.prospect as { id: string; name: string };
+    let added: { id: string; name: string } | null = null;
+    err.textContent = '';
+    const ok = await runSubmitMorph(go, async () => {
+      const r = await ctx.post('/api/dashboard/prospect', {
+        name, area: String(fd.get('area') ?? '').trim() || null, status: String(fd.get('status') ?? 'New'),
+        confidence: String(fd.get('confidence') ?? '') || null, note: String(fd.get('note') ?? '').trim() || null,
+        found: String(fd.get('found') ?? '') || null, test: fd.get('test') === 'on', clientId: paddId, allowDuplicate: paddDupeOk,
+        website: String(fd.get('website') ?? '').trim() || null, contact: String(fd.get('contact') ?? '').trim() || null,
+        nextStep: String(fd.get('nextStep') ?? '').trim() || null, nextStepDue: String(fd.get('nextStepDue') ?? '') || null, country:String(fd.get('country')??'').trim()||null, timezone:String(fd.get('timezone')??'').trim()||undefined, currency:String(fd.get('currency')??'USD'), language:String(fd.get('language')??'').trim()||undefined, phoneCode:String(fd.get('phoneCode')??'').trim()||null, addressCountry:String(fd.get('addressCountry')??'').trim()||null, asyncNote:String(fd.get('asyncNote')??'').trim()||null,
+      });
+      if (!r) return false;
+      if (!r.ok) {
+        if (r.body.duplicateName) { paddDupeOk = true; err.textContent = COPY.duplicateProspect(String(r.body.duplicateName)); go.textContent = 'Add anyway'; }
+        else err.textContent = failText(r, 'Not added');
+        return false;
+      }
+      added = r.body.prospect as { id: string; name: string };
+      return true;
+    }, ctx.announce, 'Prospect added.');
+    if (!ok || !added) return;
+    const prospect = added as { id: string; name: string };
     padd.close();
     await ctx.reload();
     ctx.toast(`${prospect.name} added to prospects.`);

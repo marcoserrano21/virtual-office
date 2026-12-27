@@ -29,6 +29,7 @@ import {
 } from '../activity-log';
 import { defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
 import { renderSpiralCalendarHtml } from '../spiral-calendar';
+import { emptySignalState, signalRoomHtml, type SignalRoomState } from './signal-view';
 import { foundingState, foundingSeats, foundingVisible } from '../founding';
 
 export const TABS = [
@@ -41,7 +42,7 @@ export type TabId = (typeof TABS)[number]['id'];
 export type WorkView = 'board' | 'list' | 'calendar';
 /** Old links keep working: each 2.x tab maps to where its content lives now. */
 export const LEGACY_TABS: Record<string, { tab: TabId; kind?: BoardKind; view?: WorkView }> = {
-  overview: { tab: 'today' }, analytics: { tab: 'scorecards' }, insights: { tab: 'scorecards' }, communications: { tab: 'messages' },
+  overview: { tab: 'today' }, analytics: { tab: 'scorecards' }, insights: { tab: 'scorecards' }, communications: { tab: 'messages' }, signal: { tab: 'messages' },
   pipeline: { tab: 'work', view: 'board' }, prospects: { tab: 'work', kind: 'prospect', view: 'list' }, projects: { tab: 'work', kind: 'project', view: 'list' },
 };
 
@@ -77,7 +78,11 @@ export interface ViewState {
   msgQuery?: string;
   msgSort?: 'az' | 'newest' | 'oldest';
   msgPage?: number;
-  msgView?: 'list' | 'activity' | 'calendar';
+  msgView?: 'list' | 'signal' | 'activity' | 'calendar';
+  signal?: SignalRoomState;
+  msgFiltersOpen?: boolean;
+  actFiltersOpen?: boolean;
+  workFiltersOpen?: boolean;
   actQuery?: string; actType?: string; actStatus?: string; actChannel?: string;
   actSort?: 'newest' | 'oldest'; actPage?: number; actHighlight?: number;
   tz?: string;
@@ -169,8 +174,12 @@ export function visible<T extends { test: boolean }>(xs: T[], showTest: boolean)
 
 // ---------- header bits ----------
 
+export function lastSyncAt(res: DashboardResponse | null | undefined): number | null {
+  return Math.max(res?.sync?.todayAt ?? 0, res?.sync?.postAt ?? 0, res?.receivedAt ?? 0) || null;
+}
+
 export function freshness(res: DashboardResponse): string {
-  const at = Math.max(res.sync?.todayAt ?? 0, res.receivedAt ?? 0) || null;
+  const at = lastSyncAt(res);
   if (!res.snapshot || at === null) return COPY.noSync;
   const ago = Math.max(0, res.now - at);
   const h = Math.floor(ago / 3_600_000);
@@ -185,21 +194,21 @@ export function exampleBanner(s: DashboardSnapshot | null): string {
 
 /** 3.4: content-shaped loading skeleton per tab instead of blank Loading text. */
 export function dashboardSkeletonHtml(tab: TabId = 'today'): string {
-  const row = '<li class="item"><div class="skeleton"><span></span><span class="short"></span></div></li>';
-  const stat = '<li><div class="card stat"><div class="skeleton"><span class="short"></span><span></span></div></div></li>';
-  const wrap = (inner: string) => `<div class="stack" role="status" aria-busy="true" aria-label="${esc(COPY.loadingPanel)}"><span class="sr-only">${esc(COPY.loadingPanel)}</span>${inner}<div class="row-btns act-row"><button type="button" class="btn btn-sm" id="retry">Retry loading</button></div></div>`;
+  const row = '<li class="item"><div class="skeleton" aria-hidden="true"><span></span><span class="short"></span></div></li>';
+  const stat = '<li><div class="card stat"><div class="skeleton" aria-hidden="true"><span class="short"></span><span></span></div></div></li>';
+  const wrap = (inner: string) => `<div class="stack" role="status" aria-busy="true" aria-label="${esc(COPY.loadingPanel)}"><span class="sr-only">${esc(COPY.loadingPanel)}</span>${inner}<p class="note sk-slow" hidden>Taking longer than usual…</p><div class="row-btns act-row"><button type="button" class="btn btn-sm" id="retry">Retry loading</button></div></div>`;
   if (tab === 'work') {
-    const col = `<div class="card card-pad"><div class="skeleton sk-h"><span class="short"></span></div><div class="skeleton sk-row"><span></span><span class="short"></span></div><div class="skeleton sk-row"><span></span><span class="short"></span></div></div>`;
-    return wrap(`<div class="skeleton sk-bar"><span class="short"></span></div><div class="board">${col}${col}</div>`);
+    const col = `<div class="card card-pad"><div class="skeleton sk-h" aria-hidden="true"><span class="short"></span></div><div class="skeleton sk-row" aria-hidden="true"><span></span><span class="short"></span></div><div class="skeleton sk-row" aria-hidden="true"><span></span><span class="short"></span></div></div>`;
+    return wrap(`<div class="skeleton sk-bar" aria-hidden="true"><span class="short"></span></div><div class="board">${col}${col}</div>`);
   }
   if (tab === 'messages') {
-    return wrap(`<div class="skeleton sk-bar"><span class="short"></span></div><section class="card"><ul class="list">${row}${row}${row}${row}</ul></section>`);
+    return wrap(`<div class="skeleton sk-bar" aria-hidden="true"><span class="short"></span></div><section class="card"><ul class="list">${row}${row}${row}${row}</ul></section>`);
   }
   if (tab === 'scorecards') {
-    return wrap(`<section class="card card-pad section"><div class="skeleton sk-h"><span class="short"></span></div><div class="skeleton"><span></span><span class="short"></span></div></section><ul class="stats kpis">${stat}${stat}${stat}</ul>`);
+    return wrap(`<section class="card card-pad section"><div class="skeleton sk-h" aria-hidden="true"><span class="short"></span></div><div class="skeleton" aria-hidden="true"><span></span><span class="short"></span></div></section><ul class="stats kpis">${stat}${stat}${stat}</ul>`);
   }
-  return wrap(`<section class="card card-pad section"><div class="skeleton"><span></span><span class="short"></span></div></section>
-<section class="card hero section"><div class="section-head"><div class="skeleton sk-h"><span class="short"></span></div></div><ul class="list">${row}${row}${row}</ul></section>
+  return wrap(`<section class="card card-pad section"><div class="skeleton" aria-hidden="true"><span></span><span class="short"></span></div></section>
+<section class="card hero section"><div class="section-head"><div class="skeleton sk-h" aria-hidden="true"><span class="short"></span></div></div><ul class="list">${row}${row}${row}</ul></section>
 <ul class="stats kpis">${stat}${stat}${stat}${stat}</ul>`);
 }
 
@@ -275,7 +284,7 @@ const money0 = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDig
 export const goalLine = (g: Goal) => COPY.goalLine(money0(g.amount), fmtDay(g.date));
 
 export function collectedRevenueDollars(s: DashboardSnapshot, invFacts: readonly InvoiceFact[] | undefined): number | null {
-  if (invFacts && invFacts.length > 0) return paidTotalCents(invFacts) / 100;
+  if (invFacts !== undefined) return paidTotalCents(invFacts) / 100;
   return summarize(s).revenue;
 }
 
@@ -283,7 +292,7 @@ export function collectedRevenueDollars(s: DashboardSnapshot, invFacts: readonly
 export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
   const latest: Scorecard | null = s.scorecards[0] ?? null;
-  const invFacts = st.res?.invoices ?? [];
+  const invFacts = st.res?.invoices;
   const rev = collectedRevenueDollars(s, invFacts);
   const pct = rev === null ? null : Math.min(100, Math.round((rev / goal.amount) * 100));
   const counts = dashboardCounts(s, st.showTest, st);
@@ -294,7 +303,7 @@ export function kpis(s: DashboardSnapshot, st: ViewState): string {
   const revKey = latest?.hasBody ? `scorecard:${latest.week}` : undefined;
   const revNote = rev === null
     ? COPY.revenueUnknown(!!latest)
-    : invFacts.length
+    : invFacts !== undefined
       ? `of ${money0(goal.amount)} · paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}`
       : `of ${money0(goal.amount)}`;
   const h = latest?.hours;
@@ -309,7 +318,7 @@ ${stat(COPY.inPlay, String(counts.prospectsInPlay), COPY.inPlayNote, 'work')}
 ${stat(COPY.openWork, String(openProjects + drafts + counts.openJobs), `${COPY.openWorkNote(openProjects, drafts)}, ${counts.openJobs} ${counts.openJobs === 1 ? 'job' : 'jobs'}`, 'work')}
 ${hours}
 </ul>
-${invFacts.length ? `<p class="note">paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}</p>` : ''}
+${invFacts !== undefined ? `<p class="note">paid invoices only${invFacts.some((i) => i.status === 'void') ? ' (void excluded)' : ''}</p>` : ''}
 <p class="note goal-note">${esc(goalLine(goal))}${goal.isDefault ? '' : esc(COPY.goalSetOn(fmtTime(goal.updatedAt!)))} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
 </section>`;
 }
@@ -320,13 +329,15 @@ export function runnerCard(st: ViewState): string {
   const res = st.res;
   const now = st.now ?? Date.now();
   const runner = res?.ops?.runner ?? null;
+  const hasBeat = Boolean(runner?.lastRunAt);
   const tok = res?.ops?.botTokens ?? null;
-  const syncAt = Math.max(res?.sync?.todayAt ?? 0, res?.sync?.postAt ?? 0, res?.receivedAt ?? 0) || null;
+  const syncAt = lastSyncAt(res);
   const externalAt = res?.sync?.externalAt ?? null;
   const stale = syncAt !== null && (now - syncAt > 48 * 3_600_000 || isStale(syncAt, now));
-  const requested = res?.ops?.syncRequestedAt ?? null;
-  const oneLiner = `Sync ${syncAt ? ageLabel(syncAt, now) : 'never'} · Runner ${runner?.lastRunAt ? `checked in ${ageLabel(runner.lastRunAt, now)}` : 'not scheduled'} · Queue ${runner ? runner.queueDepth : 'unknown'}`;
-  const syncNote = externalAt ? `Briefs last imported ${esc(fmtTime(externalAt))}. Sync today refreshes Virtual Office records.` : 'Sync today refreshes Virtual Office records.';
+  const auto = res?.ops?.automation ?? null;
+  const autoAlerts = auto ? auto.alerts.filter((a) => !a.ackedAt).length : 0;
+  const oneLiner = `Sync ${syncAt ? ageLabel(syncAt, now) : 'never'} · Runner ${hasBeat ? `checked in ${ageLabel(runner!.lastRunAt!, now)}` : 'not scheduled'} · Queue ${hasBeat ? runner!.queueDepth : 'unknown until heartbeat'}`;
+  const syncNote = externalAt ? `Briefs last imported ${esc(fmtTime(externalAt))}; Sync today refreshes Virtual Office records.` : 'Briefs import date not recorded; Sync today refreshes Virtual Office records.';
   const row = (label: string, value: string, tone: Tone = 'plain') =>
     `<li class="runner-row"><span>${esc(label)}</span>${badge(value, tone)}</li>`;
   return `<section class="card card-pad section runner" aria-labelledby="runner-h">
@@ -335,22 +346,23 @@ export function runnerCard(st: ViewState): string {
 <p class="note" data-sync-note>${syncNote}</p>
 <details class="runner-check"><summary>Details and activation checklist</summary>
 <ul class="runner-list">
-${row('Dashboard sync', syncAt ? `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}` : 'Tap Sync today', syncAt ? 'ok' : 'warn')}
-${row('Runner last run', runner?.lastRunAt ? `${ageLabel(runner.lastRunAt, now)} · ${fmtTime(runner.lastRunAt)}` : 'Never checked in', runner?.lastRunAt ? 'ok' : 'warn')}
+${row('Dashboard sync', syncAt ? `Synced ${ageLabel(syncAt, now)} · ${fmtTime(syncAt)}` : 'Never synced (tap Sync today)', syncAt && !stale ? 'ok' : 'warn')}
+${row('Briefs imported', externalAt ? `${ageLabel(externalAt, now)} · ${fmtTime(externalAt)}` : 'Not recorded (unknown)', externalAt ? 'ok' : 'warn')}
+${row('Runner heartbeat', hasBeat ? `${ageLabel(runner!.lastRunAt!, now)} · ${fmtTime(runner!.lastRunAt!)}` : 'Never (not scheduled)', hasBeat ? 'ok' : 'warn')}
 ${row('Sync SLA', freshnessSla(syncAt,now).state==='breach'?'Breached (48h+)':freshnessSla(syncAt,now).state==='warn'?'Aging (24h+)':syncAt?'Within SLA':'Unknown', freshnessSla(syncAt,now).state==='ok'?'ok':'warn')}
 ${row('Runner SLA', runnerSla(runner?.lastRunAt,runner?.queueDepth,now).label, runnerSla(runner?.lastRunAt,runner?.queueDepth,now).blocked?'alert':'warn')}
-${row('Queue depth', runner ? `${runner.queueDepth} (${runner.researchPending} research, ${runner.agentTasks} agent tasks)` : 'Unknown until first heartbeat', runner && runner.queueDepth ? 'warn' : 'plain')}
-${row('Automation', res?.ops?.automation?.lastTickAt ? `Checked ${ageLabel(res.ops.automation.lastTickAt, now)} · next 5m · ${res.ops.automation.alerts.filter(a=>!a.ackedAt).length} alerts` : 'Scheduled every 5m', res?.ops?.automation?.alerts.some(a=>!a.ackedAt) ? 'warn' : 'ok')}
-${row('Backup', res?.ops?.automation?.backupAt ? `${ageLabel(res.ops.automation.backupAt, now)} · ${res.ops.automation.backupSource ?? 'saved'}` : 'No KV backup yet', res?.ops?.automation?.backupAt ? 'ok' : 'warn')}
-${row('Alerts', 'Dashboard · chat · email outbox', 'plain')}
-${tok ? row('Shared agent token', tok.sharedTokenSet ? 'Set' : 'Not set', tok.sharedTokenSet ? 'ok' : 'alert') : ''}
-${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} configured${tok.requireBotTokens ? ' · required for status pushes' : ' · shared token still accepted'}`, tok.perBotConfigured >= tok.perBotTotal ? 'ok' : 'warn') : ''}
+${row('Queue depth', hasBeat ? `${runner!.queueDepth} (${runner!.researchPending} research, ${runner!.agentTasks} agent tasks)` : 'Unknown until heartbeat', hasBeat && runner!.queueDepth ? 'warn' : 'plain')}
+${row('Automation', auto?.lastTickAt ? `Checked ${ageLabel(auto.lastTickAt, now)} · ${fmtTime(auto.lastTickAt)} · ${autoAlerts} alerts` : 'Never ran (not scheduled)', auto?.lastTickAt && !autoAlerts ? 'ok' : 'warn')}
+${row('Backup', auto?.backupAt ? `${ageLabel(auto.backupAt, now)} · ${fmtTime(auto.backupAt)} · ${auto.backupSource ?? 'saved'}` : 'No backup recorded', auto?.backupAt ? 'ok' : 'warn')}
+${row('Alerts', 'Dashboard in-app only (never auto-sends)', 'plain')}
+${row('Shared agent token', tok ? (tok.sharedTokenSet ? 'Set' : 'Not set') : 'Unknown (not reported)', tok?.sharedTokenSet ? 'ok' : tok ? 'alert' : 'warn')}
+${row('Per-bot tokens', tok ? `${tok.perBotConfigured} of ${tok.perBotTotal} configured${tok.requireBotTokens ? ' · required for status pushes' : ' · shared token still accepted'}` : 'Unknown (not reported)', tok && tok.perBotConfigured >= tok.perBotTotal ? 'ok' : 'warn')}
 </ul>
 <ul class="check-list">
 <li>${tok?.sharedTokenSet ? 'Done' : 'To do'}: shared STATUS_TOKEN set on the Worker (value never shown here)</li>
 <li>${tok && tok.perBotConfigured >= tok.perBotTotal ? 'Done' : 'To do'}: per-bot tokens for every active bot (${tok ? `${tok.perBotConfigured}/${tok.perBotTotal}` : 'unknown'})</li>
 <li>${tok?.requireBotTokens ? 'Done' : 'To do'}: REQUIRE_BOT_TOKENS=1 once every bot has its own token</li>
-<li>Runner: every 15m daytime, hourly overnight. Duplicate runs skip. Never approves or sends.</li>
+<li>Activation blocker (Marco gate): distribute per-bot tokens via secure secret flow (wrangler secret put BOT_TOKENS) and install runner schedule on an always-on host (docs/ACTIVATION.md). Runner never approves or sends.</li>
 <li>Stripe is live: send a real Stripe invoice only after a confirmed yes plus written scope; letters only show Pay online when you paste a real link.</li>
 </ul></details>
 </section>`;
@@ -358,9 +370,10 @@ ${tok ? row('Per-bot tokens', `${tok.perBotConfigured} of ${tok.perBotTotal} con
 
 export function runnerStatusLine(st: ViewState): string {
   const res = st.res; const now = st.now ?? Date.now();
-  const syncAt = Math.max(res?.sync?.todayAt ?? 0, res?.sync?.postAt ?? 0, res?.receivedAt ?? 0) || null;
+  const syncAt = lastSyncAt(res);
   const runner = res?.ops?.runner ?? null;
-  return `<details class="status-line-fold"><summary>Sync ${syncAt ? esc(ageLabel(syncAt, now)) : 'never'} · Runner ${runner?.lastRunAt ? esc(ageLabel(runner.lastRunAt, now)) : 'not scheduled'}</summary>${runnerCard(st)}</details>`;
+  const hasBeat = Boolean(runner?.lastRunAt);
+  return `<details class="status-line-fold"><summary>Sync ${syncAt ? esc(ageLabel(syncAt, now)) : 'never'} · Runner ${hasBeat ? esc(ageLabel(runner!.lastRunAt!, now)) : 'not scheduled'}</summary>${runnerCard(st)}</details>`;
 }
 /**
  * 3.4 polish: plain-English guided next step for Today, plus a single-column quick guide
@@ -401,64 +414,294 @@ export function startGuideHtml(s: DashboardSnapshot, st: ViewState, now: number 
 </div>`;
 }
 
+export interface QueueEntry {
+  identity: string;
+  group: 'due' | 'calls' | 'outgoing' | 'upcoming';
+  subjectKey: string;
+  dueDay: string | null;
+  title: string;
+  sub: string;
+  href: string;
+  badgeText: string;
+  tone: Tone;
+  acts?: string;
+}
+
+export interface IggyQueueResult {
+  due: QueueEntry[];
+  calls: QueueEntry[];
+  outgoing: QueueEntry[];
+  upcoming: QueueEntry[];
+  total: number;
+}
+
+const normQueueName = (v: string | null | undefined): string =>
+  String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const isQueueCall = (v: string | null | undefined): boolean =>
+  /\b(?:consult(?:ation)?|call|kickoff|meeting)\b|live\s+walkthrough/i.test(v ?? '');
+const isPreContactStatus = (status: string): boolean =>
+  status === 'New' || status === 'In review' || status === 'Recommended' || status === 'Outreach drafted';
+const isSendGatedProspect = (p: Pick<Prospect, 'nextStep' | 'note'>): boolean =>
+  /\b(?:gated|gate|24h|premise|approval|hold|held|founding)\b/i.test(`${p.nextStep ?? ''} ${p.note ?? ''}`);
+
+/** 3.10.0 trust fix: pure, strictly deduped Iggy queue builder.
+ *  Priority order: Due now > Consultations and calls > Messages to go out > Coming up.
+ *  Stable identity = `<subjectKey>|<kind>|<dayOrCommId>`, one entry per real obligation.
+ *  Includes any active prospect with nextStepDue regardless of stage label (e.g. In review)
+ *  with honest gate labels, never presenting send-gated items as sent. */
+export function buildIggyQueue(s: DashboardSnapshot, st: ViewState, now: number): IggyQueueResult {
+  const today = todayInTz(now, st.tz || 'America/New_York');
+  const prospects = visible(s.prospects, st.showTest).filter((x) => x.status !== 'Dropped' && x.status !== 'Not a fit');
+  const prospectByKey = new Map(prospects.map((p) => [`prospect:${p.id}`, p]));
+  const prospectByName = new Map(prospects.map((p) => [normQueueName(p.name), p]));
+  const commByKey = new Map(s.communications.map((c) => [`comm:${c.id}`, c]));
+  const resolveSubject = (rawKey: string | null | undefined, label?: string | null): string => {
+    if (rawKey && (rawKey.startsWith('prospect:') || rawKey.startsWith('job:'))) return rawKey;
+    if (rawKey && rawKey.startsWith('comm:')) {
+      const c = commByKey.get(rawKey);
+      const byCommWho = c?.who ? prospectByName.get(normQueueName(c.who)) : undefined;
+      if (byCommWho) return `prospect:${byCommWho.id}`;
+    }
+    const byLabel = label ? prospectByName.get(normQueueName(label)) : undefined;
+    if (byLabel) return `prospect:${byLabel.id}`;
+    return rawKey || `label:${normQueueName(label)}`;
+  };
+
+  const seenIdentity = new Set<string>();
+  const seenDueSubject = new Set<string>();
+  const seenCommKeys = new Set<string>();
+  const seenSubjectDate = new Set<string>();
+  const prospectFutureSubjects = new Set<string>();
+
+  const dueEntries: QueueEntry[] = [];
+  const callEntries: QueueEntry[] = [];
+  const outgoingEntries: QueueEntry[] = [];
+  const upcomingEntries: QueueEntry[] = [];
+
+  // 1. Due now (highest priority)
+  const due = (st.due ?? []).filter((d) => st.showTest || !d.test);
+  for (const d of due) {
+    const subjectKey = resolveSubject(d.key, d.who ?? d.title);
+    const identity = `${subjectKey}|followup|${d.dueDay}`;
+    if (seenDueSubject.has(subjectKey) || seenIdentity.has(identity)) continue;
+    seenDueSubject.add(subjectKey);
+    seenIdentity.add(identity);
+    seenSubjectDate.add(`${subjectKey}|${d.dueDay}`);
+    if (d.key.startsWith('comm:')) seenCommKeys.add(d.key);
+    dueEntries.push({
+      identity,
+      group: 'due',
+      subjectKey,
+      dueDay: d.dueDay,
+      title: d.who ?? d.title,
+      sub: `${d.title} · follow-up due ${fmtDay(d.dueDay)}${d.daysOverdue > 0 ? ` · ${d.daysOverdue}d overdue` : ''}`,
+      href: `#${d.key}`,
+      badgeText: d.daysOverdue > 0 ? 'Overdue' : 'Due now',
+      tone: d.daysOverdue > 0 ? 'alert' : 'warn',
+      acts: `<div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm btn-primary" data-tap="replied" data-key="${esc(d.key)}">Replied</button><details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(`More actions for ${d.who ?? d.title}`)}" aria-haspopup="menu" title="More actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop down" role="menu"><button type="button" role="menuitem" class="menu-act" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" role="menuitem" class="menu-act" data-tap="done" data-key="${esc(d.key)}">Done</button></div></details></div>`,
+    });
+  }
+  for (const x of prospects) {
+    if (!x.nextStepDue || x.nextStepDue > today) continue;
+    const subjectKey = `prospect:${x.id}`;
+    const identity = `${subjectKey}|followup|${x.nextStepDue}`;
+    if (seenDueSubject.has(subjectKey) || seenIdentity.has(identity)) continue;
+    seenDueSubject.add(subjectKey);
+    seenIdentity.add(identity);
+    seenSubjectDate.add(`${subjectKey}|${x.nextStepDue}`);
+    const pre = isPreContactStatus(x.status);
+    const gated = isSendGatedProspect(x);
+    const badgeText = pre && gated
+      ? (x.nextStepDue < today ? 'Overdue · send gated' : 'Send gated · not sent')
+      : (x.nextStepDue < today ? 'Overdue' : 'Due now');
+    const tone: Tone = x.nextStepDue < today ? 'alert' : 'warn';
+    dueEntries.push({
+      identity,
+      group: 'due',
+      subjectKey,
+      dueDay: x.nextStepDue,
+      title: x.name,
+      sub: `${x.nextStep || 'Next step'} · due ${fmtDay(x.nextStepDue)}${pre ? ` · ${x.status}` : ''}`,
+      href: `#prospect:${x.id}`,
+      badgeText,
+      tone,
+    });
+  }
+  dueEntries.sort((a, b) => (a.dueDay ?? '9999-99-99').localeCompare(b.dueDay ?? '9999-99-99') || a.title.localeCompare(b.title));
+
+  // 2. Consultations and calls
+  for (const x of prospects) {
+    if (!isQueueCall(x.nextStep) || (x.nextStepDue && x.nextStepDue < today)) continue;
+    const subjectKey = `prospect:${x.id}`;
+    const dayKey = x.nextStepDue ?? 'unscheduled';
+    if (x.nextStepDue && seenSubjectDate.has(`${subjectKey}|${x.nextStepDue}`)) continue;
+    const identity = `${subjectKey}|call|${dayKey}`;
+    if (seenIdentity.has(identity)) continue;
+    seenIdentity.add(identity);
+    if (x.nextStepDue) seenSubjectDate.add(`${subjectKey}|${x.nextStepDue}`);
+    callEntries.push({
+      identity,
+      group: 'calls',
+      subjectKey,
+      dueDay: x.nextStepDue ?? null,
+      title: x.name,
+      sub: `${x.nextStep}${x.nextStepDue ? ` · ${fmtDay(x.nextStepDue)}` : ' · date to set'}`,
+      href: `#prospect:${x.id}`,
+      badgeText: 'Consultation / call',
+      tone: 'info',
+    });
+  }
+  for (const a of (st.res?.activity ?? [])) {
+    if (a.deletedAt || a.status !== 'scheduled' || a.date < today) continue;
+    if (!isQueueCall(`${a.title} ${a.details ?? ''}`)) continue;
+    if (!st.showTest && a.test) continue;
+    const subjectKey = resolveSubject(a.relatedKey, a.relatedLabel || a.title);
+    const keyFallback = subjectKey.startsWith('label:') ? `activity:${a.id}` : subjectKey;
+    const identity = `${keyFallback}|call|${a.date}`;
+    if (seenSubjectDate.has(`${keyFallback}|${a.date}`) || seenIdentity.has(identity)) continue;
+    seenIdentity.add(identity);
+    seenSubjectDate.add(`${keyFallback}|${a.date}`);
+    callEntries.push({
+      identity,
+      group: 'calls',
+      subjectKey: keyFallback,
+      dueDay: a.date,
+      title: a.relatedLabel || a.title,
+      sub: `${a.title} · ${fmtDay(a.date)}${a.time ? ` · ${a.time}` : ''} · ${a.channel}`,
+      href: a.relatedKey?.startsWith('prospect:') ? `#${a.relatedKey}` : '#messages',
+      badgeText: 'Scheduled',
+      tone: 'info',
+    });
+  }
+  callEntries.sort((a, b) => (a.dueDay ?? '9999-99-99').localeCompare(b.dueDay ?? '9999-99-99') || a.title.localeCompare(b.title));
+
+  // 3. Messages to go out
+  for (const c of visible(s.communications, st.showTest)) {
+    if (c.status !== 'Draft prepared' && c.status !== 'Approved' && c.status !== 'Follow-up required') continue;
+    const commKey = `comm:${c.id}`;
+    if (seenCommKeys.has(commKey)) continue;
+    const subjectKey = resolveSubject(commKey, c.who ?? c.title);
+    if (c.status === 'Follow-up required' && seenDueSubject.has(subjectKey)) continue;
+    const identity = `${subjectKey}|message|${commKey}`;
+    if (seenIdentity.has(identity)) continue;
+    seenIdentity.add(identity);
+    seenCommKeys.add(commKey);
+    outgoingEntries.push({
+      identity,
+      group: 'outgoing',
+      subjectKey,
+      dueDay: c.updated ?? null,
+      title: c.who ?? c.title,
+      sub: `${c.title} · ${c.channel || 'channel to set'}`,
+      href: `#${commKey}`,
+      badgeText: c.status === 'Approved' ? 'Approved, to go out' : c.status === 'Follow-up required' ? 'Follow-up to send' : 'Draft to finish',
+      tone: c.status === 'Follow-up required' ? 'alert' : 'warn',
+    });
+  }
+  outgoingEntries.sort((a, b) => a.title.localeCompare(b.title));
+
+  // 4. Coming up — authoritative prospect nextStepDue FIRST (any active stage, incl. In review)
+  for (const x of prospects) {
+    if (!x.nextStepDue || x.nextStepDue <= today || isQueueCall(x.nextStep)) continue;
+    const subjectKey = `prospect:${x.id}`;
+    const identity = `${subjectKey}|followup|${x.nextStepDue}`;
+    if (seenIdentity.has(identity) || seenSubjectDate.has(`${subjectKey}|${x.nextStepDue}`)) continue;
+    seenIdentity.add(identity);
+    seenSubjectDate.add(`${subjectKey}|${x.nextStepDue}`);
+    prospectFutureSubjects.add(subjectKey);
+    const pre = isPreContactStatus(x.status);
+    const gated = isSendGatedProspect(x);
+    const badgeText = pre && gated
+      ? 'Send gated · not sent'
+      : pre
+        ? 'Not sent · planned'
+        : gated
+          ? 'Send gated'
+          : 'Coming up';
+    const tone: Tone = gated ? 'warn' : 'plain';
+    upcomingEntries.push({
+      identity,
+      group: 'upcoming',
+      subjectKey,
+      dueDay: x.nextStepDue,
+      title: x.name,
+      sub: `${x.nextStep || 'Next step'} · ${fmtDay(x.nextStepDue)}${pre ? ` · ${x.status}` : ''}`,
+      href: `#prospect:${x.id}`,
+      badgeText,
+      tone,
+    });
+  }
+  // Secondary Coming up: sent outreach records whose subject has no authoritative prospect future date
+  for (const r of buildMessageRecords(s, st.res, st.showTest).records) {
+    if (!st.showTest && r.test) continue;
+    if (r.statusKind !== 'log-as-sent' && r.statusKind !== 'actually-sent') continue;
+    if (!r.replyDue || r.replyDue <= today) continue;
+    const resolvedProspect = r.prospectKey
+      ? prospectByKey.get(r.prospectKey)
+      : prospectByName.get(normQueueName(r.recipient));
+    const subjectKey = resolvedProspect ? `prospect:${resolvedProspect.id}` : (r.prospectKey ?? `recipient:${normQueueName(r.recipient)}`);
+    if (prospectFutureSubjects.has(subjectKey)) continue;
+    const identity = `${subjectKey}|followup|${r.replyDue}`;
+    if (seenSubjectDate.has(`${subjectKey}|${r.replyDue}`) || seenIdentity.has(identity)) continue;
+    seenIdentity.add(identity);
+    seenSubjectDate.add(`${subjectKey}|${r.replyDue}`);
+    upcomingEntries.push({
+      identity,
+      group: 'upcoming',
+      subjectKey,
+      dueDay: r.replyDue,
+      title: r.recipient,
+      sub: `Follow-up check · ${fmtDay(r.replyDue)} · ${r.channel || 'channel logged'}`,
+      href: r.prospectKey ? `#${r.prospectKey}` : '#messages',
+      badgeText: 'Coming up',
+      tone: 'plain',
+    });
+  }
+  upcomingEntries.sort((a, b) => (a.dueDay ?? '9999-99-99').localeCompare(b.dueDay ?? '9999-99-99') || a.title.localeCompare(b.title));
+
+  return {
+    due: dueEntries,
+    calls: callEntries,
+    outgoing: outgoingEntries,
+    upcoming: upcomingEntries,
+    total: dueEntries.length + callEntries.length + outgoingEntries.length + upcomingEntries.length,
+  };
+}
+
 /** 3.4.19: one Iggy-owned queue. Marco should not have to hunt follow-ups,
  * consultations, or outgoing messages across Today, Work and Messages. */
 export function iggyQueueHtml(s: DashboardSnapshot, st: ViewState, now: number): string {
-  const today = todayInTz(now, st.tz || 'America/New_York');
-  const prospects = visible(s.prospects, st.showTest).filter((x) => x.status !== 'Dropped' && x.status !== 'Not a fit');
-  const due = (st.due ?? []).filter((d) => st.showTest || !d.test);
-  const dueKeys = new Set(due.map((d) => d.key));
-  const isCall = (v: string | null | undefined) => /consult|call|kickoff|walkthrough|meeting/i.test(v ?? '');
-  const row = (title: string, sub: string, href = '', badgeText = '', tone: Tone = 'plain', acts = '') =>
-    `<li class="item queue-item"><p class="item-title">${href ? `<a class="row-link" href="${esc(href)}" data-item="${esc(href.slice(1))}">${esc(title)}</a>` : esc(title)}</p><p class="item-sub">${esc(sub)}</p>${badgeText ? `<p class="inbox-badges">${badge(badgeText, tone)}</p>` : ''}${acts}</li>`;
-  const dueRows = [
-    ...due.map((d) => row(d.who ?? d.title,
-      `${d.title} · follow-up due ${fmtDay(d.dueDay)}${d.daysOverdue > 0 ? ` · ${d.daysOverdue}d overdue` : ''}`,
-      `#${d.key}`, d.daysOverdue > 0 ? 'Overdue' : 'Due now', d.daysOverdue > 0 ? 'alert' : 'warn',
-      `<div class="fu-acts" role="group" aria-label="${esc(`Follow-up for ${d.who ?? d.title}`)}"><button type="button" class="btn btn-sm btn-primary" data-tap="replied" data-key="${esc(d.key)}">Replied</button><details class="act-menu"><summary class="btn icon kmenu" aria-label="${esc(`More actions for ${d.who ?? d.title}`)}" aria-haspopup="menu" title="More actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop down" role="menu"><button type="button" role="menuitem" class="menu-act" data-tap="snooze" data-key="${esc(d.key)}">Snooze 3 days</button><button type="button" role="menuitem" class="menu-act" data-tap="done" data-key="${esc(d.key)}">Done</button></div></details></div>`)),
-    ...prospects.filter((x) => x.nextStepDue && x.nextStepDue <= today && !dueKeys.has(`prospect:${x.id}`))
-      .map((x) => row(x.name, `${x.nextStep || 'Next step'} · due ${fmtDay(x.nextStepDue ?? null)}`, `#prospect:${x.id}`, x.nextStepDue! < today ? 'Overdue' : 'Due now', x.nextStepDue! < today ? 'alert' : 'warn')),
+  const q = buildIggyQueue(s, st, now);
+  const renderRow = (e: QueueEntry) =>
+    `<li class="item queue-item" data-queue-id="${esc(e.identity)}"><p class="item-title">${e.href ? `<a class="row-link" href="${esc(e.href)}" data-item="${esc(e.href.slice(1))}">${esc(e.title)}</a>` : esc(e.title)}</p><p class="item-sub">${esc(e.sub)}</p>${e.badgeText ? `<p class="inbox-badges">${badge(e.badgeText, e.tone)}</p>` : ''}${e.acts ?? ''}</li>`;
+  const groups: [string, string, QueueEntry[], string][] = [
+    ['Due now', 'Follow-ups needing action today', q.due, 'Nothing due right now.'],
+    ['Consultations and calls', 'Scheduled calls and consultations', q.calls, 'No consultations or calls scheduled yet.'],
+    ['Messages to go out', 'Drafts and approved messages waiting', q.outgoing, 'No drafts or approved messages waiting to go out.'],
+    ['Coming up', 'Future follow-ups, in date order', q.upcoming, 'No future follow-ups scheduled yet.'],
   ];
-  const callRows = [
-    ...prospects.filter((x) => isCall(x.nextStep) && (!x.nextStepDue || x.nextStepDue >= today))
-      .map((x) => row(x.name, `${x.nextStep}${x.nextStepDue ? ` · ${fmtDay(x.nextStepDue ?? null)}` : ' · date to set'}`, `#prospect:${x.id}`, 'Consultation / call', 'info')),
-    ...(st.res?.activity ?? []).filter((a) => !a.deletedAt && a.status === 'scheduled' && a.date >= today && isCall(`${a.title} ${a.details ?? ''}`) && (st.showTest || !a.test))
-      .map((a) => row(a.relatedLabel || a.title, `${a.title} · ${fmtDay(a.date)}${a.time ? ` · ${a.time}` : ''} · ${a.channel}`, '#messages', 'Scheduled', 'info')),
-  ];
-  const outgoingRows = visible(s.communications, st.showTest)
-    .filter((c) => c.status === 'Draft prepared' || c.status === 'Approved' || c.status === 'Follow-up required')
-    .map((c) => row(c.who ?? c.title, `${c.title} · ${c.channel || 'channel to set'}`, `#comm:${c.id}`,
-      c.status === 'Approved' ? 'Approved, to go out' : c.status === 'Follow-up required' ? 'Follow-up to send' : 'Draft to finish',
-      c.status === 'Follow-up required' ? 'alert' : 'warn'));
-  const upcoming = new Map<string, string>();
-  for (const r of buildMessageRecords(s, st.res, st.showTest).records) {
-    if (r.replyDue && r.replyDue > today && r.statusKind !== 'reply') {
-      const k = `${r.recipient}:${r.replyDue}`;
-      if (!upcoming.has(k)) upcoming.set(k, row(r.recipient, `Follow-up check · ${fmtDay(r.replyDue)} · ${r.channel || 'channel logged'}`, r.prospectKey ? `#${r.prospectKey}` : '#messages', 'Coming up', 'plain'));
-    }
-  }
-  for (const x of prospects.filter((x) => x.nextStepDue && x.nextStepDue > today && !isCall(x.nextStep))) {
-    upcoming.set(`p:${x.id}`, row(x.name, `${x.nextStep || 'Next step'} · ${fmtDay(x.nextStepDue ?? null)}`, `#prospect:${x.id}`, 'Coming up', 'plain'));
-  }
-  const groups: [string, string, string[], string][] = [
-    ['Due now', 'Follow-ups needing action today', dueRows, 'Nothing due right now.'],
-    ['Consultations and calls', 'Scheduled calls and consultations', callRows, 'No consultations or calls scheduled yet.'],
-    ['Messages to go out', 'Drafts and approved messages waiting', outgoingRows, 'No drafts or approved messages waiting to go out.'],
-    ['Coming up', 'Future follow-ups, in date order', [...upcoming.values()].slice(0, 10), 'No future follow-ups scheduled yet.'],
-  ];
-  const total = groups.reduce((n, [, , rows]) => n + rows.length, 0);
   return `<section class="card section iggy-queue" aria-labelledby="iggy-queue-h">
-<div class="section-head"><h2 id="iggy-queue-h">Iggy's queue${total ? ` <span class="sr-only">:</span><span class="tab-n">${total}</span>` : ''}</h2><span class="aside">Follow-ups, consultations, outgoing messages.</span></div>
+<div class="section-head"><h2 id="iggy-queue-h">Iggy's queue${q.total ? ` <span class="sr-only">:</span><span class="tab-n">${q.total}</span>` : ''}</h2><span class="aside">Follow-ups, consultations, outgoing messages.</span></div>
 
-${groups.map(([label, hint, rows, empty], i) => `<details class="queue-fold"${i === 0 && rows.length ? ' open' : ''}><summary class="fold-summary"><span class="fold-label"><span class="fold-title">${esc(label)}</span><span class="fold-hint">${esc(hint)}</span></span><span class="queue-count${rows.length===0?' count-zero':''}" aria-label="${rows.length} items">${rows.length}</span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>${rows.length ? `<ul class="list">${rows.join('')}</ul>` : `<p class="note queue-empty">${esc(empty)}</p>`}</details>`).join('')}
+${groups.map(([label, hint, entries, empty], i) => `<details class="queue-fold"${i === 0 && entries.length ? ' open' : ''}><summary class="fold-summary"><span class="fold-label"><span class="fold-title">${esc(label)}</span><span class="fold-hint">${esc(hint)}</span></span><span class="queue-count${entries.length===0?' count-zero':''}" aria-label="${entries.length} items">${entries.length}</span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>${entries.length ? `<ul class="list">${entries.map(renderRow).join('')}</ul>` : `<p class="note queue-empty">${esc(empty)}</p>`}</details>`).join('')}
 <p class="note">${COPY.followupRule((st.followup ?? FOLLOWUP_DEFAULT).days)} <button type="button" class="linkish" data-frule-edit>${esc(COPY.editRule)}</button></p>
 </section>`;
 }
 
+function realFoundingState(st: ViewState) {
+  const testProspectKeys = new Set((st.res?.snapshot?.prospects ?? []).filter((p) => p.test).map((p) => `prospect:${p.id}`));
+  return foundingState({
+    agreements: (st.res?.agreements ?? []).filter((a) => !testProspectKeys.has(a.prospectKey)),
+    proposals: (st.res?.proposals ?? []).filter((p) => !testProspectKeys.has(p.prospectKey)),
+    jobs: (st.res?.jobs ?? []).filter((j) => !j.job.test && !(j.job.prospectKey && testProspectKeys.has(j.job.prospectKey))),
+    invoices: (st.res?.invoices ?? []).filter((i) => !i.test && !i.deletedAt),
+  });
+}
+
 export function foundingHtml(st: ViewState): string {
-  const f = foundingState({ agreements: st.res?.agreements ?? [], proposals: st.res?.proposals ?? [], jobs: st.res?.jobs ?? [], invoices: st.res?.invoices ?? [] });
+  const f = realFoundingState(st);
   if (!foundingVisible(f)) return '';
-  return `<section class="card card-pad section founding-card" aria-label="Founding spots"><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">${esc(f.label)}</p><p class="note">Claims on signed agreement or first payment, owner Iggy.</p><p class="money-path" aria-label="Money path">Discovery → Design → Launch → Care Plan</p></div><p class="founding-seats" aria-label="${f.claimed} of ${f.total} claimed">${foundingSeats(f)}</p></div></section>`;
+  return `<section class="card card-pad section founding-card" aria-label="Founding spots"><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">${esc(f.label)}</p><p class="note">${f.open} open · ${f.claimed} of ${f.total} claimed (signed agreement or first paid invoice only), owner Iggy.</p><p class="money-path" aria-label="Money path">Discovery → Design → Launch → Care Plan</p></div><p class="founding-seats" aria-label="${f.claimed} of ${f.total} claimed">${foundingSeats(f)}</p></div></section>`;
 }
 export function today(s: DashboardSnapshot, st: ViewState): string {
   const now = st.now ?? Date.now();
@@ -563,13 +806,96 @@ export function scorecardVerdict(cur: AutoWeek, invFacts: readonly InvoiceFact[]
   };
 }
 
+export interface ScorecardTruth {
+  prospectsInPlay: number;
+  openJobs: number;
+  followupsDue: number;
+  sends: number;
+  replies: number;
+  founding: ReturnType<typeof foundingState>;
+  collectedDollars: number | null;
+  syncAt: number | null;
+  syncStale: boolean;
+}
+
+/** 3.10.0 trust fix: single derivation for Scorecards matching Today, Work, Messages & Invoicing.
+ *  Sample/test rows, void invoices, deleted invoices, and legacy manual scorecards never inflate live totals. */
+export function scorecardTruth(s: DashboardSnapshot, st: ViewState, now: number): ScorecardTruth {
+  const realSt: ViewState = { ...st, showTest: false };
+  const counts = dashboardCounts(s, false, realSt);
+  const queue = buildIggyQueue(s, realSt, now);
+  const msgRecords = buildMessageRecords(s, st.res, false).records.filter((r) => !r.test);
+  const realProspects = s.prospects.filter((p) => !p.test);
+  const realProspectByKey = new Map(realProspects.map((p) => [`prospect:${p.id}`, p]));
+  const realProspectByName = new Map(realProspects.map((p) => [normQueueName(p.name), p]));
+  const realCommByKey = new Map(s.communications.filter((c) => !c.test).map((c) => [`comm:${c.id}`, c]));
+  const testProspectKeys = new Set(s.prospects.filter((p) => p.test).map((p) => `prospect:${p.id}`));
+  const testCommKeys = new Set(s.communications.filter((c) => c.test).map((c) => `comm:${c.id}`));
+  const testJobKeys = new Set(
+    (st.res?.jobs ?? [])
+      .filter((j) => j.job.test === true || (j.job.prospectKey && testProspectKeys.has(j.job.prospectKey)))
+      .map((j) => `job:${j.job.id}`),
+  );
+  const isTestKey = (k: string) => testProspectKeys.has(k) || testCommKeys.has(k) || testJobKeys.has(k);
+  const subjectOf = (k: string, recipient?: string | null): string => {
+    if (k.startsWith('prospect:') && realProspectByKey.has(k)) return k;
+    if (k.startsWith('comm:')) {
+      const c = realCommByKey.get(k);
+      const p = c?.who ? realProspectByName.get(normQueueName(c.who)) : undefined;
+      if (p) return `prospect:${p.id}`;
+    }
+    const byName = recipient ? realProspectByName.get(normQueueName(recipient)) : undefined;
+    return byName ? `prospect:${byName.id}` : k;
+  };
+
+  let sends = 0;
+  const sentRecordKeys = new Set<string>();
+  const replySubjects = new Set<string>();
+  for (const r of msgRecords) {
+    if (r.statusKind === 'log-as-sent' || r.statusKind === 'actually-sent') {
+      sends++;
+      sentRecordKeys.add(r.key);
+      if (r.prospectKey) sentRecordKeys.add(r.prospectKey);
+    } else if (r.statusKind === 'reply') {
+      replySubjects.add(subjectOf(r.prospectKey ?? r.key, r.recipient));
+    }
+  }
+  for (const t of (st.taps ?? [])) {
+    if (t.undoneAt || isTestKey(t.key)) continue;
+    if (t.kind === 'sent' && !sentRecordKeys.has(t.key)) {
+      sentRecordKeys.add(t.key);
+      sends++;
+    } else if (t.kind === 'replied') {
+      replySubjects.add(subjectOf(t.key));
+    }
+  }
+  for (const p of realProspects) {
+    if (p.status === 'Replied' || p.logged === 'replied') replySubjects.add(`prospect:${p.id}`);
+  }
+  const syncAt = lastSyncAt(st.res);
+  return {
+    prospectsInPlay: counts.prospectsInPlay,
+    openJobs: counts.openJobs,
+    followupsDue: queue.due.length,
+    sends,
+    replies: replySubjects.size,
+    founding: realFoundingState(st),
+    collectedDollars: collectedRevenueDollars(s, st.res?.invoices),
+    syncAt,
+    syncStale: syncAt === null || now - syncAt > 48 * 3_600_000,
+  };
+}
+
 export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const goal = st.goal ?? GOAL_DEFAULT;
   const now = st.now ?? Date.now();
-  const invFacts = st.res?.invoices ?? [];
-  const rev = collectedRevenueDollars(s, invFacts);
+  const invFactsOpt = st.res?.invoices;
+  const invFacts = invFactsOpt ?? [];
+  const truth = scorecardTruth(s, st, now);
+  const rev = truth.collectedDollars;
   const weeks = autoScorecards({
     prospects: s.prospects,
+    communications: s.communications,
     proposals: st.res?.proposals ?? [],
     agreements: st.res?.agreements ?? [],
     jobs: st.res?.jobs ?? [],
@@ -578,17 +904,25 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
     sends: st.res?.ops?.sends ?? [],
   }, now);
   const cur = weeks[0];
-  const v = scorecardVerdict(cur, invFacts, visible(s.prospects, st.showTest).length);
+  const v = scorecardVerdict(cur, invFacts, truth.prospectsInPlay);
+  const freshLine = truth.syncAt
+    ? `Data as of ${fmtTime(truth.syncAt)}${truth.syncStale ? ' · Stale (>48h)' : ''}`
+    : 'Not synced · freshness unknown';
+  const moneyBasis = invFactsOpt !== undefined
+    ? 'Recorded payments only (void & sample excluded)'
+    : 'Invoicing not loaded · showing latest recorded scorecard total or Unknown';
   const goalCard = `<section class="card card-pad section" aria-labelledby="goal-h"><h2 id="goal-h">How we\u2019re doing</h2>
 <div class="verdict-box"><div class="guide-copy"><p class="verdict-line">${esc(v.verdict)}</p><p class="note">${esc(v.detail)}</p></div>${v.actionHtml}</div>
 <p class="big${rev === null ? ' unk' : ''}">${rev === null ? 'Unknown' : esc(fmtMoney(rev))} <span class="of">of ${esc(money0(goal.amount))}</span></p>
-<p class="note goal-note">${esc(goalLine(goal))}${!invFacts.length && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
+<p class="note">${esc(moneyBasis)} · ${esc(freshLine)}.</p>
+<p class="note goal-note">${esc(goalLine(goal))}${invFactsOpt === undefined && s.scorecards[0]?.funnel.revenue.tapped ? esc(COPY.includesPaid) : ''} <button type="button" class="linkish" data-goal-edit>${esc(COPY.editGoal)}</button></p>
 
 </section>`;
-  const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `` : ''}</div></li>`;
+  const stat = (label: string, value: string, note = '') => `<li><div class="card stat"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span>${note ? `<span class="stat-note">${esc(note)}</span>` : ''}</div></li>`;
   const metrics = [
     { label: 'Prospects found', n: cur.prospects, value: String(cur.prospects), note: '' },
     { label: 'Messages sent', n: cur.sent, value: String(cur.sent), note: '' },
+    { label: 'Replies logged', n: cur.replies, value: String(cur.replies), note: '' },
     { label: 'Proposals', n: cur.proposals, value: String(cur.proposals), note: `${cur.proposalsApproved} approved` },
     { label: 'Agreements accepted', n: cur.agreementsAccepted, value: String(cur.agreementsAccepted), note: '' },
     { label: 'Jobs started', n: cur.jobsStarted, value: String(cur.jobsStarted), note: '' },
@@ -597,16 +931,15 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
     { label: 'Hours logged', n: cur.hours, value: `${cur.hours} h`, note: '' },
   ];
   const keyMetrics = [
-    { label: 'Collected', value: rev === null ? 'Unknown' : fmtMoney(rev) },
-    { label: 'Messages sent this week', value: String(cur.sent) },
-    { label: 'Proposals this week', value: String(cur.proposals) },
-    { label: 'Jobs started this week', value: String(cur.jobsStarted) },
+    { label: 'Collected', value: rev === null ? 'Unknown' : fmtMoney(rev), note: invFactsOpt !== undefined ? 'Recorded payments only' : 'Invoicing not loaded' },
+    { label: 'Prospects in play', value: String(truth.prospectsInPlay), note: 'Matches Work' },
+    { label: 'Outreach sent', value: String(truth.sends), note: `${truth.replies} ${truth.replies === 1 ? 'reply' : 'replies'} logged` },
+    { label: 'Follow-ups due', value: String(truth.followupsDue), note: 'Matches Today Due now' },
   ];
-  const keyHtml = `<section class="section" aria-labelledby="key-sc-h">${sectionHead('key-sc-h', 'The four numbers that matter', `<span class="aside">Week of ${esc(fmtDay(cur.week))}</span>`)}<ul class="stats kpis">${keyMetrics.map((m) => stat(m.label, m.value)).join('')}</ul></section>`;
+  const keyHtml = `<section class="section" aria-labelledby="key-sc-h">${sectionHead('key-sc-h', 'The four numbers that matter', `<span class="aside">Week of ${esc(fmtDay(cur.week))}</span>`)}<ul class="stats kpis">${keyMetrics.map((m) => stat(m.label, m.value, m.note)).join('')}</ul></section>`;
   const autoBody = `<ul class="stats kpis">${metrics.filter((m) => m.n > 0).map((m) => stat(m.label, m.value, m.note)).join('') || '<li><p class="note">Nothing logged yet this week.</p></li>'}</ul>${metrics.some((m) => m.n === 0) ? `<p class="note">At zero: ${esc(metrics.filter((m) => m.n === 0).map((m) => m.label).join(', '))}.</p>` : ''}`;
   const auto = `<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week in full</span><span class="fold-hint">Week of ${esc(fmtDay(cur.week))} · outstanding ${esc(moneyCents(outstandingCents(invFacts)))}</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body"><p class="note">Paid only${invFacts.some((i) => i.status === 'void') ? ' · void excluded' : ''}.</p>${autoBody}</div></details>`;
-  const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.proposals || w.jobsStarted || w.paidCents || w.hours);
-  const quietWeeks = weeks.length - activeWeeks.length;
+  const activeWeeks = weeks.filter((w) => w.prospects || w.sent || w.replies || w.proposals || w.jobsStarted || w.paidCents || w.hours);
   const cols: Col[] = [{ label: 'Week' }, { label: 'Prospects', num: true }, { label: 'Sent', num: true }, { label: 'Proposals', num: true }, { label: 'Jobs', num: true }, { label: 'Paid', num: true }, { label: 'Hours', num: true }];
   const history = table(
     'Auto scorecard history',
@@ -622,10 +955,10 @@ export function scorecards(s: DashboardSnapshot, st: ViewState): string {
   const legacy = s.scorecards.length
     ? `<details class="legacy-sc"><summary>Record health archive: legacy manual scorecards (${s.scorecards.length}), read-only</summary>
 
-${s.scorecards.slice(0, 4).map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
+${s.scorecards.map((c) => `<section class="card card-pad section" aria-label="Legacy scorecard week of ${esc(fmtDay(c.week))}"><h3>Week of ${esc(fmtDay(c.week))} ${badge('Legacy, read-only', 'plain')}</h3>${funnel(c)}</section>`).join('')}
 </details>`
     : '';
-  return `<div class="stack">${goalCard}${foundingHtml(st)}${keyHtml}<details class="score-fold score-group"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week</span><span class="fold-hint">Full week and past weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details></div></details>${insightsSectionHtml(s, st)}${legacy}</div>`;
+  return `<div class="stack">${goalCard}${foundingHtml(st)}${keyHtml}<details class="score-fold score-group"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">This week</span><span class="fold-hint">Full week and past weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${auto}<details class="score-fold"><summary class="fold-summary"><span class="fold-label"><span class="fold-title">Past weeks</span><span class="fold-hint">${activeWeeks.length} active of the last ${weeks.length} weeks</span></span><span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="score-fold-body">${history}${quietNote}</div></details></div></details>${insightsSectionHtml(s, st)}${runnerStatusLine(st)}${legacy}</div>`;
 }
 
 // ---------- prospects ----------
@@ -637,7 +970,7 @@ export function filterChips(name: string, all: readonly string[], counts: Map<st
 }
 export const countBy = <T>(xs: T[], k: (x: T) => string) => xs.reduce((m, x) => m.set(k(x), (m.get(k(x)) ?? 0) + 1), new Map<string, number>());
 
-export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(visible(s.prospects, st.showTest), st.query, st.prospectStatus, st.board ?? null);
+export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(visible(s.prospects, st.showTest), st.query, st.prospectStatus, st.board ?? null, st.workFiltersOpen);
 
 // ---------- messages ----------
 
@@ -770,13 +1103,23 @@ export function activityLogHtml(s: DashboardSnapshot, st: ViewState): string {
   }), st.actSort ?? 'newest');
   const paged = paginateMessages(filtered, st.actPage ?? 1, 10);
   const channels = [...new Set([...ACTIVITY_CHANNELS, ...all.map((e) => e.channel)])];
-  const filterBar = `<div class="msg-toolbar"><div class="msg-filters activity-filters">
-    <label class="field"><span class="sr-only">Search activity</span><input id="activity-search" type="search" placeholder="Search title, channel, response…" value="${esc(st.actQuery ?? '')}" autocomplete="off" /></label>
-    <label class="field"><span class="sr-only">Filter by type</span><select id="activity-type-filter"><option value="">All types</option>${ACTIVITY_TYPES.map((t) => `<option value="${t}"${st.actType === t ? ' selected' : ''}>${ACTIVITY_TYPE_LABELS[t]}</option>`).join('')}</select></label>
-    <label class="field"><span class="sr-only">Filter by status</span><select id="activity-status-filter"><option value="">All statuses</option>${ACTIVITY_STATUSES.map((t) => `<option value="${t}"${st.actStatus === t ? ' selected' : ''}>${ACTIVITY_STATUS_LABELS[t]}</option>`).join('')}</select></label>
-    <label class="field"><span class="sr-only">Filter by channel</span><select id="activity-channel-filter"><option value="">All channels</option>${channels.map((c) => `<option${st.actChannel === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-    <label class="field"><span class="sr-only">Sort activity</span><select id="activity-sort"><option value="newest"${(st.actSort ?? 'newest') === 'newest' ? ' selected' : ''}>Newest first</option><option value="oldest"${st.actSort === 'oldest' ? ' selected' : ''}>Oldest first</option></select></label>
-  </div></div>`;
+  const actCount = [st.actType, st.actStatus, st.actChannel, st.actSort && st.actSort !== 'newest' ? st.actSort : ''].filter(Boolean).length;
+  const filterBar = `<div class="msg-toolbar filter-wrap">
+    <div class="filter-bar-top">
+      <label class="field filter-search"><span class="sr-only">Search activity</span><input id="activity-search" type="search" placeholder="Search activity" value="${esc(st.actQuery ?? '')}" autocomplete="off" /></label>
+      <details class="filter-sheet" data-filter-sheet="act"${st.actFiltersOpen ? ' open' : ''}>
+        <summary class="filter-sheet-btn"><span>Filters</span>${actCount ? `<span class="filter-count">${actCount}</span>` : ''}</summary>
+        <div class="filter-sheet-body">
+          <div class="msg-filters activity-filters">
+            <label class="field"><span class="sr-only">Filter by type</span><select id="activity-type-filter"><option value="">All types</option>${ACTIVITY_TYPES.map((t) => `<option value="${t}"${st.actType === t ? ' selected' : ''}>${ACTIVITY_TYPE_LABELS[t]}</option>`).join('')}</select></label>
+            <label class="field"><span class="sr-only">Filter by status</span><select id="activity-status-filter"><option value="">All statuses</option>${ACTIVITY_STATUSES.map((t) => `<option value="${t}"${st.actStatus === t ? ' selected' : ''}>${ACTIVITY_STATUS_LABELS[t]}</option>`).join('')}</select></label>
+            <label class="field"><span class="sr-only">Filter by channel</span><select id="activity-channel-filter"><option value="">All channels</option>${channels.map((c) => `<option${st.actChannel === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+            <label class="field"><span class="sr-only">Sort activity</span><select id="activity-sort"><option value="newest"${(st.actSort ?? 'newest') === 'newest' ? ' selected' : ''}>Newest first</option><option value="oldest"${st.actSort === 'oldest' ? ' selected' : ''}>Oldest first</option></select></label>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>`;
   let body = '';
   if (!all.length) {
     body = emptyBox('No activity logged yet', 'Log posts, outreach, replies, matching intros, and business events here with their date, channel, live link, preview, status, and response.',
@@ -788,7 +1131,7 @@ export function activityLogHtml(s: DashboardSnapshot, st: ViewState): string {
     body = `<ul class="msg-list" aria-label="Activity log">${paged.items.map((e) => activityCard(e, st)).join('')}</ul>
     <nav class="msg-pager" aria-label="Activity pagination"><span class="msg-pager-info" aria-live="polite">Showing ${paged.start}–${paged.end} of ${paged.total}</span>
     <div class="msg-pager-btns"><button type="button" class="btn btn-sm" data-activity-page="${paged.page - 1}"${paged.hasPrev ? '' : ' disabled'}>Previous</button>
-    ${paged.pageNumbers.map((pn) => `<button type="button" class="btn btn-sm" data-activity-page="${pn}"${pn === paged.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
+    ${pagerWindow(paged.page, paged.totalPages).map((pn) => pn === 0 ? '<span class="pager-gap" aria-hidden="true">\u2026</span>' : `<button type="button" class="btn btn-sm" data-activity-page="${pn}"${pn === paged.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
     <button type="button" class="btn btn-sm" data-activity-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button></div></nav>`;
   }
   return `${filterBar}${body}`;
@@ -820,14 +1163,22 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
     const aria = v === '' ? 'Show all statuses' : on ? `Remove ${label} filter` : `Add ${label} filter`;
     return `<button type="button" class="fchip" data-cstatus="${esc(v)}" aria-pressed="${on}" aria-label="${esc(aria)}">${esc(label)} <span class="n">${n}</span>${x}</button>`;
   };
-  const viewSwitch = `<div class="chips" role="group" aria-label="Messages view">
-    <button type="button" class="fchip" data-msg-view="list" aria-pressed="${msgView === 'list'}">Sent &amp; list</button>
-    <button type="button" class="fchip" data-msg-view="activity" aria-pressed="${msgView === 'activity'}">Activity</button>
-    <button type="button" class="fchip" data-msg-view="calendar" aria-pressed="${msgView === 'calendar'}">Calendar</button>
+  const sigUnread = st.signal?.unread ?? 0;
+  const viewSwitch = `<div class="seg seg-msg-view" role="group" aria-label="Messages view">
+    <button type="button" data-msg-view="list" aria-pressed="${msgView === 'list'}">Sent &amp; list</button>
+    <button type="button" data-msg-view="signal" aria-pressed="${msgView === 'signal'}">Signal Room${sigUnread ? ` <span class="tab-n">${sigUnread}</span>` : ''}</button>
+    <button type="button" data-msg-view="activity" aria-pressed="${msgView === 'activity'}">Activity</button>
+    <button type="button" data-msg-view="calendar" aria-pressed="${msgView === 'calendar'}">Calendar</button>
   </div>`;
   const topBar = msgView === 'activity'
-    ? `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm" data-export-activity>Export CSV</button><button type="button" class="btn btn-sm btn-primary" data-activity-open aria-haspopup="dialog">Log activity</button></div></div>`
-    : `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm" data-export-messages>Export CSV</button><button type="button" class="btn btn-sm" data-activity-open aria-haspopup="dialog">Log activity</button><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div></div>`;
+    ? `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-activity-open aria-haspopup="dialog">Log activity</button></div></div>`
+    : msgView === 'signal'
+      ? `<div class="toolbar messages-bar">${viewSwitch}</div>`
+      : `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div></div>`;
+
+  if (msgView === 'signal') {
+    return `<div class="stack">${topBar}${signalRoomHtml(st.signal ?? emptySignalState(), fmtTime)}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
+  }
 
   if (msgView === 'calendar') {
     const events = buildCalendarEvents({ snapshot: s, res: st.res }, { scope: 'messages', showTest: true, today, tz });
@@ -858,14 +1209,23 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
   else if (sort === 'oldest') threads.reverse();
   const paged = paginateMessages(threads, st.msgPage ?? 1, 10);
 
-  const filterBar = `<div class="msg-toolbar">
-    <div class="chips" role="group" aria-label="Filter by status">${chipBtn('', 'All', allRecords.length)}${MESSAGE_STATUS_KINDS.map((k) => chipBtn(k, MESSAGE_STATUS_LABELS[k], statusCounts.get(k) ?? 0)).join('')}</div>
-    <div class="msg-filters">
-      <label class="field"><span class="sr-only">Search messages</span><input id="msg-search" type="search" placeholder="Search messages" value="${esc(st.msgQuery ?? '')}" autocomplete="off" /></label>
-      <label class="field"><span class="sr-only">Filter by prospect</span><select id="msg-prospect"><option value="">All recipients</option>${recipientOpts.map((name) => `<option value="${esc(name)}"${st.msgProspect === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
-      <label class="field"><span class="sr-only">Filter by channel</span><select id="msg-channel"><option value="">All channels</option>${channelOpts.map((ch) => `<option value="${esc(ch)}"${st.msgChannel === ch ? ' selected' : ''}>${esc(ch)}</option>`).join('')}</select></label>
-      <label class="field"><span class="sr-only">Filter by date</span><select id="msg-date"><option value=""${!st.msgDate ? ' selected' : ''}>All dates</option><option value="today"${st.msgDate === 'today' ? ' selected' : ''}>Today</option><option value="7d"${st.msgDate === '7d' ? ' selected' : ''}>Last 7 days</option><option value="30d"${st.msgDate === '30d' ? ' selected' : ''}>Last 30 days</option></select></label>
-      <label class="field"><span class="sr-only">Sort clients</span><select id="msg-sort"><option value="az"${sort === 'az' ? ' selected' : ''}>Clients A\u2013Z</option><option value="newest"${sort === 'newest' ? ' selected' : ''}>Newest activity</option><option value="oldest"${sort === 'oldest' ? ' selected' : ''}>Oldest activity</option></select></label>
+  const msgFilterCount = selectedStatuses.length + [st.msgProspect, st.msgChannel, st.msgDate, sort !== 'az' ? sort : ''].filter(Boolean).length;
+  const visibleStatusKinds = MESSAGE_STATUS_KINDS.filter((k) => (statusCounts.get(k) ?? 0) > 0 || selectedStatuses.includes(k));
+  const filterBar = `<div class="msg-toolbar filter-wrap">
+    <div class="filter-bar-top">
+      <label class="field filter-search"><span class="sr-only">Search messages</span><input id="msg-search" type="search" placeholder="Search messages" value="${esc(st.msgQuery ?? '')}" autocomplete="off" /></label>
+      <details class="filter-sheet" data-filter-sheet="msg"${st.msgFiltersOpen ? ' open' : ''}>
+        <summary class="filter-sheet-btn"><span>Filters</span>${msgFilterCount ? `<span class="filter-count">${msgFilterCount}</span>` : ''}</summary>
+        <div class="filter-sheet-body">
+          <div class="chips" role="group" aria-label="Filter by status">${chipBtn('', 'All', allRecords.length)}${visibleStatusKinds.map((k) => chipBtn(k, MESSAGE_STATUS_LABELS[k], statusCounts.get(k) ?? 0)).join('')}</div>
+          <div class="msg-filters">
+            <label class="field"><span class="sr-only">Filter by prospect</span><select id="msg-prospect"><option value="">All recipients</option>${recipientOpts.map((name) => `<option value="${esc(name)}"${st.msgProspect === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+            <label class="field"><span class="sr-only">Filter by channel</span><select id="msg-channel"><option value="">All channels</option>${channelOpts.map((ch) => `<option value="${esc(ch)}"${st.msgChannel === ch ? ' selected' : ''}>${esc(ch)}</option>`).join('')}</select></label>
+            <label class="field"><span class="sr-only">Filter by date</span><select id="msg-date"><option value=""${!st.msgDate ? ' selected' : ''}>All dates</option><option value="today"${st.msgDate === 'today' ? ' selected' : ''}>Today</option><option value="7d"${st.msgDate === '7d' ? ' selected' : ''}>Last 7 days</option><option value="30d"${st.msgDate === '30d' ? ' selected' : ''}>Last 30 days</option></select></label>
+            <label class="field"><span class="sr-only">Sort clients</span><select id="msg-sort"><option value="az"${sort === 'az' ? ' selected' : ''}>Clients A\u2013Z</option><option value="newest"${sort === 'newest' ? ' selected' : ''}>Newest activity</option><option value="oldest"${sort === 'oldest' ? ' selected' : ''}>Oldest activity</option></select></label>
+          </div>
+        </div>
+      </details>
     </div>
   </div>`;
 
@@ -945,7 +1305,7 @@ function threadCard(t: MessageThread, st: ViewState): string {
   const pager = page.total > 5 ? `<nav class="msg-pager thread-pager" aria-label="Messages in this thread, pagination">
     <span class="msg-pager-info" aria-live="polite">Showing ${page.start}\u2013${page.end} of ${page.total}</span>
     <div class="msg-pager-btns"><button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${page.page - 1}"${page.hasPrev ? '' : ' disabled'}>Previous</button>
-    ${page.pageNumbers.map((pn) => `<button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${pn}"${pn === page.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
+    ${pagerWindow(page.page, page.totalPages).map((pn) => pn === 0 ? '<span class="pager-gap" aria-hidden="true">\u2026</span>' : `<button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${pn}"${pn === page.page ? ' aria-current="page"' : ''}>${pn}</button>`).join('')}
     <button type="button" class="btn btn-sm" data-thread-page="${esc(t.id)}:${page.page + 1}"${page.hasNext ? '' : ' disabled'}>Next</button></div></nav>` : '';
   const list = page.items.length
     ? `<ol class="thread-msgs">${page.items.map((r) => threadMessage(r)).join('')}</ol>`
@@ -962,7 +1322,7 @@ function threadCard(t: MessageThread, st: ViewState): string {
         <span class="fold-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       </summary>
       <div class="thread-body">
-        <div class="thread-quick" role="group" aria-label="Thread quick actions">${open}<button type="button" class="btn btn-sm" data-compose-open="${esc(t.prospectKey ?? t.jobKey ?? '')}" aria-haspopup="dialog">Log reply</button><button type="button" class="btn btn-sm" data-thread-latest="${esc(t.id)}">Jump to latest</button>${t.prospectKey ? `<button type="button" class="btn btn-sm" data-proposal-for="${esc(t.prospectKey)}">Generate proposal</button>` : ''}<span class="note">Log only, does not send.</span></div>
+        <div class="thread-quick" role="group" aria-label="Thread quick actions">${open}<button type="button" class="btn btn-sm" data-compose-open="${esc(t.prospectKey ?? t.jobKey ?? '')}" aria-haspopup="dialog">Log message</button><button type="button" class="btn btn-sm" data-thread-latest="${esc(t.id)}">Jump to latest</button>${t.prospectKey ? `<button type="button" class="btn btn-sm" data-proposal-for="${esc(t.prospectKey)}">Generate proposal</button>` : ''}<span class="note">Log only, does not send.</span></div>
         ${tools}${list}${pager}
       </div>
     </details>

@@ -24,6 +24,21 @@ function botCount(): Plugin {
   return { name: 'bot-count', transformIndexHtml: (html) => html.replaceAll('%BOT_COUNT%', String(n)) };
 }
 
+/** 3.10.0: Demo build only — rewrite private route exits to sample tour equivalents. */
+function demoLinks(): Plugin {
+  return {
+    name: 'demo-links',
+    transformIndexHtml(html) {
+      return html
+        .replace('class="hd-brand" href="/"', 'class="hd-brand" href="/demo/"')
+        .replace('class="hd-btn hd-bell" href="/dashboard#alerts" aria-label="Alerts"', 'class="hd-btn hd-bell" href="/demo-ops#inbox" aria-label="Sample alerts"')
+        .replace('id="founding-pill" class="pill founding-pill" href="/dashboard#scorecards"', 'id="founding-pill" class="pill founding-pill" href="/demo-ops#today"')
+        .replace('<nav class="views" aria-label="Switch view"><a href="/" aria-current="page">Office</a><a href="/dashboard">Dashboard</a><a href="/invoicing">Invoicing</a></nav>', '<nav class="views" aria-label="Sample views"><a href="/demo/" aria-current="page">Sample office</a><a href="/demo-ops">Sample ops</a><a href="/demo-ops#invoicing">Sample invoicing</a></nav>')
+        .replace('<div class="menu-mobile-nav"><a href="/" aria-current="page">Office</a><a href="/dashboard">Dashboard</a><a href="/invoicing">Invoicing</a></div>', '<div class="menu-mobile-nav"><a href="/demo/" aria-current="page">Sample office</a><a href="/demo-ops">Sample ops</a><a href="/demo-ops#invoicing">Sample invoicing</a></div>');
+    },
+  };
+}
+
 /** 2.3 Phase 3: the shared header's markup (src/site-head.html) goes into each page at build time. */
 function siteHead(): Plugin {
   const tpl = readFileSync(new URL('./src/site-head.html', import.meta.url), 'utf8');
@@ -77,7 +92,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     publicDir: demo ? false : 'public',
-    plugins: demo ? [sampleIds(), botCount(), siteHead(), preloadScene()] : [botCount(), siteHead(), preloadScene()],
+    plugins: demo ? [sampleIds(), botCount(), siteHead(), demoLinks(), preloadScene()] : [botCount(), siteHead(), preloadScene()],
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
       // Written only by `npm run deploy`. Local builds show "Not deployed yet".

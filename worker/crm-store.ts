@@ -543,6 +543,24 @@ export function setSignalPin(q: Q, messageId: string, pinned: boolean | undefine
   return signalMessageOut(q, { ...row, pinned: next ? 1 : 0 });
 }
 
+export interface SignalAttachmentRecord {
+  id: string; messageId: string; name: string; kind: string;
+  sizeKb: number; storageKey: string | null; storageStatus: string;
+}
+
+export function getSignalAttachment(q: Q, attachmentId: string): SignalAttachmentRecord | null {
+  const row = q(
+    `SELECT id, message_id, name, kind, size_kb, storage_key, storage_status FROM signal_attachments WHERE id = ?`,
+    attachmentId,
+  )[0];
+  if (!row) return null;
+  return {
+    id: String(row.id), messageId: String(row.message_id), name: String(row.name),
+    kind: String(row.kind), sizeKb: n(row.size_kb),
+    storageKey: s(row.storage_key), storageStatus: String(row.storage_status),
+  };
+}
+
 export function signalCounts(q: Q): { messages: number; pinned: number; attachments: number; attachmentsBlocked: number } {
   return {
     messages: n(q(`SELECT COUNT(*) AS n FROM signal_messages`)[0]?.n),
