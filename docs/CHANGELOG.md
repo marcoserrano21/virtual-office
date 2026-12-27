@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.9.4 Message copy stability and box borders
+
+Dec 27, 2026. Marco: prospect modal Message copy button shifted when tapped; summary box is now one fixed 52px height/padding/background open and closed, body grows downward only, scroll anchoring off. Light neutral 1px borders (`--box-line`, never accent/highlighted) on boxes, pop-up modals, sections inside sections, divs inside divs and tables across Dashboard, Invoicing and the sample tour, so starts and ends read clearly in dark and light.
+
 ## 3.9.3 Messages filters and Scorecards inset
 
 Dec 27, 2026. Marco: Messages search aligned with filter boxes on Sent & list and Activity (one fixed 48px row), side Reply word replaced by counted notification dot (red overdue, yellow due soon, green reply), filter dropdown chevrons rotate 180ms like fold dropdowns. Scorecards sections (Pipeline funnel, Money, Record health, legacy) inset on all sides, nothing touching edges or lines.

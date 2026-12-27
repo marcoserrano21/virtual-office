@@ -511,3 +511,14 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-left:8px;padding:4p
 .field select,select{padding-left:16px;padding-right:48px;background-position:right 18px center}
 
 .founding-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:4px 0}.founding-label{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5c5a57);margin:0}.founding-value{font-size:1.25rem;font-weight:750;margin:4px 0}.founding-seats{font-size:24px;letter-spacing:6px;margin:0}.founding-pill{text-decoration:none}
+
+/* 3.9.4 Marco Dec 27: light neutral 1px borders on every box, section,
+   pop-up and table so starts/ends read clearly. Neutral only. */
+:root{--box-line:rgba(20,20,22,.16)}
+html[data-theme="dark"]{--box-line:rgba(247,246,243,.18)}
+.card,.panel,.inv-card,.menu-pop,.act-menu-pop,.banner,.empty,.stat,
+.void-reissue,.deleted-invoices,.menu-export,.table-wrap,dialog,.toast{
+  border:1px solid var(--box-line)}
+.card .card{border:1px solid var(--box-line)}
+table{border:1px solid var(--box-line)}
+@media(forced-colors:active){.card,.panel,dialog,table{border:1px solid CanvasText}}

@@ -1785,3 +1785,52 @@ html[data-reduce-motion="1"] .msg-filters .field:has(>select)::after,html[data-r
 .score-glossary{padding:var(--s-3) var(--s-4) var(--s-4)}
 .score-fold-body .ins-table-fold .table-wrap{padding:0 var(--s-2) var(--s-2)}
 .legacy-sc>summary{padding:var(--s-3) 68px var(--s-3) var(--s-4)}
+
+/* 3.9.4 Marco Dec 27: light neutral 1px borders show where every box starts
+   and ends (pop-up modals, sections inside sections, divs inside divs,
+   tables). Neutral --box-line only. Also the
+   prospect modal Message copy fold no longer shifts when tapped: summary
+   height/padding/background/border are identical open and closed, the body
+   only grows downward, and scroll anchoring cannot move the summary. */
+:root{--box-line:rgba(20,20,22,.16)}
+html[data-theme="dark"]{--box-line:rgba(247,246,243,.18)}
+.card,.panel,.queue-fold,.score-fold,.ins-card,.thread-card,.activity-card,
+.kcol,.kcard,.shelf-item,.menu-pop,.act-menu-pop,.banner,.empty,
+.drawer-text,.drawer-log,.marco-note,.drawer-sect,.pnote-sect,.msg-copy,
+.thread-copy,.drawer-fold,.job-fold,.legacy-sc,.guide-fold,.zero-fold,
+.agreement-terms,.ins-table-fold,.cal-fold,.inbox-snoozed,.runner-check,
+.goal-log,.menu-export,.table-wrap,.grid-wrap,.md-table,.grow,.stat,
+dialog,.goal-dialog,.palette,.activity-dialog,.toast{
+  border:1px solid var(--box-line)}
+/* Nested sections keep their own edge inside the parent box. */
+.card .card,.score-fold .ins-card,.ins-card .ins-table-fold,
+.thread-body .drawer-fold,.activity-card .drawer-fold,.queue-fold .drawer-fold,
+.drawer-sect .drawer-fold,.marco-note .pnote-sect{
+  border:1px solid var(--box-line)}
+/* Tables: outer edge plus row lines, first/last cells inset (3.9.3). */
+table.rows,.ins-table,.funnel,.md-table table{border:1px solid var(--box-line)}
+table.rows tr{border:1px solid var(--box-line)}
+@media(min-width:720px){table.rows tr{border:0}}
+/* Message copy fold: one fixed summary box, open or closed. */
+.thread-copy{display:block;width:100%;margin:0;overflow:clip;overflow-anchor:none;
+  background:var(--plain-bg);border-radius:var(--r-md)}
+.thread-copy>summary{box-sizing:border-box;height:52px;min-height:52px;max-height:52px;
+  padding:var(--s-3) 68px var(--s-3) var(--s-4);margin:0;background:var(--surface-2);
+  border:0;border-radius:var(--r-md);overflow-anchor:none}
+.thread-copy[open]>summary{background:var(--surface-2);border-radius:var(--r-md) var(--r-md) 0 0}
+.thread-copy>.drawer-fold-body{padding:var(--s-3);margin:0;overflow-anchor:none}
+.thread-copy .msg-copy{margin:0}
+.drawer-scroll{overflow-anchor:none}
+@media(forced-colors:active){
+  .card,.panel,.queue-fold,.score-fold,.ins-card,.thread-copy,dialog,table.rows{
+    border:1px solid CanvasText}}
+.ins-stat{border:1px solid var(--box-line)}
+.drawer-sect{border-radius:var(--r-md);padding:var(--s-3)}
+.marco-note.drawer-sect{padding:var(--s-4)}
+.pnote-sect{border-radius:var(--r-sm);padding:var(--s-3)}
+/* Root cause of the shift: .tap-what shrink-wrapped the closed fold
+   (264px) and expanded to full width open (514px), moving the summary.
+   The row content is full width in both states now. */
+.thread-row>.tap-what{flex:1 1 auto;width:100%;min-width:0}
+.thread-copy{width:100%}
+.ins-card{border-radius:var(--r-md)}

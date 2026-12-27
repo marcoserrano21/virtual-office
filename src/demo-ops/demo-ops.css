@@ -282,3 +282,15 @@ html[data-theme="dark"] .portal-timeline span{color:#d6d3cc}
 .signal-compose textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .signal-compose button{min-height:44px;padding:8px 18px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font:800 var(--t-sm)/1.2 var(--font);cursor:pointer}
 @media(max-width:560px){.signal-msg{padding:var(--s-3)}.signal-unread{margin-left:0}}
+
+/* 3.9.4 Marco Dec 27: light neutral 1px borders on every box, section,
+   pop-up modal and table so starts/ends read clearly. Neutral only. */
+:root{--box-line:rgba(20,20,22,.16)}
+html[data-theme="dark"]{--box-line:rgba(247,246,243,.18)}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]){--box-line:rgba(247,246,243,.18)}}
+.card,.item,.stats li,.letter,.act-menu-pop,.sample-banner,.next-pin,
+.portal-timeline li,.crm-card,.crm-dialog,.crm-panel,.crm-next,.crm-empty,
+.crm-more-pop,.signal-pinned,.signal-msg,.signal-attach,details,table{
+  border:1px solid var(--box-line)}
+.card .item,.signal-pinned .signal-msg{border:1px solid var(--box-line)}
+@media(forced-colors:active){.card,.item,.crm-dialog,details,table{border:1px solid CanvasText}}
