@@ -736,7 +736,7 @@ async function boot() {
       return;
     }
     hud.pill(lastSnap, fetchSt);
-    const fp=document.getElementById('founding-pill'); if(fp && lastSnap?.founding) fp.textContent=lastSnap.founding.label;
+    const fp=document.getElementById('founding-pill'); if(fp && lastSnap?.founding){ fp.textContent=lastSnap.founding.label; fp.hidden=lastSnap.founding.open<=0; }
   };
   const nameOf = (id: string) => byId.get(id)?.member.shortName ?? 'A bot';
 

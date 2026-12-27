@@ -83,6 +83,175 @@ if (calRoot) {
   });
 }
 
+// Founding sections disappear once all 3 spots are claimed (Marco Dec 26).
+import { foundingState, foundingVisible } from '../founding';
+const demoFounding=foundingState({});
+document.querySelectorAll<HTMLElement>('[data-founding]').forEach(el=>{el.hidden=!foundingVisible(demoFounding);});
 const demoSearch=document.getElementById('demo-search') as HTMLInputElement|null;
 const demoOut=document.getElementById('demo-search-out');
 demoSearch?.addEventListener('input',()=>{const q=demoSearch.value.trim().toLowerCase(); const rows=['Harbor Dental founding Discovery $400','River Florist follow-up']; const hits=q?rows.filter(r=>q.split(/\s+/).every(w=>r.toLowerCase().includes(w))):rows; if(demoOut) demoOut.textContent=hits.length?`${hits.length} sample ${hits.length===1?'message':'messages'} shown: ${hits.join(' · ')}`:'Nothing matches. Clear search to see sample messages.';});
+
+// CRM sample: segments, reporting, clickable records + paginated modal.
+// Fictional only. Timeline pages 6 at a time; the dialog never scrolls.
+import { migrateProspects, crmInvariants, emptyState, tasksFromDeals, addActivity, timelinePage, detectReply, automationActivation, applyStripeEvent, moneySummary, issuePortalAccess, verifyPortalAccess, segments, crmReport, paginate, crmFinalGate, searchCompanies } from '../crm';
+const crmRoot=document.getElementById('crm-record');
+if(crmRoot){ const g=migrateProspects([
+ {id:'harbor',name:'Harbor Dental',area:'Lake Nona',source:'Instagram',status:'Replied',contact:'Alex (owner) · alex@harbor.example · instagram.com/harbordental',website:'https://harbordental.example',nextStep:'Review booking flow findings',nextStepDue:'2026-12-28',confidence:'high'},
+ {id:'river',name:'River Florist',area:'Orlando',source:'Google',status:'Contacted',contact:'@riverflorist',nextStep:'Follow up',nextStepDue:'2026-12-29',confidence:'medium'},
+ {id:'bakery',name:'Lake Nona Bakery',area:'Lake Nona',source:'Referral',status:'Proposal',contact:'Maya · maya@bakery.example',nextStep:'Send menu page preview',nextStepDue:'2026-12-27',confidence:'high'},
+ {id:'sunset',name:'Sunset Realty',area:'Winter Garden',source:'Google',status:'New',contact:'hello@sunset.example',nextStep:'Call about listing photos',nextStepDue:'2026-12-22',confidence:'low'},
+ {id:'palm',name:'Palm Pilates',area:'Lake Nona',source:'Instagram',status:'Replied',contact:'@palmpilates',nextStep:'Send class schedule preview',nextStepDue:'2026-12-31',confidence:'medium'}]);
+ const esc=(v:string)=>v.replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]!));
+ const TODAY='2026-12-26';
+ let s=emptyState(g); s.tasks=tasksFromDeals(g);
+ s=detectReply(s,{id:'sample-harbor-reply',channel:'instagram',handle:'@harbordental',at:'2026-12-26',summary:'Replied: send findings'}).state;
+ s=applyStripeEvent(s,{id:'evt_sample_harbor_paid',type:'invoice.paid',at:'2026-12-26',companyId:'co-harbor',amountCents:40000,founding:true,invoiceNumber:'INV-SAMPLE-1'}).state;
+ // Extra fictional touches so Harbor's timeline really paginates (6/page).
+ for(const [kind,at,actor,summary] of [
+  ['note','2026-12-15','Iggy','Leak: booking button hides below the fold on mobile'],
+  ['message-sent','2026-12-16','Iggy','Sent preview: booking flow fix'],
+  ['call','2026-12-18','Marco','Call: owner confirmed front-desk pain'],
+  ['proposal','2026-12-20','Iggy','Proposal sent: Discovery $400 founding'],
+  ['agreement','2026-12-23','Alex','Agreement signed: Discovery Sprint'],
+  ['invoice','2026-12-24','Iggy','Invoice sent: INV-SAMPLE-1 $400.00'],
+  ['note','2026-12-25','Iggy','Findings draft ready for review'],
+  ['stage-change','2026-12-26','Iggy','Stage: replied → won on payment'],
+ ] as const) s=addActivity(s,{companyId:'co-harbor',dealId:'deal-harbor',kind,at,actor,summary});
+ const portal=[issuePortalAccess('co-harbor','sample-portal-token-harbor-0123456789','2026-12-26')];
+ const activation=automationActivation({runnerAt:null,briefsAt:null,kv:false,botTokens:0,botTotal:12});
+ const segs=segments(s,TODAY); const report=crmReport(s,TODAY);
+ const emoji=(id:string)=>({'co-harbor':'🦷','co-river':'🌸','co-bakery':'🥐','co-sunset':'🏠','co-palm':'🌴'} as Record<string,string>)[id]??'•';
+ const dealFor=(id:string)=>s.deals.find(d=>d.companyId===id)!;
+ const card=(co:any)=>{const ct=co.contacts[0];const deal=dealFor(co.id);return `<button type="button" class="item crm-card" data-crm-open="${esc(co.id)}" aria-haspopup="dialog"><span class="crm-card-top"><span class="crm-avatar" aria-hidden="true">${emoji(co.id)}</span><span class="crm-card-head"><span class="title">${esc(co.name)}</span><span class="sub">${esc(co.area??'')} · ${esc(ct.name??'Contact unknown')}</span></span><span class="crm-stage">${esc(deal.stage)}</span></span><span class="sub">Next: ${esc(deal.nextStep??'—')} · ${esc(deal.nextStepDue??'')}</span><span class="crm-open">Open record →</span></button>`};
+ const pct=(v:number|null)=>v==null?'—':v+'%';
+ const stageIds=['all','bench','contacted','replied','proposal','won'];
+ const stageSegs=segs.filter(x=>stageIds.includes(x.id));
+ const moreSegs=segs.filter(x=>!stageIds.includes(x.id)&&x.count>0);
+ crmRoot.innerHTML=
+  `<div class="crm-filterbar"><div class="crm-stagebar" role="group" aria-label="Stage">${stageSegs.map(x=>`<button type="button" data-crm-seg="${esc(x.id)}" aria-pressed="${x.id==='all'}">${esc(x.label)} <span>${x.count}</span></button>`).join('')}</div>`
+  +`<label class="crm-search"><span class="sr-only">Search companies</span><input type="search" data-crm-search placeholder="Search companies" autocomplete="off"></label>`
+  +`<details class="crm-more"><summary>More filters <span class="crm-more-count" hidden></span></summary><div class="crm-more-pop">${moreSegs.map(x=>`<label><input type="checkbox" data-crm-more="${esc(x.id)}"> ${esc(x.label)} <span>${x.count}</span></label>`).join('')}<button type="button" class="crm-more-clear" data-crm-clear hidden>Clear ×</button></div></details><span class="crm-count" data-crm-count aria-live="polite"></span></div>`
+  +`<div class="crm-cards" id="crm-cards">${s.companies.map(card).join('')}</div>`
+  +`<article class="item"><p class="title">Reporting</p><p class="sub">Funnel: contacted ${report.funnel.contacted} · replied ${report.funnel.replied} (${pct(report.funnel.replyRate)}) · proposal ${report.funnel.proposal} · won ${report.funnel.won} (${pct(report.funnel.winRate)} win)</p><p class="sub">Money: $${(report.money.paidCents/100).toFixed(2)} paid · ${report.money.payments} payment · founding claimed ${report.money.foundingClaimed}/3 · tasks ${report.tasks.open} open · ${report.tasks.overdue} overdue</p><p class="sub">By area: ${Object.entries(report.byArea).map(([k,v])=>esc(k)+' '+v).join(' · ')} · By channel: ${Object.entries(report.byChannel).map(([k,v])=>esc(k)+' '+v).join(' · ')}</p></article>`
+  +`<article class="item"><p class="title">Automation</p><p class="sub">Reply check · runner 15m day / hourly night · brief sync if-changed · follow-ups daily. Never sends.</p><p class="sub">Activation: ${activation.map(x=>esc(x.id)+' — '+esc(x.detail)).join(' · ')}</p></article>`
+  +(()=>{const gate=crmFinalGate(s,TODAY,activation);return `<article class="item"><p class="title">Final gate · ${gate.passed}/${gate.total}</p>${gate.checks.map(c=>`<p class="sub">${c.pass?'✓':'○'} <strong>${esc(c.label)}</strong> · ${esc(c.detail)}</p>`).join('')}</article>`;})()
+  +`<dialog class="crm-dialog" id="crm-dialog" aria-labelledby="crm-dialog-title"><div class="crm-modal" id="crm-modal"></div></dialog>`;
+ const dialog=document.getElementById('crm-dialog') as HTMLDialogElement;
+ const modal=document.getElementById('crm-modal')!;
+ const cardsRoot=document.getElementById('crm-cards')!;
+ let stageId='all'; const moreIds=new Set<string>(); let query='';
+ const applyFilters=()=>{const stage=segs.find(x=>x.id===stageId);
+  const more=[...moreIds].map(id=>segs.find(x=>x.id===id)).filter(Boolean);
+  const found=new Set(searchCompanies(s,query));
+  const hits=s.companies.filter(co=>found.has(co.id)&&(stage?.companyIds.includes(co.id)??true)
+   &&more.every(m=>m!.companyIds.includes(co.id)));
+  cardsRoot.innerHTML=hits.map(card).join('')||'<div class="crm-empty"><p class="title">No companies match</p><button type="button" data-crm-reset>Clear search and filters</button></div>';
+  const count=crmRoot.querySelector<HTMLElement>('[data-crm-count]');
+  if(count)count.textContent=`${hits.length} ${hits.length===1?'company':'companies'}`;
+  const badge=crmRoot.querySelector<HTMLElement>('.crm-more-count');
+  if(badge){badge.hidden=moreIds.size===0;badge.textContent=moreIds.size?String(moreIds.size):'';}
+  const clear=crmRoot.querySelector<HTMLElement>('[data-crm-clear]');
+  if(clear)clear.hidden=moreIds.size===0;};
+ crmRoot.addEventListener('click',e=>{const t=e.target as HTMLElement;
+  const seg=t.closest<HTMLElement>('[data-crm-seg]');
+  if(seg){stageId=seg.dataset.crmSeg!;
+   crmRoot.querySelectorAll('[data-crm-seg]').forEach(b=>b.setAttribute('aria-pressed',String(b===seg)));
+   applyFilters();return;}
+  if(t.closest('[data-crm-reset]')){query='';stageId='all';moreIds.clear();
+   const inp=crmRoot.querySelector<HTMLInputElement>('[data-crm-search]');if(inp)inp.value='';
+   crmRoot.querySelectorAll('[data-crm-seg]').forEach(b=>b.setAttribute('aria-pressed',String((b as HTMLElement).dataset.crmSeg==='all')));
+   crmRoot.querySelectorAll<HTMLInputElement>('[data-crm-more]').forEach(c=>{c.checked=false;});
+   applyFilters();return;}
+  if(t.closest('[data-crm-clear]')){moreIds.clear();
+   crmRoot.querySelectorAll<HTMLInputElement>('[data-crm-more]').forEach(c=>{c.checked=false;});
+   applyFilters();}});
+ crmRoot.addEventListener('input',e=>{const c=e.target as HTMLInputElement;
+  if(c.matches('[data-crm-search]')){query=c.value;applyFilters();}});
+ crmRoot.addEventListener('change',e=>{const c=e.target as HTMLInputElement;
+  if(c.matches('[data-crm-more]')){c.checked?moreIds.add(c.dataset.crmMore!):moreIds.delete(c.dataset.crmMore!);applyFilters();}});
+ applyFilters();
+ let returnFocus:HTMLElement|null=null; let openId:string|null=null; let tlPage=0; let taskPage=0; let secPage=0;
+ const close=()=>{dialog.close();openId=null;returnFocus?.focus({preventScroll:true});};
+ const pager=(kind:string,page:number,pages:number)=>pages>1
+  ?`<span class="crm-pager"><button type="button" data-crm-page="${kind}:prev" aria-label="Previous ${kind} page" ${page===0?'disabled':''}>‹</button><span aria-live="polite">${page+1} / ${pages}</span><button type="button" data-crm-page="${kind}:next" aria-label="Next ${kind} page" ${page>=pages-1?'disabled':''}>›</button></span>`:'';
+ const renderModal=()=>{const secPages=matchMedia('(max-width:560px) and (max-height:700px)').matches?4:2;secPage=Math.min(secPage,secPages-1);modal.dataset.secPage=String(secPage);modal.dataset.secPages=String(secPages);const id=openId!;const co=s.companies.find(x=>x.id===id)!;const ct=co.contacts[0];const deal=dealFor(id);
+  const tl=timelinePage(s,id,tlPage); tlPage=tl.page;
+  const tasks=paginate(s.tasks.filter(x=>x.companyId===id),taskPage,3); taskPage=tasks.page;
+  modal.innerHTML=`<div class="crm-modal-head"><span class="crm-avatar large" aria-hidden="true">${emoji(id)}</span><div class="crm-modal-title"><p class="crm-eyebrow">CRM record</p><h3 id="crm-dialog-title">${esc(co.name)}</h3><p class="sub">${esc(co.area??'')} · Deal ${esc(deal.stage)} · owner ${esc(deal.owner)}</p></div><button type="button" class="crm-close" data-crm-close aria-label="Close ${esc(co.name)} record">×</button></div>
+  <div class="crm-next"><span>Next step</span><strong>${esc(deal.nextStep??'—')}</strong><span>${esc(deal.nextStepDue??'')}</span></div>
+  <div class="crm-secbar"><span>Details</span>${pager('sections',secPage,secPages)}</div>
+  <div class="crm-modal-grid">
+   <section class="crm-panel" data-sec="0"><h4>Contact</h4><p class="title">${esc(ct.name??'Unknown')}</p>${ct.identities.map(x=>`<p class="sub"><strong>${esc(x.channel)}</strong> ${esc(x.normalized)} · consent ${esc(x.consent)}</p>`).join('')||'<p class="sub">No identities recorded.</p>'}</section>
+   <section class="crm-panel" data-sec="1"><h4>Money</h4>${(()=>{const m=moneySummary(s,id);return `<p class="sub"><strong>$${(m.paidCents/100).toFixed(2)} paid</strong> · ${m.payments} payment${m.payments===1?'':'s'}${m.founding?' · founding claimed':''}</p><p class="sub">Stripe events idempotent · testimonial ask day 30</p>`;})()}</section>
+   <section class="crm-panel" data-sec="2"><h4>Client portal</h4><p class="sub">${verifyPortalAccess(portal,'sample-portal-token-harbor-0123456789','2026-12-26')===id?'Private link active · expires '+portal[0].expiresAt+' · revocable':'No portal link issued'}</p><p class="sub">One company per link · hash only stored</p></section>
+   <section class="crm-panel" data-sec="3"><div class="crm-panel-head"><h4>Tasks</h4>${pager('tasks',tasks.page,tasks.pages)}</div>${tasks.items.map(x=>`<p class="sub"><strong>${x.done?'Done':'Open'}</strong> ${esc(x.title)} · ${esc(x.due??'No date')} · ${esc(x.owner)}</p>`).join('')||'<p class="sub">No tasks.</p>'}</section>
+  </div>
+  <section class="crm-panel crm-timeline"><div class="crm-panel-head"><h4>Timeline</h4>${pager('timeline',tl.page,tl.pages)}</div>${tl.items.map(x=>`<p class="sub crm-tl-row">${esc(x.at)} · <strong>${esc(x.kind)}</strong> · ${esc(x.label)}</p>`).join('')||'<p class="sub">No activity yet.</p>'}</section>
+  `;};
+ const open=(id:string,trigger:HTMLElement)=>{openId=id;tlPage=0;taskPage=0;secPage=0;renderModal();
+  returnFocus=trigger;dialog.showModal();modal.querySelector<HTMLButtonElement>('[data-crm-close]')?.focus({preventScroll:true});};
+ crmRoot.addEventListener('click',e=>{const t=e.target as HTMLElement;const opener=t.closest<HTMLElement>('[data-crm-open]');if(opener){open(opener.dataset.crmOpen!,opener);return;}if(t.closest('[data-crm-close]'))close();});
+ dialog.addEventListener('click',e=>{const t=e.target as HTMLElement;
+  const pg=t.closest<HTMLButtonElement>('[data-crm-page]');
+  if(pg&&!pg.disabled){const [kind,dir]=pg.dataset.crmPage!.split(':');
+   if(kind==='timeline')tlPage+=dir==='next'?1:-1; else if(kind==='sections')secPage=Math.max(0,secPage+(dir==='next'?1:-1)); else taskPage+=dir==='next'?1:-1;
+   renderModal();
+   const btns=[...modal.querySelectorAll<HTMLButtonElement>('[data-crm-page]')];
+   (btns.find(b=>b.dataset.crmPage===kind+':'+dir&&!b.disabled)
+    ??btns.find(b=>b.dataset.crmPage===kind+':'+(dir==='next'?'prev':'next')&&!b.disabled))?.focus({preventScroll:true});
+   return;}
+  if(e.target===dialog)close();});
+ dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+}
+
+// Signal Room sample: private Marco / Iggy / Killua messages with receipts,
+// pinned, attachments, search. Fictional thread, posts stay in this page.
+import { emptyRoom, postMessage, markRead, togglePin, pinnedMessages, searchRoom, receiptSummary, unreadCount, SIGNAL_MEMBERS } from '../signal-room';
+const signalRoot=document.getElementById('signal-room');
+if(signalRoot){
+ const esc2=(v:string)=>v.replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]!));
+ let room=emptyRoom();
+ room=postMessage(room,'iggy','Dec 28 bumps are drafted and reviewed. UB by email, Maid by verified email, never Messenger.','2026-12-26 21:12',[{name:'bump-copy-dec28.md',kind:'doc',sizeKb:18}]);
+ room=postMessage(room,'killua','Queue checked. No duplicates, founding still 3 open, bench has Orlando Mobile first.','2026-12-26 21:20');
+ room=postMessage(room,'marco','Good. Keep the bench warm and tell me only when a reply lands.','2026-12-26 21:24');
+ room=postMessage(room,'iggy','CRM Phase 7 preview is up. Final gate is honest: consent, overdue, activation still open.','2026-12-26 23:05',[{name:'crm-phase7-checklist.pdf',kind:'doc',sizeKb:240},{name:'gate.png',kind:'image',sizeKb:512}]);
+ room=togglePin(room,'msg-1');
+ room=markRead(room,'marco'); room=markRead(room,'iggy');
+ const face:Record<string,string>={marco:'M',iggy:'🔥',killua:'K'};
+ const nameOf=(id:string)=>SIGNAL_MEMBERS.find(m=>m.id===id)?.name??id;
+ let query='';
+ const row=(m:any)=>`<article class="signal-msg${m.pinned?' pinned':''}">
+   <span class="signal-face" aria-hidden="true">${face[m.from]}</span>
+   <div class="signal-body"><p class="signal-meta"><strong>${esc2(nameOf(m.from))}</strong><span>${esc2(m.at)}</span>
+   <button type="button" class="signal-pin" data-signal-pin="${m.id}" aria-pressed="${m.pinned}">${m.pinned?'Pinned':'Pin'}</button></p>
+   <p class="signal-text">${esc2(m.body)}</p>
+   ${m.attachments.map((a:any)=>`<p class="signal-attach"><span aria-hidden="true">${a.kind==='image'?'▦':a.kind==='sheet'?'▤':'▧'}</span> ${esc2(a.name)} <span>${a.sizeKb} KB</span></p>`).join('')}
+   <p class="signal-receipt">${m.from==='marco'?'✓✓ ':'✓ '}${esc2(receiptSummary(room,m.id))}</p></div></article>`;
+ const render=()=>{
+  const hits=searchRoom(room,query); const pins=pinnedMessages(room);
+  signalRoot.innerHTML=
+   `<div class="signal-head">${SIGNAL_MEMBERS.map(m=>`<span class="signal-member"><span class="signal-face small" aria-hidden="true">${face[m.id]}</span>${m.name}<span>${m.role}</span></span>`).join('')}
+    <span class="signal-unread">${unreadCount(room,'marco')} unread for Marco</span></div>`
+   +`<label class="crm-search signal-search"><span class="sr-only">Search Signal Room</span><input type="search" data-signal-search placeholder="Search messages" autocomplete="off" value="${esc2(query)}"></label>`
+   +(pins.length&&!query?`<div class="signal-pinned"><p class="signal-pinned-title">📌 Pinned</p>${pins.map(row).join('')}</div>`:'')
+   +`<div class="signal-list">${hits.map(row).join('')||'<div class="crm-empty"><p class="title">No messages match</p><button type="button" data-signal-reset>Clear search</button></div>'}</div>`
+   +`<form class="signal-compose" data-signal-form><label class="sr-only" for="signal-input">Message as Marco</label>
+     <textarea id="signal-input" rows="2" maxlength="2000" placeholder="Message Iggy and Killua"></textarea>
+     <button type="submit">Send</button></form>`;
+  const inp=signalRoot.querySelector<HTMLInputElement>('[data-signal-search]');
+  if(inp&&document.activeElement?.id!=='signal-input'&&query){inp.focus({preventScroll:true});inp.setSelectionRange(query.length,query.length);}
+ };
+ render();
+ signalRoot.addEventListener('input',e=>{const c=e.target as HTMLInputElement;
+  if(c.matches('[data-signal-search]')){query=c.value;render();}});
+ signalRoot.addEventListener('click',e=>{const t=e.target as HTMLElement;
+  const pin=t.closest<HTMLElement>('[data-signal-pin]');
+  if(pin){room=togglePin(room,pin.dataset.signalPin!);render();return;}
+  if(t.closest('[data-signal-reset]')){query='';render();}});
+ signalRoot.addEventListener('submit',e=>{e.preventDefault();
+  const ta=signalRoot.querySelector<HTMLTextAreaElement>('#signal-input');
+  if(!ta||!ta.value.trim())return;
+  room=postMessage(room,'marco',ta.value,'2026-12-26 23:31');query='';render();
+  signalRoot.querySelector<HTMLTextAreaElement>('#signal-input')?.focus({preventScroll:true});});
+}

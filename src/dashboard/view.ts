@@ -29,7 +29,7 @@ import {
 } from '../activity-log';
 import { defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
 import { renderSpiralCalendarHtml } from '../spiral-calendar';
-import { foundingState, foundingSeats } from '../founding';
+import { foundingState, foundingSeats, foundingVisible } from '../founding';
 
 export const TABS = [
   { id: 'today', label: COPY.tabs.today },
@@ -457,6 +457,7 @@ ${groups.map(([label, hint, rows, empty], i) => `<details class="queue-fold"${i 
 
 export function foundingHtml(st: ViewState): string {
   const f = foundingState({ agreements: st.res?.agreements ?? [], proposals: st.res?.proposals ?? [], jobs: st.res?.jobs ?? [], invoices: st.res?.invoices ?? [] });
+  if (!foundingVisible(f)) return '';
   return `<section class="card card-pad section founding-card" aria-label="Founding spots"><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">${esc(f.label)}</p><p class="note">Claims on signed agreement or first payment, owner Iggy.</p><p class="money-path" aria-label="Money path">Discovery → Design → Launch → Care Plan</p></div><p class="founding-seats" aria-label="${f.claimed} of ${f.total} claimed">${foundingSeats(f)}</p></div></section>`;
 }
 export function today(s: DashboardSnapshot, st: ViewState): string {

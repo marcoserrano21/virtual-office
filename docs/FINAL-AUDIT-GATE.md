@@ -26,3 +26,15 @@ Worker never sends chat/email itself. Kill switch: automation state / env gate.
 Rendered mobile+desktop screenshots looked at, duplicate controls 0, highlighted borders 0,
 chevron breathing, Next 3 days, cluster contained in cell, flip anchored to page,
 contrast AA dark+light, unit+typecheck+contrast pass, recording <90s at 2x.
+Card-gap rule (Marco, Dec 26 2026): sibling cards/sections never touch — every
+container stacking cards is a grid/flex with a measured gap >= 8px (CRM record
+>= 12px), verified rendered (bounding-box gaps) mobile+desktop dark+light and
+guarded statically by `scripts/test-card-gaps.mjs` in `test:unit`. A plain div
+wrapping rendered cards is a defect, even when the parent card has a gap.
+
+## CRM final gate (Phase 7, 3.8.7)
+Derived, never hand-typed (`crmFinalGate`): invariants, duplicate keys 0,
+every open deal dated next step, overdue 0, consent recorded, automation
+activation 4/4. Sample tour shows the honest score; production cutover
+needs every check green plus Marco merge/deploy approval. Wiring plan:
+docs/CRM-PRODUCTION-WIRING.md.

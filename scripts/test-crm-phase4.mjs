@@ -1,0 +1,30 @@
+import assert from 'node:assert';import {readFileSync} from 'node:fs';
+const m=await import('../src/crm.ts');
+let s=m.emptyState(m.migrateProspects([{id:'harbor',name:'Harbor Dental',status:'Replied',contact:'Alex · alex@harbor.example',nextStep:'Review',nextStepDue:'2026-12-28'}]));
+let r=m.applyStripeEvent(s,{id:'evt_1',type:'invoice.paid',at:'2026-12-26',email:'Alex@Harbor.example',amountCents:40000,founding:true,invoiceNumber:'INV-1'});
+assert.equal(r.matched,true);assert.equal(r.state.deals[0].stage,'won');assert.equal(r.state.deals[0].founding,true);
+assert.ok(r.state.tasks.some(t=>t.title.startsWith('Ask testimonial')&&t.due==='2027-01-25'));
+let dup=m.applyStripeEvent(r.state,{id:'evt_1',type:'invoice.paid',at:'2026-12-26',companyId:'co-harbor',amountCents:40000});
+assert.equal(dup.duplicate,true);assert.equal(dup.state.activities.length,r.state.activities.length);
+assert.deepEqual(m.moneySummary(r.state,'co-harbor'),{paidCents:40000,payments:1,founding:true,stage:'won'});
+let fail=m.applyStripeEvent(s,{id:'evt_2',type:'invoice.payment_failed',at:'2026-12-27',companyId:'co-harbor',amountCents:40000});
+assert.ok(fail.state.tasks.some(t=>t.title.startsWith('Payment failed')));
+assert.equal(m.applyStripeEvent(s,{id:'evt_3',type:'invoice.paid',at:'2026-12-27',email:'no@example.com'}).matched,false);
+// Portal auth: one company, expiry, revoke, hash only
+const a=m.issuePortalAccess('co-harbor','a-very-long-sample-token-0123456789','2026-12-26',30);
+assert.ok(!JSON.stringify(a).includes('a-very-long'));
+assert.equal(m.verifyPortalAccess([a],'a-very-long-sample-token-0123456789','2027-01-10'),'co-harbor');
+assert.equal(m.verifyPortalAccess([a],'a-very-long-sample-token-0123456789','2027-02-01'),null);
+assert.equal(m.verifyPortalAccess([m.revokePortalAccess(a,'2026-12-27')],'a-very-long-sample-token-0123456789','2026-12-28'),null);
+assert.equal(m.verifyPortalAccess([a],'wrong-token-that-is-long-enough-00','2026-12-28'),null);
+assert.throws(()=>m.issuePortalAccess('co-harbor','short','2026-12-26'));
+// Calendar: no date badges anywhere; Next 3 days below + horizontal wrap
+const spiral=readFileSync('src/spiral-calendar.ts','utf8'),css=readFileSync('src/styles/calendar.css','utf8');
+assert.ok(!spiral.includes('sp-tile-date'),'no date badge markup');
+assert.ok(!css.includes('.sp-tile-date'),'no date badge styles');
+assert.ok(!css.includes('grid-template-columns:minmax(0,600px)'),'no side column');
+assert.ok(css.includes('.sp-upcoming .sp-rows'),'upcoming horizontal');
+assert.ok(css.includes('repeat(auto-fill,minmax(min(280px,100%),1fr))'),'wrap grid');
+const main=readFileSync('src/demo-ops/main.ts','utf8');
+for(const x of ['applyStripeEvent','moneySummary','issuePortalAccess','Client portal','<h4>Money</h4>'])assert.ok(main.includes(x),'demo '+x);
+console.log('crm phase4 ok');

@@ -10,7 +10,7 @@
 .cal-tz{display:inline-flex;align-items:center;min-height:32px;max-width:100%;padding:0 12px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:var(--t-sm);font-weight:600;overflow-wrap:anywhere}
 .cal-filters{display:flex;flex-wrap:nowrap;gap:var(--s-2);min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .cal-filters::-webkit-scrollbar{display:none}
-@media (min-width:1040px){.cal-layout.is-month{grid-template-columns:minmax(0,584px) minmax(260px,1fr);align-items:start}}
+.cal-upcoming .cal-ev-list{grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:10px}
 .cal-shell{position:relative;isolation:isolate;background:var(--surface);border-radius:16px;width:100%;max-width:420px;display:grid;grid-template-columns:1fr;min-width:0;box-shadow:0 1px 2px rgba(20,20,22,.05),0 6px 16px -4px rgba(20,20,22,.08),0 14px 28px -12px rgba(20,20,22,.09)}
 .cal-shell::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--surface-2);opacity:.72;transform:translateY(6px) scale(.96);pointer-events:none}
 html[data-theme="dark"] .cal-shell{box-shadow:0 1px 2px rgba(0,0,0,.3),0 10px 24px -6px rgba(0,0,0,.48),0 18px 34px -14px rgba(0,0,0,.42)}
@@ -216,7 +216,11 @@ html[data-theme="dark"] .cal-shell{box-shadow:none}
 .sp-filter-n{font-variant-numeric:tabular-nums;font-weight:600}
 .sp-sample-note{margin:0}
 .sp-layout{display:grid;gap:var(--s-5);min-width:0;perspective:1400px}
-@media (min-width:1180px){.sp-layout{grid-template-columns:minmax(0,600px) minmax(320px,1fr);align-items:start}}
+/* Marco Dec 26: Next 3 days sits BELOW the calendar, widened horizontally
+   and wrapping to the next line — never a long vertical side column. */
+.sp-page{max-width:760px}
+.sp-upcoming .sp-rows,.sp-sheet .sp-rows{grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:10px}
+.sp-upcoming .sp-row,.sp-sheet .sp-row{height:100%}
 .sp-page{position:relative;margin-top:16px;background:var(--sp-surface);border-radius:20px;padding:var(--s-5) var(--s-4) var(--s-4);box-shadow:0 2px 4px rgba(20,20,22,.05),0 16px 36px -16px rgba(20,20,22,.22);transform-origin:50% 0;min-width:0}
 .sp-binding{position:absolute;top:0;left:24px;right:24px;display:flex;justify-content:space-between;pointer-events:none}
 .sp-ring{position:relative;width:11px;height:34px;margin-top:-13px;border:3px solid var(--sp-ink2);border-left-color:transparent;border-radius:50%;background:transparent;box-sizing:border-box;opacity:.9;transform:rotate(7deg);filter:drop-shadow(0 1px 0 rgba(20,20,22,.18))}
@@ -256,8 +260,6 @@ html[data-theme="dark"] .cal-shell{box-shadow:none}
 .sp-tile.cat-projects{background:#e2ecfd}
 .sp-tile.cat-business{background:#e4f3e2}
 
-.sp-tile-date{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border-radius:999px;background:var(--sp-ink);color:var(--sp-surface);font-size:9.5px;font-weight:700;line-height:1;box-sizing:border-box}
-.sp-tile-row .sp-tile-date{min-width:19px;height:19px;font-size:10.5px;top:-7px;right:-7px}
 .sp-tile-flag{position:absolute;bottom:-5px;right:-5px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;line-height:1}
 .sp-tile-flag.is-done{background:#1e7d32}
 .sp-tile-flag.is-overdue{background:#c62828}
@@ -321,7 +323,7 @@ html[data-theme="dark"] .sp-overdue-note,html[data-theme="dark"] .sp-row-when.is
 }
 @media (forced-colors:active){
   .sp-page,.sp-sheet,.sp-upcoming,.sp-row{border:1px solid CanvasText}
-  .sp-cell.is-today .sp-day-num,.sp-tile-date,.sp-overflow{forced-color-adjust:none;background:Highlight;color:HighlightText}
+  .sp-cell.is-today .sp-day-num,.sp-overflow{forced-color-adjust:none;background:Highlight;color:HighlightText}
 }
 
 /* 3.6.3 chevron breathing (Marco Dec 25): nav chevrons 12px from neighbors,
@@ -363,7 +365,6 @@ html[data-theme="dark"] .sp-overdue-note,html[data-theme="dark"] .sp-row-when.is
 .sp-stack.is-multi .sp-tile-cell{width:24px;height:24px;font-size:12.5px}
 .sp-stack.is-multi .sp-tile{margin-left:-5px}
 .sp-stack.is-multi .sp-tile:first-child{margin-left:0}
-.sp-stack.is-multi .sp-tile-date{display:none}
 .sp-stack.is-crowded .sp-tile-cell{width:22px;height:22px;font-size:11.5px}
 .sp-stack.is-crowded .sp-overflow{width:21px;height:21px;margin-left:-5px;font-size:10px}
 .sp-cell{overflow:hidden}

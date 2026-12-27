@@ -24,7 +24,7 @@ import {
   readStaleCache, writeStaleCache,
 } from '../autosync';
 import { PollLeader } from '../poll-leader';
-import { foundingState, foundingSeats } from '../founding';
+import { foundingState, foundingSeats, foundingVisible } from '../founding';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme();
@@ -169,6 +169,7 @@ const badge = (inv: Invoice) => {
 
 function foundingHtml(): string {
   const f = foundingState({ agreements: foundingDash?.agreements ?? [], proposals: foundingDash?.proposals ?? [], jobs: foundingDash?.jobs ?? [], invoices: data!.invoices });
+  if (!foundingVisible(f)) return '';
   return `<section class="card card-pad founding-card" aria-label="Founding spots"><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">${esc(f.label)}</p><p class="note">Claims on signed agreement or first payment.</p></div><p class="founding-seats" aria-label="${f.claimed} of ${f.total} claimed">${foundingSeats(f)}</p></div></section>`;
 }
 function summaryHtml(): string {

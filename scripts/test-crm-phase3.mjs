@@ -1,0 +1,13 @@
+import assert from 'node:assert';import {readFileSync} from 'node:fs';
+const m=await import('../src/crm.ts');
+let s=m.emptyState(m.migrateProspects([{id:'harbor',name:'Harbor Dental',status:'Contacted',contact:'Alex · alex@harbor.example · @harbordental',nextStep:'Follow up',nextStepDue:'2026-12-29'}]));
+let r=m.detectReply(s,{id:'r1',channel:'instagram',handle:'@HarborDental',at:'2026-12-27',summary:'Replied: send findings'});
+assert.equal(r.matched,true);assert.equal(r.state.deals[0].stage,'replied');assert.ok(r.state.tasks.some(t=>t.title==='Reply to Harbor Dental'));
+let dup=m.detectReply(r.state,{id:'r1',channel:'instagram',handle:'harbordental',at:'2026-12-27',summary:'again'});
+assert.equal(dup.duplicate,true);assert.equal(dup.state.activities.length,r.state.activities.length);
+assert.equal(m.detectReply(s,{id:'x',channel:'email',handle:'no@example.com',at:'2026-12-27',summary:'hi'}).matched,false);
+assert.equal(m.automationActivation({runnerAt:null,briefsAt:null,kv:false,botTokens:0,botTotal:12}).filter(x=>x.ready).length,0);
+const main=readFileSync('src/demo-ops/main.ts','utf8'),css=readFileSync('src/demo-ops/demo-ops.css','utf8');
+for(const x of ['data-crm-open','crm-dialog','showModal','data-crm-close','Escape','returnFocus'])assert.ok(main.includes(x),'modal '+x);
+for(const x of ['.crm-dialog::backdrop','.crm-modal-grid','gap:var(--s-3)','prefers-reduced-motion'])assert.ok(css.includes(x),'css '+x);
+console.log('crm phase3 ok');

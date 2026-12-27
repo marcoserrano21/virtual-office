@@ -34,4 +34,7 @@ export function foundingState(input: {
   const claimed = list.length, open = FOUNDING_TOTAL - claimed;
   return { total: FOUNDING_TOTAL, claimed, open, claims: list, label: `${open} founding ${open===1?'spot':'spots'} open · $400 Discovery · first 3` };
 }
+/** Marco Dec 26: once all 3 founding spots are claimed, every founding
+    section/box/pill disappears — no "0 spots open" dead box anywhere. */
+export const foundingVisible=(s:FoundingState)=>s.open>0;
 export const foundingSeats = (s: FoundingState) => '●'.repeat(s.claimed) + '○'.repeat(s.open);
