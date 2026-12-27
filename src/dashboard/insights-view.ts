@@ -11,7 +11,7 @@ import {
   type SampleStatus,
 } from '../insights.ts';
 import { moneyCents } from './jobs-view.ts';
-import type { ViewState } from './view.ts';
+import { lastSyncAt, type ViewState } from './view.ts';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -245,7 +245,7 @@ function auditsCard(report: InsightsReport): string {
 export function insightsSectionHtml(s: DashboardSnapshot, st: ViewState): string {
   const report = computeInsights({
     snapshot: s,
-    receivedAt: st.res?.receivedAt ?? null,
+    receivedAt: lastSyncAt(st.res),
     goal: st.goal,
     proposals: st.res?.proposals ?? [],
     agreements: st.res?.agreements ?? [],

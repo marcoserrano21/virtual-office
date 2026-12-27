@@ -18,12 +18,11 @@ html[data-theme="dark"] .logo-mark { color: var(--c-dk-accent); }
 @media (max-width: 719px) { .hd-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .views { grid-column: 2; justify-self: center; display: inline-flex; padding: var(--s-1); border-radius: var(--r-pill); background: var(--tray, var(--surface-2)); }
 .views a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); color: var(--ink); font: 500 var(--t-md)/1 var(--font); text-decoration: none; }
-@media (max-width: 719px) { .site-head{--hd-gutter:12px} .logo-mark{width:28px} .views{max-width:100%;overflow-x:auto;scrollbar-width:none} .views::-webkit-scrollbar{display:none} .views a{min-height:44px;padding:0 12px;font-size:var(--t-sm);white-space:nowrap} .hd-btn{min-width:44px;min-height:44px} }
-@media (max-width: 399px) { .views a { padding: 0 10px; } }
-@media (max-width: 359px) {
-  .site-head { --hd-gutter: 8px; column-gap: var(--s-1); }
+@media (max-width: 719px) {
+  .site-head { --hd-gutter: 12px; }
   .logo-mark { width: 28px; }
-  .views a { padding: 0 var(--s-2); font-size: var(--t-sm); }
+  .hd-bell { position: relative; }
+  .hd-bell .tab-n { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 18px; padding: 0 4px; }
 }
 .views [aria-current] { background: var(--ink); color: var(--on-ink, var(--bg)); }
 @media (hover: hover) { .views a:not([aria-current]):hover { text-decoration: underline; } }
@@ -56,16 +55,10 @@ html { scrollbar-gutter: stable; }
 header.top { position: sticky; top: 0; z-index: 30; background: var(--bg, var(--paper)); }
 .views { box-sizing: border-box; }
 .views a { box-sizing: border-box; justify-content: center; }
-@media (max-width: 719px) {
-  .views a { padding: 0 10px; }
-  .hd-bell { position: relative; }
-  .hd-bell .tab-n { position: absolute; top: 2px; right: 0; margin: 0; min-width: 18px; padding: 0 4px; }
-}
 @media (max-width: 399px) {
   .site-head { --hd-gutter: 8px; }
   .logo-mark { width: 26px; }
   .hd-brand { min-width: 44px; min-height: 44px; justify-content: center; }
-  .views a { padding: 0 8px; font-size: 13px; }
 }
 
 /* 3.3: same three slots (Alerts, Search, Menu) on Office, Dashboard and
@@ -76,27 +69,9 @@ a.hd-btn { text-decoration: none; }
   .hd-bell { padding: 0 var(--s-3); }
   .hd-bell .lbl { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 }
-@media (max-width: 719px) {
-  /* Three action slots plus the full nav cannot share one 320px row without
-     clipping a label, so phones get two rows: brand + actions, nav centered
-     below. Same geometry on every page, so the nav never shifts. */
-  .site-head {
-    grid-template-columns: minmax(0,1fr) auto;
-    grid-template-areas: "brand actions" "nav nav";
-    height: auto; min-height: calc(var(--hd-h) + env(safe-area-inset-top));
-    padding-top: max(var(--s-2), env(safe-area-inset-top));
-    padding-bottom: var(--s-2); row-gap: var(--s-2);
-  }
-  .hd-brand { grid-area: brand; }
-  .hd-actions { grid-area: actions; }
-  .views { grid-area: nav; justify-self: center; }
-}
-
 /* 3.4.1 spacing audit: shared Office/Dashboard/Invoicing header */
-.views{padding:6px;gap:4px}
 .hd-actions{gap:var(--s-2)}
 .site-head{padding-left:max(var(--hd-gutter),env(safe-area-inset-left));padding-right:max(var(--hd-gutter),env(safe-area-inset-right))}
-@media(max-width:719px){.site-head{padding-top:max(var(--s-3),env(safe-area-inset-top));padding-bottom:var(--s-3);row-gap:var(--s-3)}}
 
 /* Marco Dec 24: smooth page/screen fades where they fit. Opacity only, so
    nothing shifts layout. Off when Reduce motion is on (Settings toggle or OS). */
@@ -110,4 +85,33 @@ html[data-reduce-motion="1"]::view-transition-new(root) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   body { animation: none; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+
+/* 3.10.0 mobile foundation: compact single-row sticky header (<= 72px + safe area),
+   one nav system on mobile (bottom bar primary on Dashboard/Invoicing; views kept on desktop),
+   rectangular segmented switch (nested 12 = 8 + 4), neutral inset focus. */
+.views { border-radius: var(--r-md); padding: var(--s-1); gap: var(--s-1); }
+.views a { border-radius: var(--r-sm); }
+.hd-btn { border-radius: var(--r-md); min-width: var(--tap-min, 44px); min-height: var(--tap-min, 44px); }
+.hd-search { background: transparent; }
+@media (min-width: 1100px) { .hd-search { background: var(--tray, var(--surface-2)); } }
+.hd-brand:focus-visible, .hd-btn:focus-visible, .views a:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+.views [aria-current]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: inset 0 0 0 2px var(--on-ink, var(--bg)); }
+@media (max-width: 719px) {
+  .site-head {
+    --hd-h: 56px;
+    --hd-gutter: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions";
+    height: calc(var(--hd-h) + env(safe-area-inset-top));
+    min-height: calc(var(--hd-h) + env(safe-area-inset-top));
+    padding-top: calc(6px + env(safe-area-inset-top));
+    padding-bottom: 6px;
+    row-gap: 0;
+  }
+  .site-head .views, body:has(.bbar) .site-head .views, html[data-demo="1"] .site-head .views { display: none; }
+  .hd-word, body:has(.bbar) .hd-word { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: var(--t-14, 14px); }
+  .hd-bell .tab-n { top: 2px; right: 2px; }
+  .hd-actions { gap: var(--gap-sibling, 8px); }
+  .hd-btn { min-width: var(--tap-min, 44px); min-height: var(--tap-min, 44px); }
 }

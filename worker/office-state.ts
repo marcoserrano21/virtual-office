@@ -29,7 +29,7 @@ import { ensureActivitySchema, readActivity, createActivity, updateActivity, del
 import {
   ensureCrmSchema, ensureSignalSchema, crmStorageMode, readCrmState, backfillCrm, crmHealth,
   applyStripeWebhook, issuePortalAccess, revokePortalAccess, listPortalAccess, portalSummary,
-  listSignalMessages, postSignalMessage, markSignalRead, setSignalPin, signalCounts, crmCounts,
+  listSignalMessages, postSignalMessage, markSignalRead, setSignalPin, getSignalAttachment, signalCounts, crmCounts,
   type SignalAttachmentIn,
 } from './crm-store';
 import type { StripeEvent } from '../src/crm';
@@ -532,6 +532,7 @@ export class OfficeState extends DurableObject<Env> {
   }
   async signalRead(member: MemberId, now: number, messageId?: string) { return markSignalRead(this.q, member, now, messageId); }
   async signalPin(messageId: string, pinned: boolean | undefined, now: number) { return setSignalPin(this.q, messageId, pinned, now); }
+  async signalAttachment(attachmentId: string) { return getSignalAttachment(this.q, attachmentId); }
   async stripeWebhook(ev: StripeEvent, now: number) {
     // A paid event must land in CRM even before the first backfill runs.
     if (this.crmMode() !== 'off') await this.dualWriteCrm(now);

@@ -403,9 +403,11 @@ export function computeInsights(input: InsightsInput): InsightsReport {
     if (j.job.proposalId !== null) jobProposalIds.add(j.job.proposalId);
   }
 
-  const sendKeys = new Set<string>(sends.map((s) => s.key));
+  const outreachSends = sends.filter((s) => s.sendKind !== 'reply');
+  const replySends = sends.filter((s) => s.sendKind === 'reply');
+  const sendKeys = new Set<string>(outreachSends.map((s) => s.key));
   const liveSentTapKeys = new Set<string>();
-  const liveRepliedTapKeys = new Set<string>();
+  const liveRepliedTapKeys = new Set<string>(replySends.map((s) => s.key));
   for (const t of liveTaps) {
     if (t.kind === 'sent') liveSentTapKeys.add(t.key);
     if (t.kind === 'replied') liveRepliedTapKeys.add(t.key);
@@ -530,11 +532,19 @@ export function computeInsights(input: InsightsInput): InsightsReport {
       });
     }
   }
-  for (const s of sends) {
-    if (!isValidDateStr(s.replyDue) || s.replyDue > today) continue;
+  const prospectByNormName = new Map<string, Prospect>();
+  for (const p of prospects) prospectByNormName.set(normalizeName(p.name), p);
+  for (const s of outreachSends) {
     if (liveRepliedTapKeys.has(s.key)) continue;
-    const p = prospectByKey.get(s.key);
+    let p = prospectByKey.get(s.key);
+    if (!p && s.key.startsWith('comm:')) {
+      const comm = comms.find((c) => `comm:${c.id}` === s.key);
+      if (comm?.who) p = prospectByNormName.get(normalizeName(comm.who));
+    }
     if (p && (p.logged === 'replied' || REPLIED_STATUSES.has(p.status))) continue;
+    // Prospect's explicit nextStepDue overrides the derived +3 business day replyDue.
+    const effectiveDue = (p && isValidDateStr(p.nextStepDue)) ? p.nextStepDue : s.replyDue;
+    if (!isValidDateStr(effectiveDue) || effectiveDue > today) continue;
     const label = p?.name
       ?? comms.find((c) => `comm:${c.id}` === s.key)?.title
       ?? jobs.find((j) => `job:${j.job.id}` === s.key)?.job.client
@@ -543,8 +553,8 @@ export function computeInsights(input: InsightsInput): InsightsReport {
       key: s.key,
       title: label,
       reason: `Reply due after ${s.channel} send (${s.sentDate})`,
-      dueDay: s.replyDue,
-      daysOverdue: Math.max(0, daysBetween(s.replyDue, today)),
+      dueDay: effectiveDue,
+      daysOverdue: Math.max(0, daysBetween(effectiveDue, today)),
       href: s.key.includes(':') ? `#${s.key}` : '#messages',
     });
   }
@@ -692,12 +702,13 @@ export function computeInsights(input: InsightsInput): InsightsReport {
       trackedSentKeys.add(`comm:${c.id}`);
     }
   }
-  for (const s of sends) trackedSentKeys.add(s.key);
+  for (const s of outreachSends) trackedSentKeys.add(s.key);
   for (const k of liveSentTapKeys) trackedSentKeys.add(k);
 
   const repliedKeys = new Set<string>();
   for (const c of comms) if (c.logged === 'replied') repliedKeys.add(`comm:${c.id}`);
   for (const p of prospects) if (p.logged === 'replied' || REPLIED_STATUSES.has(p.status)) repliedKeys.add(`prospect:${p.id}`);
+  for (const s of replySends) repliedKeys.add(s.key);
   for (const k of liveRepliedTapKeys) repliedKeys.add(k);
 
   // Only count replies against keys we know were sent (keeps rate <= 100%).
@@ -708,7 +719,7 @@ export function computeInsights(input: InsightsInput): InsightsReport {
     awaitingApproval: msgAwaiting,
     approvedNotSent: msgApproved,
     commsSent: msgCommsSent,
-    loggedSends: sends.length,
+    loggedSends: outreachSends.length,
     trackedSentKeys: trackedSentKeys.size,
     repliedCount: repliedKeys.size,
     responseRate: msgRate.rate,

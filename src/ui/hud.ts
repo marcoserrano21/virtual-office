@@ -208,15 +208,11 @@ export class Hud {
     this.hooks.redraw?.();
   }
 
-  /** Right under the feed pill and Bot list button. When the state chips would sit under the list
-   *  (narrow windows, phones), it drops below them instead. The list always ends above the screen edge. */
+  /** Right under the header bar so opening the roster never collides with hidden HUD rows. */
   private placeRoster() {
     const el = $('roster');
-    const row = document.querySelector('.toolbar-row')!.getBoundingClientRect();
-    const chips = $('panel-filters').getBoundingClientRect();
-    const overlapsChips = this.phone.matches || chips.right + 8 > el.getBoundingClientRect().left;
-    const anchor = overlapsChips ? document.querySelector('.hud-top')!.getBoundingClientRect().bottom : row.bottom;
-    const top = Math.round(anchor) + 8;
+    const head = document.querySelector('.site-head')!.getBoundingClientRect();
+    const top = Math.round(head.bottom) + 8;
     el.style.top = `${top}px`;
     el.style.maxHeight = `${Math.max(160, innerHeight - top - 14)}px`;
   }

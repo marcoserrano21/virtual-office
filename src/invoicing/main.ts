@@ -25,6 +25,9 @@ import {
 } from '../autosync';
 import { PollLeader } from '../poll-leader';
 import { foundingState, foundingSeats, foundingVisible } from '../founding';
+import { attachModalStepper } from '../ui/modal-stepper';
+import { runSubmitMorph } from '../ui/submit-morph';
+import { createSkeletonGate } from '../ui/skeleton';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme();
@@ -104,20 +107,38 @@ interface ApiError { error?: string; detail?: string }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (init?.method && init.method !== 'GET' && quotaOpen()) throw new Error(QUOTA_WRITE_MESSAGE);
-  const res = await fetch(path, {
-    ...init,
-    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
-  });
-  const body = (await res.json().catch(() => ({}))) as T & ApiError;
-  if (!res.ok) {
-    if (res.status === 401) locked = true;
-    if (isQuotaBody(body)) { noteQuota(body); throw new Error(QUOTA_MESSAGE); }
-    throw new Error(body.error === 'step_up' ? 'Unlock the dashboard first, then come back.' : body.error ?? `Request failed (${res.status}).`);
+  const ctl = new AbortController();
+  const timer = window.setTimeout(() => ctl.abort(), 10_000);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      signal: ctl.signal,
+      headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+    });
+    const body = (await res.json().catch(() => ({}))) as T & ApiError;
+    if (!res.ok) {
+      if (res.status === 401) locked = true;
+      if (isQuotaBody(body)) { noteQuota(body); throw new Error(QUOTA_MESSAGE); }
+      throw new Error(body.error === 'step_up' ? 'Unlock the dashboard first, then come back.' : body.error ?? `Request failed (${res.status}).`);
+    }
+    quotaUntil = null;
+    clearQuotaCircuit(circuitStore());
+    return body;
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw new Error('Request timed out. Check your connection and try again.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
   }
-  quotaUntil = null;
-  clearQuotaCircuit(circuitStore());
-  return body;
 }
+
+let showInvSkeleton = false;
+let invSkeletonSlow = false;
+const invSkeletonGate = createSkeletonGate({
+  onShow: () => { showInvSkeleton = true; if (!data && !loadError) render(); },
+  onSlow: () => { invSkeletonSlow = true; if (!data && !loadError) render(); },
+  onHide: () => { showInvSkeleton = false; invSkeletonSlow = false; },
+});
 
 async function load(quiet = false, manual = false) {
   if (!manual && quotaOpen()) {
@@ -126,6 +147,7 @@ async function load(quiet = false, manual = false) {
     schedulePoll();
     return;
   }
+  if (!data && !loadError) invSkeletonGate.start();
   try {
     data = await api<InvoicingResponse>('/api/invoicing');
     loadError = '';
@@ -139,10 +161,13 @@ async function load(quiet = false, manual = false) {
   } catch (e) {
     if (!quotaOpen()) pollFailures += 1;
     loadError = quotaOpen() ? QUOTA_MESSAGE : e instanceof Error ? e.message : 'Could not load invoicing.';
-    if (!quiet) toast(loadError);
+    if (!quiet && data) toast(loadError);
   }
-  render();
-  schedulePoll();
+  (window as unknown as { __voBooted?: boolean }).__voBooted = true;
+  invSkeletonGate.finish(() => {
+    render();
+    schedulePoll();
+  });
 }
 /** After a write the list reloads from the office, so what shows is what is stored. */
 async function write(path: string, method: string, body: unknown, done: string): Promise<boolean> {
@@ -260,7 +285,7 @@ function invoiceHtml(inv: Invoice): string {
       <p class="inv-top"><button type="button" class="inv-preview-link" data-act="letter" data-id="${inv.id}" title="Preview printable invoice letter">${esc(inv.number)}</button><span class="inv-client">${esc(inv.client)}</span>${badge(inv)}${inv.test ? '<span class="badge test">Sample</span>' : ''}</p>
       <p class="inv-desc">${inv.projectTitle ? `${esc(inv.projectTitle)} — ` : ''}${esc(inv.description)}</p>
       <p class="inv-dates">${dates}${s === 'overdue' ? '<span>Past due</span>' : ''}</p>
-      ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
+      ${inv.paymentLink ? `<p class="inv-desc">Payment link: <a class="inv-pay-link" href="${esc(inv.paymentLink)}" target="_blank" rel="noopener noreferrer">Pay online</a></p>` : ''}
             ${inv.notes ? `<p class="inv-desc">Notes: ${esc(inv.notes)}</p>` : ''}
       ${inv.test ? '<p class="inv-next">Sample · $0 in totals.</p>' : inv.status === 'void' ? '<p class="inv-next">Void · $0 in totals.</p>' : ''}
     </div>
@@ -360,19 +385,23 @@ function listHtml(): string {
 }
 
 function loadingSkeletonHtml(): string {
-  const stat = '<li class="card stat"><div class="skeleton"><span class="short"></span><span></span><span class="short"></span></div></li>';
-  const row = '<li class="item sk-inv-row"><div class="skeleton"><span></span><span class="short"></span></div><div class="skeleton sk-amt"><span></span></div></li>';
+  const stat = '<li class="card stat"><div class="skeleton" aria-hidden="true"><span class="short"></span><span></span><span class="short"></span></div></li>';
+  const row = '<li class="item sk-inv-row"><div class="skeleton" aria-hidden="true"><span></span><span class="short"></span></div><div class="skeleton sk-amt" aria-hidden="true"><span></span></div></li>';
   return `<div class="stack" role="status" aria-busy="true" aria-label="Loading invoices"><span class="sr-only">Loading invoices…</span>
     <ul class="stats">${stat}${stat}${stat}</ul>
-    <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}</ul></div></section>
-    <section class="section"><div class="skeleton sk-h"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
+    <section class="section"><div class="skeleton sk-h" aria-hidden="true"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}</ul></div></section>
+    <section class="section"><div class="skeleton sk-h" aria-hidden="true"><span class="short"></span></div><div class="card"><ul class="list">${row}${row}${row}</ul></div></section>
+    <p class="note sk-slow"${invSkeletonSlow ? '' : ' hidden'}>Taking longer than usual…</p>
   </div>`;
 }
 
 function render() {
   const fresh = $('fresh');
-  fresh.textContent = loadError ? `${loadError} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:true,pausedUntil:quotaUntil})}` : data ? `Updated ${fmtTime(data.now)} · ${freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,pausedUntil:quotaUntil})}` : 'Loading…';
+  const stateTxt = freshLabel({lastCheckedAt:lastChecked,now:Date.now(),online:navigator.onLine,pendingUpdate,failed:!!loadError,pausedUntil:quotaUntil});
+  fresh.textContent = loadError ? `${stateTxt} · ${loadError}` : data ? `${stateTxt} · Updated ${fmtTime(data.now)}` : 'Loading…';
   fresh.classList.toggle('err', !!loadError);
+  const newBtn = document.getElementById('new-invoice') as HTMLButtonElement | null;
+  if (newBtn) newBtn.disabled = !data;
   const panel = $('panel');
   if (!data) {
     panel.innerHTML = loadError
@@ -380,7 +409,7 @@ function render() {
          <p>${esc(loadError)}</p>
          ${locked ? '<a class="btn btn-primary" href="/dashboard/unlock">Unlock the dashboard</a>' : '<button type="button" class="btn" id="retry">Try again</button>'}
         </div>`
-      : loadingSkeletonHtml();
+      : showInvSkeleton ? loadingSkeletonHtml() : '';
     $('retry')?.addEventListener('click', () => void load(false, true));
     return;
   }
@@ -478,10 +507,44 @@ function fillClientPicker() {
     `<option value="${i}">${esc(c.name)} (${c.source}${c.projectTitle ? `: ${esc(c.projectTitle)}` : ''})</option>`).join('');
 }
 
+const invFormEl = formOf('inv-form');
+const invWrap = (sel: string) => invFormEl.querySelector<HTMLElement>(sel)?.closest<HTMLElement>('.field');
+const invStepper = attachModalStepper({
+  dialog: $('inv-edit') as HTMLDialogElement,
+  form: invFormEl,
+  errEl: $('inv-err'),
+  steps: [
+    { label: 'Client & scope', elements: [document.getElementById('inv-edit-note'), document.getElementById('inv-jump-preview')?.closest<HTMLElement>('.row-btns'), document.getElementById('inv-client-pick')?.closest<HTMLElement>('.field'), invWrap('[name="client"]'), invWrap('[name="projectTitle"]'), invWrap('[name="description"]')] },
+    { label: 'Line items', elements: [invFormEl.querySelector<HTMLElement>('.line-items')] },
+    { label: 'Payment & notes', elements: [invWrap('[name="paymentLink"]'), invWrap('[name="notes"]'), invWrap('[name="taxNote"]'), invWrap('[name="paymentNote"]'), invFormEl.querySelector<HTMLElement>('.intl-fold')] },
+    { label: 'Dates & preview', elements: [invFormEl.querySelector<HTMLElement>('.form-grid'), invFormEl.querySelector<HTMLElement>('.live-letter')] },
+  ],
+  validateStep(step) {
+    if (step === 0) {
+      const clientEl = field(invFormEl, 'client');
+      if (!clientEl.value.trim()) return { ok: false, msg: 'Client is required.', focusEl: clientEl };
+      clientEl.removeAttribute('aria-invalid');
+      const descEl = field(invFormEl, 'description');
+      if (!descEl.value.trim()) return { ok: false, msg: 'Description is required.', focusEl: descEl };
+      descEl.removeAttribute('aria-invalid');
+    }
+    if (step === 1) {
+      readLinesFromDom();
+      if (lineTotalCents(editLines) <= 0) return { ok: false, msg: 'Add a line item above $0.', focusEl: invFormEl.querySelector<HTMLElement>('[data-line-rate]') };
+    }
+    if (step === 3) {
+      if (!field(invFormEl, 'issuedDate').value) return { ok: false, msg: 'Issued date is required.', focusEl: field(invFormEl, 'issuedDate') };
+      if (!field(invFormEl, 'dueDate').value) return { ok: false, msg: 'Due date is required.', focusEl: field(invFormEl, 'dueDate') };
+    }
+    return { ok: true };
+  },
+});
+
 function openEdit(inv: Invoice | null, ready?: ReadyProject, prefillDue?: string) {
   editing = inv;
   const form = formOf('inv-form');
   form.reset();
+  invStepper.reset();
   $('inv-err').textContent = '';
   $('inv-edit-title').textContent = inv ? `Edit ${inv.number}` : 'New invoice';
   $('inv-edit-note').textContent = inv
@@ -534,15 +597,24 @@ async function submitEdit(e: Event) {
   const parsed = editing
     ? parseInvoiceEditInput(body, Date.now())
     : parseInvoiceInput({ ...body, status: field(form, 'status').value, clientId: createClientId }, Date.now());
-  if (!parsed.ok) { err.textContent = parsed.error; return; }
+  if (!parsed.ok) {
+    err.textContent = parsed.error;
+    const targetName = /client/i.test(parsed.error) ? 'client' : /description/i.test(parsed.error) ? 'description' : /due/i.test(parsed.error) ? 'dueDate' : /issued/i.test(parsed.error) ? 'issuedDate' : /payment link/i.test(parsed.error) ? 'paymentLink' : 'amount';
+    const targetEl = form.elements.namedItem(targetName) as HTMLElement | null;
+    targetEl?.setAttribute('aria-invalid', 'true');
+    invStepper.jumpToField(targetEl);
+    return;
+  }
   const save = $('inv-save') as HTMLButtonElement;
-  save.disabled = true;
-  const ok = editing
-    ? await write(`/api/invoicing/${editing.id}`, 'PUT', parsed.value, `${editing.number} saved.`)
-    : await write('/api/invoicing', 'POST', parsed.value, 'Invoice saved.');
-  save.disabled = false;
+  err.textContent = '';
+  const ok = await runSubmitMorph(save, async () => {
+    const saved = editing
+      ? await write(`/api/invoicing/${editing.id}`, 'PUT', parsed.value, `${editing.number} saved.`)
+      : await write('/api/invoicing', 'POST', parsed.value, 'Invoice saved.');
+    if (!saved) err.textContent = 'That did not save. Check the fields and try again.';
+    return saved;
+  }, announce, editing ? 'Changes saved.' : 'Invoice saved.');
   if (ok) ($('inv-edit') as HTMLDialogElement).close();
-  else err.textContent = 'That did not save. Check the fields and try again.';
 }
 
 function openPaid(inv: Invoice) {
@@ -569,9 +641,7 @@ async function submitPaid(e: Event) {
   }, Date.now());
   if (!parsed.ok) { $('paid-err').textContent = parsed.error; return; }
   const save = $('paid-save') as HTMLButtonElement;
-  save.disabled = true;
-  const ok = await write(`/api/invoicing/${acting.id}/status`, 'POST', parsed.value, `${acting.number} marked paid.`);
-  save.disabled = false;
+  const ok = await runSubmitMorph(save, () => write(`/api/invoicing/${acting!.id}/status`, 'POST', parsed.value, `${acting!.number} marked paid.`), announce, 'Marked paid.');
   if (ok) ($('inv-paid') as HTMLDialogElement).close();
 }
 
@@ -777,8 +847,11 @@ $('panel').addEventListener('change', (e) => {
 });
 
 $('new-invoice').addEventListener('click', () => openEdit(null));
-$('inv-bbar-new')?.addEventListener('click', () => openEdit(null));
 $('inv-jump-preview')?.addEventListener('click', () => {
+  if (window.innerWidth < 720) {
+    invStepper.goTo(3);
+    return;
+  }
   const el = document.getElementById('inv-live-h');
   el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });

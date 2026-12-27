@@ -539,6 +539,37 @@ async function handleSignal(req: Request, env: Env, url: URL, actor: 'session' |
     if (!message) return json({ error: 'no such message' }, 404);
     return json({ ok: true, message });
   }
+  const attMatch = path.match(/^\/api\/signal\/attachments\/([A-Za-z0-9_-]{1,140})$/);
+  if (attMatch && req.method === 'GET') {
+    const att = await office(env).signalAttachment(attMatch[1]);
+    if (!att) return json({ error: 'no such attachment' }, 404);
+    const safeName = att.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120) || 'attachment';
+    const dlHeaders = {
+      'Content-Disposition': `attachment; filename="${safeName}"`,
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (att.storageKey) {
+      if (env.SIGNAL_ATTACHMENTS_R2) {
+        const obj = await env.SIGNAL_ATTACHMENTS_R2.get(att.storageKey);
+        if (obj) return withHeaders(new Response(obj.body, { headers: { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream' } }), dlHeaders);
+      }
+      if (env.SIGNAL_ATTACHMENTS_KV) {
+        const buf = await env.SIGNAL_ATTACHMENTS_KV.get(att.storageKey, 'arrayBuffer');
+        if (buf) return withHeaders(new Response(buf, { headers: { 'Content-Type': 'application/octet-stream' } }), dlHeaders);
+      }
+    }
+    const reason = !env.SIGNAL_ATTACHMENTS_R2 && !env.SIGNAL_ATTACHMENTS_KV
+      ? 'Attachment storage is not bound yet (R2/KV activation pending).'
+      : att.storageKey
+        ? 'Attachment storage key is recorded, but the binary object is missing from storage.'
+        : 'Attachment metadata is saved; binary upload is not wired yet.';
+    return withHeaders(json({
+      ok: false, id: att.id, name: att.name, storageStatus: att.storageStatus,
+      reason,
+    }, 501), { 'Cache-Control': 'private, no-store' });
+  }
   return json({ error: 'not found' }, 404);
 }
 

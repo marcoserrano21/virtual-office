@@ -510,7 +510,7 @@ async function boot() {
     reduced: () => reduce,
     kick: (ms) => kick(ms),
     onViewCard: (id) => { marcoCtl.closeTalk(); flyTo(id); },
-    onPortal: (href) => { location.href = href; },
+    onPortal: (href) => { location.href = DEMO ? (href.startsWith('/invoicing') ? '/demo-ops#invoicing' : '/demo-ops') : href; },
     inputBlocked: () => !!card.botId || hud.anyOpen,
     followCamera: (x, z, dt, snap) => {
       controls.maxTargetRadius = 19;
@@ -728,11 +728,21 @@ async function boot() {
     if (DEMO) {
       const el = document.getElementById('feed-pill')!;
       el.dataset.state = 'demo';
-      el.dataset.short = 'Sample';
+      el.dataset.short = 'Feed';
       document.getElementById('feed-pill-text')!.textContent = 'Open sample feed';
-      document.getElementById('founding-pill')!.textContent = '3 founding spots open · Sample';
       el.setAttribute('aria-label', 'Open activity feed. Sample data, not live.');
       el.title = 'Open activity feed';
+      const fp = document.getElementById('founding-pill') as HTMLAnchorElement | null;
+      if (fp) {
+        fp.textContent = '3 founding · $400 · Sample';
+        fp.setAttribute('aria-label', '3 founding spots open, $400 Discovery, sample');
+        fp.href = '/demo-ops#today';
+      }
+      const brand = document.querySelector<HTMLAnchorElement>('.hd-brand');
+      if (brand) brand.href = '/demo/';
+      const bell = document.querySelector<HTMLAnchorElement>('.hd-bell');
+      if (bell) { bell.href = '/demo-ops#inbox'; bell.setAttribute('aria-label', 'Sample alerts'); }
+      hud.feed([], null);
       return;
     }
     hud.pill(lastSnap, fetchSt);
@@ -1034,6 +1044,14 @@ async function boot() {
     markers.sync(waitingHeads, camera);
   };
 
+  const finishBoot = () => {
+    if (window.__voBoot) { window.__voBoot.finish(reduce, runIntro); return; }
+    loading.classList.add('done');
+    loading.setAttribute('aria-hidden', 'true');
+    loading.removeAttribute('aria-busy');
+    document.body.classList.remove('is-booting');
+    runIntro();
+  };
   const draw = () => {
     updateScreens();
     syncMarkers();
@@ -1045,7 +1063,8 @@ async function boot() {
     syncCompass();
     tags.update(camera, innerWidth, innerHeight, card.botId);
     if (!shown) {
-      shown = true; mark('firstDraw'); loading.classList.add('done'); loading.setAttribute('aria-hidden', 'true'); runIntro();
+      shown = true; mark('firstDraw');
+      finishBoot();
     }
   };
 
@@ -1170,8 +1189,4 @@ async function boot() {
   kick(PERF_FIXED ? 300 : 1200);
 }
 
-boot().catch((e) => {
-  console.error(e);
-  const l = document.getElementById('loading');
-  if (l) l.textContent = 'The office could not load. Try a refresh.';
-});
+boot().catch((e) => { console.error(e); window.__voBoot?.fail('The office could not load. Try again.'); });

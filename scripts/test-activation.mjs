@@ -272,7 +272,49 @@ await t('routes: health activation, auth gates, stripe 503/valid, portal, signal
     body: JSON.stringify({ clientId: 'route-msg-3', from: 'marco', body: 'Fake Marco' }) });
   assert.equal(res.status, 400);
   res = await call('/api/signal/messages', { headers: auth });
-  assert.equal((await res.json()).messages.length, 2);
+  const sigList = await res.json();
+  assert.equal(sigList.messages.length, 2);
+  // Attachment endpoint: 404 unknown, 501 honest reason when metadata-only.
+  assert.equal((await call('/api/signal/attachments/missing-id', { headers: auth })).status, 404);
+  res = await call('/api/signal/messages', { method: 'POST', headers: bearer,
+    body: JSON.stringify({ clientId: 'route-msg-att', from: 'iggy', body: 'With file', attachments: [{ name: 'notes.md', sizeKb: 12 }] }) });
+  assert.equal(res.status, 201);
+  const attId = (await res.json()).message.attachments[0].id;
+  // Auth-negative tests: unauthenticated, per-bot token, and site cookie without step-up.
+  assert.equal((await call(`/api/signal/attachments/${attId}`)).status, 401, 'unauthenticated refused');
+  const botId = '5c1e6083-51ca-4658-a742-e59d384ea663';
+  const botTok = 'b'.repeat(40);
+  env.BOT_TOKENS = `${botId}=${botTok}`;
+  assert.equal((await call(`/api/signal/attachments/${attId}`, { headers: { authorization: `Bearer ${botTok}` } })).status, 401, 'per-bot token refused');
+  const siteOnlyCookie = `vo_session=${await signSession(fixture.session, Date.now(), version, 'site')}`;
+  res = await call(`/api/signal/attachments/${attId}`, { headers: { cookie: siteOnlyCookie } });
+  assert.equal(res.status, 401, 'missing step-up refused');
+  assert.equal((await res.json()).error, 'step_up');
+
+  res = await call(`/api/signal/attachments/${attId}`, { headers: auth });
+  assert.equal(res.status, 501);
+  const attErr = await res.json();
+  assert.equal(attErr.ok, false);
+  assert.match(attErr.reason, /storage|binary upload/i);
+
+  // R2 miss falls through to KV, serving binary with CSP sandbox + nosniff + attachment disposition.
+  db.prepare(`UPDATE signal_attachments SET storage_key = ? WHERE id = ?`).run('sig/test-notes.md', attId);
+  env.SIGNAL_ATTACHMENTS_R2 = { get: async () => null };
+  env.SIGNAL_ATTACHMENTS_KV = { get: async (k, type) => (k === 'sig/test-notes.md' && type === 'arrayBuffer' ? new TextEncoder().encode('hello').buffer : null) };
+  res = await call(`/api/signal/attachments/${attId}`, { headers: auth });
+  assert.equal(res.status, 200, 'R2 miss fell back to KV');
+  assert.equal(await res.text(), 'hello');
+  assert.match(res.headers.get('content-security-policy') ?? '', /default-src 'none'; sandbox/);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(res.headers.get('content-disposition') ?? '', /^attachment;/);
+  // Missing object when storage IS bound returns accurate 501 reason.
+  env.SIGNAL_ATTACHMENTS_KV = { get: async () => null };
+  res = await call(`/api/signal/attachments/${attId}`, { headers: auth });
+  assert.equal(res.status, 501);
+  assert.match((await res.json()).reason, /missing from storage/i);
+  delete env.SIGNAL_ATTACHMENTS_R2;
+  delete env.SIGNAL_ATTACHMENTS_KV;
+  delete env.BOT_TOKENS;
 
   // Configured webhook: valid signature applies, replay duplicates, bad signature 400.
   env.STRIPE_WEBHOOK_SECRET = 'whsec_route_fixture_only';

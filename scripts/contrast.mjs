@@ -225,4 +225,19 @@ if (fail) { console.error(`${fail} pair(s) below WCAG AA`); process.exit(1); }
 for (const [label,fg,bg] of [['cal overdue light','#b3261e','#ffffff'],['cal overdue dark','#f2a49c','#1c1c1f'],['portal sub light','#45433f','#efede8'],['portal sub dark','#d6d3cc','#242428'],['demo badge alert','#8f3a26','#f6dcd3'],['demo badge alert dark','#f6b8a5','#47231a']]) {
   const r=ratio(parse(fg,{}),parse(bg,{})); console.log((r>=4.5?'ok  ':'FAIL')+' '+label.padEnd(22)+' '+r.toFixed(2)+':1'); if(r<4.5) process.exitCode=1;
 }
+// 3.10.0: demo-ops light and dark AA pairs
+for (const [label,fg,bg] of [
+  ['demo-ops light body','#141416','#f7f6f3'],
+  ['demo-ops light muted','#5c5a57','#ffffff'],
+  ['demo-ops light brand','#b14a2e','#f7f6f3'],
+  ['demo-ops dark body','#f7f6f3','#141416'],
+  ['demo-ops dark card','#f7f6f3','#1c1c1f'],
+  ['demo-ops dark btn','#f7f6f3','#242428'],
+  ['demo-ops dark muted','#b7b4ae','#1c1c1f'],
+  ['demo-ops dark brand','#ec8466','#141416'],
+  ['demo-ops dark foot','#b7b4ae','#141416'],
+  ['demo-ops dark err','#f6b8a5','#1c1c1f'],
+]) {
+  const r=ratio(parse(fg,{}),parse(bg,{})); console.log((r>=4.5?'ok  ':'FAIL')+' '+label.padEnd(22)+' '+r.toFixed(2)+':1'); if(r<4.5) process.exitCode=1;
+}
 console.log('all UI text pairs meet WCAG AA (4.5:1); Phase 1 state dots and dashboard field borders meet 3:1');

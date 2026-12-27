@@ -82,17 +82,17 @@ const CONF_RANK = (c: string | null) => (c ? CONFIDENCE.indexOf(c as never) : -1
 /** Default sort: confidence high to low, ties newest first. */
 export const byConfidence = (a: Prospect, b: Prospect) => CONF_RANK(b.confidence) - CONF_RANK(a.confidence) || (b.found ?? '').localeCompare(a.found ?? '') || a.name.localeCompare(b.name);
 
-export function prospectsHtml(all: Prospect[], query: string, status: string, b: Board | null): string {
+export function prospectsHtml(all: Prospect[], query: string, status: string, b: Board | null, filtersOpen = false): string {
   const q = query.trim().toLowerCase();
   const rows = all.filter((p) => (!status || p.status === status) && (!q || `${p.name} ${p.area ?? ''} ${p.note ?? ''} ${p.by ?? ''} ${p.nextStep ?? ''}`.toLowerCase().includes(q))).sort(byConfidence);
-  const saved = [['','All'],['Recommended','Bench'],['Contacted','Waiting reply'],['Replied','Replied'],['Proposal','Proposal']].map(([v,l])=>`<button type="button" class="fchip" data-pstatus="${esc(v)}" aria-pressed="${status===v}">${esc(l)}</button>`).join('');
-  const head = `<div class="psearch"><label class="field search"><span>${esc(COPY.searchProspects)}</span><input id="q" type="search" value="${esc(query)}" placeholder="${esc(COPY.searchPlaceholder)}" autocomplete="off" /></label><div class="chips" role="group" aria-label="Saved views">${saved}</div>${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div>
+  const fCount = status ? 1 : 0;
+  const head = `<div class="psearch filter-wrap"><div class="filter-bar-top"><label class="field search filter-search"><span class="sr-only">${esc(COPY.searchProspects)}</span><input id="q" type="search" value="${esc(query)}" placeholder="${esc(COPY.searchPlaceholder)}" autocomplete="off" /></label><details class="filter-sheet" data-filter-sheet="work"${filtersOpen ? ' open' : ''}><summary class="filter-sheet-btn"><span>Filters</span>${fCount ? `<span class="filter-count">${fCount}</span>` : ''}</summary><div class="filter-sheet-body">${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div></details></div></div>
   <div class="bulk-bar" data-bulk-bar hidden><span data-bulk-count></span><button type="button" class="btn btn-sm" data-bulk-stage="Contacted">Move to Contacted</button><button type="button" class="btn btn-sm" data-bulk-stage="Recommended">Park on bench</button><button type="button" class="btn btn-sm btn-quiet" data-bulk-clear>Clear</button></div>`;
   const stageOpts = (cur: string) => PROSPECT_STATUSES.map((s)=>`<option value="${esc(s)}"${s===cur?' selected':''}>${esc(s)}</option>`).join('');
   const grow = (p: Prospect) => {
     const key = `prospect:${p.id}`;
     return `<li class="grow" data-card="${esc(key)}">
-      <span class="gcell gname"><input type="checkbox" data-bulk-select="${esc(key)}" aria-label="Select ${esc(p.name)}" /><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a>${p.test ? '<span class="badge test">Test</span>' : ''}</span>
+      <span class="gcell gname"><label class="bulk-check"><input type="checkbox" data-bulk-select="${esc(key)}" aria-label="Select ${esc(p.name)}" /></label><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a>${p.test ? '<span class="badge test">Test</span>' : ''}</span>
       <span class="gcell" data-label="Stage"><label class="sr-only" for="stage-${esc(p.id)}">Stage for ${esc(p.name)}</label><select id="stage-${esc(p.id)}" data-inline-stage="${esc(key)}">${stageOpts(p.status)}</select></span>
       <span class="gcell gnext" data-label="Next step">${esc(p.nextStep ?? 'Not set')}</span>
       <span class="gcell" data-label="Due">${p.nextStepDue ? esc(fmtDay(p.nextStepDue)) : '—'}</span>

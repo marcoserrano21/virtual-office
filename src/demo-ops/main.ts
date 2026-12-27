@@ -211,47 +211,88 @@ import { emptyRoom, postMessage, markRead, togglePin, pinnedMessages, searchRoom
 const signalRoot=document.getElementById('signal-room');
 if(signalRoot){
  const esc2=(v:string)=>v.replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]!));
+ const nowLabel=()=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date());
  let room=emptyRoom();
  room=postMessage(room,'iggy','Dec 28 bumps are drafted and reviewed. UB by email, Maid by verified email, never Messenger.','2026-12-26 21:12',[{name:'bump-copy-dec28.md',kind:'doc',sizeKb:18}]);
  room=postMessage(room,'killua','Queue checked. No duplicates, founding still 3 open, bench has Orlando Mobile first.','2026-12-26 21:20');
  room=postMessage(room,'marco','Good. Keep the bench warm and tell me only when a reply lands.','2026-12-26 21:24');
+ room=markRead(room,'marco'); room=markRead(room,'iggy');
  room=postMessage(room,'iggy','CRM Phase 7 preview is up. Final gate is honest: consent, overdue, activation still open.','2026-12-26 23:05',[{name:'crm-phase7-checklist.pdf',kind:'doc',sizeKb:240},{name:'gate.png',kind:'image',sizeKb:512}]);
  room=togglePin(room,'msg-1');
- room=markRead(room,'marco'); room=markRead(room,'iggy');
- const face:Record<string,string>={marco:'M',iggy:'🔥',killua:'K'};
+ const face:Record<string,string>={marco:'M',iggy:'I',killua:'K'};
  const nameOf=(id:string)=>SIGNAL_MEMBERS.find(m=>m.id===id)?.name??id;
  let query='';
- const row=(m:any)=>`<article class="signal-msg${m.pinned?' pinned':''}">
+ let formErr='';
+ let draft='';
+ let restoreSel='';
+ const row=(m:any)=>{
+  const rc=receiptSummary(room,m.id);
+  const ticks=rc.startsWith('Read by')?'✓✓ ':'✓ ';
+  return `<article class="signal-msg${m.pinned?' pinned':''}">
    <span class="signal-face" aria-hidden="true">${face[m.from]}</span>
    <div class="signal-body"><p class="signal-meta"><strong>${esc2(nameOf(m.from))}</strong><span>${esc2(m.at)}</span>
    <button type="button" class="signal-pin" data-signal-pin="${m.id}" aria-pressed="${m.pinned}">${m.pinned?'Pinned':'Pin'}</button></p>
    <p class="signal-text">${esc2(m.body)}</p>
-   ${m.attachments.map((a:any)=>`<p class="signal-attach"><span aria-hidden="true">${a.kind==='image'?'▦':a.kind==='sheet'?'▤':'▧'}</span> ${esc2(a.name)} <span>${a.sizeKb} KB</span></p>`).join('')}
-   <p class="signal-receipt">${m.from==='marco'?'✓✓ ':'✓ '}${esc2(receiptSummary(room,m.id))}</p></div></article>`;
+   ${m.attachments.map((a:any)=>`<button type="button" class="signal-attach" disabled aria-disabled="true" title="Sample attachment (metadata only)"><span aria-hidden="true">${a.kind==='image'?'▦':a.kind==='sheet'?'▤':'▧'}</span> <span class="signal-att-name">${esc2(a.name)}</span> <span class="signal-att-size">${a.sizeKb} KB</span> <span class="signal-att-state">Sample · metadata only</span></button>`).join('')}
+   <p class="signal-receipt">${ticks}${esc2(rc)}</p></div></article>`;
+ };
  const render=()=>{
-  const hits=searchRoom(room,query); const pins=pinnedMessages(room);
+  const hits=searchRoom(room,query);
+  const pins=query?[]:pinnedMessages(room);
+  const mainHits=query?hits:hits.filter(m=>!m.pinned);
+  const unread=unreadCount(room,'marco');
+  const capText=draft.length>=2000?'2000-character limit reached':draft.length>=1800?`${draft.length} / 2000`:'';
   signalRoot.innerHTML=
    `<div class="signal-head">${SIGNAL_MEMBERS.map(m=>`<span class="signal-member"><span class="signal-face small" aria-hidden="true">${face[m.id]}</span>${m.name}<span>${m.role}</span></span>`).join('')}
-    <span class="signal-unread">${unreadCount(room,'marco')} unread for Marco</span></div>`
+    <span class="badge">Sample thread</span>
+    <span class="signal-unread" aria-live="polite">${unread} unread for Marco</span>
+    <button type="button" class="btn signal-read-btn" data-signal-read${unread?'':' disabled'}>Mark read</button></div>`
+   +`<p class="note">Sample thread — fictional data; posts stay in this browser. Production Signal Room lives in Dashboard → Messages.</p>`
    +`<label class="crm-search signal-search"><span class="sr-only">Search Signal Room</span><input type="search" data-signal-search placeholder="Search messages" autocomplete="off" value="${esc2(query)}"></label>`
-   +(pins.length&&!query?`<div class="signal-pinned"><p class="signal-pinned-title">📌 Pinned</p>${pins.map(row).join('')}</div>`:'')
-   +`<div class="signal-list">${hits.map(row).join('')||'<div class="crm-empty"><p class="title">No messages match</p><button type="button" data-signal-reset>Clear search</button></div>'}</div>`
-   +`<form class="signal-compose" data-signal-form><label class="sr-only" for="signal-input">Message as Marco</label>
-     <textarea id="signal-input" rows="2" maxlength="2000" placeholder="Message Iggy and Killua"></textarea>
-     <button type="submit">Send</button></form>`;
-  const inp=signalRoot.querySelector<HTMLInputElement>('[data-signal-search]');
-  if(inp&&document.activeElement?.id!=='signal-input'&&query){inp.focus({preventScroll:true});inp.setSelectionRange(query.length,query.length);}
+   +(pins.length?`<div class="signal-pinned"><p class="signal-pinned-title">Pinned (${pins.length})</p>${pins.map(row).join('')}</div>`:'')
+   +`<div class="signal-list">${mainHits.map(row).join('')||(!pins.length?'<div class="crm-empty"><p class="title">No messages match</p><button type="button" data-signal-reset>Clear search</button></div>':'')}</div>`
+   +`<form class="signal-compose" data-signal-form novalidate><div class="signal-compose-row"><label class="sr-only" for="signal-input">Message as Marco</label>
+     <textarea id="signal-input" rows="2" maxlength="2000" placeholder="Message Iggy and Killua" aria-describedby="signal-cap signal-err">${esc2(draft)}</textarea>
+     <button type="submit">Send</button></div>
+     <div class="signal-compose-meta"><span id="signal-cap" class="note" aria-live="polite">${esc2(capText)}</span><p id="signal-err" class="form-err" role="alert" aria-live="assertive" data-signal-err>${esc2(formErr)}</p></div></form>`;
+  if(restoreSel){
+   const el=signalRoot.querySelector<HTMLElement>(restoreSel);
+   restoreSel='';
+   el?.focus({preventScroll:true});
+  } else {
+   const inp=signalRoot.querySelector<HTMLInputElement>('[data-signal-search]');
+   if(inp&&document.activeElement?.id!=='signal-input'&&query){inp.focus({preventScroll:true});inp.setSelectionRange(query.length,query.length);}
+  }
  };
  render();
- signalRoot.addEventListener('input',e=>{const c=e.target as HTMLInputElement;
-  if(c.matches('[data-signal-search]')){query=c.value;render();}});
+ signalRoot.addEventListener('input',e=>{
+  const t=e.target as HTMLInputElement|HTMLTextAreaElement;
+  if(t.matches('[data-signal-search]')){query=t.value;render();return;}
+  if(t.id==='signal-input'){
+   draft=t.value;
+   if(formErr&&draft.trim())formErr='';
+   const cap=signalRoot.querySelector('#signal-cap');
+   if(cap)cap.textContent=draft.length>=2000?'2000-character limit reached':draft.length>=1800?`${draft.length} / 2000`:'';
+   const err=signalRoot.querySelector('[data-signal-err]');
+   if(err&&!formErr)err.textContent='';
+  }
+ });
  signalRoot.addEventListener('click',e=>{const t=e.target as HTMLElement;
   const pin=t.closest<HTMLElement>('[data-signal-pin]');
-  if(pin){room=togglePin(room,pin.dataset.signalPin!);render();return;}
-  if(t.closest('[data-signal-reset]')){query='';render();}});
+  if(pin){const id=pin.dataset.signalPin!;room=togglePin(room,id);restoreSel=`[data-signal-pin="${id}"]`;render();return;}
+  if(t.closest('[data-signal-read]')){room=markRead(room,'marco');restoreSel='[data-signal-search]';render();return;}
+  if(t.closest('[data-signal-reset]')){query='';restoreSel='[data-signal-search]';render();}});
  signalRoot.addEventListener('submit',e=>{e.preventDefault();
   const ta=signalRoot.querySelector<HTMLTextAreaElement>('#signal-input');
-  if(!ta||!ta.value.trim())return;
-  room=postMessage(room,'marco',ta.value,'2026-12-26 23:31');query='';render();
-  signalRoot.querySelector<HTMLTextAreaElement>('#signal-input')?.focus({preventScroll:true});});
+  if(!ta||!ta.value.trim()){
+   formErr='Type a message before sending.';
+   const err=signalRoot.querySelector('[data-signal-err]');
+   if(err)err.textContent=formErr;
+   ta?.focus({preventScroll:true});
+   return;
+  }
+  formErr='';draft='';
+  room=postMessage(room,'marco',ta.value,nowLabel());
+  room=markRead(room,'marco');
+  query='';restoreSel='#signal-input';render();});
 }
