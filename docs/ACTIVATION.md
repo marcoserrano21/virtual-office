@@ -71,17 +71,12 @@ this doc contains a secret value, and no step below prints one.
 
 1. **Merge + production deploy approval** for this preview branch. Until
    then none of these routes exist in production.
-2. **Cloudflare Workers scope** for the deploy (existing deploy path) and,
-   only if Marco wants attachment binaries + snapshot backup:
-   **Workers KV** and/or **R2** create/bind permission on the account.
-   No namespace/bucket ids exist yet; none are invented in code or config.
-   To bind after Marco approves creation:
-   - Snapshot KV: create a namespace, uncomment the `SNAPSHOT_KV` block in
-     `wrangler.toml` with the real id Cloudflare returns.
-   - Signal attachments: create a KV namespace or R2 bucket, uncomment the
-     `SIGNAL_ATTACHMENTS_KV` / `SIGNAL_ATTACHMENTS_R2` block with the real
-     id/name. Metadata rows then read `pending-upload`; the binary upload
-     route is a follow-up once storage exists.
+2. **KV bound 2026-12-27**: `virtual-office-snapshot` (SNAPSHOT_KV) and
+   `virtual-office-signal-attachments` (SIGNAL_ATTACHMENTS_KV) created and
+   bound; health `kvConfigured:true`, `signalAttachmentStorage:"kv"`.
+   **R2 still blocked**: account returns `Please enable R2 through the
+   Cloudflare Dashboard` (403/10042) — Marco one-time enable, then a bucket
+   can replace KV for attachments. Binary upload route is a follow-up.
 3. **Stripe webhook secret**: create the webhook endpoint in Stripe
    pointing at `POST /api/stripe/webhook` on the production host, then set
    `STRIPE_WEBHOOK_SECRET` through the secure secret flow

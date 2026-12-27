@@ -39,21 +39,22 @@ invocation_logs = true
 enabled = true
 head_sampling_rate = 0.1
 
-# Phase 2 KV snapshot: create namespace, then uncomment with its id.
-# [[kv_namespaces]]
-# binding = "SNAPSHOT_KV"
-# id = "REPLACE_WITH_NAMESPACE_ID"
+# Phase 2 KV snapshot (namespace virtual-office-snapshot, created 2026-12-27).
+[[kv_namespaces]]
+binding = "SNAPSHOT_KV"
+id = "0585606d148c4476954d04a6b8ae7ee3"
 
 # 3.9.1 activation (docs/ACTIVATION.md). Secrets never in this file:
 # STRIPE_WEBHOOK_SECRET and BOT_TOKENS are set with `wrangler secret put`.
 # CRM storage rollback flag (unset defaults to dual):
 # [vars]
 # CRM_STORAGE_MODE = "dual"
-# Signal attachment binaries: create one, then uncomment with the real
-# id/name Cloudflare returns. Until then attachments are metadata only.
-# [[kv_namespaces]]
-# binding = "SIGNAL_ATTACHMENTS_KV"
-# id = "REPLACE_WITH_NAMESPACE_ID"
+# Signal attachment binaries on KV (namespace virtual-office-signal-attachments,
+# created 2026-12-27). R2 is not enabled on the account yet; enable it in the
+# Cloudflare dashboard, then swap to the r2_buckets block below if wanted.
+[[kv_namespaces]]
+binding = "SIGNAL_ATTACHMENTS_KV"
+id = "b3b7500b8b104119bcdaf5fb4a2fd418"
 # [[r2_buckets]]
 # binding = "SIGNAL_ATTACHMENTS_R2"
-# bucket_name = "REPLACE_WITH_BUCKET_NAME"
+# bucket_name = "virtual-office-signal-attachments"
