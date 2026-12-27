@@ -10,5 +10,5 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["./**/*.ts", "../src/team.ts", "../src/time.ts", "../src/copy.ts", "../src/with.ts", "../src/freshness.ts"]
+  "include": ["./**/*.ts", "../src/team.ts", "../src/time.ts", "../src/copy.ts", "../src/with.ts", "../src/freshness.ts", "../src/version.ts"]
 }

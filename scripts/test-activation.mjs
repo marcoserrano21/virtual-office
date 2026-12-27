@@ -3,6 +3,7 @@
 // Runs the exact worker/crm-store.ts SQL against node:sqlite. Test values
 // below are fictional fixtures generated in-process, never real secrets.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac } from 'node:crypto';
 import {
@@ -221,7 +222,10 @@ await t('routes: health activation, auth gates, stripe 503/valid, portal, signal
   const call = (path, init = {}) => worker.fetch(new Request('https://office.example' + path, init), env, { waitUntil() {} });
 
   const health = await (await call('/api/health')).json();
-  assert.equal(health.version, '3.9.1');
+  const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  assert.equal(health.version, pkgVersion, 'health version is the app version');
+  assert.equal(health.appVersion, pkgVersion, 'health appVersion matches package.json');
+  assert.equal(health.schemaVersion, '3.9.1', 'schema stamp stays the last real schema change');
   assert.equal(health.activation.stripeWebhookConfigured, false);
   assert.equal(health.activation.crmStorage.mode, 'dual');
   assert.equal(health.activation.signalAttachmentStorage, 'blocked');
