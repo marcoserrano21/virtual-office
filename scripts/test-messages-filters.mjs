@@ -1,0 +1,21 @@
+// 3.9.3 guard: Messages search alignment, counted side dot, animated filter chevrons.
+import { readFileSync } from 'node:fs';
+const css = readFileSync(new URL('../src/dashboard/dashboard.css', import.meta.url), 'utf8');
+const view = readFileSync(new URL('../src/dashboard/view.ts', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/dashboard/main.ts', import.meta.url), 'utf8');
+let pass = 0; const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exit(1); } pass++; };
+ok(/\.msg-filters \.field\{display:block;height:48px/.test(css), 'filter labels one fixed 48px row');
+ok(/\.msg-filters \.field input,\.msg-filters \.field select\{display:block;height:48px/.test(css), 'search and selects same height/block');
+ok(view.includes('activity-filters'), 'activity shares msg-filters alignment');
+ok(!view.includes('<span class="badge warn">Reply</span>'), 'side Reply word gone');
+ok(view.includes('thread-note') && view.includes('is-red') && view.includes('is-yellow') && view.includes('is-green'), 'red/yellow/green counted dot');
+ok(/\.thread-note\.is-green/.test(css) && /\.thread-note\.is-yellow/.test(css) && /\.thread-note\.is-red/.test(css), 'dot colors styled');
+ok(/field:has\(>select\)::after/.test(css) && /transition:transform 180ms/.test(css), 'chevron layer animates 180ms like folds');
+ok(/\.field\.is-open::after\{transform:translateY\(-50%\) rotate\(180deg\)\}/.test(css), 'open chevron rotates 180');
+ok(main.includes("classList.toggle('is-open')") && main.includes("classList.remove('is-open')"), 'open state mirrored in JS');
+ok(/prefers-reduced-motion:reduce\)\{\.msg-filters/.test(css), 'reduced motion respected');
+console.log(`messages-filters ${pass}/${pass}`);
+ok(/\.score-fold \.ins-card\{padding:var\(--s-4\)/.test(css), 'scorecard ins sections inset');
+ok(/\.score-fold-body\{padding:var\(--s-4\);gap:var\(--s-4\)\}/.test(css), 'fold body inset all sides');
+ok(/\.ins-table th:first-child/.test(css) && /\.funnel th:first-child/.test(css), 'table lines inset from edges');
+console.log('scorecards-inset ok');

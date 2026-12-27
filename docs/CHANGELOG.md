@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.9.3 Messages filters and Scorecards inset
+
+Dec 27, 2026. Marco: Messages search aligned with filter boxes on Sent & list and Activity (one fixed 48px row), side Reply word replaced by counted notification dot (red overdue, yellow due soon, green reply), filter dropdown chevrons rotate 180ms like fold dropdowns. Scorecards sections (Pipeline funnel, Money, Record health, legacy) inset on all sides, nothing touching edges or lines.
+
 ## 3.9.1 activation code (preview candidate, not live)
 
 Dec 27, 2026. Production wiring as code, preview branch `preview/activation-3-9-1`: additive `crm_*` + `signal_*` tables in the OfficeState Durable Object, backfill from live prospect rows with invariants/duplicates/count-diff health, fail-safe dual-write hooks, `CRM_STORAGE_MODE` off|dual|cutover rollback flag, Signal messages/receipts/pin with idempotent client ids and metadata-only attachments (blocked until KV/R2), Stripe webhook raw-body HMAC verification with timestamp tolerance and `crm_events` idempotency (503 `configured:false` until the secret is set), server-issued portal tokens stored as SHA-256 hashes only, activation readiness booleans/counts in health, runner systemd/cron templates. No UI change, no polling added, no deletions, dashboard read path unchanged. Blockers and exact access needed: docs/ACTIVATION.md. Marco merge/deploy approval required.
