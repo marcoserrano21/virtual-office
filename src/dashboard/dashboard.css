@@ -1881,3 +1881,49 @@ dialog .job-sect+ .job-sect{margin-top:0}
 }
 .legacy-sc>.card+.card{margin-top:var(--s-4)}
 @media(max-width:719px){.legacy-sc>.card+.card{margin-top:var(--s-3)}}
+
+/* 3.9.7 Marco Dec 27 post-miss: text never touches a box edge and a box
+   never touches its parent box. Root miss was .prospect-notes{padding:s3 0}
+   zeroing the horizontal inset .marco-note gave it, so Evidence/Offer/
+   Exact send script boxes sat flush with the parent edge. Every surface
+   below owns >=12px text inset and >=12px child-box inset, >=8px gaps. */
+.prospect-notes{padding:var(--s-4);gap:var(--s-3)}
+.pnote-sect,.pnote-sect.is-empty{padding:var(--s-4);gap:var(--s-2)}
+.marco-note,.drawer-sect{padding:var(--s-4);gap:var(--s-3)}
+.job-sect{padding:var(--s-4);gap:var(--s-3)}
+.drawer-fold-body{padding:var(--s-3) var(--s-4) var(--s-4)}
+.tap-row{padding:var(--s-2) var(--s-3)}
+.card .section-head{padding:var(--s-4) var(--s-4) 0}
+.card-pad .section-head,.ins-card .section-head{padding:0}
+.card>.list,.card>.table-wrap,.card>.grid-wrap{margin:var(--s-3) var(--s-4) var(--s-4)}
+.table-wrap,.grid-wrap{padding:var(--s-3)}
+table.rows th:first-child,table.rows td:first-child{padding-left:var(--s-4)}
+table.rows th:last-child,table.rows td:last-child{padding-right:var(--s-4)}
+.facts{padding:var(--s-3) var(--s-4);border:1px solid var(--box-line);border-radius:var(--r-md);background:var(--surface)}
+.agreement-terms{padding:var(--s-2) var(--s-3) var(--s-3)}
+.menu-pop,.act-menu-pop{padding:var(--s-3);gap:var(--s-1)}
+.menu-pop .menu-act,.act-menu-pop .menu-act{width:100%;margin:0;padding-inline:var(--s-3)}
+.palette{padding:var(--s-3)}
+#palette-list{gap:var(--s-1)}
+#palette-list button,#palette-list a{padding:var(--s-3) var(--s-4)}
+.ins-guide{padding:var(--s-4)}
+.inbox-list{padding:0 var(--s-4) var(--s-4);gap:var(--s-3)}
+.queue-fold .list{padding:0 var(--s-4) var(--s-4)}
+.thread-card,.activity-card{padding:var(--s-4)}
+.kcol{padding:var(--s-4)}
+.kcard{padding:var(--s-3) var(--s-4)}
+.stat{padding:var(--s-4)}
+.banner{padding:var(--s-3) var(--s-4)}
+.drawer-primary{padding:0 var(--s-4)}
+.field input,.field textarea{padding-inline:var(--s-4)}
+.field select{padding-left:var(--s-4)}
+.btn-sm{padding-inline:var(--s-4)}
+.drawer-fold>summary,.job-fold>summary,.guide-fold>summary,.zero-fold>summary,
+.inbox-snoozed>summary,.runner-check>summary{padding-left:var(--s-4)}
+.goal-box>*{margin:0;min-width:0}
+@media(max-width:719px){
+  .card .section-head{padding:var(--s-3) var(--s-3) 0}
+  .card>.list,.card>.table-wrap,.card>.grid-wrap{margin:var(--s-3)}
+  .inbox-list,.queue-fold .list{padding:0 var(--s-3) var(--s-3)}
+  .thread-card,.activity-card{padding:var(--s-3)}
+}

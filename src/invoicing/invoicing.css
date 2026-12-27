@@ -522,3 +522,25 @@ html[data-theme="dark"]{--box-line:rgba(247,246,243,.18)}
 .card .card{border:1px solid var(--box-line)}
 table{border:1px solid var(--box-line)}
 @media(forced-colors:active){.card,.panel,dialog,table{border:1px solid CanvasText}}
+
+/* 3.9.7 Marco Dec 27: same breathing-space floor as Dashboard. Text inset
+   >=12px, child boxes inset from parents, sibling gaps >=8px. */
+.deleted-invoices{padding:var(--s-3) var(--s-4) var(--s-4)}
+.deleted-invoices .note{padding:var(--s-2) var(--s-3)}
+.void-reissue{padding:var(--s-3) var(--s-4)}
+.workflow-guide-fold{padding:var(--s-3) var(--s-4)}
+.workflow-guide{padding:var(--s-4)}
+.letter-items th,.letter-items td{padding-inline:var(--s-3)}
+.menu-pop,.act-menu-pop{padding:var(--s-3);gap:var(--s-1)}
+.menu-pop .menu-act,.act-menu-pop .menu-act{width:100%;margin:0;padding-inline:var(--s-3)}
+.stat{padding:var(--s-4)}
+.empty-line{padding:var(--s-3) var(--s-4)}
+.delete-record{padding:var(--s-4)}
+.line-items{padding:var(--s-4);gap:var(--s-3)}
+.table-wrap{padding:var(--s-3)}
+th:first-child,td:first-child{padding-left:var(--s-3)}
+th:last-child,td:last-child{padding-right:var(--s-3)}
+.field input,.field textarea{padding-inline:var(--s-4)}
+.field select{padding-left:var(--s-4)}
+.goal-box>*{margin:0;min-width:0}
+.founding-row{padding:var(--s-3) var(--s-4)}

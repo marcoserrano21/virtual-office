@@ -38,3 +38,11 @@ every open deal dated next step, overdue 0, consent recorded, automation
 activation 4/4. Sample tour shows the honest score; production cutover
 needs every check green plus Marco merge/deploy approval. Wiring plan:
 docs/CRM-PRODUCTION-WIRING.md.
+
+## Breathing-space rule + post-miss audit (Marco, Dec 27 2026)
+Miss: 3.9.4-3.9.6 verified sibling gaps and borders but not text-to-edge or
+child-box-to-parent-edge insets, so `.prospect-notes` padding `s3 0` shipped
+flush. Gate now measures all three rendered: sibling gap >=8px, text inset
+>=12px, child-box inset >=12px, every dropdown/modal/table opened,
+desktop+mobile dark+light, screenshots looked at. Guard:
+`scripts/test-breathing-space.mjs` in test:unit.

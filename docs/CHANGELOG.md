@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.9.7 Breathing space everywhere
+
+Dec 27, 2026. Marco: prospect modal note text touched box edges and boxes touched the main box; Dashboard and Invoicing eye-test every dropdown/button. Root cause `.prospect-notes{padding:var(--s-3) 0}` zeroed the horizontal inset. Text inset >=12px and child-box inset >=12px now enforced across modal sections, fold bodies, rows, card lists/tables, menus, palette, invoicing archive/line-items/tables; guard `scripts/test-breathing-space.mjs`.
+
 ## 3.9.6 Scorecards dropdown breathing space
 
 Dec 27, 2026. Marco: opening every Scorecards dropdown still showed sections/boxes touching, including tables and the record-health archive, and the archive box was not centered. Nested folds, cards, sub-sections, table wraps, rows and archive sections now keep measured gaps/insets on all sides; the archive is centered full width with no empty outer strip when closed.
