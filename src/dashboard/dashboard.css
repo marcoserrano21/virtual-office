@@ -1782,3 +1782,6 @@ html[data-reduce-motion="1"] .msg-filters .field:has(>select)::after,html[data-r
   .score-fold .ins-card{padding:var(--s-3)}
   .legacy-sc .card-pad{padding:var(--s-4)}
 }
+.score-glossary{padding:var(--s-3) var(--s-4) var(--s-4)}
+.score-fold-body .ins-table-fold .table-wrap{padding:0 var(--s-2) var(--s-2)}
+.legacy-sc>summary{padding:var(--s-3) 68px var(--s-3) var(--s-4)}
