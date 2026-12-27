@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { APP_VERSION, SCHEMA_VERSION } from '../src/version';
 import { TEAM, ACTIVE_TEAM, ACTIVE_BOT_IDS, ROSTER, type BotState } from '../src/team';
 import { etMidnight } from '../src/time';
 import { isQuotaErrorText } from '../src/autosync';
@@ -151,16 +152,16 @@ export class OfficeState extends DurableObject<Env> {
     // Quota exhausted: migration DDL would only fail the same way on every
     // instantiation and keep burning attempts until reset. Skip it entirely;
     // the first post-reset instantiation migrates normally.
-    if (version !== '3.9.1' && isQuotaErrorText(this.metaError)) {
+    if (version !== SCHEMA_VERSION && isQuotaErrorText(this.metaError)) {
       this.migrationError = this.metaError;
-    } else if (version !== '3.9.1') {
+    } else if (version !== SCHEMA_VERSION) {
       try {
         this.migrate();
       } catch (err) {
         this.migrationError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         console.error('virtual-office migration failed, serving existing state', this.migrationError);
       }
-      try { this.setMeta('schemaVersion', '3.9.1'); } catch { /* meta unwritable; health() reports it */ }
+      try { this.setMeta('schemaVersion', SCHEMA_VERSION); } catch { /* meta unwritable; health() reports it */ }
     }
   }
 
@@ -185,7 +186,10 @@ export class OfficeState extends DurableObject<Env> {
       ...probe('crmCounts', () => crmCounts(this.q)),
       ...probe('signalCounts', () => signalCounts(this.q)),
       ...probe('runnerLastHeartbeatAt', () => readOps(this.q, Date.now()).runner?.lastRunAt ?? null),
-      version: '3.9.1',
+      // App release truth (src/version.ts); schemaVersion above is the
+      // separate DB schema stamp and only moves on real schema changes.
+      version: APP_VERSION,
+      appVersion: APP_VERSION,
     };
   }
 
