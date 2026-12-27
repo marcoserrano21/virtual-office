@@ -43,3 +43,17 @@ head_sampling_rate = 0.1
 # [[kv_namespaces]]
 # binding = "SNAPSHOT_KV"
 # id = "REPLACE_WITH_NAMESPACE_ID"
+
+# 3.9.1 activation (docs/ACTIVATION.md). Secrets never in this file:
+# STRIPE_WEBHOOK_SECRET and BOT_TOKENS are set with `wrangler secret put`.
+# CRM storage rollback flag (unset defaults to dual):
+# [vars]
+# CRM_STORAGE_MODE = "dual"
+# Signal attachment binaries: create one, then uncomment with the real
+# id/name Cloudflare returns. Until then attachments are metadata only.
+# [[kv_namespaces]]
+# binding = "SIGNAL_ATTACHMENTS_KV"
+# id = "REPLACE_WITH_NAMESPACE_ID"
+# [[r2_buckets]]
+# binding = "SIGNAL_ATTACHMENTS_R2"
+# bucket_name = "REPLACE_WITH_BUCKET_NAME"

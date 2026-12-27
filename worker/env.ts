@@ -17,4 +17,15 @@ export interface Env {
   REQUIRE_BOT_TOKENS?: string;
   SNAPSHOT_KV?: KVNamespace;
   AUTOMATION_KILL_SWITCH?: string;
+  /** 3.9.1 activation, optional secret: Stripe webhook signing secret.
+   *  Absent = /api/stripe/webhook answers 503 configured:false and accepts
+   *  nothing unsigned. Set only through the secure secret flow. */
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** 3.9.1 activation, optional var: CRM storage mode off|dual|cutover.
+   *  Unset defaults to dual; off is the rollback (dashboard untouched). */
+  CRM_STORAGE_MODE?: string;
+  /** 3.9.1 activation, optional: Signal attachment binary storage.
+   *  Until one is bound, attachments are metadata only and say so. */
+  SIGNAL_ATTACHMENTS_KV?: KVNamespace;
+  SIGNAL_ATTACHMENTS_R2?: R2Bucket;
 }
