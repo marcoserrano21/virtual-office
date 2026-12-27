@@ -1,0 +1,12 @@
+# Every 15 minutes during the day is the CRM automation plan cadence;
+# the runner itself takes a duplicate lock and exits quietly when idle.
+[Unit]
+Description=Run the Virtual Office agent runner on a schedule
+
+[Timer]
+OnCalendar=*-*-* 07..23:00/15
+Persistent=false
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

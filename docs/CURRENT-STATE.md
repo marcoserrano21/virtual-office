@@ -1,5 +1,7 @@
 # Current state
 
+Updated Dec 27, 2026. **Preview candidate (not live): 3.9.1 activation code** on branch `preview/activation-3-9-1`: CRM `crm_*` tables + backfill/dual-write/`CRM_STORAGE_MODE` rollback flag, Signal Room tables + authenticated routes, Stripe webhook HMAC verification + idempotent apply, hash-only portal tokens, activation readiness in health. Code only; production blockers (merge/deploy, KV/R2 scope, Stripe secret, bot tokens, runner host) are listed exactly in [ACTIVATION.md](ACTIVATION.md). Marco merge/deploy approval required.
+
 The one doc to read first. It says what is live, what is only a candidate, how the office works, and how to run, test, deploy and roll it back. Dated records (deploys, perf runs, test runs by release) are in [CHANGELOG.md](CHANGELOG.md). Design decisions with their reasons are in [decisions/](decisions/). The story for outsiders is [case-study.md](case-study.md).
 
 Updated Dec 24, 2026. **Preview candidate (not live): 3.4.19 thread tools, Iggy queue, plain Scorecards** on branch `preview/scorecards-thread-tools-3-4-19`: per-thread search/status/channel/sort with 5-per-page pagination; Today Iggy-owned queue for follow-up dues, consultations/calls, outgoing messages and coming-up items; Scorecards verdict plus four key numbers first with all analysis in plain collapsed accordions. No schema/live-record change; Marco merge/deploy approval required.

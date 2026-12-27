@@ -27,6 +27,7 @@ import { loginPage } from './login-page';
 import { safeNext } from './safe-next';
 import { isQuotaErrorText, quotaRetryAt } from '../src/autosync';
 import { defaultSnapshotCache, loadSnapshot, loadSnapshotKv, saveSnapshot, saveSnapshotKv, staleBody, validateBackup } from './snapshot-cache';
+import { activationReadiness, crmStorageMode, isSignalMember, parseStripeEvent, verifyStripeSignature } from './crm-store';
 
 export { OfficeState } from './office-state';
 
@@ -460,6 +461,87 @@ async function snapshotResponse(req: Request, env: Env, download: boolean): Prom
   return withHeaders(json(body), headers);
 }
 
+/** 3.9.1: activation readiness. Booleans and counts only, never values. */
+function activationOf(env: Env, crmCounts: Record<string, number>, signal: { messages: number; pinned: number; attachments: number; attachmentsBlocked: number }, runnerLastHeartbeatAt: number | null) {
+  return activationReadiness({
+    kvConfigured: !!env.SNAPSHOT_KV,
+    signalKvConfigured: !!env.SIGNAL_ATTACHMENTS_KV,
+    signalR2Configured: !!env.SIGNAL_ATTACHMENTS_R2,
+    botTokensConfigured: parseBotTokens(env.BOT_TOKENS).length,
+    botTokensTotal: ACTIVE_TEAM.length,
+    requireBotTokens: env.REQUIRE_BOT_TOKENS === '1',
+    stripeWebhookConfigured: !!env.STRIPE_WEBHOOK_SECRET,
+    crmMode: crmStorageMode(env.CRM_STORAGE_MODE),
+    crmCounts, signal, runnerLastHeartbeatAt,
+  });
+}
+const emptySignalCounts = { messages: 0, pinned: 0, attachments: 0, attachmentsBlocked: 0 };
+
+/**
+ * 3.9.1 Signal Room routes. Marco posts/reads as marco from his session
+ * only; Iggy/Killua post/read through the shared runner credential and
+ * can never impersonate Marco. No polling is added anywhere: reads
+ * happen when a member opens the room.
+ */
+async function handleSignal(req: Request, env: Env, url: URL, actor: 'session' | 'bearer'): Promise<Response> {
+  const path = url.pathname;
+  const now = Date.now();
+  if (path === '/api/signal/messages' && req.method === 'GET') {
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') ?? 200) || 200));
+    return withHeaders(json(await office(env).signalList(limit)), { 'Cache-Control': 'private, no-store' });
+  }
+  if (path === '/api/signal/messages' && req.method === 'POST') {
+    const body = actor === 'session' ? await pageJson(req, url, 16 * 1024) : await readJson(req, 16 * 1024);
+    if (body instanceof Response) return body;
+    const from = actor === 'session' ? 'marco' : body.from;
+    if (actor === 'session' && body.from !== undefined && body.from !== 'marco') {
+      return json({ error: 'a session post is always from marco' }, 403);
+    }
+    if (!isSignalMember(from) || (actor === 'bearer' && from === 'marco')) {
+      return json({ error: 'from must be iggy or killua for the runner credential' }, 400);
+    }
+    if (typeof body.clientId !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(body.clientId)) {
+      return json({ error: 'clientId (8-80 chars) is required for idempotent posting' }, 400);
+    }
+    if (typeof body.body !== 'string' || body.body.length > 2000) return json({ error: 'body must be text of at most 2000 characters' }, 400);
+    const rawAtt = body.attachments === undefined ? [] : body.attachments;
+    if (!Array.isArray(rawAtt) || rawAtt.length > 10) return json({ error: 'attachments must be a list of at most 10' }, 400);
+    const attachments: { name: string; sizeKb: number }[] = [];
+    for (const a of rawAtt) {
+      if (!a || typeof a !== 'object') return json({ error: 'attachment must be an object' }, 400);
+      const o = a as Record<string, unknown>;
+      const sizeKb = typeof o.sizeKb === 'number' ? o.sizeKb
+        : typeof o.sizeBytes === 'number' ? Math.ceil(o.sizeBytes / 1024) : Number.NaN;
+      if (typeof o.name !== 'string' || !Number.isFinite(sizeKb)) return json({ error: 'attachment needs name and sizeKb (or sizeBytes)' }, 400);
+      attachments.push({ name: o.name, sizeKb });
+    }
+    const r = await office(env).signalPost({ clientId: body.clientId, from, body: body.body, attachments }, now);
+    if (!r.ok) return json({ error: r.error }, r.conflict ? 409 : 400);
+    return json({ ok: true, duplicate: r.duplicate, message: r.message }, r.duplicate ? 200 : 201);
+  }
+  if (path === '/api/signal/read' && req.method === 'POST') {
+    const body = actor === 'session' ? await pageJson(req, url) : await readJson(req);
+    if (body instanceof Response) return body;
+    const member = actor === 'session' ? 'marco' : body.member;
+    if (!isSignalMember(member) || (actor === 'bearer' && member === 'marco')) {
+      return json({ error: 'member must be iggy or killua for the runner credential' }, 400);
+    }
+    const messageId = body.messageId === undefined ? undefined : body.messageId;
+    if (messageId !== undefined && (typeof messageId !== 'string' || messageId.length > 120)) return json({ error: 'messageId must be text' }, 400);
+    return json({ ok: true, ...(await office(env).signalRead(member, now, messageId)) });
+  }
+  const pin = path.match(/^\/api\/signal\/messages\/([A-Za-z0-9_-]{1,120})\/pin$/);
+  if (pin && req.method === 'POST') {
+    const body = actor === 'session' ? await pageJson(req, url) : await readJson(req);
+    if (body instanceof Response) return body;
+    if (body.pinned !== undefined && typeof body.pinned !== 'boolean') return json({ error: 'pinned must be true or false' }, 400);
+    const message = await office(env).signalPin(pin[1], body.pinned as boolean | undefined, now);
+    if (!message) return json({ error: 'no such message' }, 404);
+    return json({ ok: true, message });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
@@ -492,10 +574,46 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
     // record data or secrets) so an outage is diagnosable without log access.
     if (path === '/api/health') {
       if (req.method !== 'GET') return json({ error: 'method not allowed, use GET' }, 405);
-      try { const h=await office(env).health() as Record<string,unknown>; return withHeaders(json({...h,kvConfigured:!!env.SNAPSHOT_KV,botTokensConfigured:parseBotTokens(env.BOT_TOKENS).length,botTokensTotal:ACTIVE_TEAM.length,requireBotTokens:env.REQUIRE_BOT_TOKENS==='1'}), { 'Cache-Control': 'no-store' }); }
+      try { const h=await office(env).health() as Record<string,unknown>;
+        const activation=activationOf(env,
+          (h.crmCounts && typeof h.crmCounts==='object' ? h.crmCounts : {}) as Record<string,number>,
+          (h.signalCounts && typeof h.signalCounts==='object' ? h.signalCounts : emptySignalCounts) as typeof emptySignalCounts,
+          typeof h.runnerLastHeartbeatAt==='number' ? h.runnerLastHeartbeatAt : null);
+        return withHeaders(json({...h,kvConfigured:!!env.SNAPSHOT_KV,botTokensConfigured:parseBotTokens(env.BOT_TOKENS).length,botTokensTotal:ACTIVE_TEAM.length,requireBotTokens:env.REQUIRE_BOT_TOKENS==='1',activation}), { 'Cache-Control': 'no-store' }); }
       catch (err) { return withHeaders(json({ ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) }, 500), { 'Cache-Control': 'no-store' }); }
     }
     // Public: fonts used by the login page, and the bot push endpoints (bearer auth).
+    // 3.9.1: Stripe webhook. Raw body HMAC verification only; with no
+    // signing secret configured it answers 503 and accepts nothing.
+    // The body and signature are never logged.
+    if (path === '/api/stripe/webhook') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      if (!env.STRIPE_WEBHOOK_SECRET) return json({ configured: false, error: 'stripe webhook is not configured' }, 503);
+      const raw = await readTextCapped(req, 256 * 1024);
+      if (!raw.ok) return json({ error: 'body too large' }, 413);
+      const valid = await verifyStripeSignature(raw.text, req.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET, Date.now());
+      if (!valid) return json({ error: 'invalid signature' }, 400);
+      const ev = parseStripeEvent(raw.text);
+      if (!ev) return json({ error: 'unrecognized event shape' }, 400);
+      const r = await office(env).stripeWebhook(ev, Date.now());
+      return json({ received: true, duplicate: r.duplicate, matched: r.matched, companyId: r.companyId });
+    }
+    // 3.9.1: public client portal read. The credential in the path opens
+    // exactly one company summary or one generic 404. Never logged.
+    if (path.startsWith('/api/portal/')) {
+      if (req.method !== 'GET') return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
+      let credential = '';
+      try { credential = decodeURIComponent(path.slice('/api/portal/'.length)); } catch { credential = ''; }
+      const summary = credential && !credential.includes('/') ? await office(env).portalRead(credential, Date.now()) : null;
+      if (!summary) return withHeaders(json({ error: 'not found' }, 404), { 'Referrer-Policy': 'no-referrer' });
+      return withHeaders(json({ ok: true, portal: summary }), { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+    }
+    // 3.9.1: Signal Room for Iggy/Killua via the shared runner credential.
+    // Without an Authorization header it falls through to Marco's session.
+    if (path.startsWith('/api/signal/') && req.headers.get('authorization')) {
+      if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+      return handleSignal(req, env, url, 'bearer');
+    }
     if (path === '/robots.txt') {
       // Private office, nothing to index. The demo is shared by link, not search.
       return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } }), { 'Cache-Control': 'public, max-age=86400' });
@@ -703,7 +821,7 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       return json({ error: 'gone', detail: 'speed beacon was removed in 2.3' }, 410);
     }
     // 2.0: the dashboard page and its data need the step-up cookie as well (8 hours).
-    const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/');
+    const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/') || path.startsWith('/api/crm/') || path.startsWith('/api/signal/') || path === '/api/portal-access' || path.startsWith('/api/portal-access/');
     const invApi = path === '/api/invoicing' || path.startsWith('/api/invoicing/');
     if (DASH_PATHS.has(path) || dashApi || INV_PATHS.has(path) || invApi) {
       const unlocked = await verifySession(env.SESSION_SECRET, readCookie(req, DASH_COOKIE), now, version, 'dash');
@@ -737,6 +855,41 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       if (env.SNAPSHOT_KV) saves.push(saveSnapshotKv(env.SNAPSHOT_KV, dash as unknown as Record<string, unknown>, Date.now()).then(() => office(env).markBackup(Date.now(), 'kv')).catch(() => {}));
       if (saves.length) { const save = Promise.all(saves); if (ctx) ctx.waitUntil(save); else await save; }
       return withHeaders(json(dash), { 'Cache-Control': 'private, no-store' });
+    }
+    // 3.9.1 activation session routes (site + dash step-up, same-origin JSON writes).
+    if (path === '/api/crm/state' && req.method === 'GET') {
+      return withHeaders(json(await office(env).crmState()), { 'Cache-Control': 'private, no-store' });
+    }
+    if (path === '/api/crm/health' && req.method === 'GET') {
+      const h = await office(env).crmHealthInfo();
+      return withHeaders(json({ ok: true, ...h, activation: activationOf(env, h.counts, h.signal, h.runnerLastHeartbeatAt) }), { 'Cache-Control': 'private, no-store' });
+    }
+    if (path === '/api/crm/backfill') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+      const r = await office(env).crmBackfill(now);
+      return json({ ok: true, ...r });
+    }
+    if (path.startsWith('/api/signal/')) return handleSignal(req, env, url, 'session');
+    if (path === '/api/portal-access' && req.method === 'GET') {
+      return withHeaders(json(await office(env).portalList(now)), { 'Cache-Control': 'private, no-store' });
+    }
+    if (path === '/api/portal-access' && req.method === 'POST') {
+      const body = await pageJson(req, url); if (body instanceof Response) return body;
+      if (typeof body.companyId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(body.companyId)) return json({ error: 'companyId is required' }, 400);
+      const days = body.days === undefined ? 30 : body.days;
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 90) return json({ error: 'days must be 1-90' }, 400);
+      const issued = await office(env).portalIssue(body.companyId, days, now);
+      if (!issued) return json({ error: 'no such company (run CRM backfill first)' }, 404);
+      // Returned once, to this authenticated session only; hash stored.
+      return withHeaders(json({ ok: true, ...issued, portalPath: '/api/portal/' + issued.token }), { 'Cache-Control': 'private, no-store' });
+    }
+    const portalRevoke = path.match(/^\/api\/portal-access\/([A-Za-z0-9_-]{1,80})\/revoke$/);
+    if (portalRevoke) {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      if (!sameOrigin(req, url, true)) return json({ error: 'that request came from somewhere else' }, 403);
+      const r = await office(env).portalRevoke(portalRevoke[1], now);
+      return json({ ok: true, ...r }, r.revoked ? 200 : 404);
     }
     // 3.4.17: one-click JSON backup of the last-good snapshot (live copy is
     // refreshed on every dashboard load; during quota this serves the cache).

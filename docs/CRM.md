@@ -43,3 +43,14 @@ renders in the sample tour. Production storage wiring plan:
 docs/CRM-PRODUCTION-WIRING.md (tables, backfill, dual-write/read,
 flag cutover, rollback). Device matrix budgets in src/crm.ts
 (`CRM_DEVICE_MATRIX`) and docs/PERF-DEVICE-MATRIX.md.
+
+## Activation storage (3.9.1, preview)
+`worker/crm-store.ts` persists the aggregates in additive `crm_*` tables in
+the OfficeState Durable Object. Backfill (`POST /api/crm/backfill`) runs
+`migrateProspects` over live prospect rows; dual-write hooks keep CRM
+current; `CRM_STORAGE_MODE` off|dual|cutover is the rollback flag (unset =
+dual). `GET /api/crm/state` and `GET /api/crm/health` (session + dash
+step-up) report counts, invariants, duplicates, and the source-vs-stored
+count diff. Stripe events land idempotently via `crm_events`; portal
+access is hash-only in `crm_portal_access`. Exact blockers/access:
+[ACTIVATION.md](ACTIVATION.md).

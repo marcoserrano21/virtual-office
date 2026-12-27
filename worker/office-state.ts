@@ -26,6 +26,15 @@ import { ensureInvoiceSchema, invoicingPayload, createInvoice, updateInvoice, de
 import { placeholderBlockFields } from '../src/placeholder-lint';
 import { ensureOpsSchema, readOps, applyOpsAction, recordSend, recordHeartbeat, automationTick, ackAutomationAlert, recordBackup } from './ops-store';
 import { ensureActivitySchema, readActivity, createActivity, updateActivity, deleteActivity } from './activity-store';
+import {
+  ensureCrmSchema, ensureSignalSchema, crmStorageMode, readCrmState, backfillCrm, crmHealth,
+  applyStripeWebhook, issuePortalAccess, revokePortalAccess, listPortalAccess, portalSummary,
+  listSignalMessages, postSignalMessage, markSignalRead, setSignalPin, signalCounts, crmCounts,
+  type SignalAttachmentIn,
+} from './crm-store';
+import type { StripeEvent } from '../src/crm';
+import type { MemberId } from '../src/signal-room';
+import { sha256Hex } from './crypto';
 import type { ActivityInput } from '../src/activity-log';
 import type { OpsAction, SendInput, RunnerStatus } from '../src/ops';
 import { readyFromJobs, readyFromProjects, voidedReadyFromJobs, unifyReady, type InvoiceInput, type InvoiceEditInput, type StatusInput } from '../src/invoicing-model';
@@ -121,6 +130,7 @@ const HISTORY_KEEP_ROWS = 3000;
  */
 export class OfficeState extends DurableObject<Env> {
   private sql: SqlStorage;
+  private envRef: Env;
   /** 3.4.15: last migration failure, surfaced by health() instead of bricking the office. */
   private migrationError: string | null = null;
   /** 3.4.16: last meta read/write failure, so a quota error can stop migration retries. */
@@ -129,6 +139,7 @@ export class OfficeState extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.envRef = env;
     // 3.4.15: the constructor NEVER throws. 3.4.14 still rethrew when the meta
     // table itself was unreadable (its core check queried meta), so every
     // authenticated route kept returning the controlled 500 after deploy.
@@ -140,16 +151,16 @@ export class OfficeState extends DurableObject<Env> {
     // Quota exhausted: migration DDL would only fail the same way on every
     // instantiation and keep burning attempts until reset. Skip it entirely;
     // the first post-reset instantiation migrates normally.
-    if (version !== '3.4.15' && isQuotaErrorText(this.metaError)) {
+    if (version !== '3.9.1' && isQuotaErrorText(this.metaError)) {
       this.migrationError = this.metaError;
-    } else if (version !== '3.4.15') {
+    } else if (version !== '3.9.1') {
       try {
         this.migrate();
       } catch (err) {
         this.migrationError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         console.error('virtual-office migration failed, serving existing state', this.migrationError);
       }
-      try { this.setMeta('schemaVersion', '3.4.15'); } catch { /* meta unwritable; health() reports it */ }
+      try { this.setMeta('schemaVersion', '3.9.1'); } catch { /* meta unwritable; health() reports it */ }
     }
   }
 
@@ -171,7 +182,10 @@ export class OfficeState extends DurableObject<Env> {
       ...probe('metaRows', () => this.sql.exec<{ n: number }>(`SELECT COUNT(value) AS n FROM meta`).one().n),
       ...probe('statusRows', () => this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM status`).one().n),
       automation: readOps(this.q, Date.now()).automation,
-      version: '3.7.1-phase2',
+      ...probe('crmCounts', () => crmCounts(this.q)),
+      ...probe('signalCounts', () => signalCounts(this.q)),
+      ...probe('runnerLastHeartbeatAt', () => readOps(this.q, Date.now()).runner?.lastRunAt ?? null),
+      version: '3.9.1',
     };
   }
 
@@ -229,6 +243,8 @@ export class OfficeState extends DurableObject<Env> {
     ensureNoteSchema(this.q); ensureResearchSchema(this.q); ensureInvoiceSchema(this.q); ensureProposalSchema(this.q);
     // 3.1 preview: jobs (sold sprints), tasks, deliverable vault, handoffs, client events.
     ensureJobSchema(this.q); ensureAgreementSchema(this.q); ensureOpsSchema(this.q); ensureActivitySchema(this.q);
+    // 3.9.1 activation: CRM aggregates + Signal Room tables, additive only.
+    ensureCrmSchema(this.q); ensureSignalSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -343,6 +359,7 @@ export class OfficeState extends DurableObject<Env> {
       this.setMeta('syncPostAt', String(now)); this.setMeta('syncExternalAt', String(now));
       closeAsks(this.q, now);
     });
+    await this.dualWriteCrm(now);
     return r;
   }
 
@@ -394,6 +411,7 @@ export class OfficeState extends DurableObject<Env> {
     while (taken.has(id)) id = `${base}-${n++}`;
     const prospect = insertManual(this.q, { id, name: input.name, area: input.area, status: input.status, confidence: input.confidence, note: input.note, found: input.found, test: input.test, website: input.website, contact: input.contact, nextStep: input.nextStep, nextStepDue: input.nextStepDue, country:input.country, timezone:input.timezone, currency:input.currency, language:input.language, phoneCode:input.phoneCode, addressCountry:input.addressCountry, asyncNote:input.asyncNote }, input.clientId, prospectSig(input), now);
     enqueueResearch(this.q, `prospect:${id}`, input.name, now);
+    await this.dualWriteCrm(now);
     return { ...r, prospect };
   }
 
@@ -469,6 +487,60 @@ export class OfficeState extends DurableObject<Env> {
     for (const c of live.snapshot.communications) if (bodyKeys.has(`comm:${c.id}`)) c.hasBody = true;
     const full = { now, serverTime: now, snapshot: live.snapshot, receivedAt: row?.received_at ?? null, goal, taps, tapsOlder, followup, ...extra, deleted: live.stillInFiles }; return { ...full, revision: this.revision() };
   }
+
+  // ---------- 3.9.1 activation: CRM storage, Signal, Stripe, portal ----------
+  // Dual-write is additive and fail-safe: a CRM write failure is logged by
+  // name only and never breaks the dashboard write that triggered it.
+  // CRM_STORAGE_MODE=off is the rollback; cutover reads CRM as the record
+  // for /api/crm/state while the dashboard keeps its existing read path
+  // until Marco approves the cutover step separately.
+  private crmMode() { return crmStorageMode(this.envRef.CRM_STORAGE_MODE); }
+  private liveProspects() {
+    const live = this.liveMerged();
+    return live ? live.prospects : [];
+  }
+  private async dualWriteCrm(now: number) {
+    if (this.crmMode() === 'off') return;
+    try {
+      const prospects = this.liveProspects();
+      const sig = await sha256Hex(JSON.stringify(prospects.map((p) => [p.id, p.name, p.status, p.nextStep ?? null, p.nextStepDue ?? null, p.contact ?? null, p.website ?? null])));
+      if (this.getMeta('crmDualSig') === sig) return;
+      backfillCrm(this.q, prospects, now);
+      this.setMeta('crmDualSig', sig);
+    } catch (err) {
+      console.error('virtual-office crm dual-write failed', err instanceof Error ? err.name : 'error');
+    }
+  }
+  async crmState() {
+    const mode = this.crmMode();
+    return { mode, state: readCrmState(this.q), health: crmHealth(this.q, mode, this.liveProspects()) };
+  }
+  async crmBackfill(now: number) {
+    const mode = this.crmMode();
+    if (mode === 'off') return { mode, skipped: true as const, health: crmHealth(this.q, mode, this.liveProspects()) };
+    const health = backfillCrm(this.q, this.liveProspects(), now);
+    return { mode, skipped: false as const, health: { ...health, mode } };
+  }
+  async crmHealthInfo() {
+    const mode = this.crmMode();
+    return { ...crmHealth(this.q, mode, this.liveProspects()), signal: signalCounts(this.q),
+      runnerLastHeartbeatAt: readOps(this.q, Date.now()).runner?.lastRunAt ?? null };
+  }
+  async signalList(limit = 200) { return { members: ['marco', 'iggy', 'killua'], messages: listSignalMessages(this.q, limit) }; }
+  async signalPost(input: { clientId: string; from: MemberId; body: string; attachments?: SignalAttachmentIn[] }, now: number) {
+    return postSignalMessage(this.q, input, now, !!(this.envRef.SIGNAL_ATTACHMENTS_KV || this.envRef.SIGNAL_ATTACHMENTS_R2));
+  }
+  async signalRead(member: MemberId, now: number, messageId?: string) { return markSignalRead(this.q, member, now, messageId); }
+  async signalPin(messageId: string, pinned: boolean | undefined, now: number) { return setSignalPin(this.q, messageId, pinned, now); }
+  async stripeWebhook(ev: StripeEvent, now: number) {
+    // A paid event must land in CRM even before the first backfill runs.
+    if (this.crmMode() !== 'off') await this.dualWriteCrm(now);
+    return applyStripeWebhook(this.q, ev, now);
+  }
+  async portalIssue(companyId: string, days: number, now: number) { return issuePortalAccess(this.q, companyId, now, days); }
+  async portalRevoke(id: string, now: number) { return { revoked: revokePortalAccess(this.q, id, now) }; }
+  async portalList(now: number) { return { access: listPortalAccess(this.q, now) }; }
+  async portalRead(token: string, now: number) { return portalSummary(this.q, token, now); }
 
   /** 3.4.12: lightweight revision for 30s auto-sync polling (full fetch only on change). */
   async dashboardRevision(now: number) {
@@ -671,7 +743,9 @@ export class OfficeState extends DurableObject<Env> {
     }
     const base: Fields = Object.fromEntries(Object.keys(value).map((f) => [f, file[f] ?? null]));
     const title = 'name' in found.row ? found.row.name : found.row.title;
-    return { ...r, op: insertCard(this.q, input, value, base, title, now) };
+    const op = insertCard(this.q, input, value, base, title, now);
+    if (found.kind === 'prospect') await this.dualWriteCrm(now);
+    return { ...r, op };
   }
 
   async undoCard(rules: Rule[], id: number, now: number): Promise<RateResult & { op?: CardOp; missing?: boolean }> {

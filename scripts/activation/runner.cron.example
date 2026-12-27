@@ -1,0 +1,4 @@
+# Cron alternative to the systemd timer. The credential is read from the
+# environment file at run time; it never appears in the crontab itself.
+# Install: crontab -e on the approved runner host, adjust paths first.
+*/15 7-23 * * * cd /opt/virtual-office && set -a && . /etc/virtual-office/runner.env && set +a && /usr/bin/node scripts/agent-runner.mjs >> /var/log/virtual-office-runner.log 2>&1

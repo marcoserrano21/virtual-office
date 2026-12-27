@@ -1,0 +1,17 @@
+# Template only. Install on the runner host Marco approves; the credential
+# lives in the EnvironmentFile (mode 600, created by Marco/Iggy through the
+# secure setup flow), never in this unit, git, or chat.
+[Unit]
+Description=Virtual Office agent runner (queue check + heartbeat)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/virtual-office
+EnvironmentFile=/etc/virtual-office/runner.env
+# runner.env contains exactly two lines, set through the secure flow:
+#   OFFICE_URL=https://<production office host>
+#   OFFICE_STATUS_TOKEN=<shared STATUS_TOKEN value>
+ExecStart=/usr/bin/node scripts/agent-runner.mjs
+Nice=10
