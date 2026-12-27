@@ -1727,3 +1727,58 @@ html[data-reduce-motion="1"] .fresh{transition:none}
 .founding-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:4px 0}.founding-label{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#5c5a57);margin:0}.founding-value{font-size:1.25rem;font-weight:750;margin:4px 0}.founding-seats{font-size:24px;letter-spacing:6px;margin:0}.founding-pill{text-decoration:none}
 
 .money-path{font-weight:700;margin:8px 0;color:var(--ink)}
+
+/* 3.9.3 Marco Dec 27: Messages search aligned with filter boxes (Sent & list
+   + Activity), side Reply text becomes a counted notification dot, and filter
+   dropdown chevrons rotate like every fold dropdown. Root cause of the offset:
+   .field is a grid with a gap, so the search label and select labels sized
+   differently; one fixed 48px row for every control ends it. */
+.msg-filters{align-items:start}
+.msg-filters .field{display:block;height:48px;margin:0;position:relative}
+.msg-filters .field input,.msg-filters .field select{display:block;height:48px;min-height:48px;margin:0;vertical-align:top}
+.thread-tools{align-items:start}
+.thread-tools .field{display:block;height:44px;margin:0;position:relative}
+.thread-tools .field input,.thread-tools .field select{display:block;height:44px;min-height:44px;margin:0;vertical-align:top}
+/* Animated chevron: real element-layer (::after), same 180ms rotate as folds.
+   Native select background chevron removed here so only one chevron shows. */
+.msg-filters .field:has(>select)::after,.thread-tools .field:has(>select)::after{
+  content:"";position:absolute;right:18px;top:50%;width:12px;height:12px;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%233a3936' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:center;background-size:12px 12px;
+  transform:translateY(-50%);transition:transform 180ms ease-out}
+html[data-theme="dark"] .msg-filters .field:has(>select)::after,html[data-theme="dark"] .thread-tools .field:has(>select)::after{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23e4e2dc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E")}
+.msg-filters .field select,.thread-tools .field select{background-image:none}
+.msg-filters .field.is-open::after,.thread-tools .field.is-open::after{transform:translateY(-50%) rotate(180deg)}
+html[data-reduce-motion="1"] .msg-filters .field:has(>select)::after,html[data-reduce-motion="1"] .thread-tools .field:has(>select)::after{transition:none}
+@media (prefers-reduced-motion:reduce){.msg-filters .field:has(>select)::after,.thread-tools .field:has(>select)::after{transition:none}}
+@media (forced-colors:active){.msg-filters .field:has(>select)::after,.thread-tools .field:has(>select)::after{display:none}}
+/* Side notification: counted dot only, no Reply word. Red overdue, yellow due
+   soon, green reply to check. */
+.thread-note{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;font-size:var(--t-sm);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.thread-note.is-green{background:#3f6b32;color:#fff}
+.thread-note.is-yellow{background:#e0b84a;color:#3a2c05}
+.thread-note.is-red{background:#b23a1e;color:#fff}
+
+/* 3.9.3 Marco Dec 27: Scorecards + Details/Pipeline/funnel sections never
+   touch edges or lines. Root cause: .score-fold .ins-card was padding:0
+   transparent with its head hidden, so funnel bars/tables ran edge to edge
+   inside the fold and sections read as one touching block. Every section
+   now keeps measured inset on all sides. */
+.score-fold-body{padding:var(--s-4);gap:var(--s-4)}
+.score-fold .ins-card{padding:var(--s-4);background:var(--bg);border-radius:var(--r-md)}
+.score-fold .ins-card-head{display:flex}
+.insights-root{gap:var(--s-4)}
+.insights-root .ins-head{padding-inline:var(--s-1)}
+.ins-card .ins-sub{padding-top:var(--s-2)}
+.ins-table th:first-child,.ins-table td:first-child{padding-left:var(--s-3)}
+.ins-table th:last-child,.ins-table td:last-child{padding-right:var(--s-3)}
+.funnel th:first-child,.funnel td:first-child{padding-left:var(--s-3)}
+.funnel th:last-child,.funnel td:last-child{padding-right:var(--s-3)}
+.legacy-sc{gap:var(--s-4)}
+.legacy-sc .card-pad{padding:var(--s-5)}
+@media(max-width:719px){
+  .score-fold-body{padding:var(--s-3);gap:var(--s-3)}
+  .score-fold .ins-card{padding:var(--s-3)}
+  .legacy-sc .card-pad{padding:var(--s-4)}
+}

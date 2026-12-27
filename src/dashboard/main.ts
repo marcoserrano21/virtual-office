@@ -2624,8 +2624,27 @@ panel.addEventListener('input', (e) => {
   const tq = t.closest<HTMLInputElement>('[data-thread-query]');
   if (tq) { const id = tq.dataset.threadQuery!; st.threadTools ??= {}; st.threadTools[id] = { ...st.threadTools[id], query: tq.value, page: 1 }; st.openThreads = [...new Set([...(st.openThreads ?? []), id])]; const pos = tq.selectionStart; render(); const next = panel.querySelector<HTMLInputElement>(`[data-thread-query="${CSS.escape(id)}"]`); next?.focus(); if (next && pos !== null) next.setSelectionRange(pos, pos); }
 });
+// 3.9.3: filter dropdown chevrons rotate like fold dropdowns. Native select
+// open state is not exposed, so mirror it: pointer/keyboard open toggles
+// .is-open on the label, change/blur/Escape/outside click closes it.
+const filterSelect = (e: Event): HTMLSelectElement | null =>
+  (e.target as HTMLElement).closest?.('.msg-filters select, .thread-tools select') as HTMLSelectElement | null;
+panel.addEventListener('pointerdown', (e) => {
+  const sel = filterSelect(e); if (!sel) return;
+  sel.closest('.field')?.classList.toggle('is-open');
+});
+panel.addEventListener('keydown', (e) => {
+  const sel = filterSelect(e); if (!sel) return;
+  if (['ArrowDown', 'ArrowUp', ' ', 'Enter'].includes(e.key)) sel.closest('.field')?.classList.add('is-open');
+  if (e.key === 'Escape') sel.closest('.field')?.classList.remove('is-open');
+});
+panel.addEventListener('focusout', (e) => { filterSelect(e)?.closest('.field')?.classList.remove('is-open'); });
+document.addEventListener('pointerdown', (e) => {
+  if (!filterSelect(e)) document.querySelectorAll('.msg-filters .field.is-open, .thread-tools .field.is-open').forEach((el) => el.classList.remove('is-open'));
+});
 panel.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
+  filterSelect(e)?.closest('.field')?.classList.remove('is-open');
   if (t.id === 'msg-prospect') { st.msgProspect = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-channel') { st.msgChannel = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }
   else if (t.id === 'msg-date') { st.msgDate = (t as HTMLSelectElement).value; st.msgPage = 1; render(); }

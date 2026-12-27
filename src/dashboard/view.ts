@@ -890,7 +890,17 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
         <button type="button" class="btn btn-sm" data-msg-page="${paged.page + 1}"${paged.hasNext ? '' : ' disabled'}>Next</button>
       </div>
     </nav>`;
-    bodyHtml = `<div class="msg-split"><nav class="thread-index" aria-label="Clients, alphabetical">${paged.items.map((t)=>`<a href="#messages" data-thread-jump="${esc(t.id)}"><span class="thread-index-name">${esc(t.recipient)}</span>${t.records.some((r)=>r.statusKind==='reply')?'<span class="badge warn">Reply</span>':''}</a>`).join('')}</nav><ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul></div>${pagerHtml}`;
+    const soon = new Date(Date.parse(`${today}T12:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
+    const noteDot = (t: MessageThread): string => {
+      const replies = t.records.filter((r) => r.statusKind === 'reply').length;
+      const overdue = t.records.filter((r) => r.statusKind !== 'reply' && r.replyDue && r.replyDue < today).length;
+      const dueSoon = t.records.filter((r) => r.statusKind !== 'reply' && r.replyDue && r.replyDue >= today && r.replyDue <= soon).length;
+      const pick = overdue ? { cls: 'is-red', n: overdue, label: `${overdue} overdue follow-up${overdue === 1 ? '' : 's'} to check` }
+        : dueSoon ? { cls: 'is-yellow', n: dueSoon, label: `${dueSoon} follow-up${dueSoon === 1 ? '' : 's'} due soon` }
+        : replies ? { cls: 'is-green', n: replies, label: `${replies} repl${replies === 1 ? 'y' : 'ies'} to check` } : null;
+      return pick ? `<span class="thread-note ${pick.cls}" role="img" aria-label="${esc(pick.label)}" title="${esc(pick.label)}">${pick.n}</span>` : '';
+    };
+    bodyHtml = `<div class="msg-split"><nav class="thread-index" aria-label="Clients, alphabetical">${paged.items.map((t)=>`<a href="#messages" data-thread-jump="${esc(t.id)}"><span class="thread-index-name">${esc(t.recipient)}</span>${noteDot(t)}</a>`).join('')}</nav><ul class="msg-list msg-threads" aria-label="Message threads by client">${paged.items.map((t) => threadCard(t, st)).join('')}</ul></div>${pagerHtml}`;
   }
 
   return `<div class="stack">${topBar}${filterBar}${sampleNote}${hiddenNote}${bodyHtml}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
