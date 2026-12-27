@@ -93,7 +93,7 @@ export function agreementSectionHtml(d: ProposalDraft, a: Agreement | null): str
   if (!a) {
     return `<section class="agreement" aria-label="Agreement for ${esc(d.projectName)}">
 <div class="agreement-head"><strong class="sect-label">Agreement</strong>${badge('No agreement yet', 'warn')}</div>
-<p class="note">Create the short written agreement from this proposal, send it to the client, then record their acceptance here before creating the job.</p>
+<p class="note">Send the agreement, then record acceptance before creating the job.</p>
 <div class="row-btns act-row agreement-acts"><button type="button" class="btn btn-sm btn-primary" data-agreement-create="${d.id}">Create agreement</button></div>
 </section>`;
   }

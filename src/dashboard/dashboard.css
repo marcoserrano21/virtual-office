@@ -1834,3 +1834,16 @@ table.rows tr{border:1px solid var(--box-line)}
 .thread-row>.tap-what{flex:1 1 auto;width:100%;min-width:0}
 .thread-copy{width:100%}
 .ins-card{border-radius:var(--r-md)}
+
+/* 3.9.5 Marco Dec 27: every pop-up section gets measured breathing space.
+   Drawer sections are concatenated into #drawer-info/#drawer-body, so those
+   containers own the gap; child margins cannot collapse sections together. */
+#drawer-info,#drawer-body{display:grid;gap:var(--s-3);align-content:start}
+#drawer-info>*,#drawer-body>*{min-width:0;margin-top:0;margin-bottom:0}
+#drawer-info .drawer-badges{margin:0}
+#drawer-info .note{margin-top:0}
+.drawer-log{margin-top:0}
+.job-ws-scroll{gap:var(--s-3)}
+.goal-box>.note{margin:0}
+dialog .marco-note+ .marco-note,dialog .drawer-sect+ .drawer-sect,
+dialog .job-sect+ .job-sect{margin-top:0}

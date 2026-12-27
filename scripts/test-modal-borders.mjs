@@ -15,4 +15,14 @@ ok(dash.includes('overflow-anchor:none'), 'scroll anchoring cannot shift summary
 ok(inv.includes('border:1px solid var(--box-line)'), 'invoicing boxes bordered');
 ok(demo.includes('.crm-dialog') && demo.includes('border:1px solid var(--box-line)'), 'demo/CRM modal bordered');
 ok(!/border[^;]*(--accent|--terra|#d85a38)/i.test(dash.split('3.9.4')[1] ?? ''), 'no accent/highlighted border');
+const detail=readFileSync(new URL('../src/dashboard/detail.ts',import.meta.url),'utf8');
+const main=readFileSync(new URL('../src/dashboard/main.ts',import.meta.url),'utf8');
+const jobs=readFileSync(new URL('../src/dashboard/jobs-view.ts',import.meta.url),'utf8');
+ok(dash.includes('#drawer-info,#drawer-body{display:grid;gap:var(--s-3)'),'drawer sections own measured gap');
+ok(dash.includes('#drawer-info>*,#drawer-body>*{min-width:0;margin-top:0;margin-bottom:0}'),'child margins cannot collapse modal sections');
+ok(main.includes('marco-note drawer-sect proposals'),'proposals is a bordered drawer section');
+ok(!detail.includes('guidance placeholders are never saved'),'redundant prospect-note subtext removed');
+ok(!main.includes('ID and links unchanged'),'redundant history subtext removed');
+ok(!jobs.includes('Phase and status changes log'),'redundant job subtext removed');
+ok(detail.includes('Emails, phones and secret lines are stripped'),'privacy subtext kept');
 console.log(`modal-borders ${pass}/${pass}`);

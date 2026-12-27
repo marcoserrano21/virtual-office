@@ -522,7 +522,7 @@ function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typ
     const longOrHasNote = key.startsWith('prospect:') && (cleaned.length > 600 || lineCount > 8) && (!!pNote || !!savedNote);
     const content = cleaned
       ? `<div class="md">${renderBody(cleaned, item.links)}</div>`
-      : '<p class="note">Same as the note above — no extra detail in the synced file.</p>';
+      : '<p class="note">No extra detail.</p>';
     const syncedBlock = `<details class="drawer-fold"${longOrHasNote ? '' : ' open'}><summary>Synced brief${lineCount ? ` (${lineCount} ${lineCount === 1 ? 'line' : 'lines'})` : ''}</summary><div class="drawer-fold-body"><p class="drawer-src">${COPY.from(esc(item.source ?? 'a synced file'), esc(fmtTime(item.receivedAt)))}</p>${content}</div></details>`;
     $('drawer-body').innerHTML = noteHtml(key) + syncedBlock;
   }
@@ -605,7 +605,7 @@ function proposalHtml(key: string): string {
           : '';
     return `<li class="item proposal-draft"><p class="item-title">${esc(d.projectName)} <span class="badge">${d.status === 'draft' ? 'Draft for Marco approval' : d.status === 'changes-requested' ? 'Changes requested' : d.status}</span></p><p class="item-sub">${esc(d.sprint)} · ${formatCurrencyMinor(d.priceCents,currencyOr((d as any).currency))} ${currencyOr((d as any).currency)} · ${esc(d.date)} · valid to ${esc(d.validUntil)}</p><div class="row-btns act-row draft-acts">${jobBtn}<a class="btn btn-sm" href="/api/dashboard/proposal/${d.id}/download" download>Download</a><details class="act-menu"><summary class="btn icon kmenu" aria-label="Proposal actions" title="Proposal actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="act-menu-pop">${d.status === 'approved' ? `<button type="button" class="menu-act" data-proposal-status="${d.id}:sent">Log as sent (doesn't send)</button>` : ''}${d.status !== 'sent' ? `<button type="button" class="menu-act del-btn" data-proposal-del="${d.id}">Delete</button>` : ''}</div></details></div>${d.status === 'draft' || d.status === 'changes-requested' ? approvalFooter(`data-proposal-status="${d.id}:approved"`, `data-proposal-status="${d.id}:changes-requested"`, `data-copy-draft="proposal:${d.id}"`) : ''}${agreementSectionHtml(d, agreementForProposal(data, d.id))}</li>`;
   }).join('');
-  return `<section class="marco-note proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet.</p>'}</section>`;
+  return `<section class="marco-note drawer-sect proposals" aria-label="Proposals"><strong class="sect-label">Proposals</strong>${rows ? `<ul class="list">${rows}</ul>` : '<p class="note">No proposal draft yet.</p>'}</section>`;
 }
 let proposalKey = '';
 function fillProposalFormFor(key: string) {
@@ -1795,7 +1795,7 @@ function drawerLogHtml(key: string, name: string): string {
     ...('name' in o.value ? [`${String(o.base.name ?? o.title ?? 'Previous name')} → ${String(o.value.name)}`] : []),
     ...('nextStep' in o.value || 'nextStepDue' in o.value ? [`Next step: ${String(o.base.nextStep ?? 'None')} → ${String(o.value.nextStep ?? o.base.nextStep ?? 'None')}${o.value.nextStepDue ? ` (due ${String(o.value.nextStepDue)})` : ''}`] : []),
   ].map((label) => ({ label, at: o.at })));
-  const audit = auditRows.length ? `<section class="marco-note"><strong>Prospect history</strong><ul class="tap-list">${auditRows.map((o) => `<li class="tap-row"><span class="tap-what">${esc(o.label)}<span class="tap-when">${esc(fmtTime(o.at))} · ID and links unchanged</span></span></li>`).join('')}</ul></section>` : '';
+  const audit = auditRows.length ? `<section class="marco-note"><strong>Prospect history</strong><ul class="tap-list">${auditRows.map((o) => `<li class="tap-row"><span class="tap-what">${esc(o.label)}<span class="tap-when">${esc(fmtTime(o.at))}</span></span></li>`).join('')}</ul></section>` : '';
   return audit + drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name, !onBoard);
 }
 function refreshOpenViews() {
