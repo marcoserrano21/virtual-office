@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.9.8 Export CSV label chevron clearance
+
+Dec 27, 2026. Marco: Invoicing Settings "Export CSV (safe)" label clipped under the chevron. Root cause: the 3.9.7 `.menu-pop .menu-act{padding-inline}` breathing rule overrode the fold summary's 68px chevron clearance. Clearance re-asserted after it for every menu fold label in Invoicing and Dashboard (Export CSV, Deleted items, runner/goal/void/deleted folds audited), label wraps instead of clipping, Settings menu min-width fits the label; guard `scripts/test-export-label.mjs`.
+
 ## 3.9.7 Breathing space everywhere
 
 Dec 27, 2026. Marco: prospect modal note text touched box edges and boxes touched the main box; Dashboard and Invoicing eye-test every dropdown/button. Root cause `.prospect-notes{padding:var(--s-3) 0}` zeroed the horizontal inset. Text inset >=12px and child-box inset >=12px now enforced across modal sections, fold bodies, rows, card lists/tables, menus, palette, invoicing archive/line-items/tables; guard `scripts/test-breathing-space.mjs`.

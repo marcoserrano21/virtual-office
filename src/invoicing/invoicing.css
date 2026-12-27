@@ -544,3 +544,14 @@ th:last-child,td:last-child{padding-right:var(--s-3)}
 .field select{padding-left:var(--s-4)}
 .goal-box>*{margin:0;min-width:0}
 .founding-row{padding:var(--s-3) var(--s-4)}
+
+/* 3.9.8 Marco Dec 27: fold labels never clip under the chevron disc.
+   The 3.9.7 breathing rule .menu-pop .menu-act{padding-inline:var(--s-3)}
+   overrode the fold summary's 68px right padding, so "Export CSV (safe)"
+   ran under the absolute chevron. Re-assert chevron clearance AFTER it for
+   every menu fold label (Invoicing Export CSV (safe); Dashboard Export CSV
+   and Deleted items), label can wrap, menu wide enough for the label. */
+.menu-pop{min-width:min(280px,calc(100vw - 24px))}
+.menu-pop .menu-export>summary{justify-content:flex-start;padding:var(--s-3) 68px var(--s-3) var(--s-3);gap:var(--s-3)}
+.menu-pop .menu-export>summary>span{min-width:0;overflow-wrap:break-word}
+.void-reissue>summary,.deleted-invoices>summary{padding-right:68px}
