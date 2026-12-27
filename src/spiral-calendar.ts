@@ -1,7 +1,7 @@
 // 3.6.3: Spiral calendar for Serrano Signal (Marco Dec 25, inspired by a
 // subscription-calendar video, original design). One spiral-bound month page,
 // Mon-Sun with no gridlines, each client/project/business gets its own emoji
-// squircle tile with a date badge, today is a black circle, done gets a green
+// squircle tile (no date badge — Marco Dec 26), today is a black circle, done gets a green
 // check, overdue is flagged. Built only from real dated records; sample
 // records stay labeled Sample. Pure HTML renderer + tiny delegated handlers
 // (keyboard arrows, swipe) shared by Dashboard and the sample ops tour.
@@ -89,16 +89,14 @@ function relativeLabel(ev: CalendarEvent, today: string): string {
 }
 
 function tileHtml(ev: CalendarEvent, size: 'cell' | 'row'): string {
-  const dayNum = Number(ev.day.slice(8, 10));
   const badge = ev.isOverdue
     ? '<span class="sp-tile-flag is-overdue" aria-hidden="true">!</span>'
     : spiralDone(ev)
       ? '<span class="sp-tile-flag is-done" aria-hidden="true">✓</span>'
       : '';
-  // Marco Dec 26: no date badge on Upcoming/sheet row icons (the row already
-  // says Today/Tomorrow/date); calendar cell icons keep theirs.
-  const date = size === 'cell' ? `<span class="sp-tile-date">${dayNum}</span>` : '';
-  return `<span class="sp-tile sp-tile-${size} cat-${spiralCategory(ev)}${ev.test ? ' is-sample' : ''}" aria-hidden="true"><span class="sp-tile-icon">${spiralIcon(ev)}</span>${date}${badge}</span>`;
+  // Marco Dec 26: no date number on any icon/box — it duplicates the date
+  // the icon already sits on (cell) or the row already states (upcoming).
+  return `<span class="sp-tile sp-tile-${size} cat-${spiralCategory(ev)}${ev.test ? ' is-sample' : ''}" aria-hidden="true"><span class="sp-tile-icon">${spiralIcon(ev)}</span>${badge}</span>`;
 }
 
 function rowHtml(ev: CalendarEvent, today: string, _i: number): string {

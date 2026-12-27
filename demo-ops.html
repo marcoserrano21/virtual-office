@@ -18,38 +18,39 @@
     <p class="lede">This is the private dashboard Marco uses, rebuilt with made-up data so you can see the workflow: one approval inbox sorted by money and age, a job workspace with the next action pinned, templates with reply-due tracking, scorecards counted from the records, and invoicing with payment links. Nothing here is live, and this page never calls the real office.</p>
     <div class="theme-toggle"><span>Theme</span><div class="theme-seg" role="group" aria-label="Theme"><button type="button" data-theme-set="auto" aria-pressed="true">Auto</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
     <nav aria-label="Tour sections" class="tour-nav">
-      <a href="#today">Today</a><a href="#calendar">Calendar</a><a href="#inbox">Approval inbox</a><a href="#job">Job workspace</a><a href="#messages">Messages</a><a href="#scorecards">Scorecards</a><a href="#invoicing">Invoicing</a><a href="#portal">Client portal</a>
+      <a href="#today">Today</a><a href="#calendar">Calendar</a><a href="#inbox">Approval inbox</a><a href="#job">Job workspace</a><a href="#messages">Messages</a><a href="#signal">Signal Room</a><a href="#scorecards">Scorecards</a><a href="#invoicing">Invoicing</a><a href="#portal">Client portal</a><a href="#crm">CRM</a>
     </nav>
   </header>
   <main id="main" class="stack">
 
-    <section id="today" class="card" aria-labelledby="today-h"><div class="section-head"><h2 id="today-h">Today <span class="count">Sample</span></h2></div><p class="note">Sample · fictional records · no live runner</p><div class="founding-row"><div><p class="founding-label">Founding spots</p><p class="founding-value">3 founding spots open · $400 Discovery · first 3</p><p class="note">Claims on signed agreement or first payment. Sample.</p></div><p class="founding-seats" aria-label="0 of 3 claimed">○○○</p></div><label class="field"><span>Search sample messages</span><input id="demo-search" type="search" placeholder="Try founding" autocomplete="off"></label><p id="demo-search-out" class="note" aria-live="polite">2 sample messages shown.</p></section>
+    <section id="today" class="card" aria-labelledby="today-h"><div class="section-head"><h2 id="today-h">Today</h2></div><div class="founding-row" data-founding><div><p class="founding-label">Founding spots</p><p class="founding-value">3 founding spots open · $400 Discovery · first 3</p></div><p class="founding-seats" aria-label="0 of 3 claimed">○○○</p></div><label class="field"><span>Search sample messages</span><input id="demo-search" type="search" placeholder="Try founding" autocomplete="off"></label><p id="demo-search-out" class="note" aria-live="polite">2 sample messages shown.</p></section>
     <section id="calendar" class="card" aria-labelledby="cal-h">
-      <div class="section-head"><h2 id="cal-h">Calendar <span class="count">Sample</span></h2></div>
+      <div class="section-head"><h2 id="cal-h">Calendar</h2></div>
       <div id="spiral-calendar"></div>
     </section>
 
-    <section id="portal" class="card" aria-labelledby="portal-h"><div class="section-head"><h2 id="portal-h">Client portal <span class="count">Sample</span></h2><span class="aside">What a paying client sees. Fictional.</span></div>
+    <section id="portal" class="card" aria-labelledby="portal-h"><div class="section-head"><h2 id="portal-h">Client portal</h2></div>
 <p class="money-path">Discovery → Design → Launch → Care Plan</p>
 <ol class="portal-timeline">
 <li><strong>Proposal sent</strong><span>Harbor Dental · $400 founding Discovery · owner Killua</span></li>
 <li><strong>Agreement signed</strong><span>Founding spot claimed · owner Iggy</span></li>
 <li><strong>Invoice paid</strong><span>$200 deposit collected · owner Kafka</span></li>
 <li><strong>Next step</strong><span>Kickoff call with Marco · testimonial ask day 30 · owner Yor</span></li>
-</ol><p class="note">Sample only. Real portal links are private per client; nothing here is live.</p></section>
+</ol></section>
+<section id="crm" class="card" aria-labelledby="crm-h"><div class="section-head"><h2 id="crm-h">CRM record</h2></div><div id="crm-record"></div></section>
 <section id="inbox" class="card" aria-labelledby="inbox-h">
-      <div class="section-head"><h2 id="inbox-h">Approval inbox <span class="count">4</span></h2><span class="aside">Sorted by money and age. No bulk approve.</span></div>
+      <div class="section-head"><h2 id="inbox-h">Approval inbox <span class="count">4</span></h2></div>
       <ul class="list">
         <li class="item"><p class="title">Harbor Dental booking flow</p><p class="sub">Proposal · Harbor Dental (fictional) · Design Sprint · open to review before approving</p><p class="badges"><span class="badge info">$1,500</span><span class="badge warn">3 days old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="In the real hub this opens the proposal. Approving unlocks only after Marco has opened it.">Open and review</button><details class="act-menu"><summary class="btn quiet kmenu" aria-label="More actions for Harbor Dental booking flow">⋯</summary><div class="act-menu-pop"><button type="button" class="menu-act" disabled title="Sample: approve unlocks after opening">Approve (locked until opened)</button><button type="button" class="menu-act" data-demo-note="Snooze hides it for 1 day or 1 week and removes it from the count.">Snooze 1 day</button></div></details></div></li>
         <li class="item"><p class="title">Findings report</p><p class="sub">Deliverable · River Florist (fictional) · Documentation · v3 latest · 2 older versions grouped</p><p class="badges"><span class="badge info">$600</span><span class="badge">1 day old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="Sample only. In the real hub, only Marco approves, and agents can never approve their own work.">Approve</button><button type="button" class="btn" data-demo-note="Request changes puts a revision task on the agent checklist.">Request changes</button></div></li>
         <li class="item"><p class="title">INV-2026-0004 · Lake Nona Bakery (fictional)</p><p class="sub">Invoice · draft · due Jan 20, 2027</p><p class="badges"><span class="badge info">$300</span><span class="badge">5 hours old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="Log as sent is bookkeeping. Nothing is emailed by the app.">Log as sent (doesn't send)</button></div></li>
         <li class="item"><p class="title">Sunset Realty (fictional)</p><p class="sub">Message · Follow-up on the listing page · needs your approval</p><p class="badges"><span class="badge alert">8 days old</span></p><div class="acts"><button type="button" class="btn primary" data-demo-note="Messages are reviewed in the drawer. Marco always sends them himself.">Review</button></div></li>
       </ul>
-      <p class="note">The Today tab count and this heading read the same function, so they always match. Duplicate deliverable versions group into one row.</p>
+      
     </section>
 
     <section id="job" class="card" aria-labelledby="job-h">
-      <div class="section-head"><h2 id="job-h">Job workspace</h2><span class="aside">River Florist (fictional) · Discovery Sprint · $600</span></div>
+      <div class="section-head"><h2 id="job-h">Job workspace</h2></div>
       <div class="next-pin"><div><p class="next-label">Next: Approve deliverable</p><p class="next-detail">Documentation: Findings report v3</p></div><button type="button" class="btn pin-btn" data-demo-note="The next action stays pinned while Marco scrolls the workspace.">Approve</button></div>
       <p class="phase-label">Phase (the pills are the control, no duplicate dropdown)</p>
       <ol class="phases" aria-label="Sample job phases">
@@ -66,7 +67,7 @@
     </section>
 
     <section id="messages" class="card" aria-labelledby="msg-h">
-      <div class="section-head"><h2 id="msg-h">Messages</h2><span class="aside">Templates in, send recorded, reply due tracked</span></div>
+      <div class="section-head"><h2 id="msg-h">Messages</h2></div>
       <label class="field"><span>Template</span>
         <select id="demo-template">
           <option value="follow-up">Follow-up</option>
@@ -75,30 +76,35 @@
         </select>
       </label>
       <label class="field"><span>Message (sample)</span><textarea id="demo-body" rows="4"></textarea></label>
-      <p class="note">Sent via Email Jan 6, 2027 · reply due Jan 11, 2027 (+3 business days). The app records the send; Marco sends it himself.</p>
+      
     </section>
 
-    <section class="card" aria-label="Founding spots sample"><p class="founding-value">3 founding spots open · $400 Discovery · first 3</p><p class="founding-seats">○○○</p></section>
+    <section id="signal" class="card" aria-labelledby="signal-h">
+      <div class="section-head"><h2 id="signal-h">Signal Room</h2></div>
+      <div id="signal-room"></div>
+    </section>
+
+    <section class="card" aria-label="Founding spots" data-founding><p class="founding-value">3 founding spots open · $400 Discovery · first 3</p><p class="founding-seats">○○○</p></section>
     <section id="scorecards" class="card" aria-labelledby="sc-h">
-      <div class="section-head"><h2 id="sc-h">Scorecards, counted for you</h2><span class="aside">No manual entry</span></div>
+      <div class="section-head"><h2 id="sc-h">Scorecards, counted for you</h2></div>
       <ul class="stats">
         <li><span class="stat-label">Prospects found</span><span class="stat-value">6</span></li>
         <li><span class="stat-label">Messages sent</span><span class="stat-value">4</span></li>
         <li><span class="stat-label">Proposals approved</span><span class="stat-value">1</span></li>
         <li><span class="stat-label">Paid this week</span><span class="stat-value">$300</span></li>
       </ul>
-      <p class="note">Counted from jobs, invoices, proposals and logs. Old hand-written scorecards stay read-only for history. Sample numbers, not client results.</p>
+      
     </section>
 
-    <section class="card" aria-label="Founding spots sample invoicing"><p class="founding-value">3 founding spots open · $400 Discovery · first 3</p><p class="note">Sample. Claims on signed agreement or first payment.</p></section>
+    <section class="card" aria-label="Founding spots" data-founding><p class="founding-value">3 founding spots open · $400 Discovery · first 3</p></section>
     <section id="invoicing" class="card" aria-labelledby="inv-h">
-      <div class="section-head"><h2 id="inv-h">Invoicing</h2><span class="aside">Outstanding first, drafts never headline</span></div>
+      <div class="section-head"><h2 id="inv-h">Invoicing</h2></div>
       <ul class="stats">
         <li><span class="stat-label">Outstanding</span><span class="stat-value">$750.00</span></li>
         <li><span class="stat-label">Overdue</span><span class="stat-value">$0.00</span></li>
         <li><span class="stat-label">Paid this month</span><span class="stat-value">$300.00</span></li>
       </ul>
-      <p class="note">Ready to invoice lists job deposit/final halves and delivered projects in one list, biggest first.</p>
+      
       <div class="letter" aria-label="Sample invoice letter">
         <p class="letter-word">INVOICE · INV-2026-0004 · SAMPLE</p>
         <p>Lake Nona Bakery (fictional) · Discovery Sprint final payment · $300.00</p>
@@ -106,9 +112,9 @@
       </div>
     </section>
 
-    <p class="foot">Sample ops tour. Fictional data only, no live office data, no client results claimed. <a href="/demo/">See the sample office</a>.</p>
+    
     <p id="demo-note" class="toast" role="status" aria-live="polite" hidden></p>
-  </main>
+  <p class="foot"><a href="/demo/">See the sample office</a></p></main>
   <script type="module" src="/src/demo-ops/main.ts"></script>
 </body>
 </html>
