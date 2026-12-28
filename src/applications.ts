@@ -2,7 +2,7 @@
 // DDD ubiquitous language: Application, Applicant, Review.
 // Shared cleanly by worker/applications-store.ts, src/dashboard/applications-view.ts, and tests.
 
-export const APPLICATION_STATUSES = ['new', 'reviewing', 'fit', 'maybe', 'no-fit', 'partner'] as const;
+export const APPLICATION_STATUSES = ['new', 'reviewing', 'fit', 'maybe', 'no-fit', 'partner', 'approved'] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
@@ -12,6 +12,7 @@ export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
   maybe: 'Maybe',
   'no-fit': 'No fit',
   partner: 'Partner',
+  approved: 'Approved by Marco',
 };
 
 export interface ApplicationContact {

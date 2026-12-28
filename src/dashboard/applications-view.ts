@@ -64,7 +64,7 @@ export function countNewApplications(items: readonly ApplicationRecord[]): numbe
 }
 
 function statusChipClass(status: ApplicationStatus): string {
-  if (status === 'fit') return 'ok';
+  if (status === 'fit' || status === 'approved') return 'ok';
   if (status === 'no-fit') return 'alert';
   if (status === 'reviewing' || status === 'maybe') return 'warn';
   if (status === 'partner') return 'info';

@@ -239,6 +239,7 @@ export function applicationsCounts(q: Q): Record<string, number> {
     maybe: 0,
     'no-fit': 0,
     partner: 0,
+    approved: 0,
     duplicates: 0,
   };
   const rows = q(`SELECT status, duplicate_of FROM applications`);
