@@ -13,6 +13,7 @@ import {
   postSignalMessage, listSignalMessages, markSignalRead, setSignalPin, signalCounts,
   activationReadiness, CRM_SCHEMA_SQL, SIGNAL_SCHEMA_SQL,
 } from '../worker/crm-store.ts';
+import { SCHEMA_VERSION } from '../src/version.ts';
 
 let n = 0, fails = 0;
 const t = async (name, fn) => { n++; try { await fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); } };
@@ -225,7 +226,7 @@ await t('routes: health activation, auth gates, stripe 503/valid, portal, signal
   const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
   assert.equal(health.version, pkgVersion, 'health version is the app version');
   assert.equal(health.appVersion, pkgVersion, 'health appVersion matches package.json');
-  assert.equal(health.schemaVersion, '3.9.1', 'schema stamp stays the last real schema change');
+  assert.equal(health.schemaVersion, SCHEMA_VERSION, 'schema stamp matches real schema version');
   assert.equal(health.activation.stripeWebhookConfigured, false);
   assert.equal(health.activation.crmStorage.mode, 'dual');
   assert.equal(health.activation.signalAttachmentStorage, 'blocked');

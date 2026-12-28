@@ -30,6 +30,7 @@ import {
 import { defaultCalendarState, renderCalendarHtml, type CalendarState } from '../calendar-ui';
 import { renderSpiralCalendarHtml } from '../spiral-calendar';
 import { emptySignalState, signalRoomHtml, type SignalRoomState } from './signal-view';
+import { applicationsQueueHtml, countNewApplications, emptyApplicationsState, type ApplicationsState } from './applications-view';
 import { foundingState, foundingSeats, foundingVisible } from '../founding';
 
 export const TABS = [
@@ -78,8 +79,9 @@ export interface ViewState {
   msgQuery?: string;
   msgSort?: 'az' | 'newest' | 'oldest';
   msgPage?: number;
-  msgView?: 'list' | 'signal' | 'activity' | 'calendar';
+  msgView?: 'list' | 'applications' | 'signal' | 'activity' | 'calendar';
   signal?: SignalRoomState;
+  applications?: ApplicationsState;
   msgFiltersOpen?: boolean;
   actFiltersOpen?: boolean;
   workFiltersOpen?: boolean;
@@ -1164,17 +1166,23 @@ export function messages(s: DashboardSnapshot, st: ViewState): string {
     return `<button type="button" class="fchip" data-cstatus="${esc(v)}" aria-pressed="${on}" aria-label="${esc(aria)}">${esc(label)} <span class="n">${n}</span>${x}</button>`;
   };
   const sigUnread = st.signal?.unread ?? 0;
+  const appNew = countNewApplications(st.applications?.items ?? []);
   const viewSwitch = `<div class="seg seg-msg-view" role="group" aria-label="Messages view">
     <button type="button" data-msg-view="list" aria-pressed="${msgView === 'list'}">Sent &amp; list</button>
+    <button type="button" data-msg-view="applications" aria-pressed="${msgView === 'applications'}">Applications${appNew ? ` <span class="tab-n">${appNew}</span>` : ''}</button>
     <button type="button" data-msg-view="signal" aria-pressed="${msgView === 'signal'}">Signal Room${sigUnread ? ` <span class="tab-n">${sigUnread}</span>` : ''}</button>
     <button type="button" data-msg-view="activity" aria-pressed="${msgView === 'activity'}">Activity</button>
     <button type="button" data-msg-view="calendar" aria-pressed="${msgView === 'calendar'}">Calendar</button>
   </div>`;
   const topBar = msgView === 'activity'
     ? `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-activity-open aria-haspopup="dialog">Log activity</button></div></div>`
-    : msgView === 'signal'
+    : msgView === 'signal' || msgView === 'applications'
       ? `<div class="toolbar messages-bar">${viewSwitch}</div>`
       : `<div class="toolbar messages-bar">${viewSwitch}<div class="row-btns act-row"><button type="button" class="btn btn-sm btn-primary" data-compose-open aria-haspopup="dialog">Write message…</button></div></div>`;
+
+  if (msgView === 'applications') {
+    return `<div class="stack">${topBar}${applicationsQueueHtml(st.applications ?? emptyApplicationsState(), fmtTime)}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;
+  }
 
   if (msgView === 'signal') {
     return `<div class="stack">${topBar}${signalRoomHtml(st.signal ?? emptySignalState(), fmtTime)}${composeDialogHtml(s, st)}${activityDialogHtml(s, st)}</div>`;

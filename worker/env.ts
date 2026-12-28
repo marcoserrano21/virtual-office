@@ -21,6 +21,9 @@ export interface Env {
    *  Absent = /api/stripe/webhook answers 503 configured:false and accepts
    *  nothing unsigned. Set only through the secure secret flow. */
   STRIPE_WEBHOOK_SECRET?: string;
+  /** Optional secret: HMAC SHA-256 secret for POST /api/applications/intake.
+   *  Absent = endpoint answers 503 configured:false and accepts nothing unsigned. */
+  APPLICATIONS_INTAKE_SECRET?: string;
   /** 3.9.1 activation, optional var: CRM storage mode off|dual|cutover.
    *  Unset defaults to dual; off is the rollback (dashboard untouched). */
   CRM_STORAGE_MODE?: string;

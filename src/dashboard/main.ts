@@ -47,6 +47,8 @@ import {
 } from '../autosync';
 import { PollLeader } from '../poll-leader';
 import { emptySignalState, signalUnreadCount, SIGNAL_BODY_MAX, type SignalMessageApi } from './signal-view';
+import { applicationDetailHtml, emptyApplicationsState } from './applications-view';
+import type { ApplicationRecord, ApplicationStatus } from '../applications';
 import { attachModalStepper } from '../ui/modal-stepper';
 import { runSubmitMorph } from '../ui/submit-morph';
 import { createSkeletonGate } from '../ui/skeleton';
@@ -60,7 +62,7 @@ initMotion(); initRemote();
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = {
   tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
-  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'az', msgPage: 1, msgView: 'list', signal: emptySignalState(), msgFiltersOpen: false, actFiltersOpen: false, workFiltersOpen: false, threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
+  msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'az', msgPage: 1, msgView: 'list', signal: emptySignalState(), applications: emptyApplicationsState(), msgFiltersOpen: false, actFiltersOpen: false, workFiltersOpen: false, threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
 };
 let data: DashboardResponse | null = null;
 let loadError = '';
@@ -110,11 +112,12 @@ let drawerRevision: number | string | undefined;
 let applied: Applied | null = null;
 const eff = () => applied?.snapshot ?? data?.snapshot ?? null;
 
-function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number; activity?: number; signal?: boolean } {
+function parseHash(): { tab: TabId | null; item: string | null; legacy?: boolean; kind?: BoardKind; view?: WorkView; files?: boolean; alerts?: boolean; search?: boolean; job?: number; activity?: number; signal?: boolean; applications?: boolean } {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === 'alerts') return { tab: 'today', item: null, alerts: true };
   if (h === 'search') return { tab: null, item: null, search: true };
   if (h === 'signal') return { tab: 'messages', item: null, signal: true };
+  if (h === 'applications') return { tab: 'messages', item: null, applications: true };
   const am = /^activity:(\d+)$/.exec(h);
   if (am) return { tab: 'messages', item: null, activity: Number(am[1]) };
   const jm = /^job:(\d+)$/.exec(h);
@@ -379,6 +382,14 @@ function route(fromHashChange: boolean) {
     st.tab = 'messages'; st.msgView = 'signal';
     render(fromHashChange);
     void loadSignalRoom({ markReadAfterView: true });
+    return;
+  }
+  if (parsed.applications) {
+    cancelSignalReadTimer();
+    if (openKey) closeDrawer(false);
+    st.tab = 'messages'; st.msgView = 'applications';
+    render(fromHashChange);
+    void loadApplications();
     return;
   }
   if (parsed.activity) {
@@ -1733,6 +1744,7 @@ function commands(): Cmd[] {
   cmd('today', 'Go to Today', 'approval inbox', () => { location.hash = 'today'; });
   cmd('work', 'Go to Work', 'prospects, projects, jobs', () => { location.hash = 'work'; });
   cmd('messages', 'Go to Messages', 'client messages', () => { st.msgView = 'list'; location.hash = 'messages'; });
+  cmd('applications', 'Go to Applications', 'incoming /apply queue and reviews', () => { st.tab = 'messages'; st.msgView = 'applications'; if (location.hash === '#applications') render(); else location.hash = 'applications'; void loadApplications(); });
   cmd('activity', 'Go to Activity log', 'posts, outreach, replies, matching, business events', () => { st.tab = 'messages'; st.msgView = 'activity'; if (location.hash === '#messages') render(); else location.hash = 'messages'; });
   cmd('scorecards', 'Go to Scorecards', 'revenue and weeks', () => { location.hash = 'scorecards'; });
   cmd('insights', 'Go to Insights & strategy', 'funnel, audits and recommendations', () => { location.hash = 'scorecards'; });
@@ -2207,17 +2219,45 @@ panel.addEventListener('click', (e) => {
   if (t.closest('[data-export-activity]')) { void runExport('activity'); return; }
   const msgViewBtn = t.closest<HTMLButtonElement>('[data-msg-view]');
   if (msgViewBtn) {
-    const mv = msgViewBtn.dataset.msgView as 'list' | 'signal' | 'activity' | 'calendar';
+    const mv = msgViewBtn.dataset.msgView as 'list' | 'applications' | 'signal' | 'activity' | 'calendar';
     st.msgView = mv;
     if (mv === 'signal') {
       if (location.hash !== '#signal') history.pushState(null, '', '#signal');
       renderWithFocus('[data-msg-view="signal"]');
       void loadSignalRoom({ markReadAfterView: true });
+    } else if (mv === 'applications') {
+      cancelSignalReadTimer();
+      if (location.hash !== '#applications') history.pushState(null, '', '#applications');
+      renderWithFocus('[data-msg-view="applications"]');
+      void loadApplications();
     } else {
       cancelSignalReadTimer();
-      if (location.hash === '#signal') history.pushState(null, '', '#messages');
+      if (location.hash === '#signal' || location.hash === '#applications') history.pushState(null, '', '#messages');
       renderWithFocus(`[data-msg-view="${mv}"]`);
     }
+    return;
+  }
+  const appStatusBtn = t.closest<HTMLButtonElement>('[data-app-status]');
+  if (appStatusBtn && st.applications) {
+    const next = (appStatusBtn.dataset.appStatus ?? '') as ApplicationStatus | '';
+    st.applications.statusFilter = st.applications.statusFilter === next && next !== '' ? '' : next;
+    renderWithFocus(`[data-app-status="${CSS.escape(next)}"]`);
+    return;
+  }
+  if (t.closest('[data-app-clear]') && st.applications) {
+    st.applications.statusFilter = '';
+    st.applications.query = '';
+    renderWithFocus('#app-search');
+    return;
+  }
+  if (t.closest('[data-app-refresh]')) {
+    void loadApplications(true);
+    return;
+  }
+  const appOpenBtn = t.closest<HTMLButtonElement>('[data-app-open]');
+  if (appOpenBtn) {
+    const id = appOpenBtn.dataset.appOpen!;
+    openApplicationModal(id);
     return;
   }
   const msgPageBtn = t.closest<HTMLButtonElement>('[data-msg-page]');
@@ -3155,10 +3195,124 @@ applyLegacy(first);
 let openFilesOnLoad = !!first.files;
 if ((first.legacy || first.files) && (first.tab || first.files)) history.replaceState(null, '', `#${first.tab ?? 'today'}`);
 st.tab = first.tab ?? 'today';
+async function loadApplications(force = false) {
+  const apps = st.applications ?? (st.applications = emptyApplicationsState());
+  if (apps.loading && !force) return;
+  apps.loading = true;
+  apps.error = '';
+  const gate = createSkeletonGate({
+    onShow: () => { apps.slow = false; if (st.tab === 'messages' && st.msgView === 'applications') render(); },
+    onSlow: () => { apps.slow = true; if (st.tab === 'messages' && st.msgView === 'applications') render(); },
+  });
+  if (!apps.loaded) gate.start();
+  try {
+    const r = await fetchTimeout('/api/applications', 10_000);
+    if (r.status === 401) return reauth(r);
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({})) as { error?: string };
+      apps.error = j.error ?? `Request failed (${r.status}).`;
+      return;
+    }
+    const j = await r.json() as { applications?: ApplicationRecord[]; intakeConfigured?: boolean };
+    apps.items = Array.isArray(j.applications) ? j.applications : [];
+    apps.intakeConfigured = !!j.intakeConfigured;
+    apps.loaded = true;
+    apps.error = '';
+  } catch {
+    apps.error = 'Could not reach applications queue. Check your connection and try again.';
+  } finally {
+    apps.loading = false;
+    gate.finish(() => {
+      if (st.tab === 'messages') render();
+    });
+  }
+}
+
+const appDetailDlg = document.getElementById('app-detail') as HTMLDialogElement | null;
+const appDetailBody = document.getElementById('app-detail-body');
+const appDetailTitle = document.getElementById('app-detail-title');
+
+function openApplicationModal(id: string) {
+  const apps = st.applications;
+  if (!apps || !appDetailDlg || !appDetailBody || !appDetailTitle) return;
+  const item = apps.items.find((x) => x.id === id);
+  if (!item) return;
+  apps.selectedId = id;
+  apps.saveError = '';
+  apps.saveNote = '';
+  appDetailTitle.textContent = item.business ? `${item.name} · ${item.business}` : item.name;
+  appDetailBody.innerHTML = applicationDetailHtml(item, apps, fmtTime);
+  if (!appDetailDlg.open) appDetailDlg.showModal();
+  appDetailTitle.focus();
+}
+
+appDetailDlg?.addEventListener('click', (ev) => {
+  if (ev.target === appDetailDlg || (ev.target as HTMLElement).closest('[data-close]')) {
+    appDetailDlg.close();
+  }
+});
+
+appDetailDlg?.addEventListener('submit', (ev) => {
+  const form = (ev.target as HTMLElement).closest<HTMLFormElement>('#app-review-form');
+  if (!form || !st.applications) return;
+  ev.preventDefault();
+  const id = form.dataset.appId!;
+  const statusEl = form.querySelector<HTMLSelectElement>('#app-review-status');
+  const notesEl = form.querySelector<HTMLTextAreaElement>('#app-review-notes');
+  const nextStatus = (statusEl?.value ?? 'new') as ApplicationStatus;
+  const nextNotes = notesEl?.value ?? '';
+  const apps = st.applications;
+  apps.saving = true;
+  apps.saveError = '';
+  apps.saveNote = '';
+  const current = apps.items.find((x) => x.id === id);
+  if (current && appDetailBody) appDetailBody.innerHTML = applicationDetailHtml(current, apps, fmtTime);
+  void (async () => {
+    try {
+      const r = await fetch(`/api/applications/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus, notes: nextNotes }),
+      });
+      if (r.status === 401) { reauth(r); return; }
+      const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; application?: ApplicationRecord };
+      if (!r.ok || !j.application) {
+        apps.saveError = j.error ?? `Save failed (${r.status}).`;
+      } else {
+        apps.items = apps.items.map((x) => x.id === id ? j.application! : x);
+        apps.saveNote = 'Review saved.';
+        showToast('Application review saved.');
+      }
+    } catch {
+      apps.saveError = 'Network error while saving review.';
+    } finally {
+      apps.saving = false;
+      const updated = apps.items.find((x) => x.id === id);
+      if (updated && appDetailBody && appDetailDlg?.open) {
+        appDetailBody.innerHTML = applicationDetailHtml(updated, apps, fmtTime);
+      }
+      if (st.tab === 'messages' && st.msgView === 'applications') render();
+    }
+  })();
+});
+
+panel.addEventListener('input', (ev) => {
+  const target = ev.target as HTMLInputElement | null;
+  if (target?.id === 'app-search' && st.applications) {
+    st.applications.query = target.value;
+    const pos = target.selectionStart ?? target.value.length;
+    render();
+    const nextEl = document.getElementById('app-search') as HTMLInputElement | null;
+    if (nextEl) { nextEl.focus(); nextEl.setSelectionRange(pos, pos); }
+  }
+});
+
 if (first.signal) st.msgView = 'signal';
+if (first.applications) st.msgView = 'applications';
 if (first.activity) { st.msgView = 'activity'; st.actHighlight = first.activity; }
 render();
 if (st.tab === 'messages' && st.msgView === 'signal') { signalPrefetched = true; void loadSignalRoom({ markReadAfterView: true }); }
+if (st.tab === 'messages' && st.msgView === 'applications') { void loadApplications(); }
 if (data) (window as unknown as { __voBooted?: boolean }).__voBooted = true; // cached render counts as booted
 void (pollLeader.isLeader() || !data ? load() : Promise.resolve()).then(() => { if (openFilesOnLoad) { openFilesOnLoad = false; openFiles(); } });
 // Auto-sync: leader tab polls O(1) revision every 5 minutes, full fetch only on change.

@@ -7,8 +7,6 @@
 //
 // SCHEMA_VERSION is the Durable Object SQLite schema stamp, NOT the app
 // version. It only moves when migrate() actually changes the schema.
-// Last schema change: 3.9.1 activation (crm_* + signal_* tables).
-// 3.10.0 mobile foundation and 3.10.1 changed no schema, so health
-// honestly reports schemaVersion "3.9.1" alongside appVersion "3.10.1".
+// Last schema change: 3.10.2 applications queue (applications table).
 export const APP_VERSION = '3.10.1';
-export const SCHEMA_VERSION = '3.9.1';
+export const SCHEMA_VERSION = '3.10.2';
