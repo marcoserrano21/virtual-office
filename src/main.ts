@@ -24,6 +24,7 @@ import { officeNow, setServerClock, withoutLeads, onFetch, FETCH_START, type Fet
 import { prefs } from './prefs';
 import { etHour } from './time';
 import { SITE_NAME, HOOK, DEMO_BANNER } from './copy';
+import { bootErrorMessage, classifyBootError, reportBootError } from './boot-error';
 import type { Sound } from './sound';
 
 const params = new URLSearchParams(location.search);
@@ -84,6 +85,17 @@ async function boot() {
   document.documentElement.dataset.tier = tier;
 
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
+  // 3.10.2: name WebGL failure honestly instead of a generic load error.
+  // Probe on a throwaway canvas so the real canvas stays untouched.
+  {
+    const probe = document.createElement('canvas');
+    const ok = probe.getContext('webgl2') ?? probe.getContext('webgl');
+    if (!ok) {
+      const err = new Error('WebGL context unavailable');
+      err.name = 'WebGLUnavailableError';
+      throw err;
+    }
+  }
   // Default power preference: let laptops stay on the integrated GPU (quieter, cooler).
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: set.antialias, powerPreference: 'default', stencil: false });
   // Browsers silently shrink a drawing buffer past the GPU's limits, which leaves part of a very wide
@@ -1189,4 +1201,9 @@ async function boot() {
   kick(PERF_FIXED ? 300 : 1200);
 }
 
-boot().catch((e) => { console.error(e); window.__voBoot?.fail('The office could not load. Try again.'); });
+boot().catch((e) => {
+  console.error(e);
+  const kind = classifyBootError(e);
+  reportBootError(kind, e);
+  window.__voBoot?.fail(bootErrorMessage(kind), true);
+});

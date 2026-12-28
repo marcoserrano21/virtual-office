@@ -587,6 +587,26 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       const res = await env.ASSETS.fetch(req);
       return withHeaders(res, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
     }
+    // 3.10.2: office boot-error telemetry. Kind + error name only, both
+    // whitelist-validated; no message, no user data, no DO touch. Logged
+    // structured and kept in KV (7d) so /api/health shows the last one.
+    // Before quota/secrets gates so a broken boot is never blind.
+    if (path === '/api/client-error') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      const raw = await readTextCapped(req, 512);
+      if (!raw.ok) return json({ error: 'body too large' }, 413);
+      let parsed: { kind?: unknown; name?: unknown } = {};
+      try { parsed = JSON.parse(raw.text) as typeof parsed; } catch { return json({ error: 'invalid_json' }, 400); }
+      const kind = parsed.kind === 'chunk' || parsed.kind === 'webgl' || parsed.kind === 'other' ? parsed.kind : null;
+      const name = typeof parsed.name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(parsed.name) ? parsed.name : null;
+      if (!kind || !name) return json({ error: 'validation_failed' }, 400);
+      const at = Date.now();
+      console.error(JSON.stringify({ event: 'client_boot_error', kind, name, at: new Date(at).toISOString() }));
+      if (env.SNAPSHOT_KV) {
+        await env.SNAPSHOT_KV.put('client-boot-error', JSON.stringify({ kind, name, at }), { expirationTtl: 604800 }).catch(() => undefined);
+      }
+      return new Response(null, { status: 204, headers: BASE_HEADERS });
+    }
     // Quota circuit: answer API calls without touching the Durable Object.
     // 3.4.17: dashboard reads and the backup export serve the last-good
     // snapshot (stale-labeled) instead, so existing data never disappears.
@@ -612,7 +632,11 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
           (h.crmCounts && typeof h.crmCounts==='object' ? h.crmCounts : {}) as Record<string,number>,
           (h.signalCounts && typeof h.signalCounts==='object' ? h.signalCounts : emptySignalCounts) as typeof emptySignalCounts,
           typeof h.runnerLastHeartbeatAt==='number' ? h.runnerLastHeartbeatAt : null);
-        return withHeaders(json({...h,kvConfigured:!!env.SNAPSHOT_KV,botTokensConfigured:parseBotTokens(env.BOT_TOKENS).length,botTokensTotal:ACTIVE_TEAM.length,requireBotTokens:env.REQUIRE_BOT_TOKENS==='1',activation}), { 'Cache-Control': 'no-store' }); }
+        let lastClientBootError: unknown = null;
+        if (env.SNAPSHOT_KV) {
+          try { const v = await env.SNAPSHOT_KV.get('client-boot-error'); if (v) lastClientBootError = JSON.parse(v); } catch { lastClientBootError = null; }
+        }
+        return withHeaders(json({...h,kvConfigured:!!env.SNAPSHOT_KV,lastClientBootError,botTokensConfigured:parseBotTokens(env.BOT_TOKENS).length,botTokensTotal:ACTIVE_TEAM.length,requireBotTokens:env.REQUIRE_BOT_TOKENS==='1',activation}), { 'Cache-Control': 'no-store' }); }
       catch (err) { return withHeaders(json({ ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) }, 500), { 'Cache-Control': 'no-store' }); }
     }
     // Public: fonts used by the login page, and the bot push endpoints (bearer auth).

@@ -3,6 +3,10 @@
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
 
+## 3.10.2 Office load failure truth + Applications queue
+
+Dec 28, 2026. Marco approved fix + redeploy after live verification: office home showed "The office could not load. Try again." while Dashboard and health were fine; PR #74 (Applications queue, schema 3.10.2) never touched office code. Probable causes handled distinctly in `src/boot-error.ts`: stale cached HTML pointing at a hashed chunk removed by a deploy now gets one cache-busting reload per tab session before any error shows; WebGL unavailable is probed and named honestly with an Open Dashboard link on the error screen. Boot failures report kind + error name only (never message or user data) to `POST /api/client-error`, whitelist-validated, structured-logged, kept 7 days in KV, surfaced as `lastClientBootError` in `/api/health`. App version aligned to 3.10.2 with the applications schema. Guard `scripts/test-office-load.mjs` in `test:unit`.
+
 ## 3.10.1 Health version truth
 
 Dec 27, 2026. Marco approved fix + redeploy after live check: `/api/health` reported `version: "3.9.1"` while About showed 3.10.0. Root cause: health hard-coded the DB schema stamp as the app version. `schemaVersion: "3.9.1"` was and stays true (last schema change was the 3.9.1 activation; 3.10.x changed no schema, no fake bump). New single source `src/version.ts`: `APP_VERSION` (must equal package.json, guarded by `scripts/test-version.mjs` in `test:unit`) reported by health as `version` + `appVersion`; `SCHEMA_VERSION` drives the migration gate/stamp and only moves on real schema changes.
