@@ -7,13 +7,14 @@ import { initTheme } from './theme';
 import { initMotion } from './motion';
 import { fetchState, QuotaError, type Snapshot } from './api';
 import { claimLeadership, readQuotaCircuit } from './autosync';
+import { BOOT_RETRY_KEY, bootErrorMessage, cacheBustUrl, classifyBootError, reportBootError, shouldRetryChunk } from './boot-error';
 
 declare global {
   interface Window {
     __voFirstState?: Promise<Snapshot>;
     __voBoot?: {
       finish: (reduce: boolean, onDone: () => void) => void;
-      fail: (msg: string) => void;
+      fail: (msg: string, dashboard?: boolean) => void;
     };
   }
 }
@@ -29,12 +30,14 @@ performance.mark('vo:bootstrap');
   let done = false;
   const clr = () => { clearTimeout(slow); clearTimeout(dead); };
   const slow = window.setTimeout(() => { const s = $('loading-slow'); if (!done && s) s.hidden = false; }, 3000);
-  const fail = (msg: string) => {
+  const fail = (msg: string, dashboard = false) => {
     if (done) return; done = true; clr();
     document.body.classList.remove('is-booting');
     const l = $('loading'); if (!l) return;
     l.classList.remove('done'); l.removeAttribute('aria-hidden'); l.removeAttribute('aria-busy'); l.setAttribute('role', 'alert');
-    l.innerHTML = `<div class="loading-error"><p class="loading-txt">${msg.replace(/[<>&]/g, '')}</p><button type="button" class="btn" id="loading-retry">Try again</button></div>`;
+    const dash = dashboard && import.meta.env.MODE !== 'demo'
+      ? '<a class="btn" href="/dashboard">Open Dashboard</a>' : '';
+    l.innerHTML = `<div class="loading-error"><p class="loading-txt">${msg.replace(/[<>&]/g, '')}</p><button type="button" class="btn" id="loading-retry">Try again</button>${dash}</div>`;
     const b = $('loading-retry'); b?.addEventListener('click', () => location.reload()); b?.focus({ preventScroll: true });
   };
   const dead = window.setTimeout(() => fail('The office is taking too long to load. Try again.'), 10_000);
@@ -65,7 +68,24 @@ if (import.meta.env.MODE !== 'demo') {
   // main.ts handles the rejection; keep the console clean until it attaches.
   window.__voFirstState?.catch(() => undefined);
 }
-void import('./main').catch((e) => {
+void import('./main').then(() => {
+  try { sessionStorage.removeItem(BOOT_RETRY_KEY); } catch { /* private mode */ }
+}).catch((e) => {
   console.error(e);
-  window.__voBoot?.fail('The office could not load. Try again.');
+  const kind = classifyBootError(e);
+  // Stale cached HTML after a deploy points at a hashed chunk that no
+  // longer exists. One cache-busting reload per tab session fixes the
+  // skew before Marco ever sees an error; a second failure is honest.
+  let retried = false;
+  try {
+    retried = sessionStorage.getItem(BOOT_RETRY_KEY) === '1';
+    if (shouldRetryChunk(kind, retried)) {
+      sessionStorage.setItem(BOOT_RETRY_KEY, '1');
+      reportBootError(kind, e);
+      location.replace(cacheBustUrl(location.href, Date.now()));
+      return;
+    }
+  } catch { /* private mode: fall through to the honest error */ }
+  reportBootError(kind, e);
+  window.__voBoot?.fail(bootErrorMessage(kind), true);
 });
