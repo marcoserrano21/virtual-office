@@ -33,6 +33,11 @@ import {
   listSignalMessages, postSignalMessage, markSignalRead, setSignalPin, getSignalAttachment, signalCounts, crmCounts,
   type SignalAttachmentIn,
 } from './crm-store';
+import {
+  ensureApplicationsSchema, insertApplication, listApplications, updateApplicationReview, applicationsCounts,
+  type IntakeResult,
+} from './applications-store';
+import type { ApplicationIntakeInput, ApplicationRecord, ApplicationStatus } from '../src/applications';
 import type { StripeEvent } from '../src/crm';
 import type { MemberId } from '../src/signal-room';
 import { sha256Hex } from './crypto';
@@ -185,6 +190,7 @@ export class OfficeState extends DurableObject<Env> {
       automation: readOps(this.q, Date.now()).automation,
       ...probe('crmCounts', () => crmCounts(this.q)),
       ...probe('signalCounts', () => signalCounts(this.q)),
+      ...probe('applicationsCounts', () => applicationsCounts(this.q)),
       ...probe('runnerLastHeartbeatAt', () => readOps(this.q, Date.now()).runner?.lastRunAt ?? null),
       // App release truth (src/version.ts); schemaVersion above is the
       // separate DB schema stamp and only moves on real schema changes.
@@ -249,6 +255,8 @@ export class OfficeState extends DurableObject<Env> {
     ensureJobSchema(this.q); ensureAgreementSchema(this.q); ensureOpsSchema(this.q); ensureActivitySchema(this.q);
     // 3.9.1 activation: CRM aggregates + Signal Room tables, additive only.
     ensureCrmSchema(this.q); ensureSignalSchema(this.q);
+    // 3.10.2: Applications intake queue table, additive only.
+    ensureApplicationsSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -1171,6 +1179,26 @@ export class OfficeState extends DurableObject<Env> {
 
   async lastTotpStep(): Promise<number | null> {
     return numOrNull(this.getMeta('totpLastStep'));
+  }
+
+  // ---------- Applications queue ----------
+
+  async intakeApplication(input: ApplicationIntakeInput, now: number): Promise<IntakeResult> {
+    ensureApplicationsSchema(this.q);
+    return insertApplication(this.q, input, now);
+  }
+
+  async listApplications(): Promise<{ applications: ApplicationRecord[]; counts: Record<string, number> }> {
+    ensureApplicationsSchema(this.q);
+    return {
+      applications: listApplications(this.q),
+      counts: applicationsCounts(this.q),
+    };
+  }
+
+  async updateApplication(id: string, patch: { status?: ApplicationStatus; notes?: string }, now: number): Promise<ApplicationRecord | null> {
+    ensureApplicationsSchema(this.q);
+    return updateApplicationReview(this.q, id, patch, now);
   }
 
   /** One-time recovery codes: true the first time a hash is used, false after that. */

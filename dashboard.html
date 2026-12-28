@@ -336,6 +336,17 @@
     </div>
   </dialog>
 
+  <!-- Applications detail & review modal -->
+  <dialog id="app-detail" class="app-dialog" aria-labelledby="app-detail-title">
+    <div class="log-box app-dialog-box">
+      <header class="log-head">
+        <div class="drawer-titles"><p class="drawer-kind">Application</p><h2 id="app-detail-title" tabindex="-1">Review</h2></div>
+        <button type="button" class="btn icon" data-close aria-label="Close application"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div id="app-detail-body" class="log-body"></div>
+    </div>
+  </dialog>
+
   <!-- 2.1: what was just logged, with Undo for 10 seconds -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" class="btn btn-sm">Undo</button></div>
 

@@ -28,6 +28,8 @@ import { safeNext } from './safe-next';
 import { isQuotaErrorText, quotaRetryAt } from '../src/autosync';
 import { defaultSnapshotCache, loadSnapshot, loadSnapshotKv, saveSnapshot, saveSnapshotKv, staleBody, validateBackup } from './snapshot-cache';
 import { activationReadiness, crmStorageMode, isSignalMember, parseStripeEvent, verifyStripeSignature } from './crm-store';
+import { verifyApplicationSignature } from './applications-store';
+import { isApplicationStatus, validateApplicationIntake, type ApplicationStatus } from '../src/applications';
 
 export { OfficeState } from './office-state';
 
@@ -614,6 +616,34 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       catch (err) { return withHeaders(json({ ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) }, 500), { 'Cache-Control': 'no-store' }); }
     }
     // Public: fonts used by the login page, and the bot push endpoints (bearer auth).
+    // Applications intake (HMAC SHA-256 signed by portfolio Netlify Function).
+    // Absent secret = 503 honest, accepts nothing unsigned. Never logs bodies or secrets.
+    if (path === '/api/applications/intake') {
+      if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use POST' }, 405), { Allow: 'POST' });
+      if (!env.APPLICATIONS_INTAKE_SECRET) {
+        return json({ configured: false, error: 'applications_intake_not_configured' }, 503);
+      }
+      const raw = await readTextCapped(req, 32 * 1024);
+      if (!raw.ok) return json({ error: 'body too large' }, 413);
+      const valid = await verifyApplicationSignature(raw.text, req.headers.get('x-apply-signature'), env.APPLICATIONS_INTAKE_SECRET, Date.now());
+      if (!valid) return json({ error: 'invalid_signature' }, 401);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw.text);
+      } catch {
+        return json({ error: 'invalid_json' }, 400);
+      }
+      const checked = validateApplicationIntake(parsed);
+      if (!checked.ok) return json({ error: 'validation_failed', detail: checked.error }, 400);
+      const r = await office(env).intakeApplication(checked.value, Date.now());
+      return json({
+        ok: true,
+        id: r.record.id,
+        status: r.record.status,
+        duplicate: r.duplicate,
+        duplicateOf: r.record.duplicateOf,
+      }, r.duplicate ? 200 : 201);
+    }
     // 3.9.1: Stripe webhook. Raw body HMAC verification only; with no
     // signing secret configured it answers 503 and accepts nothing.
     // The body and signature are never logged.
@@ -852,7 +882,7 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       return json({ error: 'gone', detail: 'speed beacon was removed in 2.3' }, 410);
     }
     // 2.0: the dashboard page and its data need the step-up cookie as well (8 hours).
-    const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/') || path.startsWith('/api/crm/') || path.startsWith('/api/signal/') || path === '/api/portal-access' || path.startsWith('/api/portal-access/');
+    const dashApi = path === '/api/dashboard' || path.startsWith('/api/dashboard/') || path.startsWith('/api/crm/') || path.startsWith('/api/signal/') || path === '/api/portal-access' || path.startsWith('/api/portal-access/') || path === '/api/applications' || path.startsWith('/api/applications/');
     const invApi = path === '/api/invoicing' || path.startsWith('/api/invoicing/');
     if (DASH_PATHS.has(path) || dashApi || INV_PATHS.has(path) || invApi) {
       const unlocked = await verifySession(env.SESSION_SECRET, readCookie(req, DASH_COOKIE), now, version, 'dash');
@@ -902,6 +932,28 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       return json({ ok: true, ...r });
     }
     if (path.startsWith('/api/signal/')) return handleSignal(req, env, url, 'session');
+    // Applications queue (protected by site session + dashboard step-up above).
+    if (path === '/api/applications' && req.method === 'GET') {
+      const r = await office(env).listApplications();
+      return withHeaders(json({ ok: true, ...r, intakeConfigured: !!env.APPLICATIONS_INTAKE_SECRET }), { 'Cache-Control': 'private, no-store' });
+    }
+    const appPatchMatch = path.match(/^\/api\/applications\/([A-Za-z0-9_-]{4,64})$/);
+    if (appPatchMatch && (req.method === 'PATCH' || req.method === 'POST')) {
+      const body = await pageJson(req, url, 8 * 1024); if (body instanceof Response) return body;
+      let status: ApplicationStatus | undefined;
+      if (body.status !== undefined) {
+        if (!isApplicationStatus(body.status)) return json({ error: 'invalid status' }, 400);
+        status = body.status;
+      }
+      let notes: string | undefined;
+      if (body.notes !== undefined) {
+        if (typeof body.notes !== 'string') return json({ error: 'notes must be a string' }, 400);
+        notes = body.notes;
+      }
+      const updated = await office(env).updateApplication(appPatchMatch[1], { status, notes }, Date.now());
+      if (!updated) return json({ error: 'not found' }, 404);
+      return withHeaders(json({ ok: true, application: updated }), { 'Cache-Control': 'private, no-store' });
+    }
     if (path === '/api/portal-access' && req.method === 'GET') {
       return withHeaders(json(await office(env).portalList(now)), { 'Cache-Control': 'private, no-store' });
     }
