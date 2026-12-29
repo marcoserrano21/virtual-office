@@ -12,4 +12,8 @@ for (const s of ['max-height:35vh', 'max-height:45vh', 'min(640px', 'safe-area-i
 }
 if (!main.includes("e.key.toLowerCase() === 'v'")) fail('V toggle missing');
 if (/\.marco-talk\{[^}]*border-(left|top):[^}]*var\(--accent/.test(css)) fail('accent border on dialogue');
+const world = readFileSync('src/scene/world.ts', 'utf8');
+for (const t of ['FP_EYE = 1.08', 'mouseDrag', 'arrowleft', 'doors.some', 'onNear']) if (!fp.includes(t)) fail('fp fix missing ' + t);
+for (const t of ['setFirstPerson', 'fpShell', 'WALL_H - 0.08']) if (!world.includes(t)) fail('world shell missing ' + t);
+if (!main.includes('fp.active) { pointers.delete')) fail('FP click-walk block missing');
 console.log('first-person guard ok');

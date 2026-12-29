@@ -285,7 +285,7 @@ export class MarcoControl {
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select, [contenteditable]')) return;
+      if (t.closest?.('input, textarea, select, [contenteditable]')) return;
       const k = e.key.toLowerCase();
       if (k === 'shift') { this.keys.add('shift'); return; }
       if (k === 'e' && !this.o.inputBlocked()) { this.interact(); return; }
@@ -326,7 +326,7 @@ export class MarcoControl {
       this.o.els.joyKnob.style.transform = `translate(${dx * 26}px, ${dy * 26}px)`;
       if (dx || dy) { this.path = []; this.pathBot = null; this.pathBotSince = 0; this.closeTalk(); this.stand(); this.o.kick(400); }
     };
-    joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+    joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch { /* synthetic */ } joyMove(e); e.preventDefault(); });
     joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
     const joyEnd = (e: PointerEvent) => {
       if (e.pointerId !== joyId) return;

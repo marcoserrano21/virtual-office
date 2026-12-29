@@ -33,6 +33,8 @@ export interface World {
   cutState(): Record<string, number>;
   /** After-hours lighting: the floor lettering turns light ink (day: dark ink). */
   setFloorLabels(night: boolean): void;
+  /** First-person shell: ceiling/beams/lights, front+right walls, readable doors. FP only; birds-eye unchanged. */
+  setFirstPerson(on: boolean): void;
 }
 
 // ---------- small helpers ----------
@@ -1450,5 +1452,43 @@ export async function buildWorld(): Promise<World> {
   }
   const cutState = () => Object.fromEntries(cuts.map((c) => [c.name, +c.s.toFixed(2)]));
 
-  return { root, usageBoard, setScreen, ambient, bandViolations, drawables: drawables + cutDraws + 2, lightMats: { sky, shade: SHADE_MAT }, cutaway, cutState, setFloorLabels: (night) => labelMat.color.set(night ? LABEL_NIGHT : LABEL_DAY) };
+
+  // ---- first-person shell (Marco eye-test, Dec 28) ----
+  // Birds-eye keeps the dollhouse cutaway. In FP the room must close: ceiling at WALL_H
+  // with beams + light panels, front/right walls, door frames with open leaves, and
+  // textured partition faces so nothing reads as dark void or blank slab up close.
+  const fpShell = new THREE.Group();
+  fpShell.visible = false;
+  {
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.6, D + 3.6), new THREE.MeshBasicMaterial({ color: '#e9e0cf' }));
+    ceil.rotation.x = Math.PI / 2; ceil.position.set(CX, WALL_H, CZ + 1.5); fpShell.add(ceil);
+    for (let x = FLOOR.x0 + 3; x < FLOOR.x1; x += 6) fpShell.add(at(box(0.18, 0.16, D, P.wood), x, WALL_H - 0.08, CZ));
+    const panel = glow('#fff6e0', '#ffe9b8', 0.85);
+    for (let x = -15; x <= 15; x += 6) for (const z of [-9.5, -3.5, 2.5, 7.5]) fpShell.add(at(box(2.4, 0.05, 0.7, panel), x, WALL_H - 0.04, z));
+    // front wall (z = FLOOR.z1) with lobby opening, right wall remainder
+    const fwMat = new THREE.MeshBasicMaterial({ color: '#e6dccb' });
+    const fw = (x0: number, x1: number) => fpShell.add(at(box(x1 - x0, WALL_H, 0.24, fwMat), (x0 + x1) / 2, WALL_H / 2, FLOOR.z1 + 0.12));
+    fw(FLOOR.x0, LOBBY.x0); fw(LOBBY.x1, FLOOR.x1);
+    fpShell.add(at(box(LOBBY.x1 - LOBBY.x0, WALL_H - 2.3, 0.24, fwMat), (LOBBY.x0 + LOBBY.x1) / 2, 2.3 + (WALL_H - 2.3) / 2, FLOOR.z1 + 0.12));
+    fpShell.add(at(box(0.24, WALL_H, FLOOR.z1 - GLASS.z, fwMat), FLOOR.x1 + 0.12, WALL_H / 2, (GLASS.z + FLOOR.z1) / 2));
+    // readable doors: charcoal frame + open oak leaf + brass handle at every glass door gap
+    const doorGaps: [number, number][] = [[GLASS.doorX0, GLASS.doorX1], ...OFFICES.map((o): [number, number] => [o.doorX0, o.doorX1]), [KILLUA_OFFICE.doorX0, KILLUA_OFFICE.doorX1]];
+    for (const [a, b] of doorGaps) {
+      fpShell.add(at(box(0.09, 2.3, 0.12, P.charcoal), a, 1.15, GLASS.z));
+      fpShell.add(at(box(0.09, 2.3, 0.12, P.charcoal), b, 1.15, GLASS.z));
+      fpShell.add(at(box(b - a + 0.18, 0.1, 0.12, P.charcoal), (a + b) / 2, 2.32, GLASS.z));
+      const leaf = at(box(b - a - 0.06, 2.2, 0.05, P.woodLight), a + (b - a) / 2, 1.1, GLASS.z);
+      leaf.geometry.translate(-(b - a) / 2 + 0.03, 0, 0); leaf.position.x = a + 0.03; leaf.rotation.y = -1.15; // swung open into office
+      fpShell.add(leaf);
+      fpShell.add(at(box(0.16, 0.035, 0.035, P.brass), a + 0.22, 1.02, GLASS.z - 0.55));
+    }
+    // partition faces: felt slabs both sides, no blank brown wall at close range
+    for (const o of OFFICES) for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+      fpShell.add(at(box(0.03, 0.72, 1.35, i % 2 ? P.sage : P.oat), o.x1 + side * 0.07, 0.58, FLOOR.z0 + 1.1 + i * 1.7));
+    }
+  }
+  root.add(fpShell);
+  const setFirstPerson = (on: boolean) => { fpShell.visible = on; };
+
+  return { root, usageBoard, setFirstPerson, setScreen, ambient, bandViolations, drawables: drawables + cutDraws + 2, lightMats: { sky, shade: SHADE_MAT }, cutaway, cutState, setFloorLabels: (night) => labelMat.color.set(night ? LABEL_NIGHT : LABEL_DAY) };
 }

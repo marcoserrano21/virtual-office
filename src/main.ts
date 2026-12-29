@@ -455,7 +455,7 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input, textarea, select, [contenteditable]')) return;
+    if (t.closest?.('input, textarea, select, [contenteditable]')) return;
     if (e.key === '+' || e.key === '=') { zoomBy(0.72); e.preventDefault(); return; }
     if (e.key === '-' || e.key === '_') { zoomBy(1.38); e.preventDefault(); return; }
     if (e.key !== 'r' && e.key !== 'R') return;
@@ -552,10 +552,7 @@ async function boot() {
   const talkEl = document.getElementById('marco-talk')!;
   const fp = new FirstPerson({
     camera, canvas,
-    start: () => {
-      const m = byId.get('marco')!.root.position;
-      return { x: m.x, z: m.z, yaw: Math.PI };
-    },
+    start: () => ({ x: -13.55, z: -6.05, yaw: Math.PI }), // aisle outside Founder door, facing open plan, never glass in face
     colliders: () => agents.filter((a) => a.member.botId !== 'marco').map((a) => ({ x: a.root.position.x, z: a.root.position.z })),
     onInteract: () => {
       let best: typeof agents[number] | null = null, bestD = 2.4;
@@ -569,7 +566,23 @@ async function boot() {
     dialogueOpen: () => !talkEl.hidden,
     reduced: () => reduce,
     kick: (ms) => kick(ms),
+    nearName: () => {
+      let best: string | null = null, bestD = 2.4;
+      for (const a of agents) {
+        if (a.member.botId === 'marco') continue;
+        const d = Math.hypot(a.root.position.x - fp.position.x, a.root.position.z - fp.position.z);
+        if (d < bestD) { bestD = d; best = a.member.name; }
+      }
+      return best;
+    },
+    onNear: (name) => {
+      const el = document.getElementById('marco-prompt') as HTMLButtonElement | null;
+      if (!el) return;
+      if (name && fp.active) { el.innerHTML = ''; const k = document.createElement('kbd'); k.textContent = 'E'; el.append(k, document.createTextNode(' Talk to ' + name)); el.hidden = false; }
+      else if (fp.active) el.hidden = true;
+    },
   });
+  document.getElementById('marco-prompt')?.addEventListener('click', () => { if (fp.active) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })); });
   const fpBtn = document.getElementById('fp-toggle') as HTMLButtonElement | null;
   const setFp = (on: boolean) => {
     if (on === fp.active) return;
@@ -579,10 +592,17 @@ async function boot() {
       camera.fov = isPhone() ? 68 : 62;
       camera.updateProjectionMatrix();
       byId.get('marco')!.root.visible = false;
+      bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 0); // BodyBatch draws separately from root.visible
+      tags.hovered = null; card.close();
+      world.setFirstPerson(true);
       fp.enable();
     } else {
+      const m = byId.get('marco')!;
+      m.root.position.x = fp.position.x; m.root.position.z = fp.position.z;
       fp.disable();
-      byId.get('marco')!.root.visible = true;
+      world.setFirstPerson(false);
+      m.root.visible = true;
+      bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 1);
       controls.enabled = true;
       fitCamera();
     }
@@ -595,13 +615,16 @@ async function boot() {
     if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) setFp(!fp.active);
   });
   document.getElementById('fp-jump')?.addEventListener('click', () => fp.jump());
-  document.getElementById('fp-interact')?.addEventListener('click', () => fp && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e' })));
+  { const cb = document.getElementById('fp-crouch');
+    cb?.addEventListener('pointerdown', (e) => { e.preventDefault(); fp.setCrouch(true); cb.setAttribute('aria-pressed', 'true'); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cb?.addEventListener(ev, () => { fp.setCrouch(false); cb.setAttribute('aria-pressed', 'false'); }); }
+  document.getElementById('fp-interact')?.addEventListener('click', () => fp && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })));
   // Mobile joystick feeds first-person while it is on (MarcoControl input is blocked then).
   {
     const joy = document.getElementById('marco-joy')!;
     const knob = document.getElementById('marco-joy-knob')!;
     let joyId: number | null = null;
-    joy.addEventListener('pointerdown', (e) => { if (fp.active) { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); } });
+    joy.addEventListener('pointerdown', (e) => { if (fp.active) { joyId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch { /* synthetic/ended pointer */ }; } });
     joy.addEventListener('pointermove', (e) => {
       if (!fp.active || e.pointerId !== joyId) return;
       const r = joy.getBoundingClientRect();
@@ -699,6 +722,7 @@ async function boot() {
     kick(400);
   });
   const endPointer = (e: PointerEvent, cancelled: boolean) => {
+    if (fp.active) { pointers.delete(e.pointerId); return; } // FP: click locks/drag-looks, never click-to-walk or body intercept
     const p = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (!p || cancelled || gestureMulti) return;
@@ -732,6 +756,7 @@ async function boot() {
   canvas.addEventListener('pointerup', (e) => endPointer(e, false));
   canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
   canvas.addEventListener('pointermove', (e) => {
+    if (fp.active) { if (tags.hovered) { tags.hovered = null; } kick(120); return; }
     // while a finger or button is down, keep drawing so the camera follows every move
     if (pointers.size) { kick(250); return; }
     if (e.pointerType !== 'mouse') return;
@@ -1205,7 +1230,7 @@ async function boot() {
     if (paused()) return;
     const now = performance.now();
     life.tick(now, lifeAllowed());
-    const marcoActive = marcoCtl.step(Math.min((now - lastTick) / 1000, 0.5));
+    const marcoActive = fp.active ? false : marcoCtl.step(Math.min((now - lastTick) / 1000, 0.5));
     const walking = step(now, 0.5);
     if (marcoActive) { kick(); return; }
     if (walking || now < busyUntil) { kick(); return; }

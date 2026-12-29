@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FLOOR, LOBBY } from './layout';
+import { FLOOR, LOBBY, GLASS, OFFICES, KILLUA_OFFICE, DESKS, MARCO_DESK } from './layout';
 
 /** First-person walk (Marco, Dec 28): same office, same design, camera at Marco's eyes.
  *  V toggles birds-eye. Pointer-lock mouse look is non-inverted. */
@@ -12,9 +12,12 @@ export interface FirstPersonOpts {
   dialogueOpen: () => boolean;
   reduced: () => boolean;
   kick: (ms?: number) => void;
+  onNear?: (name: string | null) => void;
+  nearName?: () => string | null;
 }
 
-const EYE = 1.55;
+export const FP_EYE = 1.08; // chibi eye height: standing bot ~1.21 tall, desk 0.42, glass door 2.3, wall 3
+const EYE = FP_EYE;
 export class FirstPerson {
   active = false;
   private o: FirstPersonOpts;
@@ -26,15 +29,20 @@ export class FirstPerson {
   private joy = { x: 0, y: 0 };
   private drag: { id: number; x: number; y: number } | null = null;
   private bob = 0;
+  private vel = { x: 0, z: 0 };
+  private mouseDrag: { x: number; y: number } | null = null;
+  private lastNear: string | null | undefined;
+  private crouchHeld = false;
+  private eyeNow = EYE;
 
   constructor(o: FirstPersonOpts) {
     this.o = o;
     addEventListener('keydown', (e) => {
       if (!this.active) return;
       const k = e.key.toLowerCase();
-      if (['w', 'a', 's', 'd', 'shift'].includes(k)) this.keys.add(k);
+      if (['w', 'a', 's', 'd', 'shift', 'control', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) { this.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); }
       if (k === ' ' && !this.o.dialogueOpen()) { this.jump(); e.preventDefault(); }
-      if (k === 'e' && !this.o.dialogueOpen()) this.o.onInteract();
+      if (k === 'e' && !e.repeat && !this.o.dialogueOpen()) this.o.onInteract();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
@@ -45,10 +53,22 @@ export class FirstPerson {
       this.o.kick(120);
     });
     this.o.canvas.addEventListener('click', () => {
-      if (this.active && !this.o.dialogueOpen() && matchMedia('(pointer:fine)').matches) {
-        this.o.canvas.requestPointerLock();
+      if (this.active && !this.o.dialogueOpen() && matchMedia('(pointer:fine)').matches && document.pointerLockElement !== this.o.canvas) {
+        // Pointer lock can reject (iframe/permission); drag-look below is the fallback, never a dead camera.
+        try { const r = this.o.canvas.requestPointerLock({ unadjustedMovement: true } as PointerLockOptions) as unknown as Promise<void> | undefined; r?.catch?.(() => { try { this.o.canvas.requestPointerLock(); } catch { /* drag look */ } }); }
+        catch { try { this.o.canvas.requestPointerLock(); } catch { /* drag look */ } }
       }
     });
+    this.o.canvas.addEventListener('pointerdown', (e) => {
+      if (this.active && e.pointerType === 'mouse' && document.pointerLockElement !== this.o.canvas) this.mouseDrag = { x: e.clientX, y: e.clientY };
+    });
+    addEventListener('pointermove', (e) => {
+      if (!this.active || !this.mouseDrag || this.o.dialogueOpen()) return;
+      this.yaw -= (e.clientX - this.mouseDrag.x) * 0.004;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - this.mouseDrag.y) * 0.004, -1.2, 1.2);
+      this.mouseDrag = { x: e.clientX, y: e.clientY }; this.o.kick(120);
+    });
+    addEventListener('pointerup', () => { this.mouseDrag = null; });
     this.o.canvas.addEventListener('wheel', (e) => {
       if (!this.active) return;
       const c = this.o.camera;
@@ -75,8 +95,10 @@ export class FirstPerson {
   }
 
   setJoystick(x: number, y: number) { this.joy = { x, y }; }
+  setCrouch(on: boolean) { this.crouchHeld = on; this.o.kick(300); }
+  get crouching() { return this.crouchHeld || this.keys.has('control'); }
   get position() { return this.pos; }
-  jump() { if (this.pos.y <= EYE + 0.01) this.vy = 3.4; }
+  jump() { if (this.vy === 0) this.vy = 2.7; }
 
   enable() {
     const s = this.o.start();
@@ -90,7 +112,7 @@ export class FirstPerson {
   }
   disable() {
     this.active = false;
-    this.keys.clear();
+    this.keys.clear(); this.vel = { x: 0, z: 0 }; this.lastNear = undefined; this.o.onNear?.(null);
     this.joy = { x: 0, y: 0 };
     document.body.classList.remove('fp-on');
     if (document.pointerLockElement) document.exitPointerLock();
@@ -103,16 +125,22 @@ export class FirstPerson {
   }
   step(dt: number): boolean {
     if (!this.active || dt <= 0) return false;
-    const sprint = this.keys.has('shift') ? 1.8 : 1;
-    const speed = 3.2 * sprint;
+    if (this.keys.has('arrowleft')) this.yaw += dt * 1.9;
+    if (this.keys.has('arrowright')) this.yaw -= dt * 1.9;
+    if (this.keys.has('arrowup')) this.pitch = THREE.MathUtils.clamp(this.pitch + dt * 1.4, -1.2, 1.2);
+    if (this.keys.has('arrowdown')) this.pitch = THREE.MathUtils.clamp(this.pitch - dt * 1.4, -1.2, 1.2);
+    const sprint = this.keys.has('shift') ? 1.7 : 1;
+    const speed = 2.3 * sprint * (this.crouching ? 0.55 : 1);
     let f = (this.keys.has('w') ? 1 : 0) - (this.keys.has('s') ? 1 : 0) - this.joy.y;
     let r = (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0) + this.joy.x;
     const len = Math.hypot(f, r);
     if (len > 1) { f /= len; r /= len; }
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     // Camera forward on XZ is (-sin yaw, -cos yaw); right is (cos yaw, -sin yaw).
-    this.pos.x += (-sin * f + cos * r) * speed * dt;
-    this.pos.z += (-cos * f - sin * r) * speed * dt;
+    const tx = (-sin * f + cos * r) * speed, tz = (-cos * f - sin * r) * speed;
+    const blend = 1 - Math.exp(-10 * dt); // smooth accel/decel, no stepped taps
+    this.vel.x += (tx - this.vel.x) * blend; this.vel.z += (tz - this.vel.z) * blend;
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     // Bounds: main floor plus lobby wing, inset so the eye never clips walls.
     if (this.pos.z > FLOOR.z1) {
       this.pos.x = THREE.MathUtils.clamp(this.pos.x, LOBBY.x0 + 0.45, LOBBY.x1 - 0.45);
@@ -120,6 +148,21 @@ export class FirstPerson {
     } else {
       this.pos.x = THREE.MathUtils.clamp(this.pos.x, FLOOR.x0 + 0.45, FLOOR.x1 - 0.45);
       this.pos.z = Math.max(this.pos.z, FLOOR.z0 + 0.45);
+    }
+    // Glass fronts + partitions + desks: solid except real door gaps (readable doors).
+    const R = 0.32;
+    const doors: [number, number][] = [[GLASS.doorX0, GLASS.doorX1], ...OFFICES.map((o): [number, number] => [o.doorX0, o.doorX1]), [KILLUA_OFFICE.doorX0, KILLUA_OFFICE.doorX1]];
+    if (Math.abs(this.pos.z - GLASS.z) < R && !doors.some(([a, b]) => this.pos.x > a + 0.18 && this.pos.x < b - 0.18)) {
+      this.pos.z = GLASS.z + (this.pos.z >= GLASS.z ? R : -R);
+    }
+    if (this.pos.z < GLASS.z && Math.abs(this.pos.x - GLASS.x) < R) this.pos.x = GLASS.x + (this.pos.x >= GLASS.x ? R : -R);
+    if (this.pos.z < GLASS.z) for (const o of OFFICES) if (Math.abs(this.pos.x - o.x1) < R) this.pos.x = o.x1 + (this.pos.x >= o.x1 ? R : -R);
+    for (const d of [...DESKS, MARCO_DESK]) {
+      const hw = d.w / 2 + R, hd = 0.42 + R;
+      if (Math.abs(this.pos.x - d.x) < hw && Math.abs(this.pos.z - d.z) < hd) {
+        const px = hw - Math.abs(this.pos.x - d.x), pz = hd - Math.abs(this.pos.z - d.z);
+        if (px < pz) this.pos.x = d.x + (this.pos.x >= d.x ? hw : -hw); else this.pos.z = d.z + (this.pos.z >= d.z ? hd : -hd);
+      }
     }
     // Character colliders: gentle push-out, no walking through people.
     for (const c of this.o.colliders()) {
@@ -131,18 +174,23 @@ export class FirstPerson {
         this.pos.z = c.z + (dz / d) * 0.45;
       }
     }
-    // Jump gravity.
-    if (this.vy !== 0 || this.pos.y > EYE) {
+    // Crouch: hold CTRL (or mobile button), eye 1.08 -> 0.72 smoothly, release stands.
+    const eyeTarget = this.crouching ? 0.72 : EYE;
+    this.eyeNow = this.o.reduced() ? eyeTarget : this.eyeNow + (eyeTarget - this.eyeNow) * (1 - Math.exp(-8 * dt));
+    // Jump gravity (from current eye height, crouch jump allowed).
+    if (this.vy !== 0 || this.pos.y > this.eyeNow + 0.02) {
       this.vy -= 9.8 * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= EYE) { this.pos.y = EYE; this.vy = 0; }
-    }
+      if (this.pos.y <= this.eyeNow) { this.pos.y = this.eyeNow; this.vy = 0; }
+    } else this.pos.y = this.eyeNow;
     const moving = len > 0.05;
-    if (moving && !this.o.reduced() && this.pos.y <= EYE + 0.01) {
+    if (moving && !this.o.reduced() && this.vy === 0) {
       this.bob += dt * speed * 2.2;
-      this.pos.y = EYE + Math.sin(this.bob) * 0.02;
-    } else if (this.pos.y <= EYE + 0.03 && this.vy === 0) this.pos.y = EYE;
+      this.pos.y = this.eyeNow + Math.sin(this.bob) * 0.015;
+    }
     this.apply();
+    const near = this.o.dialogueOpen() ? null : this.o.nearName?.() ?? null;
+    if (near !== this.lastNear) { this.lastNear = near; this.o.onNear?.(near); }
     return true; // FP always wants frames while active (look/move/jump)
   }
 }

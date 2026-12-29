@@ -169,6 +169,12 @@ export class Tags {
       a.root.localToWorld(this.v);
       this.v.project(camera);
       it.ok = this.v.z < 1 && Math.abs(this.v.x) < 1.2 && Math.abs(this.v.y) < 1.2;
+      // First-person (eye ~1.08): no own tag, nameplates fade beyond 9 units, never through-wall clutter.
+      if (camera.position.y < 1.4) {
+        const d = Math.hypot(a.root.position.x - camera.position.x, a.root.position.z - camera.position.z);
+        if (a.isLead || a.member.botId === 'marco' || d > 9) it.ok = false;
+        t.el.style.opacity = d > 6 ? '0.45' : '';
+      } else if (t.el.style.opacity) t.el.style.opacity = '';
       // Name labels never clip at a viewport edge or under top/bottom HUD lanes.
       it.x = Math.max(8, Math.min(Math.max(8, width - t.w - 8), Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2)));
       it.y = Math.max(topSafe, Math.min(Math.max(topSafe, height - t.h - bottomSafe), Math.round((-this.v.y * 0.5 + 0.5) * height - t.h)));
@@ -386,8 +392,8 @@ export class Card {
     el.removeAttribute('aria-live');
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('[data-close]')) { this.close(); return; }
-      if (t.closest('[data-open-chat]') && this.botId) { this.onOpenChat(this.botId); return; }
+      if (t.closest?.('[data-close]')) { this.close(); return; }
+      if (t.closest?.('[data-open-chat]') && this.botId) { this.onOpenChat(this.botId); return; }
       const tab = t.closest<HTMLElement>('[role=tab]');
       if (tab) { this.select(tab.dataset.tab as TabId, true); return; }
       const jump = t.closest<HTMLElement>('[data-jump]');
