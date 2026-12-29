@@ -133,21 +133,21 @@ def torus(part, x, y, z, major, minor, color, rot=(math.pi/2, 0, 0), scale=(1, 1
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     return add(part, o, color)
 
-def spikes(part, color, tip, n=7, h=0.17, spread=0.15, y=0.34, tilt=0.55, two_tone=False):
+def spikes(part, color, tip, n=9, h=0.24, spread=0.19, y=0.36, tilt=0.62, two_tone=False):
     for i in range(n):
         t = i / max(1, n - 1) - 0.5
         x = t * spread * 2
         hh = h * (1 - abs(t) * 0.45)
-        cone(part, x, y + hh * 0.28, -0.02, 0.045, hh, color, rot=(0, 0, -t * tilt * 2))
+        cone(part, x, y + hh * 0.28, -0.02, 0.062, hh, color, rot=(0, 0, -t * tilt * 2))
         if two_tone:
-            cone(part, x * 1.18, y + hh * 0.72, -0.02, 0.026, hh * 0.45, tip, rot=(0, 0, -t * tilt * 2))
+            cone(part, x * 1.18, y + hh * 0.72, -0.02, 0.036, hh * 0.45, tip, rot=(0, 0, -t * tilt * 2))
 
 def hair(spec):
     skin, hc, h2, style = spec[0], spec[1], spec[2], spec[9]
     P = "Head"
     # cap + back volume for every style (silhouette base)
-    ellipsoid(P, 0, 0.265, -0.045, 0.205, 0.145, 0.19, hc)
-    ellipsoid(P, 0, 0.16, -0.115, 0.19, 0.17, 0.10, hc)
+    ellipsoid(P, 0, 0.275, -0.05, 0.24, 0.165, 0.22, hc)
+    ellipsoid(P, 0, 0.16, -0.13, 0.225, 0.19, 0.11, hc)
     if style in ("crop", "neat", "slick", "undercut"):
         ellipsoid(P, 0, 0.30, 0.055, 0.19, 0.085, 0.13, hc)  # swept fringe mass
         if style == "undercut":
@@ -156,7 +156,7 @@ def hair(spec):
     elif style in ("fringe", "hoodfringe", "messy"):
         for i in range(5):
             x = -0.12 + i * 0.06
-            cone(P, x, 0.245, 0.155, 0.042, 0.13, hc, rot=(math.pi, 0, (i - 2) * 0.12))
+            cone(P, x, 0.25, 0.17, 0.056, 0.16, hc, rot=(math.pi, 0, (i - 2) * 0.12))
         for s in (-1, 1):
             ellipsoid(P, s * 0.185, 0.08, 0.01, 0.045, 0.16, 0.07, hc)  # side locks to jaw
         if style == "messy": spikes(P, hc, h2, n=5, h=0.11, y=0.35)
@@ -173,7 +173,7 @@ def hair(spec):
                    y=0.36 if tall else 0.33, two_tone=(style == "tallspikes"))
         for i in range(5):  # fringe points above eyes
             x = -0.12 + i * 0.06
-            cone(P, x, 0.26, 0.15, 0.038, 0.11, hc, rot=(math.pi, 0, (i - 2) * 0.15))
+            cone(P, x, 0.265, 0.165, 0.052, 0.15, hc, rot=(math.pi, 0, (i - 2) * 0.15))
     elif style in ("bob", "long", "longwave"):
         length = 0.34 if style == "bob" else 0.62
         ellipsoid(P, 0, 0.16 - length * 0.28, -0.13, 0.20, length * 0.62, 0.085, hc)
@@ -181,7 +181,7 @@ def hair(spec):
             ellipsoid(P, s * 0.19, 0.10 - length * 0.22, 0.015, 0.05, length * 0.55, 0.075, hc)
         for i in range(5):
             x = -0.12 + i * 0.06
-            cone(P, x, 0.255, 0.155, 0.042, 0.12, hc, rot=(math.pi, 0, 0))
+            cone(P, x, 0.26, 0.17, 0.056, 0.15, hc, rot=(math.pi, 0, 0))
         if style == "longwave":
             for s in (-1, 1):
                 for j in range(3):
@@ -225,9 +225,9 @@ def hair(spec):
             cone(P, s * 0.21, 0.34, 0.02, 0.04, 0.09, "#c9a227", rot=(0, 0, s * 1.2))
             cone(P, s * 0.21, 0.34, 0.02, 0.04, 0.09, "#c9a227", rot=(0, 0, s * -1.2))
     if "roses" in ex:
-        torus(P, 0, 0.33, 0.01, 0.185, 0.016, "#e3b83c", rot=(math.pi/2 - 0.35, 0, 0))
+        torus(P, 0, 0.33, 0.01, 0.20, 0.010, "#e3b83c", rot=(math.pi/2 - 0.35, 0, 0))
         for s in (-1, 1):
-            ellipsoid(P, s * 0.17, 0.36, 0.06, 0.038, 0.038, 0.038, "#c93a4a")
+            ellipsoid(P, s * 0.20, 0.30, 0.06, 0.05, 0.05, 0.04, "#e3b83c")
             cone(P, s * 0.21, 0.34, 0.02, 0.02, 0.11, "#e3b83c", rot=(0, 0, s * -0.9))
     if "blindfold" in ex:
         torus(P, 0, 0.34, 0.02, 0.19, 0.045, "#1c1a20", rot=(math.pi/2 - 0.5, 0, 0), scale=(1, 1, 0.55))
@@ -247,19 +247,16 @@ def hair(spec):
 def face(spec):
     skin, iris = spec[0], spec[3]
     P = "Head"
-    ellipsoid(P, 0, 0.15, 0, 0.205, 0.20, 0.195, skin)
+    ellipsoid(P, 0, 0.15, 0, 0.23, 0.215, 0.215, skin)
     for s in (-1, 1):
-        ellipsoid(P, s * 0.20, 0.13, 0, 0.035, 0.05, 0.045, skin)  # ears
+        ellipsoid(P, s * 0.225, 0.13, 0, 0.04, 0.055, 0.05, skin)  # ears
         # eye: white, iris, pupil, highlight
-        ellipsoid(P, s * 0.082, 0.135, 0.175, 0.045, 0.062, 0.028, "#ffffff")
-        ellipsoid(P, s * 0.082, 0.13, 0.195, 0.034, 0.052, 0.02, iris)
-        ellipsoid(P, s * 0.082, 0.125, 0.21, 0.016, 0.028, 0.012, "#14100e")
-        ellipsoid(P, s * 0.07, 0.165, 0.218, 0.011, 0.011, 0.008, "#ffffff")
-        # lash + brow
-        box(P, s * 0.082, 0.205, 0.185, 0.085, 0.014, 0.02, "#241a16", rot=(0, 0, s * -0.08))
-        box(P, s * 0.085, 0.245, 0.17, 0.07, 0.013, 0.018, spec[1], rot=(0, 0, s * 0.1))
-        ellipsoid(P, s * 0.135, 0.055, 0.16, 0.04, 0.022, 0.02, "#f0a8a0")  # blush
-    ellipsoid(P, 0, 0.035, 0.185, 0.028, 0.014, 0.014, "#a85a4a")  # mouth
+        ellipsoid(P, s * 0.088, 0.13, 0.195, 0.052, 0.072, 0.03, "#ffffff")
+        ellipsoid(P, s * 0.088, 0.125, 0.215, 0.04, 0.06, 0.022, iris)
+        ellipsoid(P, s * 0.088, 0.12, 0.23, 0.019, 0.032, 0.013, "#14100e")
+        ellipsoid(P, s * 0.074, 0.16, 0.238, 0.013, 0.013, 0.009, "#ffffff")
+        ellipsoid(P, s * 0.15, 0.05, 0.175, 0.042, 0.02, 0.018, "#f2b0a4")  # blush
+    ellipsoid(P, 0, 0.03, 0.205, 0.02, 0.008, 0.01, "#b06a5a")  # mouth
     if "freckles" in spec[12]:
         for s in (-1, 1):
             for j in range(3):
@@ -269,7 +266,7 @@ def torso(spec):
     skin, top, accent, bottom, build = spec[0], spec[4], spec[5], spec[6], spec[8]
     layers, prop = spec[10], spec[11]
     P = "Torso"
-    ellipsoid(P, 0, 0.20, 0, 0.205 * build, 0.235, 0.165, top)          # chest/belly
+    ellipsoid(P, 0, 0.20, 0, 0.19 * build, 0.235, 0.16, top)           # chest/belly
     ellipsoid(P, 0, 0.015, 0, 0.20 * build, 0.10, 0.16, bottom)         # hips
     ellipsoid(P, 0, 0.415, 0, 0.075, 0.05, 0.07, skin)                   # neck
     if "coat" in layers:
@@ -285,14 +282,17 @@ def torso(spec):
     if "collar" in layers:
         cyl(P, 0, 0.40, 0, 0.115, 0.11, top, rz_scale=0.85)
     if "apron" in layers:
-        box(P, 0, 0.13, 0.165, 0.24, 0.34, 0.035, accent)
-        box(P, 0, 0.02, 0.19, 0.13, 0.09, 0.02, accent)
+        box(P, 0, 0.13, 0.185, 0.26, 0.36, 0.035, accent)
+        box(P, 0, 0.0, 0.19, 0.13, 0.09, 0.02, "#e8e2d4")
+        for bx in (-0.085, 0.085):
+            for by in (0.24, 0.17):
+                ellipsoid(P, bx, by, 0.19, 0.014, 0.014, 0.01, "#2b2118")
     if "tabard" in layers:
         box(P, 0, 0.12, 0.165, 0.20, 0.40, 0.035, top)
         box(P, 0, 0.12, -0.165, 0.20, 0.40, 0.035, top)
         box(P, 0, 0.30, 0.19, 0.20, 0.035, 0.02, accent)
     if "openfront" in layers:
-        box(P, 0, 0.20, 0.155, 0.15, 0.30, 0.04, accent)
+        box(P, 0, 0.20, 0.165, 0.17, 0.32, 0.045, accent)
     if "tie" in layers:
         box(P, 0, 0.26, 0.175, 0.055, 0.24, 0.025, accent if top != accent else "#f4efe2")
         cone(P, 0, 0.115, 0.175, 0.035, 0.07, accent if top != accent else "#f4efe2", rot=(math.pi, 0, 0))
@@ -330,15 +330,17 @@ def torso(spec):
             torus(P, 0, 0.30 - j * 0.11, 0, 0.205 * build, 0.022, accent,
                   rot=(math.pi/2, 0, 0), scale=(1, 0.82, 0.5))
     if "bow" in layers:
+        bowc = top if "apron" in layers else accent
         for s in (-1, 1):
-            cone(P, s * 0.075, 0.33, 0.175, 0.05, 0.11, accent, rot=(0, 0, s * 1.35))
-        ellipsoid(P, 0, 0.33, 0.185, 0.035, 0.035, 0.03, accent)
+            cone(P, s * 0.085, 0.30, 0.185, 0.06, 0.13, bowc, rot=(0, 0, s * 1.35))
+            cone(P, s * 0.05, 0.20, 0.185, 0.035, 0.11, bowc, rot=(math.pi, 0, s * 0.25))
+        ellipsoid(P, 0, 0.30, 0.195, 0.04, 0.04, 0.032, bowc)
     if "scarf" in layers:
         torus(P, 0, 0.39, 0, 0.13, 0.045, "#f4efe2", rot=(math.pi/2, 0, 0), scale=(1, 1, 0.7))
         box(P, 0.09, 0.22, 0.16, 0.09, 0.24, 0.03, "#f4efe2", rot=(0, 0, -0.12))
     if prop == "bolt":
-        box(P, 0.015, 0.26, 0.20, 0.045, 0.13, 0.02, "#f2c94c", rot=(0, 0, 0.35))
-        box(P, -0.02, 0.17, 0.20, 0.045, 0.11, 0.02, "#f2c94c", rot=(0, 0, 0.35))
+        box(P, 0.015, 0.26, 0.20, 0.045, 0.13, 0.02, "#17808c", rot=(0, 0, 0.35))
+        box(P, -0.02, 0.17, 0.20, 0.045, 0.11, 0.02, "#17808c", rot=(0, 0, 0.35))
     if prop == "patch":  # blank, no pseudo-text (sheet trap)
         box(P, -0.23 * build, 0.33, 0.05, 0.03, 0.09, 0.11, "#8a929e")
     if prop == "katana":
@@ -351,8 +353,8 @@ def torso(spec):
 def arm(spec, side):
     skin, top, accent = spec[0], spec[4], spec[5]
     P = "ArmL" if side < 0 else "ArmR"
-    ellipsoid(P, 0, -0.02, 0, 0.075, 0.085, 0.075, top)                 # shoulder/sleeve
-    cyl(P, 0, -0.17, 0, 0.058, 0.24, top)
+    ellipsoid(P, 0, -0.02, 0, 0.085, 0.09, 0.085, top)                  # shoulder/sleeve
+    cyl(P, 0, -0.17, 0, 0.066, 0.24, top)
     ellipsoid(P, 0, -0.33, 0.01, 0.055, 0.065, 0.055, skin)             # hand
     prop = spec[11]
     if side > 0 and prop in ("staff", "crystal"):
@@ -387,7 +389,7 @@ def leg(spec, side):
     if "engines" in spec[12]:
         cyl(P, 0, -0.30, -0.075, 0.05, 0.20, "#d8dce2")
         cone(P, 0, -0.44, -0.075, 0.04, 0.09, "#2e4a8e", rot=(math.pi, 0, 0))
-    ellipsoid(P, 0, -0.405, 0.045, 0.065, 0.04, 0.11, shoe)             # shoe
+    ellipsoid(P, 0, -0.405, 0.055, 0.075, 0.045, 0.13, shoe)            # shoe
 
 def build(key, spec):
     global PARTS, MAT

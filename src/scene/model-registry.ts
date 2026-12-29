@@ -5,11 +5,13 @@
 // reference-sheet pack: 6 joint parts (Head/Torso/ArmL/ArmR/LegL/LegR),
 // one vertex-color material, ~3k polys, ~140 KB each, all 29 characters.
 //
-// Performance budget (draw calls <100/phone frame): GLB parts are 6 draw
-// calls per character, so only the nearest MAX_GLB characters render as GLB;
-// everyone else keeps the instanced procedural body (8 draw calls total).
-// Loads are staggered priority-first; procedural fallback shows until a GLB
-// arrives, and stays if a load fails. No fake claim: stats() reports truth.
+// Marco Dec 29: chibi characters must be unmistakably IN the office. The
+// old nearest-7-within-11 swap meant overview (camera far) and most of FP
+// showed the old procedural bodies, so the GLBs effectively were not there.
+// Now EVERY loaded character renders GLB always, overview + FP, mobile +
+// desktop. Procedural is only the pre-load / load-failure fallback.
+// Performance: 29 x 6 joint draws + office, ~90k tris total, pixel-ratio
+// tiers in main.ts; measured in fp6 evidence. stats() reports truth.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Avatar } from './bot';
@@ -34,8 +36,8 @@ export const GLB_PRIORITY = [
   'izuku', 'mitsuri', 'hange', 'fern', 'kafka', 'nanami', 'will', 'clipbot',
 ];
 /** Max GLB characters visible at once (6 draws each; budget guard). */
-export const MAX_GLB_VISIBLE = 7;
-export const GLB_RANGE = 11;
+export const MAX_GLB_VISIBLE = 29; // all cast, always (Marco Dec 29)
+export const GLB_RANGE = Infinity;
 
 interface Entry {
   key: string;
@@ -60,11 +62,14 @@ export class ChibiGlbSwap {
       if (!hit || !glbFor(key)) continue;
       this.entries.push({ key, index: hit.i, avatar: hit.a, parts: null, loaded: false, failed: false, showing: false });
     }
-    // Stagger: priority six immediately, rest one per idle tick.
-    this.entries.forEach((e, i) => {
-      const delay = i < 6 ? i * 60 : 400 + (i - 6) * 180;
-      setTimeout(() => void this.load(e), delay);
-    });
+    // Load fast, priority first, 8 in flight: whole cast GLB in ~1s local.
+    let next = 0;
+    const pump = (): void => {
+      while (next < this.entries.length && next < 8 + this.loadedCount + this.failedCount) {
+        void this.load(this.entries[next++]).then(pump);
+      }
+    };
+    pump();
   }
 
   private async load(e: Entry): Promise<void> {
@@ -91,6 +96,9 @@ export class ChibiGlbSwap {
       e.parts = parts;
       e.loaded = true;
       this.loadedCount++;
+      e.showing = true;
+      parts.forEach((p) => { p.visible = true; });
+      this.bodies.setHidden(e.index, true);
       e.avatar.accessory.visible = false; // GLB carries its own prop
     } catch {
       e.failed = true;
@@ -98,15 +106,9 @@ export class ChibiGlbSwap {
     }
   }
 
-  /** Show GLB for nearest loaded characters within range; procedural else. */
-  tick(camX: number, camZ: number): void {
-    const near = this.entries
-      .filter((e) => e.loaded)
-      .map((e) => ({ e, d: Math.hypot(e.avatar.root.position.x - camX, e.avatar.root.position.z - camZ) }))
-      .filter(({ d }) => d < GLB_RANGE)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, MAX_GLB_VISIBLE);
-    const show = new Set(near.map(({ e }) => e.key));
+  /** Show GLB for every loaded character, always. Camera args kept for API. */
+  tick(_camX: number, _camZ: number): void {
+    const show = new Set(this.entries.filter((e) => e.loaded).map((e) => e.key));
     for (const e of this.entries) {
       const want = show.has(e.key);
       if (want === e.showing) continue;
