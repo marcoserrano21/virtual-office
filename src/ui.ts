@@ -6,6 +6,7 @@ import { FACES, DEFAULT_FACE } from './scene/faces';
 import { HAIR_SPECS, DEFAULT_HAIR } from './scene/hair';
 import { classify, ageLabel, agoLabel, validTs, type Freshness } from './freshness';
 import { etMidnight } from './time';
+import { GLASS, OFFICES, KILLUA_OFFICE } from './scene/layout';
 import { feedKnown, feedWords, filterOfKind, officeNow, cardText, relTime, type Filter, type FeedState } from './status-view';
 export { relTime };
 
@@ -154,7 +155,8 @@ export class Tags {
   private order = (p: { pri: number; depth: number }, q: { pri: number; depth: number }) => q.pri - p.pri || p.depth - q.depth;
 
   update(camera: THREE.Camera, width: number, height: number, selected: string | null, now = performance.now()) {
-    const topSafe = width <= 640 ? 184 : 96;
+    const fpShell = document.body.classList.contains('fp-on');
+    const topSafe = fpShell ? 64 : width <= 640 ? 184 : 96;
     const bottomSafe = width <= 640 ? 112 : 68;
     const items = this.items;
     if (items.length !== this.agents.length) {
@@ -169,6 +171,20 @@ export class Tags {
       a.root.localToWorld(this.v);
       this.v.project(camera);
       it.ok = this.v.z < 1 && Math.abs(this.v.x) < 1.2 && Math.abs(this.v.y) < 1.2;
+      // First-person (eye ~1.08): no own tag, nameplates fade beyond 9 units, never through-wall clutter.
+      if (camera.position.y < 1.4) {
+        const d = Math.hypot(a.root.position.x - camera.position.x, a.root.position.z - camera.position.z);
+        // FP game shell: near nameplates only, fade with distance, never through glass walls.
+        if (a.isLead || a.member.botId === 'marco' || d > 5.5) it.ok = false;
+        const cz = camera.position.z, az = a.root.position.z;
+        if ((cz - GLASS.z) * (az - GLASS.z) < 0) {
+          const tHit = (GLASS.z - cz) / (az - cz);
+          const xHit = camera.position.x + (a.root.position.x - camera.position.x) * tHit;
+          const doors: [number, number][] = [[GLASS.doorX0, GLASS.doorX1], ...OFFICES.map((o): [number, number] => [o.doorX0, o.doorX1]), [KILLUA_OFFICE.doorX0, KILLUA_OFFICE.doorX1]];
+          if (!doors.some(([lo, hi]) => xHit > lo && xHit < hi)) it.ok = false;
+        }
+        t.el.style.opacity = d > 3.5 ? String(Math.max(0, 1 - (d - 3.5) / 2)) : '';
+      } else if (t.el.style.opacity) t.el.style.opacity = '';
       // Name labels never clip at a viewport edge or under top/bottom HUD lanes.
       it.x = Math.max(8, Math.min(Math.max(8, width - t.w - 8), Math.round((this.v.x * 0.5 + 0.5) * width - t.w / 2)));
       it.y = Math.max(topSafe, Math.min(Math.max(topSafe, height - t.h - bottomSafe), Math.round((-this.v.y * 0.5 + 0.5) * height - t.h)));
@@ -386,8 +402,8 @@ export class Card {
     el.removeAttribute('aria-live');
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('[data-close]')) { this.close(); return; }
-      if (t.closest('[data-open-chat]') && this.botId) { this.onOpenChat(this.botId); return; }
+      if (t.closest?.('[data-close]')) { this.close(); return; }
+      if (t.closest?.('[data-open-chat]') && this.botId) { this.onOpenChat(this.botId); return; }
       const tab = t.closest<HTMLElement>('[role=tab]');
       if (tab) { this.select(tab.dataset.tab as TabId, true); return; }
       const jump = t.closest<HTMLElement>('[data-jump]');

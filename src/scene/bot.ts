@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { COLORS, type TeamMember } from '../team';
 import { buildAccessory, buildFolder, MOUNT } from './accessories';
 import { FACES } from './faces';
+import { OUTFITS, DEFAULT_OUTFIT } from './outfits';
 import type { Seat } from './layout';
 
 export const SKIN = ['#efcfae', '#e0b48c', '#c99872', '#a8774f', '#87583a', '#f3d9bf', '#b98660'];
@@ -65,7 +66,8 @@ export class Avatar {
   armR = new THREE.Group();
   legL = { hip: new THREE.Group(), knee: new THREE.Group() };
   legR = { hip: new THREE.Group(), knee: new THREE.Group() };
-  colors: { skin: THREE.Color; shirt: THREE.Color; pants: THREE.Color; hair: THREE.Color; hair2: THREE.Color };
+  colors: { skin: THREE.Color; shirt: THREE.Color; pants: THREE.Color; hair: THREE.Color; hair2: THREE.Color; accent: THREE.Color; shoe: THREE.Color };
+  outfit = DEFAULT_OUTFIT;
   /** torso width: he 1, they 0.93, she 0.87 */
   build = 1;
   accessory: THREE.Group;
@@ -81,15 +83,20 @@ export class Avatar {
   constructor(public member: TeamMember, private world: THREE.Object3D) {
     const h = hash(member.botId);
     this.offset = (h % 1000) / 1000 * AMBIENT_CYCLE;
+    this.outfit = OUTFITS[member.key] ?? DEFAULT_OUTFIT;
+    const hairOverride = member.key === 'iggy' ? '#2a2a72' : member.key === 'marco' ? '#2a201c' : null;
+    const hair2Override = member.key === 'iggy' ? '#f08a1e' : null;
     this.colors = {
       skin: new THREE.Color(FACES[member.key]?.skin ?? SKIN[h % SKIN.length]),
-      hair: new THREE.Color(member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
-      hair2: new THREE.Color(member.look?.hair2 ?? member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
-      shirt: new THREE.Color(COLORS[member.color]),
-      pants: new THREE.Color(PANTS[(h >>> 8) % PANTS.length]),
+      hair: new THREE.Color(hairOverride ?? member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      hair2: new THREE.Color(hair2Override ?? member.look?.hair2 ?? member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      shirt: new THREE.Color(this.outfit.top),
+      pants: new THREE.Color(this.outfit.bottom),
+      accent: new THREE.Color(this.outfit.accent),
+      shoe: new THREE.Color(this.outfit.shoe),
     };
-
-    this.build = member.pronouns === 'she' ? 0.87 : member.pronouns === 'they' ? 0.93 : 1;
+    this.root.scale.setScalar(this.outfit.scale);
+    this.build = this.outfit.build;
     const armX = 0.055 + 0.18 * this.build;
 
     this.root.add(this.hips);

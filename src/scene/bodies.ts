@@ -13,8 +13,9 @@ import type { Avatar } from './bot';
 import { hairParams } from './hair';
 import { buildFaceAtlas, facePatchGeometry, faceMaterial, FACE_COLS } from './faces';
 import { LEG } from './bot';
+import { layerMask, PROP_CODE } from './outfits';
 
-const FIXED = 0, SKIN = 1, SHIRT = 2, PANTS = 3, HAIR = 4, HAIR2 = 5;
+const FIXED = 0, SKIN = 1, SHIRT = 2, PANTS = 3, HAIR = 4, HAIR2 = 5, ACCENT = 6, SHOE = 7;
 type Part = [w: number, h: number, d: number, x: number, y: number, z: number, slot: number, fixed?: string, feat?: number, rz?: number];
 
 function partGeometry(parts: Part[]): THREE.BufferGeometry {
@@ -75,7 +76,7 @@ const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4,
 const TORSO = shapeGeometry([
   [capsule(0.21, 0.1), 0, 0.2, 0, SHIRT, undefined, 0, 0, 1, 1, 0.8],
   [blob(0.2), 0, 0.045, 0, PANTS, undefined, 0, 0, 1.02, 0.42, 0.82],
-  [blob(0.13), 0, 0.375, 0, HAIR2, undefined, 0, 0, 1.15, 0.32, 0.95],
+  [blob(0.13), 0, 0.375, 0, ACCENT, undefined, 0, 0, 1.15, 0.32, 0.95],
   [blob(0.09), 0, 0.41, 0, SKIN, undefined, 0, 0, 1, 0.45, 0.9],
 ]);
 const cone = (r: number, h: number) => new THREE.ConeGeometry(r, h, 10);
@@ -158,6 +159,21 @@ const HAIR_GEO = shapeGeometry([
   // star clip (Clip Bot)
   [cone(0.032, 0.07), 0.13, 0.27, 0.1, FIXED, '#f2c94c', 55, -0.6, 1, 1, 0.45],
   [blob(0.02), 0.145, 0.235, 0.105, FIXED, '#f2c94c', 55, 0, 1, 1, 0.5],
+  // twin buns (Momo) role 56
+  [blob(0.075), -0.15, 0.32, -0.03, HAIR, undefined, 56, 0, 1, 0.92, 1],
+  [blob(0.075), 0.15, 0.32, -0.03, HAIR, undefined, 56, 0, 1, 0.92, 1],
+  // green round goggles (Nanami) role 57
+  [new THREE.TorusGeometry(0.042, 0.011, 8, 20), -0.047, 0.132, 0.155, FIXED, '#3f7a4a', 57],
+  [new THREE.TorusGeometry(0.042, 0.011, 8, 20), 0.047, 0.132, 0.155, FIXED, '#3f7a4a', 57],
+  [blob(0.038), -0.047, 0.132, 0.15, FIXED, '#7ac49a', 57, 0, 1, 1, 0.25],
+  [blob(0.038), 0.047, 0.132, 0.15, FIXED, '#7ac49a', 57, 0, 1, 1, 0.25],
+  // elf ears + gold bows (Frieren) role 58
+  [cone(0.032, 0.16), -0.21, 0.16, 0, SKIN, undefined, 58, 1.25, 0.55, 1, 0.8],
+  [cone(0.032, 0.16), 0.21, 0.16, 0, SKIN, undefined, 58, -1.25, 0.55, 1, 0.8],
+  [blob(0.032), -0.19, 0.26, -0.08, FIXED, '#e3b83c', 58, 0.6, 1.4, 0.7, 0.5],
+  [blob(0.032), 0.19, 0.26, -0.08, FIXED, '#e3b83c', 58, -0.6, 1.4, 0.7, 0.5],
+  // ahoge curl (Will) role 59
+  [new THREE.TorusGeometry(0.045, 0.013, 6, 14, Math.PI * 1.25), 0.01, 0.4, 0.02, HAIR, undefined, 59, 0.4, 1, 1, 0.7],
 ]);
 HAIR_GEO.scale(1.26, 1.22, 1.26);
 
@@ -237,7 +253,7 @@ float hhash(float i) { return fract(sin(iP4.w * 91.7 + i * 47.3) * 43758.5453); 
 }`)
       .replace('#include <color_vertex>', `#include <color_vertex>
  float sl = slot.x;
- vColor.rgb = sl < 0.5 ? color : (sl < 4.5 ? iHair : iHair2);
+ vColor.rgb = sl < 0.5 ? color : (sl < 4.5 ? iHair : iHair2);\n if (iMisc.y > 0.5 && sl >= 3.5) vColor.rgb = position.x < 0.0 ? iHair2 : iHair;
  float lum = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
  vColor.rgb = mix(vec3(lum * 0.45 + 0.45), vColor.rgb, iMisc.x);`);
   };
@@ -247,7 +263,7 @@ float hhash(float i) { return fract(sin(iP4.w * 91.7 + i * 47.3) * 43758.5453); 
 const THIGH = shapeGeometry([[capsule(0.072, LEG - 0.1), 0, -LEG / 2, 0, PANTS, undefined, 0, 0, 1, 1, 0.9]]);
 const SHIN = shapeGeometry([
   [capsule(0.066, LEG - 0.1), 0, -LEG / 2, 0, PANTS, undefined, 0, 0, 1, 1, 0.9],
-  [blob(0.07), 0, -LEG + 0.01, 0.035, FIXED, '#2e2723', 0, 0, 0.95, 0.42, 1.45],
+  [blob(0.07), 0, -LEG + 0.01, 0.035, SHOE, undefined, 0, 0, 0.95, 0.42, 1.45],
 ]);
 const ARM = shapeGeometry([
   [capsule(0.062, 0.07), 0, -0.085, 0, SHIRT],
@@ -258,11 +274,128 @@ function bodyMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 slot;\nattribute vec3 iSkin;\nattribute vec3 iShirt;\nattribute vec3 iPants;\nattribute vec3 iHair;\nattribute vec3 iHair2;\nattribute vec3 iMisc;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 slot;\nattribute vec3 iSkin;\nattribute vec3 iShirt;\nattribute vec3 iPants;\nattribute vec3 iAccent;\nattribute vec3 iShoe;\nattribute vec3 iMisc;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n if (slot.y > 0.5 && mod(floor(iMisc.y / slot.y), 2.0) < 0.5) transformed = vec3(0.0);\n transformed.x *= iMisc.z;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\n float sl = slot.x;\n vColor.rgb = sl < 0.5 ? color : (sl < 1.5 ? iSkin : (sl < 2.5 ? iShirt : (sl < 3.5 ? iPants : (sl < 4.5 ? iHair : iHair2))));\n float lum = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));\n vColor.rgb = mix(vec3(lum * 0.45 + 0.45), vColor.rgb, iMisc.x);');
+      .replace('#include <color_vertex>', '#include <color_vertex>\n float sl = slot.x;\n vColor.rgb = sl < 0.5 ? color : (sl < 1.5 ? iSkin : (sl < 2.5 ? iShirt : (sl < 3.5 ? iPants : (sl < 6.5 ? iAccent : iShoe))));\n float lum = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));\n vColor.rgb = mix(vec3(lum * 0.45 + 0.45), vColor.rgb, iMisc.x);');
   };
   m.customProgramCacheKey = () => 'bot-body';
+  return m;
+}
+
+// Outfit layers + props (outfits.ts): one instanced mesh on the hips joint.
+// slot.y role: 1..20 layers (bitmask), 30+prop props. Colors per instance:
+// shirt/accent/pants/shoe/skin. Silhouette differs per character.
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const OUTFIT_GEO = shapeGeometry([
+  // 1 coat tails: two back panels + front points
+  [box(0.17, 0.34, 0.035), -0.1, -0.06, -0.17, SHIRT, undefined, 1, 0.06],
+  [box(0.17, 0.34, 0.035), 0.1, -0.06, -0.17, SHIRT, undefined, 1, -0.06],
+  [cone(0.07, 0.2), -0.13, -0.02, 0.15, SHIRT, undefined, 1, Math.PI],
+  [cone(0.07, 0.2), 0.13, -0.02, 0.15, SHIRT, undefined, 1, Math.PI],
+  // 2 skirt / dress cone + hem
+  [new THREE.CylinderGeometry(0.19, 0.31, 0.3, 18, 1, true), 0, -0.02, 0, SHIRT, undefined, 2],
+  [new THREE.TorusGeometry(0.3, 0.018, 6, 24), 0, -0.17, 0, ACCENT, undefined, 2, 0, 1, 1, 1, Math.PI / 2],
+  // 3 apron panel + straps + pocket
+  [box(0.3, 0.42, 0.025), 0, 0.02, 0.185, ACCENT, undefined, 3],
+  [box(0.05, 0.2, 0.02), -0.1, 0.32, 0.16, ACCENT, undefined, 3],
+  [box(0.05, 0.2, 0.02), 0.1, 0.32, 0.16, ACCENT, undefined, 3],
+  [box(0.11, 0.09, 0.015), -0.07, -0.08, 0.2, ACCENT, undefined, 3],
+  // 4 hood down shell behind neck
+  [blob(0.17), 0, 0.34, -0.13, SHIRT, undefined, 4, 0, 1.05, 0.72, 0.72],
+  [new THREE.TorusGeometry(0.15, 0.035, 8, 20), 0, 0.38, -0.05, SHIRT, undefined, 4, 0, 1, 1, 1, 1.1],
+  // 5 cloak back panel + shoulder drape
+  [box(0.42, 0.5, 0.035), 0, 0.02, -0.2, FIXED, '#4a5e3a', 5],
+  [blob(0.2), 0, 0.34, -0.08, FIXED, '#4a5e3a', 5, 0, 1.25, 0.5, 0.8],
+  // 6 high collar
+  [new THREE.CylinderGeometry(0.14, 0.16, 0.13, 16, 1, true), 0, 0.42, 0, SHIRT, undefined, 6],
+  [new THREE.TorusGeometry(0.145, 0.014, 6, 20), 0, 0.485, 0, ACCENT, undefined, 6, 0, 1, 1, 1, Math.PI / 2],
+  // 7 tie / cravat
+  [cone(0.055, 0.22), 0, 0.2, 0.185, ACCENT, undefined, 7, Math.PI, 1, 1, 0.4],
+  [blob(0.045), 0, 0.34, 0.16, ACCENT, undefined, 7, 0, 1.1, 0.8, 0.7],
+  // 8 belt + buckle
+  [new THREE.CylinderGeometry(0.215, 0.225, 0.055, 18, 1, true), 0, 0.08, 0, FIXED, '#2b2118', 8],
+  [box(0.07, 0.045, 0.02), 0, 0.08, 0.21, ACCENT, undefined, 8],
+  // 9 tabard front/back panels + trim
+  [box(0.26, 0.44, 0.03), 0, 0.08, 0.175, SHIRT, undefined, 9],
+  [box(0.26, 0.44, 0.03), 0, 0.08, -0.175, SHIRT, undefined, 9],
+  [box(0.28, 0.035, 0.035), 0, -0.13, 0.175, ACCENT, undefined, 9],
+  // 10 epaulettes
+  [blob(0.075), -0.24, 0.36, 0, ACCENT, undefined, 10, 0, 1.15, 0.45, 1],
+  [blob(0.075), 0.24, 0.36, 0, ACCENT, undefined, 10, 0, 1.15, 0.45, 1],
+  // 11 backpack + straps + pocket
+  [blob(0.16), 0, 0.16, -0.24, FIXED, '#2b2b30', 11, 0, 1, 1.25, 0.72],
+  [box(0.16, 0.1, 0.03), 0, 0.08, -0.35, FIXED, '#3a3a40', 11],
+  [box(0.045, 0.3, 0.02), -0.13, 0.22, 0.17, FIXED, '#2b2b30', 11],
+  [box(0.045, 0.3, 0.02), 0.13, 0.22, 0.17, FIXED, '#2b2b30', 11],
+  // 12 satchel + diagonal strap
+  [box(0.17, 0.14, 0.07), 0.24, 0.02, 0.08, FIXED, '#7a5a38', 12],
+  [box(0.04, 0.46, 0.02), 0.02, 0.22, 0.185, FIXED, '#7a5a38', 12, 0.7],
+  // 13 harness X straps
+  [box(0.045, 0.42, 0.02), 0, 0.2, 0.185, FIXED, '#4a3626', 13, 0.65],
+  [box(0.045, 0.42, 0.02), 0, 0.2, 0.19, FIXED, '#4a3626', 13, -0.65],
+  // 14 armor chest + shoulder/knee pads
+  [blob(0.2), 0, 0.24, 0.06, ACCENT, undefined, 14, 0, 1.05, 0.95, 0.72],
+  [blob(0.08), -0.25, 0.34, 0, ACCENT, undefined, 14, 0, 1, 0.8, 1],
+  [blob(0.08), 0.25, 0.34, 0, ACCENT, undefined, 14, 0, 1, 0.8, 1],
+  // 15 hoodie kangaroo pocket + drawstrings
+  [box(0.24, 0.13, 0.04), 0, 0.02, 0.18, SHIRT, undefined, 15],
+  [capsule(0.012, 0.09), -0.05, 0.28, 0.19, ACCENT, undefined, 15],
+  [capsule(0.012, 0.09), 0.05, 0.28, 0.19, ACCENT, undefined, 15],
+  // 16 stripes / sweater ribs
+  [new THREE.CylinderGeometry(0.222, 0.228, 0.045, 18, 1, true), 0, 0.26, 0, ACCENT, undefined, 16],
+  [new THREE.CylinderGeometry(0.228, 0.234, 0.045, 18, 1, true), 0, 0.13, 0, ACCENT, undefined, 16],
+  // 17 front bow
+  [blob(0.07), -0.08, 0.16, 0.2, SHIRT, undefined, 17, 0.5, 1.25, 0.75, 0.5],
+  [blob(0.07), 0.08, 0.16, 0.2, SHIRT, undefined, 17, -0.5, 1.25, 0.75, 0.5],
+  [blob(0.035), 0, 0.16, 0.21, ACCENT, undefined, 17],
+  // 18 scarf wrap + tail
+  [new THREE.TorusGeometry(0.135, 0.034, 8, 20), 0, 0.4, 0, SHIRT, undefined, 18, 0, 1, 1, 1, Math.PI / 2],
+  [box(0.11, 0.34, 0.03), 0.09, 0.16, 0.18, SHIRT, undefined, 18, 0.08],
+  // 19 open front: accent inner panel (tee/shirt under coat)
+  [box(0.2, 0.36, 0.03), 0, 0.18, 0.175, ACCENT, undefined, 19],
+  // 20 shorts cuffs over thighs
+  [new THREE.CylinderGeometry(0.105, 0.11, 0.14, 12, 1, true), -0.075, -0.06, 0, PANTS, undefined, 20],
+  [new THREE.CylinderGeometry(0.105, 0.11, 0.14, 12, 1, true), 0.075, -0.06, 0, PANTS, undefined, 20],
+  // props 31..41 (30+code)
+  [capsule(0.016, 0.62), 0.3, 0.18, 0.05, FIXED, '#7a5a38', 31], // staff
+  [blob(0.04), 0.3, 0.56, 0.05, ACCENT, undefined, 31],
+  [capsule(0.018, 0.2), 0.28, 0.02, 0.1, FIXED, '#7a5a38', 32, 0.5], // hammer
+  [box(0.11, 0.06, 0.06), 0.34, 0.16, 0.1, FIXED, '#8a929e', 32],
+  [capsule(0.02, 0.52), 0, 0.22, -0.24, FIXED, '#2b2b30', 33, 0.7], // katana back
+  [capsule(0.016, 0.34), 0.26, -0.02, 0.02, FIXED, '#c8ccd2', 34, 0.25], // sword hip
+  [box(0.15, 0.2, 0.04), -0.26, 0.1, 0.12, FIXED, '#5e6b52', 35, 0.2], // book
+  [new THREE.CylinderGeometry(0.045, 0.038, 0.09, 14), 0, 0.18, 0.24, FIXED, '#f7f2e8', 36], // cup
+  [blob(0.09), 0.3, -0.32, 0.18, FIXED, '#e08a3c', 37, 0, 1, 0.85, 1.2], // plush
+  [blob(0.045), 0.3, -0.2, 0.26, FIXED, '#e08a3c', 37],
+  [new THREE.TorusGeometry(0.05, 0.01, 6, 16), 0.27, 0.14, 0.12, FIXED, '#c8ccd2', 38], // chain
+  [cone(0.045, 0.14), 0.03, 0.24, 0.215, SHIRT, undefined, 39, Math.PI, 0.7, 1, 0.3], // bolt emblem
+  [box(0.09, 0.07, 0.02), -0.24, 0.32, 0.1, ACCENT, undefined, 40], // blank patch
+  [capsule(0.015, 0.56), 0.3, 0.16, 0.05, FIXED, '#6a5138', 41], // crystal staff
+  [cone(0.05, 0.12), 0.3, 0.54, 0.05, FIXED, '#9a7ae0', 41],
+  [cone(0.05, 0.1), 0.3, 0.44, 0.05, FIXED, '#7a5ac9', 41, Math.PI],
+]);
+
+function outfitMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 slot;\nattribute vec3 iSkin;\nattribute vec3 iShirt;\nattribute vec3 iPants;\nattribute vec3 iAccent;\nattribute vec3 iShoe;\nattribute vec3 iMisc;\nattribute vec2 iOutfit;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  float role = slot.y;
+  bool hide = false;
+  if (role >= 1.0 && role <= 20.0) {
+    float bit = pow(2.0, role);
+    if (mod(floor(iOutfit.x / bit), 2.0) < 0.5) hide = true;
+  } else if (role >= 31.0) {
+    if (role - 30.0 != iOutfit.y) hide = true;
+  }
+  if (hide) transformed = vec3(0.0);
+  transformed.x *= iMisc.z;
+}`)
+      .replace('#include <color_vertex>', '#include <color_vertex>\n float sl = slot.x;\n vColor.rgb = sl < 0.5 ? color : (sl < 1.5 ? iSkin : (sl < 2.5 ? iShirt : (sl < 3.5 ? iPants : (sl < 6.5 ? iAccent : iShoe))));\n float lum = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));\n vColor.rgb = mix(vec3(lum * 0.45 + 0.45), vColor.rgb, iMisc.x);');
+  };
+  m.customProgramCacheKey = () => 'bot-outfit';
   return m;
 }
 
@@ -273,7 +406,16 @@ export class BodyBatch {
   private faceFade: THREE.InstancedBufferAttribute;
   private hairMesh: THREE.InstancedMesh;
   private hairFade: THREE.InstancedBufferAttribute;
+  private outfitMesh: THREE.InstancedMesh;
+  private outfitFade: THREE.InstancedBufferAttribute;
   private shadowMat = new THREE.Matrix4();
+  /** Avatars whose GLB model is showing: procedural instances collapse. */
+  private hidden = new Set<number>();
+  private zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  setHidden(index: number, hide: boolean): void {
+    if (hide) this.hidden.add(index); else this.hidden.delete(index);
+  }
+  isHidden(index: number): boolean { return this.hidden.has(index); }
   group = new THREE.Group();
 
   constructor(private avatars: Avatar[]) {
@@ -284,7 +426,7 @@ export class BodyBatch {
       const mesh = new THREE.InstancedMesh(geo, mat, joints.length);
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      const attr = (k: 'skin' | 'shirt' | 'pants' | 'hair' | 'hair2') => {
+      const attr = (k: 'skin' | 'shirt' | 'pants' | 'hair' | 'hair2' | 'accent' | 'shoe') => {
         const a = new Float32Array(joints.length * 3);
         avatars.forEach((av, i) => {
           for (let j = 0; j < per; j++) av.colors[k].toArray(a, (i * per + j) * 3);
@@ -294,8 +436,8 @@ export class BodyBatch {
       geo.setAttribute('iSkin', attr('skin'));
       geo.setAttribute('iShirt', attr('shirt'));
       geo.setAttribute('iPants', attr('pants'));
-      geo.setAttribute('iHair', attr('hair'));
-      geo.setAttribute('iHair2', attr('hair2'));
+      geo.setAttribute('iAccent', attr('accent'));
+      geo.setAttribute('iShoe', attr('shoe'));
       // iMisc: x = fade (1 full color, 0 faded by a filter), y unused, z = torso build.
       // Packed into one attribute because WebGL caps a program at 16.
       const misc = new Float32Array(joints.length * 3);
@@ -343,7 +485,7 @@ export class BodyBatch {
     hairGeo.setAttribute('iHair', hAttr('hair'));
     hairGeo.setAttribute('iHair2', hAttr('hair2'));
     const hMisc = new Float32Array(avatars.length * 3);
-    avatars.forEach((_, i) => { hMisc[i * 3] = 1; });
+    avatars.forEach((av, i) => { hMisc[i * 3] = 1; hMisc[i * 3 + 1] = av.member.key === 'iggy' ? 1 : 0; });
     this.hairFade = new THREE.InstancedBufferAttribute(hMisc, 3);
     hairGeo.setAttribute('iMisc', this.hairFade);
     for (let q = 0; q < 4; q++) {
@@ -358,6 +500,30 @@ export class BodyBatch {
     this.hairMesh.frustumCulled = false;
     this.hairMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.group.add(this.hairMesh);
+
+    // Outfit layers + props: one instanced mesh on hips (outfits.ts).
+    const oGeo = OUTFIT_GEO;
+    const oAttr = (k: 'skin' | 'shirt' | 'pants' | 'accent' | 'shoe') => {
+      const a = new Float32Array(avatars.length * 3);
+      avatars.forEach((av, i) => av.colors[k].toArray(a, i * 3));
+      return new THREE.InstancedBufferAttribute(a, 3);
+    };
+    oGeo.setAttribute('iSkin', oAttr('skin'));
+    oGeo.setAttribute('iShirt', oAttr('shirt'));
+    oGeo.setAttribute('iPants', oAttr('pants'));
+    oGeo.setAttribute('iAccent', oAttr('accent'));
+    oGeo.setAttribute('iShoe', oAttr('shoe'));
+    const oMisc = new Float32Array(avatars.length * 3);
+    avatars.forEach((av, i) => { oMisc[i * 3] = 1; oMisc[i * 3 + 2] = av.build; });
+    this.outfitFade = new THREE.InstancedBufferAttribute(oMisc, 3);
+    oGeo.setAttribute('iMisc', this.outfitFade);
+    const oSpec = new Float32Array(avatars.length * 2);
+    avatars.forEach((av, i) => { oSpec[i * 2] = layerMask(av.outfit); oSpec[i * 2 + 1] = PROP_CODE[av.outfit.prop]; });
+    oGeo.setAttribute('iOutfit', new THREE.InstancedBufferAttribute(oSpec, 2));
+    this.outfitMesh = new THREE.InstancedMesh(oGeo, outfitMaterial(), avatars.length);
+    this.outfitMesh.frustumCulled = false;
+    this.outfitMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(this.outfitMesh);
 
     // Soft round blob under each bot, standing in for a real shadow.
     const c = document.createElement('canvas');
@@ -393,6 +559,11 @@ export class BodyBatch {
       this.hairFade.needsUpdate = true;
       any = true;
     }
+    if (this.outfitFade.array[index * 3] !== value) {
+      (this.outfitFade.array as Float32Array)[index * 3] = value;
+      this.outfitFade.needsUpdate = true;
+      any = true;
+    }
     for (const { fade, per } of this.meshes) {
       let changed = false;
       for (let j = 0; j < per; j++) {
@@ -406,14 +577,18 @@ export class BodyBatch {
 
   /** Copy joint transforms into the instance buffers. Call after updateMatrixWorld, before render. No allocations. */
   sync() {
-    for (const { mesh, joints } of this.meshes) {
-      for (let i = 0; i < joints.length; i++) mesh.setMatrixAt(i, joints[i].matrixWorld);
+    for (const { mesh, joints, per } of this.meshes) {
+      for (let i = 0; i < joints.length; i++) {
+        mesh.setMatrixAt(i, this.hidden.has(Math.floor(i / per)) ? this.zeroMat : joints[i].matrixWorld);
+      }
       mesh.instanceMatrix.needsUpdate = true;
     }
-    for (let i = 0; i < this.avatars.length; i++) this.faceMesh.setMatrixAt(i, this.avatars[i].head.matrixWorld);
+    for (let i = 0; i < this.avatars.length; i++) this.faceMesh.setMatrixAt(i, this.hidden.has(i) ? this.zeroMat : this.avatars[i].head.matrixWorld);
     this.faceMesh.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < this.avatars.length; i++) this.hairMesh.setMatrixAt(i, this.avatars[i].head.matrixWorld);
+    for (let i = 0; i < this.avatars.length; i++) this.hairMesh.setMatrixAt(i, this.hidden.has(i) ? this.zeroMat : this.avatars[i].head.matrixWorld);
     this.hairMesh.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < this.avatars.length; i++) this.outfitMesh.setMatrixAt(i, this.hidden.has(i) ? this.zeroMat : this.avatars[i].hips.matrixWorld);
+    this.outfitMesh.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < this.avatars.length; i++) {
       const p = this.avatars[i].root.position;
       this.shadowMat.makeTranslation(p.x, 0.016, p.z);

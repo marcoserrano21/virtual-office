@@ -5,11 +5,13 @@ import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
+import { ChibiGlbSwap } from './scene/model-registry';
 import { Avatar } from './scene/bot';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { MarcoControl } from './scene/marco-control';
+import { FirstPerson } from './scene/first-person';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, QuotaError, type Snapshot } from './api';
 import { POLL_MS, clearQuotaCircuit, nextDelay, openQuotaCircuit, quotaRetryAt, readQuotaCircuit } from './autosync';
@@ -174,6 +176,9 @@ async function boot() {
   agents.forEach((a) => world.root.add(a.root));
   const bodies = new BodyBatch(agents.map((a) => a.avatar));
   scene.add(bodies.group);
+  // Blender GLB chibi swap (Dec 29): nearest characters render as GLB,
+  // procedural instanced body is the fallback + distance LOD.
+  const chibiGlb = new ChibiGlbSwap(agents.map((a) => a.avatar), bodies);
   const byId = new Map(agents.map((a) => [a.member.botId, a]));
   const hitboxes = agents.map((a) => a.avatar.hitbox);
   // 1.8.0: personal space for walkers (crowd.ts) and the occasional stroll (ambient-life.ts)
@@ -454,7 +459,7 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input, textarea, select, [contenteditable]')) return;
+    if (t.closest?.('input, textarea, select, [contenteditable]')) return;
     if (e.key === '+' || e.key === '=') { zoomBy(0.72); e.preventDefault(); return; }
     if (e.key === '-' || e.key === '_') { zoomBy(1.38); e.preventDefault(); return; }
     if (e.key !== 'r' && e.key !== 'R') return;
@@ -523,7 +528,7 @@ async function boot() {
     kick: (ms) => kick(ms),
     onViewCard: (id) => { marcoCtl.closeTalk(); flyTo(id); },
     onPortal: (href) => { location.href = DEMO ? (href.startsWith('/invoicing') ? '/demo-ops#invoicing' : '/demo-ops') : href; },
-    inputBlocked: () => !!card.botId || hud.anyOpen,
+    inputBlocked: () => !!card.botId || hud.anyOpen || fp.active,
     followCamera: (x, z, dt, snap) => {
       controls.maxTargetRadius = 19;
       const dx = x - controls.target.x;
@@ -546,6 +551,254 @@ async function boot() {
       camera.position.z += mz;
     },
   });
+
+  // ---------- first-person (Marco, Dec 28): same office/design, eye-level camera ----------
+  const talkEl = document.getElementById('marco-talk')!;
+  // One target function for prompt AND dialogue: nearest person Marco faces.
+  const talkTarget = () => {
+    const f = fp.facing; let best: typeof agents[number] | null = null, bestScore = 1e9;
+    for (const a of agents) {
+      if (a.member.botId === 'marco') continue;
+      const dx = a.root.position.x - fp.position.x, dz = a.root.position.z - fp.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 2.6 || d < 0.01) continue;
+      const dot = (dx / d) * f.x + (dz / d) * f.z;
+      if (dot < 0.25 && d > 1.1) continue; // must be roughly in front, unless point-blank
+      const score = d - dot * 0.8;
+      if (score < bestScore) { bestScore = score; best = a; }
+    }
+    return best;
+  };
+  const fp = new FirstPerson({
+    camera, canvas,
+    start: () => ({ x: -10.1, z: -6.2, yaw: Math.PI }), // clear pod gap spawn, no seated back in face
+    colliders: () => agents.filter((a) => a.member.botId !== 'marco').map((a) => ({ x: a.root.position.x, z: a.root.position.z })),
+    onInteract: () => {
+      const best = talkTarget();
+      if (best) { if (document.pointerLockElement) document.exitPointerLock(); if (sound && prefs.sound) sound.blip('talk'); marcoCtl.openTalk(best); }
+    },
+    onBump: () => { document.body.classList.add('fp-bump'); setTimeout(() => document.body.classList.remove('fp-bump'), 220); if (navigator.vibrate) navigator.vibrate(12); },
+    onStep: () => { if (sound && prefs.sound) sound.blip('step'); },
+    onLand: (hard) => { if (sound && prefs.sound) sound.blip('land'); if (hard && navigator.vibrate) navigator.vibrate(18); },
+    onMove: (x, z) => {
+      const el = document.getElementById('fp-room');
+      if (!el) return;
+      const zone = ZONES.find((zz) => x >= zz.rect.x0 && x <= zz.rect.x1 && z >= zz.rect.z0 && z <= zz.rect.z1);
+      const label = zone?.label?.replace('\n', ' ') ?? (z < -5.5 ? 'Back aisle' : z > 2 ? 'Front aisle' : 'Open plan');
+      if (el.textContent !== label) el.textContent = label;
+    },
+    dialogueOpen: () => !talkEl.hidden,
+    reduced: () => reduce,
+    kick: (ms) => kick(ms),
+    nearName: () => talkTarget()?.member.name ?? null,
+    onNear: (name) => {
+      const el = document.getElementById('marco-prompt') as HTMLButtonElement | null;
+      if (!el) return;
+      if (name && fp.active) { el.innerHTML = ''; const k = document.createElement('kbd'); k.textContent = 'E'; el.append(k, document.createTextNode(' Talk to ' + name)); el.hidden = false; }
+      else if (fp.active) el.hidden = true;
+    },
+  });
+  document.getElementById('marco-prompt')?.addEventListener('click', () => { if (fp.active) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })); });
+  const fpBtn = document.getElementById('fp-toggle') as HTMLButtonElement | null;
+  const setFp = (on: boolean) => {
+    if (on === fp.active) return;
+    if (on) {
+      controls.enabled = false;
+      controls.autoRotate = false;
+      camera.fov = isPhone() ? 68 : 62;
+      camera.updateProjectionMatrix();
+      byId.get('marco')!.root.visible = false;
+      bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 0); // BodyBatch draws separately from root.visible
+      tags.hovered = null; card.close();
+      const promptEl = document.getElementById('marco-prompt'); if (promptEl) promptEl.hidden = true; // FP prompt is owned by onNear, never stale overview text
+      const tb = document.getElementById('fp-topbar'); if (tb) tb.hidden = false;
+      const mm = document.getElementById('fp-minimap'); if (mm) mm.hidden = false;
+      const cp = document.getElementById('fp-compass'); if (cp) cp.hidden = false;
+      world.setFirstPerson(true);
+      fp.enable();
+      const saved = prefs.fp;
+      if (saved.x != null && saved.z != null) fp.restore(saved.x, saved.z, saved.yaw ?? Math.PI);
+      const waiting = agents.filter((a) => a.eff.state === 'waiting' && !a.member.scenery);
+      showObjective(waiting.length ? `Objective: ${waiting[0].member.shortName} needs your call` : 'Objective: walk the office, talk to your team');
+    } else {
+      const m = byId.get('marco')!;
+      m.root.position.x = fp.position.x; m.root.position.z = fp.position.z;
+      fp.disable();
+      saveFp();
+      const tb = document.getElementById('fp-topbar'); if (tb) tb.hidden = true;
+      const mm = document.getElementById('fp-minimap'); if (mm) mm.hidden = true;
+      const cp = document.getElementById('fp-compass'); if (cp) cp.hidden = true;
+      const ob = document.getElementById('fp-objective'); if (ob) ob.hidden = true;
+      world.setFirstPerson(false);
+      m.root.visible = true;
+      bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 1);
+      controls.enabled = true;
+      fitCamera();
+    }
+    fpBtn?.setAttribute('aria-pressed', String(on));
+    fpBtn?.classList.toggle('on', on);
+    kick(600);
+  };
+  fpBtn?.addEventListener('click', () => setFp(!fp.active));
+  addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) setFp(!fp.active);
+  });
+  document.getElementById('fp-exit')?.addEventListener('click', () => setFp(false));
+  document.getElementById('fp-recenter')?.addEventListener('click', () => fp.recenter());
+  document.getElementById('fp-jump')?.addEventListener('click', (e) => { fp.jump(); const b = e.currentTarget as HTMLButtonElement; b.classList.add('pressed'); b.setAttribute('aria-pressed', 'true'); setTimeout(() => { b.classList.remove('pressed'); b.setAttribute('aria-pressed', 'false'); }, 450); });
+  { const cb = document.getElementById('fp-crouch');
+    cb?.addEventListener('pointerdown', (e) => { e.preventDefault(); fp.setCrouch(true); cb.setAttribute('aria-pressed', 'true'); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cb?.addEventListener(ev, () => { fp.setCrouch(false); cb.setAttribute('aria-pressed', 'false'); }); }
+  document.getElementById('fp-interact')?.addEventListener('click', () => fp && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })));
+  // ---------- game shell: minimap, compass, objective, pause/settings ----------
+  // DNA extracted, never copied: cozy life-sim routines, Persona daily-life
+  // dialogue, BOTW affordances, Gather/Spatial proximity, lobby readability.
+  const fpPrefs = prefs.fp;
+  fp.sensitivity = fpPrefs.sensitivity; fp.invertY = fpPrefs.invertY;
+  const discovered = new Set<string>(fpPrefs.rooms ?? []);
+  const minimap = document.getElementById('fp-minimap') as HTMLCanvasElement | null;
+  const compassEl = document.getElementById('fp-compass');
+  const compassStrip = document.getElementById('fp-compass-strip');
+  const objectiveEl = document.getElementById('fp-objective');
+  let objectiveTimer: ReturnType<typeof setTimeout> | null = null;
+  const showObjective = (text: string, ms = 4200) => {
+    if (!objectiveEl) return;
+    objectiveEl.textContent = text; objectiveEl.hidden = false;
+    if (objectiveTimer) clearTimeout(objectiveTimer);
+    objectiveTimer = setTimeout(() => { objectiveEl.hidden = true; }, ms);
+  };
+  const saveFp = () => { prefs.fp = { sensitivity: fp.sensitivity, invertY: fp.invertY, volume: fpPrefs.volume, x: fp.position.x, z: fp.position.z, yaw: fp.yawNow, rooms: [...discovered] }; };
+  // Interact highlight: soft fill ring under the faced target (no outline border).
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 32),
+    new THREE.MeshBasicMaterial({ color: 0xd85a38, transparent: true, opacity: 0.55, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.visible = false; scene.add(ring);
+  const drawMinimap = () => {
+    if (!minimap || minimap.hidden) return;
+    const g = minimap.getContext('2d'); if (!g) return;
+    const W = minimap.width, H = minimap.height;
+    // Light floorplan (Marco Dec 29: dark blocks + illegible compass fixed).
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, W, H);
+    const pad = 22;
+    const sx = (x: number) => pad + ((x + 18) / 36) * (W - pad * 2);
+    const sz = (z: number) => pad + ((z + 12) / 22.5) * (H - pad * 2);
+    const fills = ['#e8dcc8', '#dfe6d2', '#e6d5c3', '#d8e2e8', '#ead9d9'];
+    ZONES.forEach((zz, i) => {
+      g.fillStyle = fills[i % fills.length];
+      g.fillRect(sx(zz.rect.x0), sz(zz.rect.z0), sx(zz.rect.x1) - sx(zz.rect.x0), sz(zz.rect.z1) - sz(zz.rect.z0));
+      g.strokeStyle = 'rgba(20,20,22,0.35)'; g.lineWidth = 1.5;
+      g.strokeRect(sx(zz.rect.x0), sz(zz.rect.z0), sx(zz.rect.x1) - sx(zz.rect.x0), sz(zz.rect.z1) - sz(zz.rect.z0));
+    });
+    g.fillStyle = 'rgba(20,20,22,0.78)';
+    g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center';
+    for (const zz of ZONES) {
+      const w = sx(zz.rect.x1) - sx(zz.rect.x0);
+      if (w < 44) continue;
+      const label = zz.id.replace(' Office', '').replace('Corner', 'Founder');
+      g.fillText(label, (sx(zz.rect.x0) + sx(zz.rect.x1)) / 2, (sz(zz.rect.z0) + sz(zz.rect.z1)) / 2 + 4, w - 4);
+    }
+    for (const a of agents) {
+      if (a.member.botId === 'marco') continue;
+      const waiting = a.eff.state === 'waiting';
+      g.fillStyle = waiting ? '#d85a38' : 'rgba(20,20,22,0.5)';
+      g.beginPath(); g.arc(sx(a.root.position.x), sz(a.root.position.z), waiting ? 5 : 3.5, 0, Math.PI * 2); g.fill();
+      if (waiting) { g.strokeStyle = '#f7f3ea'; g.lineWidth = 2; g.stroke(); }
+    }
+    // Player arrow (facing), high contrast with white halo.
+    const px = sx(fp.position.x), pz = sz(fp.position.z), f = fp.facing;
+    const ang = Math.atan2(f.z, f.x);
+    g.save(); g.translate(px, pz); g.rotate(ang);
+    g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -7); g.lineTo(-3, 0); g.lineTo(-7, 7); g.closePath();
+    g.fillStyle = '#141416'; g.fill(); g.strokeStyle = '#f7f3ea'; g.lineWidth = 2.5; g.stroke();
+    g.restore();
+    // Compass points on the frame: N up (back offices), S down, W left, E right.
+    g.fillStyle = '#141416'; g.font = '700 15px system-ui, sans-serif';
+    g.fillText('N', W / 2, 16); g.fillText('S', W / 2, H - 5);
+    g.fillText('W', 11, H / 2 + 5); g.fillText('E', W - 11, H / 2 + 5);
+    if (compassStrip) compassStrip.style.transform = `translateX(${(-((fp.yawNow % (Math.PI * 2)) / (Math.PI * 2)) * 240).toFixed(1)}px)`;
+  };
+  let lastRoom = '';
+  const gameTick = () => {
+    if (!fp.active) { ring.visible = false; return; }
+    drawMinimap();
+    const target = talkTarget();
+    if (target) { ring.visible = true; ring.position.x = target.root.position.x; ring.position.z = target.root.position.z; }
+    else ring.visible = false;
+    // NPC look-at: nearest people turn heads toward Marco (life-sim routine feel).
+    for (const a of agents) {
+      if (a.member.botId === 'marco' || a.walking) continue;
+      const dx = fp.position.x - a.root.position.x, dz = fp.position.z - a.root.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 3.2) {
+        const want = Math.atan2(dx, dz) - a.root.rotation.y;
+        const wrapped = Math.atan2(Math.sin(want), Math.cos(want));
+        a.avatar.head.rotation.y = Math.max(-0.7, Math.min(0.7, wrapped));
+      }
+    }
+    const zone = ZONES.find((zz) => fp.position.x >= zz.rect.x0 && fp.position.x <= zz.rect.x1 && fp.position.z >= zz.rect.z0 && fp.position.z <= zz.rect.z1);
+    const room = zone?.label?.replace('\n', ' ') ?? '';
+    if (room && room !== lastRoom) {
+      lastRoom = room;
+      if (!discovered.has(room)) { discovered.add(room); showObjective(`Discovered ${room} · ${discovered.size} rooms found`); saveFp(); }
+    }
+  };
+  setInterval(gameTick, 160);
+  setInterval(() => chibiGlb.tick(camera.position.x, camera.position.z), 300);
+  // Pause / settings (Esc or P), sensitivity + invert + volume, saved local.
+  const pauseEl = document.getElementById('fp-pause') as HTMLElement | null;
+  const sensEl = document.getElementById('fp-sens') as HTMLInputElement | null;
+  const invertEl = document.getElementById('fp-invert') as HTMLInputElement | null;
+  const volEl = document.getElementById('fp-vol') as HTMLInputElement | null;
+  if (sensEl) sensEl.value = String(fp.sensitivity);
+  if (invertEl) invertEl.checked = fp.invertY;
+  if (volEl) volEl.value = String(fpPrefs.volume);
+  const setPause = (on: boolean) => {
+    if (!pauseEl) return;
+    pauseEl.hidden = !on; fp.paused = on;
+    if (on && document.pointerLockElement) document.exitPointerLock();
+    kick(400);
+  };
+  addEventListener('keydown', (e) => {
+    if (!fp.active) return;
+    if (e.key === 'Escape' || e.key.toLowerCase() === 'p') setPause(!!pauseEl?.hidden);
+  });
+  document.getElementById('fp-resume')?.addEventListener('click', () => setPause(false));
+  document.getElementById('fp-pause-overview')?.addEventListener('click', () => { setPause(false); setFp(false); });
+  sensEl?.addEventListener('input', () => { fp.sensitivity = Number(sensEl.value); saveFp(); });
+  invertEl?.addEventListener('change', () => { fp.invertY = invertEl.checked; saveFp(); });
+  volEl?.addEventListener('input', () => { fpPrefs.volume = Number(volEl.value); if (sound) sound.volume = fpPrefs.volume; saveFp(); });
+  // Mobile sprint toggle feeds Shift.
+  document.getElementById('fp-sprint')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on)); b.classList.toggle('pressed', on);
+    dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: 'Shift' }));
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+
+  // Mobile joystick feeds first-person while it is on (MarcoControl input is blocked then).
+  {
+    const joy = document.getElementById('marco-joy')!;
+    const knob = document.getElementById('marco-joy-knob')!;
+    let joyId: number | null = null;
+    joy.addEventListener('pointerdown', (e) => { if (fp.active) { joyId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch { /* synthetic/ended pointer */ }; } });
+    joy.addEventListener('pointermove', (e) => {
+      if (!fp.active || e.pointerId !== joyId) return;
+      const r = joy.getBoundingClientRect();
+      let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      fp.setJoystick(dx, dy);
+      knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
+      kick(200);
+    });
+    const joyEnd = (e: PointerEvent) => {
+      if (e.pointerId !== joyId) return;
+      joyId = null; fp.setJoystick(0, 0); knob.style.transform = '';
+    };
+    joy.addEventListener('pointerup', joyEnd);
+    joy.addEventListener('pointercancel', joyEnd);
+  }
 
   // Open chat means chat now (sample conversation), not a cross-office walk.
   card.onOpenChat = (id) => { const a = byId.get(id); card.close(); if (a) marcoCtl.openTalk(a); };
@@ -626,6 +879,7 @@ async function boot() {
     kick(400);
   });
   const endPointer = (e: PointerEvent, cancelled: boolean) => {
+    if (fp.active) { pointers.delete(e.pointerId); return; } // FP: click locks/drag-looks, never click-to-walk or body intercept
     const p = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (!p || cancelled || gestureMulti) return;
@@ -659,6 +913,7 @@ async function boot() {
   canvas.addEventListener('pointerup', (e) => endPointer(e, false));
   canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
   canvas.addEventListener('pointermove', (e) => {
+    if (fp.active) { if (tags.hovered) { tags.hovered = null; } kick(120); return; }
     // while a finger or button is down, keep drawing so the camera follows every move
     if (pointers.size) { kick(250); return; }
     if (e.pointerType !== 'mouse') return;
@@ -885,6 +1140,7 @@ async function boot() {
     const v = new THREE.Vector3();
     (window as unknown as { __office: unknown }).__office = {
       ready: () => shown,
+      glbStats: () => chibiGlb.stats(),
       botRects: () => agents.map((a) => {
         box3.setFromObject(a.root);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1096,17 +1352,18 @@ async function boot() {
     if (paused()) return;
     // Motion gets the small buffer before this frame is drawn, so a walk never renders at still-size.
     if (stillSharp) applyPixels(false);
-    const flying = stepFly(now);
-    const moving = controls.update();
+    const flying = fp.active ? false : stepFly(now);
+    const moving = fp.active ? false : controls.update();
     const dtFrame = Math.min((now - lastTick) / 1000, 0.5);
-    const marcoActive = marcoCtl.step(Math.max(0, dtFrame));
+    const fpActive = fp.step(Math.max(0, dtFrame));
+    const marcoActive = fp.active ? false : marcoCtl.step(Math.max(0, dtFrame));
     const walking = step(now, 0.5);
     const glowing = glow.update(now);
     let lit = false;
     if (lighting.blending) { lit = lighting.tick(Date.now(), now - lastLight); }
     lastLight = now;
     const cutting = world.cutaway(camera.position, now, reduce);
-    const busy = flying || moving || walking || marcoActive || glowing || lit || cutting || now < busyUntil;
+    const busy = flying || moving || walking || marcoActive || fpActive || glowing || lit || cutting || now < busyUntil;
     // keep the frame cap on low-end devices
     const minGap = 1000 / set.fpsCap - 2;
     if (now - lastDraw >= minGap) {
@@ -1131,7 +1388,7 @@ async function boot() {
     if (paused()) return;
     const now = performance.now();
     life.tick(now, lifeAllowed());
-    const marcoActive = marcoCtl.step(Math.min((now - lastTick) / 1000, 0.5));
+    const marcoActive = fp.active ? false : marcoCtl.step(Math.min((now - lastTick) / 1000, 0.5));
     const walking = step(now, 0.5);
     if (marcoActive) { kick(); return; }
     if (walking || now < busyUntil) { kick(); return; }
