@@ -242,8 +242,19 @@ export class MarcoControl {
     }
   }
 
+  private sayTimer: ReturnType<typeof setInterval> | null = null;
+  /** Persona-style typewriter; click/choice skips, reduced motion is instant. */
   private say(line: string): void {
-    this.o.els.talkLine.textContent = line;
+    if (this.sayTimer) { clearInterval(this.sayTimer); this.sayTimer = null; }
+    const el = this.o.els.talkLine;
+    if (this.o.reduced() || line.length < 24) { el.textContent = line; return; }
+    let i = 0; el.textContent = '';
+    this.sayTimer = setInterval(() => {
+      i = Math.min(line.length, i + 3);
+      el.textContent = line.slice(0, i);
+      if (i >= line.length && this.sayTimer) { clearInterval(this.sayTimer); this.sayTimer = null; }
+    }, 16);
+    el.onclick = () => { if (this.sayTimer) { clearInterval(this.sayTimer); this.sayTimer = null; el.textContent = line; } };
   }
 
   private renderChoices(bot: BotAgent): void {

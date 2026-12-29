@@ -54,6 +54,21 @@ export class Sound {
     }
   }
 
+  volume = 0.8;
+  /** Short generated UI blip / footstep / talk tick. Muted unless sound opted in. */
+  blip(kind: 'step' | 'talk' | 'open' | 'land') {
+    const t = this.ctx.currentTime + 0.01;
+    const f = kind === 'step' ? 140 : kind === 'land' ? 90 : kind === 'open' ? 660 : 880;
+    const o = this.ctx.createOscillator(); o.type = kind === 'step' || kind === 'land' ? 'triangle' : 'sine';
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(60, f * 0.7), t + 0.09);
+    const g = this.ctx.createGain();
+    const peak = (kind === 'step' ? 0.025 : 0.04) * this.volume;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.14);
+  }
+
   /** Quiet two-note chime for "a bot finished". */
   chime() {
     const t = this.ctx.currentTime + 0.02;

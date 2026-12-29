@@ -571,9 +571,11 @@ async function boot() {
     colliders: () => agents.filter((a) => a.member.botId !== 'marco').map((a) => ({ x: a.root.position.x, z: a.root.position.z })),
     onInteract: () => {
       const best = talkTarget();
-      if (best) { if (document.pointerLockElement) document.exitPointerLock(); marcoCtl.openTalk(best); }
+      if (best) { if (document.pointerLockElement) document.exitPointerLock(); if (sound && prefs.sound) sound.blip('talk'); marcoCtl.openTalk(best); }
     },
-    onBump: () => { document.body.classList.add('fp-bump'); setTimeout(() => document.body.classList.remove('fp-bump'), 220); },
+    onBump: () => { document.body.classList.add('fp-bump'); setTimeout(() => document.body.classList.remove('fp-bump'), 220); if (navigator.vibrate) navigator.vibrate(12); },
+    onStep: () => { if (sound && prefs.sound) sound.blip('step'); },
+    onLand: (hard) => { if (sound && prefs.sound) sound.blip('land'); if (hard && navigator.vibrate) navigator.vibrate(18); },
     onMove: (x, z) => {
       const el = document.getElementById('fp-room');
       if (!el) return;
@@ -606,13 +608,23 @@ async function boot() {
       tags.hovered = null; card.close();
       const promptEl = document.getElementById('marco-prompt'); if (promptEl) promptEl.hidden = true; // FP prompt is owned by onNear, never stale overview text
       const tb = document.getElementById('fp-topbar'); if (tb) tb.hidden = false;
+      const mm = document.getElementById('fp-minimap'); if (mm) mm.hidden = false;
+      const cp = document.getElementById('fp-compass'); if (cp) cp.hidden = false;
       world.setFirstPerson(true);
       fp.enable();
+      const saved = prefs.fp;
+      if (saved.x != null && saved.z != null) fp.restore(saved.x, saved.z, saved.yaw ?? Math.PI);
+      const waiting = agents.filter((a) => a.eff.state === 'waiting' && !a.member.scenery);
+      showObjective(waiting.length ? `Objective: ${waiting[0].member.shortName} needs your call` : 'Objective: walk the office, talk to your team');
     } else {
       const m = byId.get('marco')!;
       m.root.position.x = fp.position.x; m.root.position.z = fp.position.z;
       fp.disable();
+      saveFp();
       const tb = document.getElementById('fp-topbar'); if (tb) tb.hidden = true;
+      const mm = document.getElementById('fp-minimap'); if (mm) mm.hidden = true;
+      const cp = document.getElementById('fp-compass'); if (cp) cp.hidden = true;
+      const ob = document.getElementById('fp-objective'); if (ob) ob.hidden = true;
       world.setFirstPerson(false);
       m.root.visible = true;
       bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 1);
@@ -634,6 +646,104 @@ async function boot() {
     cb?.addEventListener('pointerdown', (e) => { e.preventDefault(); fp.setCrouch(true); cb.setAttribute('aria-pressed', 'true'); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cb?.addEventListener(ev, () => { fp.setCrouch(false); cb.setAttribute('aria-pressed', 'false'); }); }
   document.getElementById('fp-interact')?.addEventListener('click', () => fp && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })));
+  // ---------- game shell: minimap, compass, objective, pause/settings ----------
+  // DNA extracted, never copied: cozy life-sim routines, Persona daily-life
+  // dialogue, BOTW affordances, Gather/Spatial proximity, lobby readability.
+  const fpPrefs = prefs.fp;
+  fp.sensitivity = fpPrefs.sensitivity; fp.invertY = fpPrefs.invertY;
+  const discovered = new Set<string>(fpPrefs.rooms ?? []);
+  const minimap = document.getElementById('fp-minimap') as HTMLCanvasElement | null;
+  const compassEl = document.getElementById('fp-compass');
+  const compassStrip = document.getElementById('fp-compass-strip');
+  const objectiveEl = document.getElementById('fp-objective');
+  let objectiveTimer: ReturnType<typeof setTimeout> | null = null;
+  const showObjective = (text: string, ms = 4200) => {
+    if (!objectiveEl) return;
+    objectiveEl.textContent = text; objectiveEl.hidden = false;
+    if (objectiveTimer) clearTimeout(objectiveTimer);
+    objectiveTimer = setTimeout(() => { objectiveEl.hidden = true; }, ms);
+  };
+  const saveFp = () => { prefs.fp = { sensitivity: fp.sensitivity, invertY: fp.invertY, volume: fpPrefs.volume, x: fp.position.x, z: fp.position.z, yaw: fp.yawNow, rooms: [...discovered] }; };
+  // Interact highlight: soft fill ring under the faced target (no outline border).
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 32),
+    new THREE.MeshBasicMaterial({ color: 0xd85a38, transparent: true, opacity: 0.55, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.visible = false; scene.add(ring);
+  const drawMinimap = () => {
+    if (!minimap || minimap.hidden) return;
+    const g = minimap.getContext('2d'); if (!g) return;
+    const W = minimap.width, H = minimap.height;
+    g.clearRect(0, 0, W, H);
+    const sx = (x: number) => ((x + 16) / 32) * W, sz = (z: number) => ((z + 12) / 26) * H;
+    g.fillStyle = 'rgba(216,90,56,0.14)';
+    for (const zz of ZONES) g.fillRect(sx(zz.rect.x0), sz(zz.rect.z0), sx(zz.rect.x1) - sx(zz.rect.x0), sz(zz.rect.z1) - sz(zz.rect.z0));
+    for (const a of agents) {
+      if (a.member.botId === 'marco') continue;
+      g.fillStyle = a.eff.state === 'waiting' ? '#d85a38' : 'rgba(20,20,22,0.55)';
+      g.beginPath(); g.arc(sx(a.root.position.x), sz(a.root.position.z), a.eff.state === 'waiting' ? 3 : 2, 0, Math.PI * 2); g.fill();
+    }
+    const px = sx(fp.position.x), pz = sz(fp.position.z), f = fp.facing;
+    g.fillStyle = '#141416'; g.beginPath(); g.arc(px, pz, 4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#141416'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz); g.lineTo(px + f.x * 12, pz + f.z * 12); g.stroke();
+    if (compassStrip) compassStrip.style.transform = `translateX(${(-((fp.yawNow % (Math.PI * 2)) / (Math.PI * 2)) * 240).toFixed(1)}px)`;
+  };
+  let lastRoom = '';
+  const gameTick = () => {
+    if (!fp.active) { ring.visible = false; return; }
+    drawMinimap();
+    const target = talkTarget();
+    if (target) { ring.visible = true; ring.position.x = target.root.position.x; ring.position.z = target.root.position.z; }
+    else ring.visible = false;
+    // NPC look-at: nearest people turn heads toward Marco (life-sim routine feel).
+    for (const a of agents) {
+      if (a.member.botId === 'marco' || a.walking) continue;
+      const dx = fp.position.x - a.root.position.x, dz = fp.position.z - a.root.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 3.2) {
+        const want = Math.atan2(dx, dz) - a.root.rotation.y;
+        const wrapped = Math.atan2(Math.sin(want), Math.cos(want));
+        a.avatar.head.rotation.y = Math.max(-0.7, Math.min(0.7, wrapped));
+      }
+    }
+    const zone = ZONES.find((zz) => fp.position.x >= zz.rect.x0 && fp.position.x <= zz.rect.x1 && fp.position.z >= zz.rect.z0 && fp.position.z <= zz.rect.z1);
+    const room = zone?.label?.replace('\n', ' ') ?? '';
+    if (room && room !== lastRoom) {
+      lastRoom = room;
+      if (!discovered.has(room)) { discovered.add(room); showObjective(`Discovered ${room} · ${discovered.size} rooms found`); saveFp(); }
+    }
+  };
+  setInterval(gameTick, 160);
+  // Pause / settings (Esc or P), sensitivity + invert + volume, saved local.
+  const pauseEl = document.getElementById('fp-pause') as HTMLElement | null;
+  const sensEl = document.getElementById('fp-sens') as HTMLInputElement | null;
+  const invertEl = document.getElementById('fp-invert') as HTMLInputElement | null;
+  const volEl = document.getElementById('fp-vol') as HTMLInputElement | null;
+  if (sensEl) sensEl.value = String(fp.sensitivity);
+  if (invertEl) invertEl.checked = fp.invertY;
+  if (volEl) volEl.value = String(fpPrefs.volume);
+  const setPause = (on: boolean) => {
+    if (!pauseEl) return;
+    pauseEl.hidden = !on; fp.paused = on;
+    if (on && document.pointerLockElement) document.exitPointerLock();
+    kick(400);
+  };
+  addEventListener('keydown', (e) => {
+    if (!fp.active) return;
+    if (e.key === 'Escape' || e.key.toLowerCase() === 'p') setPause(!!pauseEl?.hidden);
+  });
+  document.getElementById('fp-resume')?.addEventListener('click', () => setPause(false));
+  document.getElementById('fp-pause-overview')?.addEventListener('click', () => { setPause(false); setFp(false); });
+  sensEl?.addEventListener('input', () => { fp.sensitivity = Number(sensEl.value); saveFp(); });
+  invertEl?.addEventListener('change', () => { fp.invertY = invertEl.checked; saveFp(); });
+  volEl?.addEventListener('input', () => { fpPrefs.volume = Number(volEl.value); if (sound) sound.volume = fpPrefs.volume; saveFp(); });
+  // Mobile sprint toggle feeds Shift.
+  document.getElementById('fp-sprint')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on)); b.classList.toggle('pressed', on);
+    dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: 'Shift' }));
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+
   // Mobile joystick feeds first-person while it is on (MarcoControl input is blocked then).
   {
     const joy = document.getElementById('marco-joy')!;

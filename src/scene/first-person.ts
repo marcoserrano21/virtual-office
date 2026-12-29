@@ -16,6 +16,8 @@ export interface FirstPersonOpts {
   nearName?: () => string | null;
   onBump?: () => void;
   onMove?: (x: number, z: number) => void;
+  onStep?: (sprint: boolean) => void;
+  onLand?: (hard: boolean) => void;
 }
 
 export const FP_EYE = 1.08; // chibi eye height: standing bot ~1.21 tall, desk 0.42, glass door 2.3, wall 3
@@ -38,6 +40,10 @@ export class FirstPerson {
   private eyeNow = EYE;
   private lastBump = 0;
   sensitivity = 1;
+  invertY = false;
+  paused = false;
+  private coyote = 0; private jumpBuffer = 0; private grounded = true;
+  private landDip = 0; private fovBase = 62; private stepAcc = 0;
 
   constructor(o: FirstPersonOpts) {
     this.o = o;
@@ -53,7 +59,7 @@ export class FirstPerson {
     document.addEventListener('mousemove', (e) => {
       if (!this.active || document.pointerLockElement !== this.o.canvas || this.o.dialogueOpen()) return;
       this.yaw -= e.movementX * 0.0022 * this.sensitivity;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0022 * this.sensitivity, -1.2, 1.2); // non-inverted
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (this.invertY ? 1 : -1) * e.movementY * 0.0022 * this.sensitivity, -1.2, 1.2); // non-inverted default
       this.o.kick(120);
     });
     this.o.canvas.addEventListener('click', () => {
@@ -69,7 +75,7 @@ export class FirstPerson {
     addEventListener('pointermove', (e) => {
       if (!this.active || !this.mouseDrag || this.o.dialogueOpen()) return;
       this.yaw -= (e.clientX - this.mouseDrag.x) * 0.004 * this.sensitivity;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - this.mouseDrag.y) * 0.004, -1.2, 1.2);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (this.invertY ? 1 : -1) * (e.clientY - this.mouseDrag.y) * 0.004, -1.2, 1.2);
       this.mouseDrag = { x: e.clientX, y: e.clientY }; this.o.kick(120);
     });
     addEventListener('pointerup', () => { this.mouseDrag = null; });
@@ -89,7 +95,7 @@ export class FirstPerson {
     this.o.canvas.addEventListener('pointermove', (e) => {
       if (!this.drag || e.pointerId !== this.drag.id) return;
       this.yaw -= (e.clientX - this.drag.x) * 0.005 * this.sensitivity;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - this.drag.y) * 0.005, -1.2, 1.2);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (this.invertY ? 1 : -1) * (e.clientY - this.drag.y) * 0.005, -1.2, 1.2);
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       this.o.kick(120);
     });
@@ -102,12 +108,15 @@ export class FirstPerson {
   setCrouch(on: boolean) { this.crouchHeld = on; this.o.kick(300); }
   get crouching() { return this.crouchHeld || this.keys.has('control'); }
   get position() { return this.pos; }
-  jump() { if (this.vy === 0) this.vy = 2.7; }
+  jump() { this.jumpBuffer = 0.14; this.o.kick(300); } // buffered: press just before landing still jumps
+  get yawNow() { return this.yaw; }
+  restore(x: number, z: number, yaw: number) { this.pos.set(x, EYE, z); this.yaw = yaw; this.apply(); }
   get facing() { return { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) }; }
   get eyeHeight() { return this.pos.y; }
   recenter() { this.pitch = 0; this.apply(); this.o.kick(200); }
 
   enable() {
+    this.fovBase = this.o.camera.fov;
     const s = this.o.start();
     this.pos.set(s.x, EYE, s.z);
     this.yaw = s.yaw;
@@ -131,7 +140,7 @@ export class FirstPerson {
     c.rotation.set(this.pitch, this.yaw, 0);
   }
   step(dt: number): boolean {
-    if (!this.active || dt <= 0) return false;
+    if (!this.active || dt <= 0 || this.paused) return false;
     if (this.keys.has('arrowleft')) this.yaw += dt * 1.9;
     if (this.keys.has('arrowright')) this.yaw -= dt * 1.9;
     if (this.keys.has('arrowup')) this.pitch = THREE.MathUtils.clamp(this.pitch + dt * 1.4, -1.2, 1.2);
@@ -145,7 +154,7 @@ export class FirstPerson {
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     // Camera forward on XZ is (-sin yaw, -cos yaw); right is (cos yaw, -sin yaw).
     const tx = (-sin * f + cos * r) * speed, tz = (-cos * f - sin * r) * speed;
-    const blend = 1 - Math.exp(-10 * dt); // smooth accel/decel, no stepped taps
+    const rate = len > 0.05 ? 11 : 8; const blend = 1 - Math.exp(-rate * dt); // game feel: snappy start, gentle stop (Animal Crossing / BOTW DNA)
     this.vel.x += (tx - this.vel.x) * blend; this.vel.z += (tz - this.vel.z) * blend;
     const preX = this.pos.x + this.vel.x * dt, preZ = this.pos.z + this.vel.z * dt;
     this.pos.x = preX; this.pos.z = preZ;
@@ -191,12 +200,33 @@ export class FirstPerson {
     // Crouch: hold CTRL (or mobile button), eye 1.08 -> 0.72 smoothly, release stands.
     const eyeTarget = this.crouching ? 0.72 : EYE;
     this.eyeNow = this.o.reduced() ? eyeTarget : this.eyeNow + (eyeTarget - this.eyeNow) * (1 - Math.exp(-8 * dt));
-    // Jump gravity (from current eye height, crouch jump allowed).
-    if (this.vy !== 0 || this.pos.y > this.eyeNow + 0.02) {
-      this.vy -= 9.8 * dt;
+    // Jump: coyote time + input buffering + landing dip (platformer DNA, cozy scale).
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    this.coyote = this.grounded ? 0.12 : Math.max(0, this.coyote - dt);
+    if (this.jumpBuffer > 0 && (this.grounded || this.coyote > 0)) {
+      this.vy = 2.9; this.grounded = false; this.jumpBuffer = 0; this.coyote = 0;
+    }
+    if (!this.grounded || this.vy !== 0) {
+      const fall = this.vy;
+      this.vy -= 10.5 * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= this.eyeNow) { this.pos.y = this.eyeNow; this.vy = 0; }
+      if (this.pos.y <= this.eyeNow) {
+        this.pos.y = this.eyeNow; this.vy = 0; this.grounded = true;
+        if (!this.o.reduced()) this.landDip = Math.min(0.05, Math.abs(fall) * 0.014);
+        this.o.onLand?.(Math.abs(fall) > 2.4);
+      }
     } else this.pos.y = this.eyeNow;
+    this.landDip *= Math.exp(-9 * dt);
+    this.pos.y -= this.landDip;
+    // Sprint FOV kick + footsteps, both off under reduced motion.
+    const sprinting = this.keys.has('shift') && len > 0.3 && !this.crouching;
+    const cam = this.o.camera;
+    const fovT = this.fovBase + (sprinting && !this.o.reduced() ? 5 : 0);
+    if (Math.abs(cam.fov - fovT) > 0.05) { cam.fov += (fovT - cam.fov) * (1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
+    if (len > 0.1 && this.grounded) {
+      this.stepAcc += Math.hypot(this.vel.x, this.vel.z) * dt;
+      if (this.stepAcc > (sprinting ? 1.5 : 1.05)) { this.stepAcc = 0; this.o.onStep?.(sprinting); }
+    }
     const moving = len > 0.05;
     if (moving && !this.o.reduced() && this.vy === 0) {
       this.bob += dt * speed * 2.2;

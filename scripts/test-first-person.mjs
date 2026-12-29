@@ -18,4 +18,9 @@ for (const t of ['setFirstPerson', 'fpShell', 'WALL_H - 0.05']) if (!world.inclu
 if (!main.includes('fp.active) { pointers.delete')) fail('FP click-walk block missing');
 for (const s of ['fp-topbar','body.fp-on :is(.hud-top','fp-vignette','body:not(.fp-on) .marco-joy']) if (!css.includes(s)) fail('mobile shell CSS missing ' + s);
 for (const s of ['talkTarget','onBump','fp-recenter']) if (!main.includes(s)) fail('mobile shell main missing ' + s);
+for (const t of ['coyote','jumpBuffer','landDip','fovBase','onStep','invertY']) if (!fp.includes(t)) fail('game feel missing ' + t);
+const outfits = readFileSync('src/scene/outfits.ts', 'utf8');
+for (const k of ['marco','iggy','killua','yor','senku','levi','lelouch','frieren','gojo','kafka','momo','fern']) if (!outfits.includes(k + ':')) fail('outfit missing ' + k);
+if (!outfits.includes('blank')) fail('kafka blank patch note missing');
+for (const t of ['fp-minimap','fp-objective','fp-pause','drawMinimap','showObjective','navigator.vibrate']) if (!main.includes(t) && !readFileSync('index.html','utf8').includes(t)) fail('game shell missing ' + t);
 console.log('first-person guard ok');

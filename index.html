@@ -168,6 +168,21 @@
         <button id="fp-exit" type="button">Overview</button>
       </div>
       <div id="fp-vignette" class="fp-vignette" aria-hidden="true"></div>
+      <canvas id="fp-minimap" class="fp-minimap" width="132" height="104" hidden aria-label="Office minimap"></canvas>
+      <div id="fp-compass" class="fp-compass" hidden aria-hidden="true"><span id="fp-compass-strip">N · NE · E · SE · S · SW · W · NW · N · NE · E · SE · S · SW · W · NW</span></div>
+      <div id="fp-objective" class="fp-objective" hidden role="status" aria-live="polite"></div>
+      <button id="fp-sprint" class="fp-btn fp-sprint" type="button" aria-label="Toggle sprint" aria-pressed="false">Sprint</button>
+      <section id="fp-pause" class="fp-pause" hidden aria-label="Pause and settings">
+        <h2>Paused</h2>
+        <p class="fp-pause-help">WASD move · mouse look · Shift sprint · Space jump · hold Ctrl crouch · E talk · scroll zoom · V overview · Esc resume</p>
+        <label>Look sensitivity <input id="fp-sens" type="range" min="0.4" max="2" step="0.1" value="1" /></label>
+        <label class="switch"><input id="fp-invert" type="checkbox" role="switch" /><span>Invert look Y</span></label>
+        <label>Sound volume <input id="fp-vol" type="range" min="0" max="1" step="0.1" value="0.8" /></label>
+        <div class="fp-pause-actions">
+          <button id="fp-resume" type="button">Resume</button>
+          <button id="fp-pause-overview" type="button">Overview</button>
+        </div>
+      </section>
       <button id="fp-crouch" class="fp-btn fp-crouch" type="button" aria-label="Hold to crouch" aria-pressed="false">Crouch</button>
       <p id="marco-hint" class="marco-hint" hidden><span class="hint-desk">You are Marco. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · click the floor to walk · click a bot to visit · <kbd>E</kbd> talk · <kbd>Space</kbd> jump · hold <kbd>Ctrl</kbd> crouch · <kbd>V</kbd> overview</span><span class="hint-touch">You are Marco. Joystick or tap the floor to walk · tap a bot to visit</span></p>
     </main>
