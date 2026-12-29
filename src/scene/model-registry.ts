@@ -1,14 +1,127 @@
-/** Chibi model registry (Marco, Dec 28): Meshy Killua pilot quality very good
- *  (30 credits/model) but GLB download is paid-only, so no spend/upgrade.
- *  $0 route: procedural chibi bodies (bodies.ts) stay canonical. When a GLB
- *  legitimately exists (Blender export or future approved Meshy download),
- *  All 27 reference sheets complete Dec 28 (~/workspace/projects/agent-hq/reference/). Register its URL here and the loader swaps it in per character. */
-export const CHIBI_GLB: Record<string, string | null> = {
-  marco: null, lelouch: null, killua: null, senku: null, frieren: null,
-  ayanokoji: null, kurapika: null, yor: null, jinwoo: null, gojo: null,
-  levi: null, nobara: null, erwin: null, denji: null, chrome: null,
-  armin: null, tenya: null, yuta: null, nami: null, momo: null,
-  izuku: null, mitsuri: null, hange: null, fern: null, kafka: null,
-  nanami: null, will: null, iggy: null, clip: null,
-};
-export const glbFor = (botId: string): string | null => CHIBI_GLB[botId] ?? null;
+// Chibi GLB registry + swap loader (Marco, Dec 28-29).
+// Meshy Killua pilot quality was very good but GLB download is paid-only, so
+// $0 route: Blender 4.5.3 headless generator
+// (scripts/blender/make_chibi_glb.py) exports one GLB per character from the
+// reference-sheet pack: 6 joint parts (Head/Torso/ArmL/ArmR/LegL/LegR),
+// one vertex-color material, ~3k polys, ~140 KB each, all 29 characters.
+//
+// Performance budget (draw calls <100/phone frame): GLB parts are 6 draw
+// calls per character, so only the nearest MAX_GLB characters render as GLB;
+// everyone else keeps the instanced procedural body (8 draw calls total).
+// Loads are staggered priority-first; procedural fallback shows until a GLB
+// arrives, and stays if a load fails. No fake claim: stats() reports truth.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Avatar } from './bot';
+import type { BodyBatch } from './bodies';
+
+const URLS = import.meta.glob('../assets/chibi/*.glb', {
+  query: '?url', import: 'default', eager: true,
+}) as Record<string, string>;
+
+export const CHIBI_GLB: Record<string, string | null> = {};
+for (const [path, url] of Object.entries(URLS)) {
+  const key = path.split('/').pop()!.replace('.glb', '');
+  CHIBI_GLB[key] = url;
+}
+export const glbFor = (key: string): string | null => CHIBI_GLB[key] ?? null;
+
+/** Priority load order: Marco's named six first, then active, then scenery. */
+export const GLB_PRIORITY = [
+  'marco', 'iggy', 'killua', 'yor', 'senku', 'levi',
+  'lelouch', 'frieren', 'ayanokoji', 'kurapika', 'jinwoo', 'gojo', 'nobara',
+  'erwin', 'denji', 'chrome', 'armin', 'tenya', 'yuta', 'nami', 'momo',
+  'izuku', 'mitsuri', 'hange', 'fern', 'kafka', 'nanami', 'will', 'clipbot',
+];
+/** Max GLB characters visible at once (6 draws each; budget guard). */
+export const MAX_GLB_VISIBLE = 7;
+export const GLB_RANGE = 11;
+
+interface Entry {
+  key: string;
+  index: number;
+  avatar: Avatar;
+  parts: THREE.Object3D[] | null;
+  loaded: boolean;
+  failed: boolean;
+  showing: boolean;
+}
+
+export class ChibiGlbSwap {
+  private entries: Entry[] = [];
+  private loader = new GLTFLoader();
+  loadedCount = 0;
+  failedCount = 0;
+
+  constructor(avatars: Avatar[], private bodies: BodyBatch) {
+    const byKey = new Map(avatars.map((a, i) => [a.member.key, { a, i }]));
+    for (const key of GLB_PRIORITY) {
+      const hit = byKey.get(key);
+      if (!hit || !glbFor(key)) continue;
+      this.entries.push({ key, index: hit.i, avatar: hit.a, parts: null, loaded: false, failed: false, showing: false });
+    }
+    // Stagger: priority six immediately, rest one per idle tick.
+    this.entries.forEach((e, i) => {
+      const delay = i < 6 ? i * 60 : 400 + (i - 6) * 180;
+      setTimeout(() => void this.load(e), delay);
+    });
+  }
+
+  private async load(e: Entry): Promise<void> {
+    try {
+      const gltf = await this.loader.loadAsync(glbFor(e.key)!);
+      const joints: Record<string, THREE.Object3D> = {
+        Head: e.avatar.head, Torso: e.avatar.hips,
+        ArmL: e.avatar.armL, ArmR: e.avatar.armR,
+        LegL: e.avatar.legL.hip, LegR: e.avatar.legR.hip,
+      };
+      const parts: THREE.Object3D[] = [];
+      for (const child of [...gltf.scene.children]) {
+        const joint = joints[child.name];
+        if (!joint) continue;
+        child.position.set(0, 0, 0);
+        child.rotation.set(0, 0, 0);
+        child.scale.setScalar(1);
+        child.visible = false;
+        child.traverse((o) => { o.frustumCulled = false; });
+        joint.add(child);
+        parts.push(child);
+      }
+      if (!parts.length) throw new Error('no joint parts');
+      e.parts = parts;
+      e.loaded = true;
+      this.loadedCount++;
+      e.avatar.accessory.visible = false; // GLB carries its own prop
+    } catch {
+      e.failed = true;
+      this.failedCount++;
+    }
+  }
+
+  /** Show GLB for nearest loaded characters within range; procedural else. */
+  tick(camX: number, camZ: number): void {
+    const near = this.entries
+      .filter((e) => e.loaded)
+      .map((e) => ({ e, d: Math.hypot(e.avatar.root.position.x - camX, e.avatar.root.position.z - camZ) }))
+      .filter(({ d }) => d < GLB_RANGE)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, MAX_GLB_VISIBLE);
+    const show = new Set(near.map(({ e }) => e.key));
+    for (const e of this.entries) {
+      const want = show.has(e.key);
+      if (want === e.showing) continue;
+      e.showing = want;
+      e.parts?.forEach((p) => { p.visible = want; });
+      this.bodies.setHidden(e.index, want);
+    }
+  }
+
+  stats(): { registered: number; loaded: number; failed: number; showing: string[] } {
+    return {
+      registered: this.entries.length,
+      loaded: this.loadedCount,
+      failed: this.failedCount,
+      showing: this.entries.filter((e) => e.showing).map((e) => e.key),
+    };
+  }
+}

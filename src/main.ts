@@ -5,6 +5,7 @@ import { STALE_WORKING_MS, validTs } from './freshness';
 import { FLOOR, ZONES, TVS, SEATS, LOBBY, OFFICES } from './scene/layout';
 import { setTextureQuality } from './scene/textures';
 import { BodyBatch } from './scene/bodies';
+import { ChibiGlbSwap } from './scene/model-registry';
 import { Avatar } from './scene/bot';
 import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_IDLE_AFTER_MS, DEEP_IDLE_MS } from './perf';
 import { buildWorld, pause } from './scene/world';
@@ -175,6 +176,9 @@ async function boot() {
   agents.forEach((a) => world.root.add(a.root));
   const bodies = new BodyBatch(agents.map((a) => a.avatar));
   scene.add(bodies.group);
+  // Blender GLB chibi swap (Dec 29): nearest characters render as GLB,
+  // procedural instanced body is the fallback + distance LOD.
+  const chibiGlb = new ChibiGlbSwap(agents.map((a) => a.avatar), bodies);
   const byId = new Map(agents.map((a) => [a.member.botId, a]));
   const hitboxes = agents.map((a) => a.avatar.hitbox);
   // 1.8.0: personal space for walkers (crowd.ts) and the occasional stroll (ambient-life.ts)
@@ -672,18 +676,45 @@ async function boot() {
     if (!minimap || minimap.hidden) return;
     const g = minimap.getContext('2d'); if (!g) return;
     const W = minimap.width, H = minimap.height;
+    // Light floorplan (Marco Dec 29: dark blocks + illegible compass fixed).
     g.clearRect(0, 0, W, H);
-    const sx = (x: number) => ((x + 16) / 32) * W, sz = (z: number) => ((z + 12) / 26) * H;
-    g.fillStyle = 'rgba(216,90,56,0.14)';
-    for (const zz of ZONES) g.fillRect(sx(zz.rect.x0), sz(zz.rect.z0), sx(zz.rect.x1) - sx(zz.rect.x0), sz(zz.rect.z1) - sz(zz.rect.z0));
+    g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, W, H);
+    const pad = 22;
+    const sx = (x: number) => pad + ((x + 18) / 36) * (W - pad * 2);
+    const sz = (z: number) => pad + ((z + 12) / 22.5) * (H - pad * 2);
+    const fills = ['#e8dcc8', '#dfe6d2', '#e6d5c3', '#d8e2e8', '#ead9d9'];
+    ZONES.forEach((zz, i) => {
+      g.fillStyle = fills[i % fills.length];
+      g.fillRect(sx(zz.rect.x0), sz(zz.rect.z0), sx(zz.rect.x1) - sx(zz.rect.x0), sz(zz.rect.z1) - sz(zz.rect.z0));
+      g.strokeStyle = 'rgba(20,20,22,0.35)'; g.lineWidth = 1.5;
+      g.strokeRect(sx(zz.rect.x0), sz(zz.rect.z0), sx(zz.rect.x1) - sx(zz.rect.x0), sz(zz.rect.z1) - sz(zz.rect.z0));
+    });
+    g.fillStyle = 'rgba(20,20,22,0.78)';
+    g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center';
+    for (const zz of ZONES) {
+      const w = sx(zz.rect.x1) - sx(zz.rect.x0);
+      if (w < 44) continue;
+      const label = zz.id.replace(' Office', '').replace('Corner', 'Founder');
+      g.fillText(label, (sx(zz.rect.x0) + sx(zz.rect.x1)) / 2, (sz(zz.rect.z0) + sz(zz.rect.z1)) / 2 + 4, w - 4);
+    }
     for (const a of agents) {
       if (a.member.botId === 'marco') continue;
-      g.fillStyle = a.eff.state === 'waiting' ? '#d85a38' : 'rgba(20,20,22,0.55)';
-      g.beginPath(); g.arc(sx(a.root.position.x), sz(a.root.position.z), a.eff.state === 'waiting' ? 3 : 2, 0, Math.PI * 2); g.fill();
+      const waiting = a.eff.state === 'waiting';
+      g.fillStyle = waiting ? '#d85a38' : 'rgba(20,20,22,0.5)';
+      g.beginPath(); g.arc(sx(a.root.position.x), sz(a.root.position.z), waiting ? 5 : 3.5, 0, Math.PI * 2); g.fill();
+      if (waiting) { g.strokeStyle = '#f7f3ea'; g.lineWidth = 2; g.stroke(); }
     }
+    // Player arrow (facing), high contrast with white halo.
     const px = sx(fp.position.x), pz = sz(fp.position.z), f = fp.facing;
-    g.fillStyle = '#141416'; g.beginPath(); g.arc(px, pz, 4, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#141416'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz); g.lineTo(px + f.x * 12, pz + f.z * 12); g.stroke();
+    const ang = Math.atan2(f.z, f.x);
+    g.save(); g.translate(px, pz); g.rotate(ang);
+    g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -7); g.lineTo(-3, 0); g.lineTo(-7, 7); g.closePath();
+    g.fillStyle = '#141416'; g.fill(); g.strokeStyle = '#f7f3ea'; g.lineWidth = 2.5; g.stroke();
+    g.restore();
+    // Compass points on the frame: N up (back offices), S down, W left, E right.
+    g.fillStyle = '#141416'; g.font = '700 15px system-ui, sans-serif';
+    g.fillText('N', W / 2, 16); g.fillText('S', W / 2, H - 5);
+    g.fillText('W', 11, H / 2 + 5); g.fillText('E', W - 11, H / 2 + 5);
     if (compassStrip) compassStrip.style.transform = `translateX(${(-((fp.yawNow % (Math.PI * 2)) / (Math.PI * 2)) * 240).toFixed(1)}px)`;
   };
   let lastRoom = '';
@@ -712,6 +743,7 @@ async function boot() {
     }
   };
   setInterval(gameTick, 160);
+  setInterval(() => chibiGlb.tick(camera.position.x, camera.position.z), 300);
   // Pause / settings (Esc or P), sensitivity + invert + volume, saved local.
   const pauseEl = document.getElementById('fp-pause') as HTMLElement | null;
   const sensEl = document.getElementById('fp-sens') as HTMLInputElement | null;
@@ -1108,6 +1140,7 @@ async function boot() {
     const v = new THREE.Vector3();
     (window as unknown as { __office: unknown }).__office = {
       ready: () => shown,
+      glbStats: () => chibiGlb.stats(),
       botRects: () => agents.map((a) => {
         box3.setFromObject(a.root);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

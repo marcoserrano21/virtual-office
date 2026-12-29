@@ -24,3 +24,8 @@ for (const k of ['marco','iggy','killua','yor','senku','levi','lelouch','frieren
 if (!outfits.includes('blank')) fail('kafka blank patch note missing');
 for (const t of ['fp-minimap','fp-objective','fp-pause','drawMinimap','showObjective','navigator.vibrate']) if (!main.includes(t) && !readFileSync('index.html','utf8').includes(t)) fail('game shell missing ' + t);
 console.log('first-person guard ok');
+
+const registry = readFileSync('src/scene/model-registry.ts', 'utf8');
+for (const t of ['ChibiGlbSwap','MAX_GLB_VISIBLE','GLB_PRIORITY','procedural']) if (!registry.includes(t)) fail('glb registry missing ' + t);
+for (const t of ['N','drawMinimap','f7f3ea']) if (!main.includes(t)) fail('minimap missing ' + t);
+console.log('glb+minimap guard ok');

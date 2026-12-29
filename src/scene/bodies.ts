@@ -409,6 +409,13 @@ export class BodyBatch {
   private outfitMesh: THREE.InstancedMesh;
   private outfitFade: THREE.InstancedBufferAttribute;
   private shadowMat = new THREE.Matrix4();
+  /** Avatars whose GLB model is showing: procedural instances collapse. */
+  private hidden = new Set<number>();
+  private zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  setHidden(index: number, hide: boolean): void {
+    if (hide) this.hidden.add(index); else this.hidden.delete(index);
+  }
+  isHidden(index: number): boolean { return this.hidden.has(index); }
   group = new THREE.Group();
 
   constructor(private avatars: Avatar[]) {
@@ -570,15 +577,17 @@ export class BodyBatch {
 
   /** Copy joint transforms into the instance buffers. Call after updateMatrixWorld, before render. No allocations. */
   sync() {
-    for (const { mesh, joints } of this.meshes) {
-      for (let i = 0; i < joints.length; i++) mesh.setMatrixAt(i, joints[i].matrixWorld);
+    for (const { mesh, joints, per } of this.meshes) {
+      for (let i = 0; i < joints.length; i++) {
+        mesh.setMatrixAt(i, this.hidden.has(Math.floor(i / per)) ? this.zeroMat : joints[i].matrixWorld);
+      }
       mesh.instanceMatrix.needsUpdate = true;
     }
-    for (let i = 0; i < this.avatars.length; i++) this.faceMesh.setMatrixAt(i, this.avatars[i].head.matrixWorld);
+    for (let i = 0; i < this.avatars.length; i++) this.faceMesh.setMatrixAt(i, this.hidden.has(i) ? this.zeroMat : this.avatars[i].head.matrixWorld);
     this.faceMesh.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < this.avatars.length; i++) this.hairMesh.setMatrixAt(i, this.avatars[i].head.matrixWorld);
+    for (let i = 0; i < this.avatars.length; i++) this.hairMesh.setMatrixAt(i, this.hidden.has(i) ? this.zeroMat : this.avatars[i].head.matrixWorld);
     this.hairMesh.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < this.avatars.length; i++) this.outfitMesh.setMatrixAt(i, this.avatars[i].hips.matrixWorld);
+    for (let i = 0; i < this.avatars.length; i++) this.outfitMesh.setMatrixAt(i, this.hidden.has(i) ? this.zeroMat : this.avatars[i].hips.matrixWorld);
     this.outfitMesh.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < this.avatars.length; i++) {
       const p = this.avatars[i].root.position;
