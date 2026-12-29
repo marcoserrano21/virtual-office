@@ -550,31 +550,41 @@ async function boot() {
 
   // ---------- first-person (Marco, Dec 28): same office/design, eye-level camera ----------
   const talkEl = document.getElementById('marco-talk')!;
+  // One target function for prompt AND dialogue: nearest person Marco faces.
+  const talkTarget = () => {
+    const f = fp.facing; let best: typeof agents[number] | null = null, bestScore = 1e9;
+    for (const a of agents) {
+      if (a.member.botId === 'marco') continue;
+      const dx = a.root.position.x - fp.position.x, dz = a.root.position.z - fp.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 2.6 || d < 0.01) continue;
+      const dot = (dx / d) * f.x + (dz / d) * f.z;
+      if (dot < 0.25 && d > 1.1) continue; // must be roughly in front, unless point-blank
+      const score = d - dot * 0.8;
+      if (score < bestScore) { bestScore = score; best = a; }
+    }
+    return best;
+  };
   const fp = new FirstPerson({
     camera, canvas,
-    start: () => ({ x: -13.55, z: -6.05, yaw: Math.PI }), // aisle outside Founder door, facing open plan, never glass in face
+    start: () => ({ x: -10.1, z: -6.2, yaw: Math.PI }), // clear pod gap spawn, no seated back in face
     colliders: () => agents.filter((a) => a.member.botId !== 'marco').map((a) => ({ x: a.root.position.x, z: a.root.position.z })),
     onInteract: () => {
-      let best: typeof agents[number] | null = null, bestD = 2.4;
-      for (const a of agents) {
-        if (a.member.botId === 'marco') continue;
-        const d = Math.hypot(a.root.position.x - fp.position.x, a.root.position.z - fp.position.z);
-        if (d < bestD) { bestD = d; best = a; }
-      }
+      const best = talkTarget();
       if (best) { if (document.pointerLockElement) document.exitPointerLock(); marcoCtl.openTalk(best); }
+    },
+    onBump: () => { document.body.classList.add('fp-bump'); setTimeout(() => document.body.classList.remove('fp-bump'), 220); },
+    onMove: (x, z) => {
+      const el = document.getElementById('fp-room');
+      if (!el) return;
+      const zone = ZONES.find((zz) => x >= zz.rect.x0 && x <= zz.rect.x1 && z >= zz.rect.z0 && z <= zz.rect.z1);
+      const label = zone?.label?.replace('\n', ' ') ?? (z < -5.5 ? 'Back aisle' : z > 2 ? 'Front aisle' : 'Open plan');
+      if (el.textContent !== label) el.textContent = label;
     },
     dialogueOpen: () => !talkEl.hidden,
     reduced: () => reduce,
     kick: (ms) => kick(ms),
-    nearName: () => {
-      let best: string | null = null, bestD = 2.4;
-      for (const a of agents) {
-        if (a.member.botId === 'marco') continue;
-        const d = Math.hypot(a.root.position.x - fp.position.x, a.root.position.z - fp.position.z);
-        if (d < bestD) { bestD = d; best = a.member.name; }
-      }
-      return best;
-    },
+    nearName: () => talkTarget()?.member.name ?? null,
     onNear: (name) => {
       const el = document.getElementById('marco-prompt') as HTMLButtonElement | null;
       if (!el) return;
@@ -594,12 +604,15 @@ async function boot() {
       byId.get('marco')!.root.visible = false;
       bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 0); // BodyBatch draws separately from root.visible
       tags.hovered = null; card.close();
+      const promptEl = document.getElementById('marco-prompt'); if (promptEl) promptEl.hidden = true; // FP prompt is owned by onNear, never stale overview text
+      const tb = document.getElementById('fp-topbar'); if (tb) tb.hidden = false;
       world.setFirstPerson(true);
       fp.enable();
     } else {
       const m = byId.get('marco')!;
       m.root.position.x = fp.position.x; m.root.position.z = fp.position.z;
       fp.disable();
+      const tb = document.getElementById('fp-topbar'); if (tb) tb.hidden = true;
       world.setFirstPerson(false);
       m.root.visible = true;
       bodies.setFade(agents.findIndex((a) => a.member.botId === 'marco'), 1);
@@ -614,7 +627,9 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) setFp(!fp.active);
   });
-  document.getElementById('fp-jump')?.addEventListener('click', () => fp.jump());
+  document.getElementById('fp-exit')?.addEventListener('click', () => setFp(false));
+  document.getElementById('fp-recenter')?.addEventListener('click', () => fp.recenter());
+  document.getElementById('fp-jump')?.addEventListener('click', (e) => { fp.jump(); const b = e.currentTarget as HTMLButtonElement; b.classList.add('pressed'); b.setAttribute('aria-pressed', 'true'); setTimeout(() => { b.classList.remove('pressed'); b.setAttribute('aria-pressed', 'false'); }, 450); });
   { const cb = document.getElementById('fp-crouch');
     cb?.addEventListener('pointerdown', (e) => { e.preventDefault(); fp.setCrouch(true); cb.setAttribute('aria-pressed', 'true'); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) cb?.addEventListener(ev, () => { fp.setCrouch(false); cb.setAttribute('aria-pressed', 'false'); }); }

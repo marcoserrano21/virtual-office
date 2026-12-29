@@ -162,8 +162,14 @@
       <button id="fp-toggle" class="marco-follow fp-toggle" type="button" aria-pressed="false" title="First-person view (V)"><span>First person</span></button>
       <button id="fp-jump" class="fp-btn fp-jump" type="button" aria-label="Jump">Jump</button>
       <button id="fp-interact" class="fp-btn fp-interact" type="button" aria-label="Talk">Talk</button>
+      <div id="fp-topbar" class="fp-topbar" hidden>
+        <span id="fp-room" class="fp-room">Office</span>
+        <button id="fp-recenter" type="button">Recenter</button>
+        <button id="fp-exit" type="button">Overview</button>
+      </div>
+      <div id="fp-vignette" class="fp-vignette" aria-hidden="true"></div>
       <button id="fp-crouch" class="fp-btn fp-crouch" type="button" aria-label="Hold to crouch" aria-pressed="false">Crouch</button>
-      <p id="marco-hint" class="marco-hint" hidden><span class="hint-desk">You are Marco. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · click the floor to walk · click a bot to visit · <kbd>E</kbd> talk · <kbd>Space</kbd> jump</span><span class="hint-touch">You are Marco. Joystick or tap the floor to walk · tap a bot to visit</span></p>
+      <p id="marco-hint" class="marco-hint" hidden><span class="hint-desk">You are Marco. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · click the floor to walk · click a bot to visit · <kbd>E</kbd> talk · <kbd>Space</kbd> jump · hold <kbd>Ctrl</kbd> crouch · <kbd>V</kbd> overview</span><span class="hint-touch">You are Marco. Joystick or tap the floor to walk · tap a bot to visit</span></p>
     </main>
 
     <aside id="feed" class="feed" aria-label="Latest activity">

@@ -14,6 +14,8 @@ export interface FirstPersonOpts {
   kick: (ms?: number) => void;
   onNear?: (name: string | null) => void;
   nearName?: () => string | null;
+  onBump?: () => void;
+  onMove?: (x: number, z: number) => void;
 }
 
 export const FP_EYE = 1.08; // chibi eye height: standing bot ~1.21 tall, desk 0.42, glass door 2.3, wall 3
@@ -34,6 +36,8 @@ export class FirstPerson {
   private lastNear: string | null | undefined;
   private crouchHeld = false;
   private eyeNow = EYE;
+  private lastBump = 0;
+  sensitivity = 1;
 
   constructor(o: FirstPersonOpts) {
     this.o = o;
@@ -48,8 +52,8 @@ export class FirstPerson {
     addEventListener('blur', () => this.keys.clear());
     document.addEventListener('mousemove', (e) => {
       if (!this.active || document.pointerLockElement !== this.o.canvas || this.o.dialogueOpen()) return;
-      this.yaw -= e.movementX * 0.0022;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0022, -1.2, 1.2); // non-inverted
+      this.yaw -= e.movementX * 0.0022 * this.sensitivity;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0022 * this.sensitivity, -1.2, 1.2); // non-inverted
       this.o.kick(120);
     });
     this.o.canvas.addEventListener('click', () => {
@@ -64,7 +68,7 @@ export class FirstPerson {
     });
     addEventListener('pointermove', (e) => {
       if (!this.active || !this.mouseDrag || this.o.dialogueOpen()) return;
-      this.yaw -= (e.clientX - this.mouseDrag.x) * 0.004;
+      this.yaw -= (e.clientX - this.mouseDrag.x) * 0.004 * this.sensitivity;
       this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - this.mouseDrag.y) * 0.004, -1.2, 1.2);
       this.mouseDrag = { x: e.clientX, y: e.clientY }; this.o.kick(120);
     });
@@ -84,7 +88,7 @@ export class FirstPerson {
     });
     this.o.canvas.addEventListener('pointermove', (e) => {
       if (!this.drag || e.pointerId !== this.drag.id) return;
-      this.yaw -= (e.clientX - this.drag.x) * 0.005;
+      this.yaw -= (e.clientX - this.drag.x) * 0.005 * this.sensitivity;
       this.pitch = THREE.MathUtils.clamp(this.pitch - (e.clientY - this.drag.y) * 0.005, -1.2, 1.2);
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       this.o.kick(120);
@@ -99,6 +103,9 @@ export class FirstPerson {
   get crouching() { return this.crouchHeld || this.keys.has('control'); }
   get position() { return this.pos; }
   jump() { if (this.vy === 0) this.vy = 2.7; }
+  get facing() { return { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) }; }
+  get eyeHeight() { return this.pos.y; }
+  recenter() { this.pitch = 0; this.apply(); this.o.kick(200); }
 
   enable() {
     const s = this.o.start();
@@ -140,7 +147,8 @@ export class FirstPerson {
     const tx = (-sin * f + cos * r) * speed, tz = (-cos * f - sin * r) * speed;
     const blend = 1 - Math.exp(-10 * dt); // smooth accel/decel, no stepped taps
     this.vel.x += (tx - this.vel.x) * blend; this.vel.z += (tz - this.vel.z) * blend;
-    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    const preX = this.pos.x + this.vel.x * dt, preZ = this.pos.z + this.vel.z * dt;
+    this.pos.x = preX; this.pos.z = preZ;
     // Bounds: main floor plus lobby wing, inset so the eye never clips walls.
     if (this.pos.z > FLOOR.z1) {
       this.pos.x = THREE.MathUtils.clamp(this.pos.x, LOBBY.x0 + 0.45, LOBBY.x1 - 0.45);
@@ -174,6 +182,12 @@ export class FirstPerson {
         this.pos.z = c.z + (dz / d) * 0.45;
       }
     }
+    // Wall feedback: collision ate intended motion -> slow + bump cue (vignette in main).
+    if (len > 0.2 && Math.hypot(this.pos.x - preX, this.pos.z - preZ) > 0.004) {
+      this.vel.x *= 0.35; this.vel.z *= 0.35;
+      const nowMs = performance.now();
+      if (nowMs - this.lastBump > 450) { this.lastBump = nowMs; this.o.onBump?.(); }
+    }
     // Crouch: hold CTRL (or mobile button), eye 1.08 -> 0.72 smoothly, release stands.
     const eyeTarget = this.crouching ? 0.72 : EYE;
     this.eyeNow = this.o.reduced() ? eyeTarget : this.eyeNow + (eyeTarget - this.eyeNow) * (1 - Math.exp(-8 * dt));
@@ -189,6 +203,7 @@ export class FirstPerson {
       this.pos.y = this.eyeNow + Math.sin(this.bob) * 0.015;
     }
     this.apply();
+    this.o.onMove?.(this.pos.x, this.pos.z);
     const near = this.o.dialogueOpen() ? null : this.o.nearName?.() ?? null;
     if (near !== this.lastNear) { this.lastNear = near; this.o.onNear?.(near); }
     return true; // FP always wants frames while active (look/move/jump)

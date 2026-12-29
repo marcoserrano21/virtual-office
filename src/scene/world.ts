@@ -218,7 +218,7 @@ function sofa(len: number, color: string) {
   for (let i = 0; i < seats; i++) {
     const x = -((seats - 1) * cw) / 2 + i * cw;
     g.add(at(rbox(cw - 0.03, 0.13, 0.6, fab, 0.06, 2), x, SOFA_H - 0.02, 0.07));
-    g.add(at(rbox(cw - 0.03, 0.34, 0.17, fab, 0.07, 2), x, 0.42, -0.29));
+    g.add(at(rbox(cw - 0.03, 0.26, 0.17, fab, 0.07, 2), x, 0.36, -0.29)); // back top ~0.49, below chibi chest
   }
   g.add(at(rbox(0.18, 0.34, 0.8, fabDark, 0.08, 2), -len / 2 + 0.07, 0.28, 0));
   g.add(at(rbox(0.18, 0.34, 0.8, fabDark, 0.08, 2), len / 2 - 0.07, 0.28, 0));
@@ -1462,7 +1462,7 @@ export async function buildWorld(): Promise<World> {
   {
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.6, D + 3.6), new THREE.MeshBasicMaterial({ color: '#e9e0cf' }));
     ceil.rotation.x = Math.PI / 2; ceil.position.set(CX, WALL_H, CZ + 1.5); fpShell.add(ceil);
-    for (let x = FLOOR.x0 + 3; x < FLOOR.x1; x += 6) fpShell.add(at(box(0.18, 0.16, D, P.wood), x, WALL_H - 0.08, CZ));
+    for (let x = FLOOR.x0 + 3; x < FLOOR.x1; x += 6) fpShell.add(at(box(0.14, 0.1, D, P.wood), x, WALL_H - 0.05, CZ));
     const panel = glow('#fff6e0', '#ffe9b8', 0.85);
     for (let x = -15; x <= 15; x += 6) for (const z of [-9.5, -3.5, 2.5, 7.5]) fpShell.add(at(box(2.4, 0.05, 0.7, panel), x, WALL_H - 0.04, z));
     // front wall (z = FLOOR.z1) with lobby opening, right wall remainder
