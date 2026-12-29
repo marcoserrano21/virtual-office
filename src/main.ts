@@ -10,6 +10,7 @@ import { detectTier, FrameMonitor, TIERS, isMobileDevice, pixelRatioFor, DEEP_ID
 import { buildWorld, pause } from './scene/world';
 import { BotAgent, type Effective } from './scene/agents';
 import { MarcoControl } from './scene/marco-control';
+import { FirstPerson } from './scene/first-person';
 import { AmbientLife, DESKTOP_LIFE, PHONE_LIFE } from './scene/ambient-life';
 import { fetchState, AuthError, QuotaError, type Snapshot } from './api';
 import { POLL_MS, clearQuotaCircuit, nextDelay, openQuotaCircuit, quotaRetryAt, readQuotaCircuit } from './autosync';
@@ -523,7 +524,7 @@ async function boot() {
     kick: (ms) => kick(ms),
     onViewCard: (id) => { marcoCtl.closeTalk(); flyTo(id); },
     onPortal: (href) => { location.href = DEMO ? (href.startsWith('/invoicing') ? '/demo-ops#invoicing' : '/demo-ops') : href; },
-    inputBlocked: () => !!card.botId || hud.anyOpen,
+    inputBlocked: () => !!card.botId || hud.anyOpen || fp.active,
     followCamera: (x, z, dt, snap) => {
       controls.maxTargetRadius = 19;
       const dx = x - controls.target.x;
@@ -546,6 +547,78 @@ async function boot() {
       camera.position.z += mz;
     },
   });
+
+  // ---------- first-person (Marco, Dec 28): same office/design, eye-level camera ----------
+  const talkEl = document.getElementById('marco-talk')!;
+  const fp = new FirstPerson({
+    camera, canvas,
+    start: () => {
+      const m = byId.get('marco')!.root.position;
+      return { x: m.x, z: m.z, yaw: Math.PI };
+    },
+    colliders: () => agents.filter((a) => a.member.botId !== 'marco').map((a) => ({ x: a.root.position.x, z: a.root.position.z })),
+    onInteract: () => {
+      let best: typeof agents[number] | null = null, bestD = 2.4;
+      for (const a of agents) {
+        if (a.member.botId === 'marco') continue;
+        const d = Math.hypot(a.root.position.x - fp.position.x, a.root.position.z - fp.position.z);
+        if (d < bestD) { bestD = d; best = a; }
+      }
+      if (best) { if (document.pointerLockElement) document.exitPointerLock(); marcoCtl.openTalk(best); }
+    },
+    dialogueOpen: () => !talkEl.hidden,
+    reduced: () => reduce,
+    kick: (ms) => kick(ms),
+  });
+  const fpBtn = document.getElementById('fp-toggle') as HTMLButtonElement | null;
+  const setFp = (on: boolean) => {
+    if (on === fp.active) return;
+    if (on) {
+      controls.enabled = false;
+      controls.autoRotate = false;
+      camera.fov = isPhone() ? 68 : 62;
+      camera.updateProjectionMatrix();
+      byId.get('marco')!.root.visible = false;
+      fp.enable();
+    } else {
+      fp.disable();
+      byId.get('marco')!.root.visible = true;
+      controls.enabled = true;
+      fitCamera();
+    }
+    fpBtn?.setAttribute('aria-pressed', String(on));
+    fpBtn?.classList.toggle('on', on);
+    kick(600);
+  };
+  fpBtn?.addEventListener('click', () => setFp(!fp.active));
+  addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) setFp(!fp.active);
+  });
+  document.getElementById('fp-jump')?.addEventListener('click', () => fp.jump());
+  document.getElementById('fp-interact')?.addEventListener('click', () => fp && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e' })));
+  // Mobile joystick feeds first-person while it is on (MarcoControl input is blocked then).
+  {
+    const joy = document.getElementById('marco-joy')!;
+    const knob = document.getElementById('marco-joy-knob')!;
+    let joyId: number | null = null;
+    joy.addEventListener('pointerdown', (e) => { if (fp.active) { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); } });
+    joy.addEventListener('pointermove', (e) => {
+      if (!fp.active || e.pointerId !== joyId) return;
+      const r = joy.getBoundingClientRect();
+      let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      fp.setJoystick(dx, dy);
+      knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
+      kick(200);
+    });
+    const joyEnd = (e: PointerEvent) => {
+      if (e.pointerId !== joyId) return;
+      joyId = null; fp.setJoystick(0, 0); knob.style.transform = '';
+    };
+    joy.addEventListener('pointerup', joyEnd);
+    joy.addEventListener('pointercancel', joyEnd);
+  }
 
   // Open chat means chat now (sample conversation), not a cross-office walk.
   card.onOpenChat = (id) => { const a = byId.get(id); card.close(); if (a) marcoCtl.openTalk(a); };
@@ -1096,17 +1169,18 @@ async function boot() {
     if (paused()) return;
     // Motion gets the small buffer before this frame is drawn, so a walk never renders at still-size.
     if (stillSharp) applyPixels(false);
-    const flying = stepFly(now);
-    const moving = controls.update();
+    const flying = fp.active ? false : stepFly(now);
+    const moving = fp.active ? false : controls.update();
     const dtFrame = Math.min((now - lastTick) / 1000, 0.5);
-    const marcoActive = marcoCtl.step(Math.max(0, dtFrame));
+    const fpActive = fp.step(Math.max(0, dtFrame));
+    const marcoActive = fp.active ? false : marcoCtl.step(Math.max(0, dtFrame));
     const walking = step(now, 0.5);
     const glowing = glow.update(now);
     let lit = false;
     if (lighting.blending) { lit = lighting.tick(Date.now(), now - lastLight); }
     lastLight = now;
     const cutting = world.cutaway(camera.position, now, reduce);
-    const busy = flying || moving || walking || marcoActive || glowing || lit || cutting || now < busyUntil;
+    const busy = flying || moving || walking || marcoActive || fpActive || glowing || lit || cutting || now < busyUntil;
     // keep the frame cap on low-end devices
     const minGap = 1000 / set.fpsCap - 2;
     if (now - lastDraw >= minGap) {
