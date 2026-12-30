@@ -457,3 +457,12 @@ html[data-theme="dark"] .sp-wrap{--sp-surface:#1c1c1f;--sp-tray:#2a2a2e;--sp-ink
 /* 3.10.0 mobile foundation: 44px target floor on calendar presets/filters on all pointers */
 .cal-filters .fchip,.cal-preset{min-height:var(--tap-min,44px)}
 .cal-filters,.cal-presets{scroll-padding-inline:var(--s-3)}
+
+/* Dec 30 2026 mobile borders (Marco): calendar/message labels and rows
+   keep text >=12px from border/fill edges. */
+.cal-sample-tag{padding:4px 12px}
+.autofill-mark{padding-inline:12px}
+.cal-filters .fchip{padding-inline:12px}
+.cal-ev-row{padding-block:12px}
+.autofill-banner{padding-block:12px}
+.cal-preset-group-lbl{padding-inline:12px}

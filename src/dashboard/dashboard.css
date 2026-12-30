@@ -2315,3 +2315,35 @@ fieldset,.intl-fields,.line-items{border:0;padding:0;margin:0;min-width:0}
 .ins-rec:first-child,.ins-audit:first-child,.ins-mini-list li:first-child{border-top:0}
 .card .item{border-top:1px solid var(--line)}
 .card .item:first-child{border-top:0}
+
+/* Dec 30 2026 mobile borders (Marco): no border/fill edge touches text or
+   icons. Horizontal inset >=12px everywhere (16 preferred), vertical >=12px
+   on containers/rows/buttons/fields; inline count/badge/kbd labels keep a
+   compact block inset (>=4px padding + leading) so rows do not balloon.
+   Button border stays reserved transparent: states never shift layout. */
+.tab-n{padding-inline:12px}
+.bi .tab-n{padding-inline:12px}
+.badge.test{padding:4px 12px}
+.kbd,kbd{padding:4px 12px}
+.field input,.field select,#palette-q{padding-block:12px}
+.field textarea{padding-block:12px}
+.app-answer-row{padding-top:12px}
+.queue-fold>summary,.score-fold>summary{padding-block:12px}
+.bbar{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.bbar>*{height:44px;min-height:44px}
+.signal-attach{padding-block:12px;flex-wrap:wrap;min-width:0}
+.menu-export-list{padding-right:12px}
+.funnel th,.funnel td{padding-inline:12px}
+.md-table th,.md-table td{padding:12px}
+.ins-table th,.ins-table td{padding:12px}
+.task-status select{padding-left:12px;padding-right:40px}
+.money-row,.task-row,.timeline-row{padding-block:12px}
+.phase-step{padding-block:12px}
+.seg button{padding-inline:12px}
+@media(max-width:719px){
+  .seg button{padding-inline:12px}
+  .bbar{padding-inline:8px}
+}
+.switch{white-space:normal;min-width:0}
+.menu-pop .motion-switch{padding-inline:12px}
+.bi .tab-n{top:0}

@@ -689,3 +689,23 @@ fieldset,.intl-fields{border:0;padding:0;margin:0;min-width:0}
   .inv-dialog.is-stepped .goal-box{padding:16px}
 }
 @media(forced-colors:active){.intl-fold{border:0}}
+
+/* Dec 30 2026 mobile borders (Marco): same inset floor as dashboard.
+   Horizontal >=12px, vertical >=12px on containers/rows/buttons/fields;
+   inline labels compact block inset. Reserved transparent button border. */
+.tab-n{padding-inline:12px}
+.bi .tab-n{padding-inline:12px}
+.badge.test{padding:4px 12px}
+.kbd,kbd{padding:4px 12px}
+.field input,.field select{padding-block:12px}
+.field textarea{padding-block:12px}
+.letter-stamp{padding:6px 12px}
+.letter-items th{padding-block:12px}
+.menu-export-list{padding-right:12px}
+.bbar{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.bbar>*{height:44px;min-height:44px}
+.seg button{padding-inline:12px}
+@media(max-width:719px){.seg button{padding-inline:12px}}
+.inv-dialog.is-stepped .field textarea{padding:12px}
+.bi .tab-n{top:0}
+.switch{white-space:normal;min-width:0}

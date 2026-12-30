@@ -28,3 +28,38 @@ const iflat = inv.split('minimalist flatten')[1] ?? '';
 ok(iflat.includes('fieldset,.intl-fields{border:0') && iflat.includes('.line-items{border:0'), 'invoicing nested fieldsets flattened');
 ok(iflat.includes('.btn{border:1px solid transparent}'), 'invoicing button border reserved');
 console.log(`flatten ${pass}/${pass}`);
+
+// Dec 30 2026 mobile borders (Marco): border/fill edge to text/icon inset
+// floor. Horizontal >=12px everywhere; vertical >=12px on containers, rows,
+// buttons and fields. Inline count/badge/kbd labels: >=12px inline, compact
+// block padding so rows do not balloon. No accent borders, no state shift.
+const style = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+const header = readFileSync(new URL('../src/styles/header.css', import.meta.url), 'utf8');
+const cal = readFileSync(new URL('../src/styles/calendar.css', import.meta.url), 'utf8');
+const demo = readFileSync(new URL('../src/demo-ops/demo-ops.css', import.meta.url), 'utf8');
+const mb = (css) => css.split('mobile borders')[1] ?? '';
+for (const [name, css] of [['dashboard', dash], ['invoicing', inv]]) {
+  const layer2 = mb(css);
+  ok(layer2.includes('.tab-n{padding-inline:12px}'), `${name} count badge inline inset >=12`);
+  ok(layer2.includes('.badge.test{padding:4px 12px}'), `${name} test badge inset`);
+  ok(layer2.includes('.field input,.field select'), `${name} field block inset rule`);
+  ok(layer2.includes('padding-block:12px'), `${name} field vertical inset >=12`);
+  ok(layer2.includes('.bbar{padding-top:12px'), `${name} bottom bar icon inset from top border >=12`);
+  ok(layer2.includes('.seg button{padding-inline:12px}'), `${name} segment text inset >=12`);
+  ok(!/border[^;]*(--accent|--terra|#d85a38|#ec8466)/i.test(layer2), `${name} no highlighted border in mobile-border layer`);
+}
+ok(mb(dash).includes('.queue-fold>summary,.score-fold>summary{padding-block:12px}'), 'fold summary text inset from fold border');
+ok(mb(dash).includes('.app-answer-row{padding-top:12px}'), 'application answer row inset from divider');
+ok(mb(dash).includes('.funnel th,.funnel td{padding-inline:12px}'), 'funnel cell inset from table border');
+ok(mb(dash).includes('.ins-table th,.ins-table td{padding:12px}'), 'insight table cell inset');
+ok(mb(inv).includes('.letter-stamp{padding:6px 12px}'), 'invoice stamp text inset from its border');
+ok(mb(demo).includes('.item{padding:14px 16px}'), 'demo item text inset 16 from card border');
+ok(mb(demo).includes('.card .item{border:0;border-top:1px'), 'demo nested item is hairline row, parent inset applies');
+ok(mb(demo).includes('input:not([type="checkbox"])'), 'demo bare input gets field padding');
+ok(mb(style).includes('.tag{padding:6px 12px}'), 'office name tag text inset >=12 inline');
+ok(mb(style).includes('.demo-banner{padding:10px 12px}'), 'office demo banner inset');
+ok(mb(style).includes('#panel-filters .fchip{padding-inline:12px}'), 'office filter chip inset');
+ok(mb(header).includes('.hd-bell .tab-n{padding-inline:12px}'), 'header count badge inset');
+ok(mb(cal).includes('.cal-sample-tag{padding:4px 12px}'), 'calendar sample tag inset');
+ok(mb(cal).includes('.cal-ev-row{padding-block:12px}'), 'calendar event row inset');
+console.log(`mobile-borders ${pass}/${pass}`);

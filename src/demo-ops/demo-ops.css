@@ -364,3 +364,20 @@ input,select,textarea,.crm-search input,.signal-compose textarea{font-size:16px}
 .item:first-child{border-top:0}
 .btn{border:1px solid transparent}
 @media(max-width:719px){.card{padding:16px}.top,.stack{padding-inline:16px}}
+
+/* Dec 30 2026 mobile borders (Marco): demo rows/cards keep text >=12px
+   (16 preferred) from every border/fill edge; fields get real padding. */
+.item{padding:14px 16px}
+.card .item{border:0;border-top:1px solid var(--c-line,#ddd8ce);padding:14px 0}
+.card .item:first-child{border-top:0}
+input:not([type="checkbox"]):not([type="radio"]){padding:12px;min-height:44px;box-sizing:border-box}
+select,textarea{padding-block:12px}
+.crm-search input{padding-block:12px}
+.signal-attach{padding-block:12px;flex-wrap:wrap;min-width:0}
+.badge{padding:4px 12px}
+details[open]{padding-bottom:12px}
+summary{padding-block:12px}
+.signal-attach{padding-block:14px}
+.signal-attach>*{min-width:0}
+.signal-attach .signal-att-state{flex:1 1 auto}
+.btn,.phase{padding-block:12px}
