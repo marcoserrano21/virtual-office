@@ -7,8 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { NOTE_KEY, NOTE_TEXT_MAX, NOTE_RAW_MAX, NOTE_BODY_MAX_BYTES, isNoteKey, parseNoteKey, parseNoteInput } from '../src/item-note.ts';
 import { RESEARCH_STATUSES, canTransition, transition, parseResearchEnqueue, parseResearchComplete, parseResearchFail, cleanResearchError } from '../src/research.ts';
 import { ensureNoteSchema, getNote, upsertNote, deleteNote, listNotes, notesMap } from '../worker/note-store.ts';
-import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote, extractSendScript, hasProspectNoteContent } from '../src/prospect-note.ts';
-import { prospectNoteHtml } from '../src/dashboard/detail.ts';
+import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote, extractSendScript, hasProspectNoteContent, prospectNoteFormatWarnings, prospectNoteTemplate } from '../src/prospect-note.ts';
+import { paginateHistory, prospectHistoryHtml, prospectNoteHtml, renderNoteText } from '../src/dashboard/detail.ts';
 import { ensureResearchSchema, enqueueResearch, getResearchJob, readResearchQueue, claimResearch, claimNextResearch, completeResearch, failResearch, latestResearch, latestResearchByKeys, deleteResearchForItem } from '../worker/research-store.ts';
 
 let n = 0, fails = 0;
@@ -219,10 +219,10 @@ t('research store: latest by item keys picks the newest job per item', () => {
 
 // ---------- 3.4.3: structured prospect notes ----------
 
-t('3.4.3 prospect notes: exact 7 sections, empty yields null, placeholders never saved', () => {
+t('prospect notes: professional sections, empty yields null, placeholders never saved', () => {
   assert.deepEqual(
     PROSPECT_NOTE_SECTIONS.map((s) => s.label),
-    ['Context', 'Evidence', 'Offer', 'Exact send script', 'Follow-up', 'Objections', 'Success check'],
+    ['Summary', 'Context', 'Evidence', 'Offer', 'Next step', 'Dates', 'Source', 'Exact send script', 'Follow-up', 'Objections', 'Success check'],
   );
   for (const empty of [null, undefined, '', '   \n\n ']) {
     const parsed = parseProspectNote(empty);
@@ -277,13 +277,12 @@ t('3.4.3 prospect notes: legacy unstructured text is preserved when adding struc
   assert.equal(extractSendScript(combined), 'Hi there,\nFollowing up from the meetup.');
 });
 
-t('3.4.3 prospectNoteHtml: guidance only when empty, copy button gated, XSS escaped, no inline style', () => {
+t('prospectNoteHtml: empty is one guidance line, filled sections only, XSS escaped, no inline style', () => {
   const emptyHtml = prospectNoteHtml('prospect:sample-co', null, false);
-  for (const s of PROSPECT_NOTE_SECTIONS) {
-    assert.ok(emptyHtml.includes(s.label), s.label);
-    assert.ok(emptyHtml.includes(s.placeholder), `guidance shown for ${s.label}`);
-  }
-  assert.match(emptyHtml, /data-copy-script="prospect:sample-co"[^>]* disabled/, "copy icon disabled until a script exists");
+  assert.match(emptyHtml, /No notes yet/);
+  assert.match(emptyHtml, /Summary first/);
+  assert.doesNotMatch(emptyHtml, /pnote-sect/, 'no empty section boxes');
+  assert.doesNotMatch(emptyHtml, /data-copy-script/, 'no copy button without a script');
   assert.doesNotMatch(emptyHtml, /style="/);
   assert.doesNotMatch(emptyHtml, /Existing note/);
 
@@ -293,8 +292,9 @@ t('3.4.3 prospectNoteHtml: guidance only when empty, copy button gated, XSS esca
     updatedAt: NOW,
   };
   const readHtml = prospectNoteHtml('prospect:sample-co', filledNote, false);
-  assert.match(readHtml, /Existing note/);
+  assert.match(readHtml, /Earlier note/);
   assert.match(readHtml, /Earlier unstructured note\./);
+  assert.match(readHtml, /data-copy-script="prospect:sample-co"/);
   assert.doesNotMatch(readHtml, /data-copy-script="prospect:sample-co"[^>]* disabled/);
   assert.doesNotMatch(readHtml, /<script>/);
   assert.match(readHtml, /&lt;script&gt;/);
@@ -331,7 +331,7 @@ t('3.4.4 prospect notes: detailed 7-section note (>4000 and <=16000) round-trips
   const stored = getNote(q, 'prospect:detailed-prospect');
   const parsed = parseProspectNote(stored.text);
   assert.equal(parsed.legacy, '');
-  for (const s of PROSPECT_NOTE_SECTIONS) assert.equal(parsed[s.key], input[s.key], s.key);
+  for (const k of Object.keys(input)) assert.equal(parsed[k], input[k], k);
   assert.equal(extractSendScript(stored.text), input.script);
 });
 
@@ -362,6 +362,40 @@ t('3.4.4 note compatibility: existing short and legacy unstructured notes remain
     assert.equal(parsed.legacy, text);
     assert.equal(serializeProspectNote(parsed), text);
   }
+});
+
+t('prospect history pagination: 5 per page, newest first, count and prev/next states', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ label: `Change ${i}`, at: NOW + i * 1000 }));
+  const p0 = paginateHistory(rows, 0);
+  assert.deepEqual([p0.rows.length, p0.page, p0.pages, p0.from, p0.to], [5, 0, 3, 1, 5]);
+  assert.equal(p0.rows[0].label, 'Change 11');
+  const p2 = paginateHistory(rows, 99);
+  assert.deepEqual([p2.rows.length, p2.page, p2.from, p2.to], [2, 2, 11, 12]);
+  const html = prospectHistoryHtml('prospect:sample-co', rows, 0);
+  assert.match(html, /1\u20135 of 12 \u00b7 Page 1 of 3/);
+  assert.match(html, /data-history-page="-1"[^>]* disabled/);
+  assert.match(html, /data-history-page="1"/);
+  assert.equal((html.match(/tap-row/g) ?? []).length, 5);
+  assert.equal(prospectHistoryHtml('prospect:sample-co', [], 0), '');
+});
+
+t('note format warnings + template + wall-of-text rendering, no data loss', () => {
+  const wall = 'One long sentence about the prospect and their site and their reviews and their booking flow and their follow-up process that keeps going without any structure at all. '.repeat(4).trim();
+  const warnings = prospectNoteFormatWarnings({ legacy: wall });
+  assert.ok(warnings.some((w) => w.includes('Summary')));
+  assert.ok(warnings.some((w) => w.includes('Next step')));
+  assert.ok(warnings.some((w) => w.includes('Source')));
+  assert.ok(warnings.some((w) => w.includes('wall of text')));
+  assert.deepEqual(prospectNoteFormatWarnings({ summary: 'Bakery. Phone-only orders.', nextstep: 'Marco emails Jan 2, 2027.', source: 'Site, Dec 30, 2026.' }), []);
+  assert.match(prospectNoteTemplate(), /## Summary/);
+  assert.match(prospectNoteTemplate(), /## Source/);
+  const rendered = renderNoteText(wall);
+  assert.match(rendered, /note-lines/);
+  assert.ok(rendered.includes('booking flow'), 'text preserved in bullet rendering');
+  const parsed = parseProspectNote('## Summary\nBakery.\n\n## Next step\nMarco emails Jan 2, 2027.\n\n## Source\nSite, Dec 30, 2026.');
+  assert.equal(parsed.summary, 'Bakery.');
+  assert.equal(parsed.nextstep, 'Marco emails Jan 2, 2027.');
+  assert.equal(parsed.source, 'Site, Dec 30, 2026.');
 });
 
 console.log(`\nnote+research: ${n - fails}/${n} passed`);

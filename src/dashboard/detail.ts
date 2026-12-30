@@ -8,7 +8,7 @@ import { statusText, type DashboardSnapshot } from '../dashboard-model';
 import { badge, COMM_TONE, copyIconBtn, PROSPECT_TONE, PROJECT_TONE, esc, fmtDay, fmtTime, type TabId } from './view';
 import { NOTE_TEXT_MAX, type ItemNote } from '../item-note';
 import type { MessageRecord } from '../messages-model';
-import { PROSPECT_NOTE_SECTIONS, parseProspectNote, serializeProspectNote } from '../prospect-note';
+import { NOTE_FORMAT_GUIDANCE, PROSPECT_NOTE_SECTIONS, parseProspectNote, prospectNoteFormatWarnings, serializeProspectNote } from '../prospect-note';
 import type { BoardKind } from '../board';
 import { COPY } from './copy';
 
@@ -237,7 +237,48 @@ export function noBodyHtml(info: ItemInfo | null): string {
   return `<div class="empty"><p class="empty-title">${esc(COPY.noTextTitle)}</p><p>${esc(info?.source ? COPY.noTextFrom(info.source) : COPY.noTextFile)}</p></div>`;
 }
 
-/** 3.4.3: structured 7-section prospect notes (read/edit). Guidance placeholders only; never saved or sent. */
+
+/** Presentable note text: structured markdown stays structured; a long unstructured
+ *  paragraph is shown as short bullet lines (display only, stored text untouched). */
+export function renderNoteText(text: string): string {
+  const t = text.trim();
+  if (!t) return '';
+  if (/^#{1,6}\s/m.test(t) || /^\s*(?:[-*+]|\d+[.)])\s/m.test(t) || /^\|.*\|$/m.test(t)) return renderBody(t, []);
+  const paras = t.split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+  return paras.map((para) => {
+    if (para.length <= 300) return `<p>${inline(para, [])}</p>`;
+    const sentences = para.match(/[^.!?]+[.!?]+["')\]]*\s*/g)?.map((x) => x.trim()).filter(Boolean) ?? [para];
+    if (sentences.length < 3) return `<p>${inline(para, [])}</p>`;
+    return `<ul class="note-lines">${sentences.map((x) => `<li>${inline(x, [])}</li>`).join('')}</ul>`;
+  }).join('');
+}
+
+export const HISTORY_PAGE_SIZE = 5;
+export interface HistoryRow { label: string; at: number }
+export function paginateHistory(rows: readonly HistoryRow[], page = 0, pageSize = HISTORY_PAGE_SIZE) {
+  const sorted = [...rows].sort((a, b) => b.at - a.at);
+  const total = sorted.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const cur = Math.min(Math.max(0, Math.floor(page) || 0), pages - 1);
+  const slice = sorted.slice(cur * pageSize, cur * pageSize + pageSize);
+  return { rows: slice, page: cur, pages, total, from: total ? cur * pageSize + 1 : 0, to: cur * pageSize + slice.length };
+}
+
+/** Prospect history with pagination: 5 per page, newest first, prev/next + count. */
+export function prospectHistoryHtml(key: string, rows: readonly HistoryRow[], page = 0): string {
+  if (!rows.length) return '';
+  const pg = paginateHistory(rows, page);
+  const items = pg.rows.map((o) => `<li class="tap-row"><span class="tap-what">${esc(o.label)}<span class="tap-when">${esc(fmtTime(o.at))}</span></span></li>`).join('');
+  const pager = pg.pages > 1 ? `<nav class="pager" aria-label="Prospect history pages">
+<button type="button" class="btn btn-sm" data-history-page="${pg.page - 1}" data-history-key="${esc(key)}"${pg.page === 0 ? ' disabled aria-disabled="true"' : ''}>Previous</button>
+<span class="pager-count" aria-live="polite">${pg.from}\u2013${pg.to} of ${pg.total} \u00b7 Page ${pg.page + 1} of ${pg.pages}</span>
+<button type="button" class="btn btn-sm" data-history-page="${pg.page + 1}" data-history-key="${esc(key)}"${pg.page >= pg.pages - 1 ? ' disabled aria-disabled="true"' : ''}>Next</button>
+</nav>` : `<p class="pager-count">${pg.total} ${pg.total === 1 ? 'change' : 'changes'}</p>`;
+  return `<section class="marco-note prospect-history" data-history-root="${esc(key)}" aria-label="Prospect history"><div class="row-btns act-row"><strong>Prospect history</strong><span class="spacer"></span><span class="note">${pg.total} ${pg.total === 1 ? 'change' : 'changes'}</span></div><ul class="tap-list">${items}</ul>${pager}</section>`;
+}
+
+/** Structured prospect notes (read/edit). Guidance placeholders only; never saved or sent.
+ *  Read view shows filled sections only, flat with breathing space, never a wall of boxes. */
 export function prospectNoteHtml(
   key: string,
   note?: ItemNote | null,
@@ -259,9 +300,12 @@ export function prospectNoteHtml(
       ? '<p class="autofill-banner"><span class="autofill-mark">Auto-filled</span><span>Pre-filled empty sections from verified prospect record (save to keep, edit optional).</span></p>'
       : '';
     const fields = PROSPECT_NOTE_SECTIONS.map((s) =>
-      `<label class="field"><span>${esc(s.label)}</span><textarea name="${s.key}" rows="${s.key === 'script' ? 5 : 2}" placeholder="${esc(s.placeholder)}">${esc(prefilled[s.key] ?? parsed[s.key])}</textarea></label>`).join('');
+      `<label class="field"><span>${esc(s.label)} <span class="hint">${esc(s.hint)}</span></span><textarea name="${s.key}" rows="${s.key === 'script' ? 5 : s.key === 'evidence' ? 4 : s.key === 'summary' ? 3 : 2}" placeholder="${esc(s.placeholder)}">${esc(prefilled[s.key] ?? parsed[s.key])}</textarea></label>`).join('');
+    const warnings = prospectNoteFormatWarnings(merged);
     return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}"><form class="pnote-form" data-pnote-form="${esc(key)}" novalidate>
 <div class="row-btns act-row"><strong>Edit prospect notes</strong></div>
+<p class="note">${esc(NOTE_FORMAT_GUIDANCE)}</p>
+<div class="pnote-warnings" data-pnote-warnings role="status">${warnings.length ? `<p class="pnote-warn-h">Format check</p><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}</div>
 <p class="note">Emails, phones and secret lines are stripped.</p>
 ${prefillBanner}${legacyField}${fields}
 <p class="note" data-pnote-count>${count} / ${NOTE_TEXT_MAX} characters</p>
@@ -270,18 +314,21 @@ ${prefillBanner}${legacyField}${fields}
 </form></section>`;
   }
   const legacyBlock = parsed.legacy
-    ? `<div class="pnote-sect"><h4 class="pnote-h">Existing note</h4><div class="md">${renderBody(parsed.legacy, [])}</div></div>`
+    ? `<div class="pnote-sect"><h4 class="pnote-h">Earlier note</h4><div class="md">${renderNoteText(parsed.legacy)}</div></div>`
     : '';
-  const blocks = PROSPECT_NOTE_SECTIONS.map((s) => {
+  const blocks = PROSPECT_NOTE_SECTIONS.filter((s) => parsed[s.key].trim()).map((s) => {
     const val = parsed[s.key];
     if (s.key === 'script') {
-      return `<div class="pnote-sect${val ? '' : ' is-empty'}"><div class="pnote-sect-head"><h4 class="pnote-h">${esc(s.label)}</h4>${copyIconBtn(`data-copy-script="${esc(key)}"`, 'Copy script', val ? '' : ' disabled aria-disabled="true"')}</div>${val ? `<div class="pnote-script">${esc(val)}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
+      return `<div class="pnote-sect"><div class="pnote-sect-head"><h4 class="pnote-h">${esc(s.label)}</h4>${copyIconBtn(`data-copy-script="${esc(key)}"`, 'Copy script')}</div><div class="pnote-script">${esc(val)}</div></div>`;
     }
-    return `<div class="pnote-sect${val ? '' : ' is-empty'}"><h4 class="pnote-h">${esc(s.label)}</h4>${val ? `<div class="md">${renderBody(val, [])}</div>` : `<p class="pnote-guide">${esc(s.placeholder)}</p>`}</div>`;
+    return `<div class="pnote-sect${s.key === 'summary' ? ' is-summary' : ''}"><h4 class="pnote-h">${esc(s.label)}</h4><div class="md">${renderNoteText(val)}</div></div>`;
   }).join('');
+  const emptyLine = !legacyBlock && !blocks
+    ? `<p class="pnote-guide">No notes yet. ${esc(NOTE_FORMAT_GUIDANCE)}</p>`
+    : '';
   return `<section class="marco-note prospect-notes" data-pnote-root="${esc(key)}">
 <div class="row-btns act-row"><strong>Prospect notes</strong><span class="spacer"></span>${note ? `<span class="note">Updated ${esc(fmtTime(note.updatedAt))}</span>` : ''}<button type="button" class="btn btn-sm" data-pnote-edit="${esc(key)}">Edit notes</button></div>
-${legacyBlock}${blocks}
+${emptyLine}${legacyBlock}${blocks}
 </section>`;
 }
 

@@ -656,3 +656,36 @@ body:has(dialog[open]) .bbar{display:none}
   .bbar [aria-current="page"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
   .skeleton span,.modal-step-fill{forced-color-adjust:none;background:CanvasText}
 }
+
+/* Dec 30 2026 minimalist flatten (Marco): one surface level only.
+   Page -> card -> hairline rows. Modal -> fields, no nested boxes.
+   Text inset >=16px, sibling gaps >=12px, no highlighted borders,
+   button border reserved so states never shift layout. */
+.stack{gap:24px}
+.card .section-head{padding:20px 20px 0}
+.card .item{padding:14px 20px}
+.stat{padding:16px 20px}
+.goal-box{padding:24px;gap:16px}
+fieldset,.intl-fields{border:0;padding:0;margin:0;min-width:0}
+.line-items{border:0;padding:0;margin:0;min-width:0;gap:12px}
+.intl-fold{border:0;border-radius:0;background:transparent;padding:0}
+.intl-fold .intl-fields{padding:8px 0 4px}
+.live-letter{margin-top:4px}
+.live-letter .letter-sheet{margin-top:12px}
+.deleted-invoices{padding:12px 20px 16px}
+.table-wrap{padding:12px 20px}
+.letter-items th,.letter-items td{padding-inline:12px}
+.menu-pop{padding:12px}
+.btn{border:1px solid transparent}
+.btn:active,.fchip:active{transform:none}
+.fchip,.seg button{font-weight:600}
+@media(max-width:719px){
+  .card .section-head{padding:16px 16px 0}
+  .card .item{padding:14px 16px}
+  .stat{padding:14px 16px}
+  .goal-box{padding:20px 16px}
+  .deleted-invoices{padding:12px 16px 16px}
+  .table-wrap{padding:12px 16px}
+  .inv-dialog.is-stepped .goal-box{padding:16px}
+}
+@media(forced-colors:active){.intl-fold{border:0}}

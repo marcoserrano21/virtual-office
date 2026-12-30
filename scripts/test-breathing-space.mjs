@@ -16,3 +16,15 @@ ok(ilayer.includes('.deleted-invoices{padding:var(--s-3) var(--s-4) var(--s-4)}'
 ok(ilayer.includes('.letter-items th,.letter-items td{padding-inline:var(--s-3)}'), 'invoice table cell inset');
 ok(ilayer.includes('.table-wrap{padding:var(--s-3)}'), 'invoicing table wrap inset');
 console.log(`breathing-space ${pass}/${pass}`);
+
+// Dec 30 2026 minimalist flatten: one surface level, hairlines, pager.
+const flat = dash.split('minimalist flatten')[1] ?? '';
+ok(flat.includes('.drawer-text{background:transparent'), 'drawer text box flattened');
+ok(flat.includes('.pnote-sect,.pnote-sect.is-empty{background:transparent'), 'note sections flattened, no inner boxes');
+ok(flat.includes('.facts{background:transparent'), 'facts box flattened');
+ok(flat.includes('.pager{display:flex'), 'history pager present');
+ok(flat.includes('.btn{border:1px solid transparent}'), 'button border reserved, no layout shift');
+const iflat = inv.split('minimalist flatten')[1] ?? '';
+ok(iflat.includes('fieldset,.intl-fields{border:0') && iflat.includes('.line-items{border:0'), 'invoicing nested fieldsets flattened');
+ok(iflat.includes('.btn{border:1px solid transparent}'), 'invoicing button border reserved');
+console.log(`flatten ${pass}/${pass}`);
