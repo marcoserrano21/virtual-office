@@ -192,7 +192,7 @@ export class Tags {
       for (const it of items) {
         if (!it.ok) continue;
         const keep = it.pri >= 2.1 || it.a.isLead;
-        if (!keep && shown >= 7) it.ok = false;
+        if (!keep && shown >= 4) it.ok = false;
         else shown++;
       }
     }

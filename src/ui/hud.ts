@@ -127,7 +127,7 @@ export class Hud {
   }
 
   /** Desktop status chips: shown unless the saved choice hid them. Phones always show the chips. */
-  initFilters(open: boolean) { this.setFiltersOpen(open, false); }
+  initFilters(open: boolean) { this.setFiltersOpen(this.phone.matches ? false : open, false); }
   onFiltersToggle: (open: boolean) => void = () => undefined;
 
   private setFiltersOpen(open: boolean, user: boolean) {
@@ -310,6 +310,10 @@ export class Hud {
       const f = b.dataset.filter as Filter;
       if (f) b.querySelector('.n')!.textContent = c ? String(c[f]) : '';
     });
+    const sum = document.getElementById('status-summary');
+    if (sum) sum.textContent = !c ? 'Team status'
+      : c.waiting + c.error + c.blocked > 0 ? `${c.waiting} waiting · ${c.error + c.blocked} need attention`
+      : `${c.working} working · ${c.idle + c.none} quiet`;
     this.fade();
   }
 

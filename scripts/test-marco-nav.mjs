@@ -132,7 +132,7 @@ for (const [name, target] of [
   const amb = readFileSync(new URL('../src/scene/ambient-life.ts', import.meta.url), 'utf8');
   ok(amb.includes('minGapMs: 2500') && amb.includes('maxWalkers: 4'), 'ambient bots move without Simulate work');
   const ui = readFileSync(new URL('../src/ui.ts', import.meta.url), 'utf8');
-  ok(ui.includes('width <= 640') && ui.includes('shown >= 7'), 'mobile name bubbles capped');
+  ok(ui.includes('width <= 640') && ui.includes('shown >= 4'), 'mobile name bubbles capped');
   ok(MARCO_SIT_SPOTS.length === 3, 'sit Cafe Library Meeting one chair');
   ok(BOOK_SPOTS.length === 2, 'book Library and Marco office');
   ok(TEAM.some((m) => m.key === 'iggy'), 'Iggy in office roster');
