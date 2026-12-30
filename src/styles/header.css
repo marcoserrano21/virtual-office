@@ -115,3 +115,6 @@ html[data-reduce-motion="1"]::view-transition-new(root) { animation: none; }
   .hd-actions { gap: var(--gap-sibling, 8px); }
   .hd-btn { min-width: var(--tap-min, 44px); min-height: var(--tap-min, 44px); }
 }
+
+/* Dec 30 2026 mobile borders (Marco): count badge text >=12px from its edge. */
+.hd-bell .tab-n{padding-inline:12px}

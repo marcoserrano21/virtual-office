@@ -924,3 +924,24 @@ body:has(#sim-label:not([hidden])) .demo-banner{display:none!important}
   .hud-chips>#panel-filters{order:2}
   .demo-banner{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 188px)}
 }
+
+/* Dec 30 2026 mobile borders (Marco): HUD pills/tags/banners keep text and
+   icons >=12px from fill/border edges horizontally, >=12px block on rows. */
+.tag{padding:6px 12px}
+.tag.expanded{padding:12px}
+.pill{padding:12px}
+.demo-banner{padding:10px 12px}
+#panel-filters .fchip{padding-inline:12px}
+.results li{padding:12px}
+.roster li button{padding:12px}
+.roster-head{padding-inline:12px}
+.search{padding:12px}
+.feed-list li.empty{padding-inline:12px}
+.marco-hint kbd,.marco-prompt kbd{padding:4px 12px}
+@media(max-width:640px){
+  .tag{padding:6px 12px}
+  .demo-banner{padding:10px 12px}
+  #feed-pill{padding-inline:12px}
+  .pill{padding:12px}
+}
+@media(max-width:359px){#feed-pill{padding-inline:12px}}

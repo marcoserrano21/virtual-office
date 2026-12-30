@@ -148,8 +148,11 @@ t('invoicing line items: >=12px gaps between fields, total, Remove, Add line and
   }
   const rows = [...inv.matchAll(/\.line-row\s*\{([^}]*)\}/g)].map(m => m[1]);
   assert.ok(rows.length >= 2 && rows.filter(b => prop(b,'display')).every(b => toPx(prop(b, 'gap')) >= 12), 'every .line-row rule needs gap >=12px');
-  const sp = sidePadding(lastRule(inv, '.line-items'));
-  assert.ok(sp.left >= 12 && sp.right >= 12, `.line-items padding ${sp.left}/${sp.right}`);
+  // Dec 30 2026 flatten: line-items is no longer a nested box; the modal
+  // goal-box inset (>=16px) is the edge breathing space instead.
+  assert.match(lastRule(inv, '.line-items'), /border:\s*0/);
+  const sp = sidePadding(lastRule(inv, '.goal-box'));
+  assert.ok(sp.left >= 16 && sp.right >= 16, `.goal-box padding ${sp.left}/${sp.right}`);
 });
 
 console.log(`\n${n - fails}/${n} passed`);

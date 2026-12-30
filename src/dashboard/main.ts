@@ -14,10 +14,10 @@ import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardS
 import { renderTemplate, replyDueFor } from '../ops';
 import { ACTIVITY_STATUS_LABELS, ACTIVITY_TYPE_LABELS, parseActivityInput, type ActivityEntry } from '../activity-log';
 import { COPY } from './copy';
-import { dedupeSyncedText, infoHtml, itemInfo, messageThreadHtml, noBodyHtml, prospectNoteHtml, renderBody } from './detail';
+import { dedupeSyncedText, infoHtml, itemInfo, messageThreadHtml, noBodyHtml, prospectHistoryHtml, prospectNoteHtml, renderBody, renderNoteText, type HistoryRow } from './detail';
 import { buildMessageRecords } from '../messages-model';
 import { NOTE_TEXT_MAX } from '../item-note';
-import { PROSPECT_NOTE_SECTIONS, extractSendScript, serializeProspectNote } from '../prospect-note';
+import { PROSPECT_NOTE_SECTIONS, extractSendScript, prospectNoteFormatWarnings, serializeProspectNote } from '../prospect-note';
 import { applyTaps, FOLLOWUP_DEFAULT, parseFollowupInput, UNDO_TOAST_MS, type Applied, type Tap, type TapKind } from '../dashboard-taps';
 import { drawerLog, hoursHint, logSheet, tapList, tapsOffered, TAP_LABEL } from './taps-view';
 import { applyCards, rowOf, type BoardKind } from '../board';
@@ -572,7 +572,7 @@ function noteHtml(key: string): string {
     const editing = editingProspectNoteKey === key;
     return `${badge}${prospectNoteHtml(key, note, editing, editing ? prospectNotePrefill(key) : null)}`;
   }
-  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderBody(note.text, [])}</div>` : '<p class="note">No note yet.</p>'}</section>`;
+  return `${badge}<section class="marco-note"><div class="row-btns act-row"><strong>Marco's note</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-note-edit="${esc(key)}">${note ? 'Edit note' : 'Add note'}</button></div>${note ? `<p class="drawer-src">Updated ${esc(fmtTime(note.updatedAt))}</p><div class="md">${renderNoteText(note.text)}</div>` : '<p class="note">No note yet.</p>'}</section>`;
 }
 function showBody(key: string, item: ItemResponse | 'none', info: ReturnType<typeof itemInfo>) {
   if (openKey !== key) return;
@@ -1646,6 +1646,14 @@ document.addEventListener('input', (e) => {
   const len = (serialized ?? '').length;
   const countEl = form.querySelector<HTMLElement>('[data-pnote-count]');
   if (countEl) countEl.textContent = `${len} / ${NOTE_TEXT_MAX} characters`;
+  const warnEl = form.querySelector<HTMLElement>('[data-pnote-warnings]');
+  if (warnEl) {
+    const fd = new FormData(form);
+    const fields: Record<string, string> = { legacy: String(fd.get('legacy') ?? '') };
+    for (const sec of PROSPECT_NOTE_SECTIONS) fields[sec.key] = String(fd.get(sec.key) ?? '');
+    const warnings = prospectNoteFormatWarnings(fields);
+    warnEl.innerHTML = warnings.length ? `<p class="pnote-warn-h">Format check</p><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
+  }
   const copyBtn = form.querySelector<HTMLButtonElement>('[data-copy-script-form]');
   const scriptVal = ((form.elements.namedItem('script') as HTMLTextAreaElement | null)?.value ?? '').trim();
   if (copyBtn) { copyBtn.disabled = !scriptVal; copyBtn.setAttribute('aria-disabled', String(!scriptVal)); }
@@ -1961,15 +1969,31 @@ function drawerCard(key: string): string {
   const sendsHtml = messageThreadHtml(threadRecords);
   return `${chk ? `<p class="note"><strong>${esc(chk[0])}:</strong> ${esc(chk[1])}</p>` : ''}${cardDrawer(f.kind, f.row, st.board?.cards.get(key))}${sendsHtml}${jobHtml}${f.kind === 'prospect' ? proposalHtml(key) : ''}`;
 }
+const historyPages = new Map<string, number>();
+function auditRowsFor(key: string): HistoryRow[] {
+  return (data?.cards ?? []).filter((o) => o.key === key && !o.undoneAt).flatMap((o) => [
+    ...('name' in o.value ? [`${String(o.base.name ?? o.title ?? 'Previous name')} \u2192 ${String(o.value.name)}`] : []),
+    ...('nextStep' in o.value || 'nextStepDue' in o.value ? [`Next step: ${String(o.base.nextStep ?? 'None')} \u2192 ${String(o.value.nextStep ?? o.base.nextStep ?? 'None')}${o.value.nextStepDue ? ` (due ${String(o.value.nextStepDue)})` : ''}`] : []),
+  ].map((label) => ({ label, at: o.at })));
+}
 function drawerLogHtml(key: string, name: string): string {
   const onBoard = key.startsWith('prospect:') || key.startsWith('project:');
-  const auditRows = (data?.cards ?? []).filter((o) => o.key === key && !o.undoneAt).flatMap((o) => [
-    ...('name' in o.value ? [`${String(o.base.name ?? o.title ?? 'Previous name')} → ${String(o.value.name)}`] : []),
-    ...('nextStep' in o.value || 'nextStepDue' in o.value ? [`Next step: ${String(o.base.nextStep ?? 'None')} → ${String(o.value.nextStep ?? o.base.nextStep ?? 'None')}${o.value.nextStepDue ? ` (due ${String(o.value.nextStepDue)})` : ''}`] : []),
-  ].map((label) => ({ label, at: o.at })));
-  const audit = auditRows.length ? `<section class="marco-note"><strong>Prospect history</strong><ul class="tap-list">${auditRows.map((o) => `<li class="tap-row"><span class="tap-what">${esc(o.label)}<span class="tap-when">${esc(fmtTime(o.at))}</span></span></li>`).join('')}</ul></section>` : '';
+  const audit = prospectHistoryHtml(key, auditRowsFor(key), historyPages.get(key) ?? 0);
   return audit + drawerLog(key, fileStatus(key), applied?.logs.get(key), data?.taps ?? [], name, !onBoard);
 }
+document.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-history-page]');
+  if (!btn || btn.disabled) return;
+  const key = btn.dataset.historyKey!;
+  historyPages.set(key, Number(btn.dataset.historyPage));
+  const root = btn.closest<HTMLElement>('[data-history-root]');
+  if (root) {
+    root.outerHTML = prospectHistoryHtml(key, auditRowsFor(key), historyPages.get(key) ?? 0);
+    document.querySelector<HTMLElement>(`[data-history-root="${CSS.escape(key)}"] .pager-count`)?.focus?.();
+    const next = document.querySelector<HTMLButtonElement>(`[data-history-root="${CSS.escape(key)}"] [data-history-page]:not([disabled])`);
+    next?.focus();
+  }
+});
 function refreshOpenViews() {
   render();
   if (openKey && drawer.open) {

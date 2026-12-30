@@ -2220,3 +2220,130 @@ body:has(dialog[open]) .bbar{display:none}
   .gname .kname{overflow-wrap:break-word;word-break:normal;min-width:0}
 }
 .gnext-fold[open] .gnext-short{display:none}
+
+/* Dec 30 2026 minimalist flatten (Marco): one surface level only.
+   Page -> card -> hairline rows. Drawer/modal -> sections -> hairlines.
+   No boxes inside boxes touching edges; text inset >=16px from any edge,
+   sibling gaps >=12px, section gaps 24px. No highlighted borders;
+   button border reserved so states never shift layout. */
+.stack{gap:24px}
+.card .section-head{padding:20px 20px 0}
+.card>.list,.card>.table-wrap,.card>.grid-wrap{margin:8px 20px 12px}
+.card .item{padding:14px 0}
+.card-pad{padding:20px}
+.kcol{padding:20px}
+.kcard{background:transparent;border-radius:0;padding:14px 0;border-top:1px solid var(--line)}
+.kcard:first-child{border-top:0}
+.queue-fold .list{padding:0 20px 12px}
+.score-fold-body{padding:0 20px 20px;gap:16px}
+.ins-rec,.ins-audit,.ins-stat,.ins-mini-list li{background:transparent;border-radius:0;padding:12px 0;border-top:1px solid var(--line)}
+.ins-rec:first-child,.ins-audit:first-child,.ins-mini-list li:first-child{border-top:0}
+.thread-card,.activity-card{padding:20px}
+.score-fold-body .ins-table-fold,.score-fold-body .drawer-fold,.queue-fold .drawer-fold,.thread-body .drawer-fold,.activity-card .drawer-fold,.ins-card .ins-table-fold,.card .guide-fold,.card .runner-check{background:transparent;border-radius:0}
+.score-fold-body .ins-table-fold>summary,.score-fold-body .drawer-fold>summary,.queue-fold .drawer-fold>summary,.thread-body .drawer-fold>summary,.activity-card .drawer-fold>summary,.ins-card .ins-table-fold>summary,.card .guide-fold>summary,.card .runner-check>summary{background:transparent}
+.drawer-scroll{gap:24px;padding-inline:20px}
+#drawer-info{display:grid;gap:24px;min-width:0}
+.drawer-text{background:transparent;border:0;border-radius:0;padding:0;display:grid;gap:24px;min-width:0}
+.marco-note,.drawer-sect,.drawer-log,.job-sect{background:transparent;border:0;border-radius:0;padding:0;gap:12px;margin-top:0}
+.marco-note,.drawer-log{border-top:1px solid var(--line);padding-top:20px}
+#drawer-info>.drawer-sect:first-child{border-top:0;padding-top:0}
+.facts{background:transparent;border:0;border-radius:0;padding:0;gap:10px 16px}
+.drawer-fold-body{padding:8px 0 4px;gap:12px}
+.drawer-fold>summary,.job-fold>summary,.legacy-sc>summary,.guide-fold>summary,.zero-fold>summary,.agreement-terms>summary,.ins-table-fold>summary,.cal-fold>summary,.inbox-snoozed>summary,.runner-check>summary,.goal-log>summary{padding-left:0;padding-right:48px}
+.drawer-fold>summary::before,.job-fold>summary::before,.legacy-sc>summary::before,.guide-fold>summary::before,.zero-fold>summary::before,.agreement-terms>summary::before,.ins-table-fold>summary::before,.cal-fold>summary::before,.inbox-snoozed>summary::before,.runner-check>summary::before,.goal-log>summary::before{right:0}
+.drawer-fold>summary::after,.job-fold>summary::after,.legacy-sc>summary::after,.guide-fold>summary::after,.zero-fold>summary::after,.agreement-terms>summary::after,.ins-table-fold>summary::after,.cal-fold>summary::after,.inbox-snoozed>summary::after,.runner-check>summary::after,.goal-log>summary::after{right:7px}
+.tap-list{gap:0}
+.tap-row{padding:12px 0;gap:12px}
+.prospect-notes{padding:20px 0 0;gap:4px}
+.pnote-sect,.pnote-sect.is-empty{background:transparent;border:0;border-radius:0;padding:14px 0;gap:6px}
+.pnote-sect+.pnote-sect{border-top:1px solid var(--line)}
+.pnote-h{font-size:var(--t-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pnote-sect.is-summary .md{font-size:var(--t-16);line-height:1.55}
+.md p{margin:0 0 8px;line-height:1.55}
+.md p:last-child{margin-bottom:0}
+.md ul,.md ol{margin:0;padding-left:20px;display:grid;gap:4px;line-height:1.55}
+.pnote-guide{line-height:1.55}
+.pnote-warnings:empty{display:none}
+.pnote-warnings{padding:12px 16px;border-radius:var(--r-md);background:var(--surface-2);font-size:var(--t-sm);line-height:1.5}
+.pnote-warn-h{margin:0 0 4px;font-weight:700}
+.pnote-warnings ul{margin:0;padding-left:18px;display:grid;gap:2px}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;flex-wrap:wrap}
+.pager .btn{min-width:96px;min-height:44px}
+.pager-count{margin:0;color:var(--muted);font-size:var(--t-sm);font-variant-numeric:tabular-nums;text-align:center;flex:1 1 auto}
+.goal-box{padding:24px;gap:16px}
+.log-box{padding:20px 20px max(24px,env(safe-area-inset-bottom));gap:16px}
+.log-form{background:transparent;border:0;border-radius:0;padding:0}
+fieldset,.intl-fields,.line-items{border:0;padding:0;margin:0;min-width:0}
+.app-dialog-box .log-body{padding:20px;gap:20px}
+.app-detail-meta,.app-review-box,.app-answer-group{background:transparent;border:0;border-radius:0;padding:16px 0;border-top:1px solid var(--line)}
+.app-answers{gap:0}
+.app-row{padding:16px 20px}
+.menu-pop{padding:12px}
+.btn{border:1px solid transparent}
+.btn:active,.fchip:active,.kcard:active{transform:none}
+.tabs [role="tab"],.fchip,.seg button{font-weight:600}
+@media(max-width:719px){
+  .drawer-scroll{padding-inline:16px}
+  .card .section-head{padding:16px 16px 0}
+  .card>.list,.card>.table-wrap,.card>.grid-wrap{margin:8px 16px 8px}
+  .card-pad,.thread-card,.activity-card,.kcol{padding:16px}
+  .goal-box{padding:20px 16px}
+  .log-box{padding-inline:16px}
+  .queue-fold .list{padding:0 16px 8px}
+  .score-fold-body{padding:0 16px 16px}
+  .app-dialog-box .log-body{padding:16px}
+  .app-row{padding:14px 16px}
+}
+@media(prefers-contrast:more){.pnote-sect,.marco-note,.drawer-log{border-color:var(--ink)}}
+@media(forced-colors:active){.pnote-sect,.marco-note,.drawer-log,.kcard{border-color:CanvasText}}
+.ins-stat{border:0;padding:12px 0}
+.ins-grid{gap:16px}
+/* Flatten wins over the old nested-box border rules (higher specificity). */
+.marco-note .pnote-sect,.drawer-sect .drawer-fold,.thread-body .drawer-fold,.activity-card .drawer-fold,.queue-fold .drawer-fold,.score-fold .ins-card,.ins-card .ins-table-fold,.card .card,.card .guide-fold,.card .runner-check{border:0;background:transparent}
+.marco-note .pnote-sect+.pnote-sect{border-top:1px solid var(--line)}
+.drawer-text,.drawer-log,.marco-note,.drawer-sect,.msg-copy,.thread-copy,.drawer-fold,.job-fold,.agreement-terms,.goal-log,.empty,.table-wrap,.grid-wrap{border:0}
+.marco-note,.drawer-log{border-top:1px solid var(--line)}
+.thread-copy{background:transparent;border-radius:0}
+.thread-copy>summary{background:transparent;padding-left:0;border-radius:0}
+.thread-copy[open]>summary{background:transparent;border-radius:0}
+.thread-copy>.drawer-fold-body{padding:8px 0 4px}
+.msg-copy{background:transparent;padding:0}
+.kcard,.ins-rec,.ins-audit,.ins-mini-list li,.card .item{border:0}
+.kcard{border-top:1px solid var(--line)}
+.kcard:first-child{border-top:0}
+.ins-rec,.ins-audit,.ins-mini-list li{border-top:1px solid var(--line)}
+.ins-rec:first-child,.ins-audit:first-child,.ins-mini-list li:first-child{border-top:0}
+.card .item{border-top:1px solid var(--line)}
+.card .item:first-child{border-top:0}
+
+/* Dec 30 2026 mobile borders (Marco): no border/fill edge touches text or
+   icons. Horizontal inset >=12px everywhere (16 preferred), vertical >=12px
+   on containers/rows/buttons/fields; inline count/badge/kbd labels keep a
+   compact block inset (>=4px padding + leading) so rows do not balloon.
+   Button border stays reserved transparent: states never shift layout. */
+.tab-n{padding-inline:12px}
+.bi .tab-n{padding-inline:12px}
+.badge.test{padding:4px 12px}
+.kbd,kbd{padding:4px 12px}
+.field input,.field select,#palette-q{padding-block:12px}
+.field textarea{padding-block:12px}
+.app-answer-row{padding-top:12px}
+.queue-fold>summary,.score-fold>summary{padding-block:12px}
+.bbar{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.bbar>*{height:44px;min-height:44px}
+.signal-attach{padding-block:12px;flex-wrap:wrap;min-width:0}
+.menu-export-list{padding-right:12px}
+.funnel th,.funnel td{padding-inline:12px}
+.md-table th,.md-table td{padding:12px}
+.ins-table th,.ins-table td{padding:12px}
+.task-status select{padding-left:12px;padding-right:40px}
+.money-row,.task-row,.timeline-row{padding-block:12px}
+.phase-step{padding-block:12px}
+.seg button{padding-inline:12px}
+@media(max-width:719px){
+  .seg button{padding-inline:12px}
+  .bbar{padding-inline:8px}
+}
+.switch{white-space:normal;min-width:0}
+.menu-pop .motion-switch{padding-inline:12px}
+.bi .tab-n{top:0}
