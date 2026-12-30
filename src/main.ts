@@ -53,7 +53,8 @@ async function boot() {
   document.getElementById('hook')!.textContent = HOOK;
   if (DEMO) {
     const b = document.getElementById('demo-banner')!;
-    b.textContent = DEMO_BANNER;
+    b.textContent = innerWidth <= 640 ? 'Sample' : DEMO_BANNER;
+    b.setAttribute('aria-label', DEMO_BANNER);
     b.hidden = false;
     document.documentElement.dataset.demo = '1';
   }

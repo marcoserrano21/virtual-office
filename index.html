@@ -53,7 +53,7 @@
           <button type="button" class="fchip" data-filter="none" aria-pressed="false" title="Never sent a status, working with no update for 24+ hr, or quiet 7+ days"><span class="dot s-none"></span>No update <span class="n"></span></button>
         </div>
         <button id="filters-toggle" class="filters-toggle" type="button" aria-expanded="true" aria-controls="panel-filters" aria-label="Hide status filters" title="Hide status filters">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+          <span id="status-summary" class="status-summary">Team status</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
         </button>
         <p id="filter-live" class="sr-only" aria-live="polite"></p>
       </div>
@@ -67,6 +67,7 @@
               <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
               <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
             </div></div>
+          <a id="founding-menu" class="menu-link" href="/dashboard#scorecards">Founding spots</a>
           <button type="button" data-panel="settings">Settings</button>
           <button type="button" data-panel="help" class="desk-only">Keyboard shortcuts</button>
           <button type="button" data-panel="about">About</button>
