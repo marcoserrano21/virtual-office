@@ -1,54 +1,54 @@
 // Turns the hand-built office into a handful of big meshes so the GPU gets a few dozen
 // draw calls instead of thousands. Also bakes soft contact shadows and lamp light into
 // one floor overlay, which replaces real-time shadow maps and point lights.
-import * as THREE from 'three';
+import { Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, FrontSide, InstancedMesh, LinearMipmapLinearFilter, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { CPU_2D } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** One shared material for everything that is just "a colored, matte surface". */
-export const VERTEX_COLOR_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+export const VERTEX_COLOR_MAT = new MeshLambertMaterial({ vertexColors: true });
 
 const KEEP = new Set(['position', 'normal', 'uv']);
-const tmpColor = new THREE.Color();
+const tmpColor = new Color();
 
 /**
  * Geometry in the given space, with a plain position/normal/uv layout (+ color when asked).
  * With indexed set, shared corners stay shared (a box is 24 vertices instead of 36), which
  * cuts vertex work on phones; non-indexed sources get a plain 0..n-1 index so they still merge.
  */
-export function flatten(mesh: THREE.Mesh, matrix: THREE.Matrix4, color?: THREE.Color, indexed = false): THREE.BufferGeometry {
+export function flatten(mesh: Mesh, matrix: Matrix4, color?: Color, indexed = false): BufferGeometry {
   const src = mesh.geometry;
   const g = indexed ? src.clone() : src.index ? src.toNonIndexed() : src.clone();
   if (indexed && !g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
   for (const k of Object.keys(g.attributes)) if (!KEEP.has(k)) g.deleteAttribute(k);
   const n = g.attributes.position.count;
   if (!g.attributes.normal) g.computeVertexNormals();
-  if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+  if (!g.attributes.uv) g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(n * 2), 2));
   g.morphAttributes = {};
   g.clearGroups();
   g.applyMatrix4(matrix);
   if (color) {
     const a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = color.r; a[i * 3 + 1] = color.g; a[i * 3 + 2] = color.b; }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3));
+    g.setAttribute('color', new Float32BufferAttribute(a, 3));
   }
   return g;
 }
 
 /** Merge a small built group (an accessory, a prop) into one vertex-colored mesh. */
-export function mergeGroup(group: THREE.Object3D, material: THREE.Material = VERTEX_COLOR_MAT): THREE.Mesh {
+export function mergeGroup(group: Object3D, material: Material = VERTEX_COLOR_MAT): Mesh {
   group.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const parts: THREE.BufferGeometry[] = [];
-  const m = new THREE.Matrix4();
+  const inv = new Matrix4().copy(group.matrixWorld).invert();
+  const parts: BufferGeometry[] = [];
+  const m = new Matrix4();
   group.traverse((o) => {
-    const mesh = o as THREE.Mesh;
+    const mesh = o as Mesh;
     if (!mesh.isMesh) return;
-    const mt = mesh.material as THREE.MeshLambertMaterial;
+    const mt = mesh.material as MeshLambertMaterial;
     m.multiplyMatrices(inv, mesh.matrixWorld);
     parts.push(flatten(mesh, m, tmpColor.copy(mt.color ?? tmpColor.set('#ffffff'))));
   });
-  const out = new THREE.Mesh(mergeGeometries(parts, false)!, material);
+  const out = new Mesh(mergeGeometries(parts, false)!, material);
   parts.forEach((p) => p.dispose());
   return out;
 }
@@ -58,21 +58,21 @@ export function mergeGroup(group: THREE.Object3D, material: THREE.Material = VER
  * left alone (clock hands). Plain colored materials merge into one vertex-colored mesh,
  * textured ones merge per texture, glowing or see-through ones merge per material.
  */
-export async function bakeStatic(root: THREE.Object3D, yieldFn?: () => Promise<void>): Promise<{ drawables: number }> {
+export async function bakeStatic(root: Object3D, yieldFn?: () => Promise<void>): Promise<{ drawables: number }> {
   root.updateMatrixWorld(true);
-  const buckets = new Map<string, { mat: THREE.Material; vc: boolean; parts: THREE.BufferGeometry[]; order: number }>();
-  const remove: THREE.Mesh[] = [];
-  const isDynamic = (o: THREE.Object3D | null): boolean => {
+  const buckets = new Map<string, { mat: Material; vc: boolean; parts: BufferGeometry[]; order: number }>();
+  const remove: Mesh[] = [];
+  const isDynamic = (o: Object3D | null): boolean => {
     for (let p = o; p && p !== root; p = p.parent) if (p.userData.dynamic) return true;
     return false;
   };
   root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh || isDynamic(mesh) || !mesh.visible) return;
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || (mesh as unknown as InstancedMesh).isInstancedMesh || isDynamic(mesh) || !mesh.visible) return;
     if (Array.isArray(mesh.material)) return;
-    const mt = mesh.material as THREE.MeshLambertMaterial;
+    const mt = mesh.material as MeshLambertMaterial;
     const lambert = mt.type === 'MeshLambertMaterial';
-    const plain = lambert && !mt.transparent && mt.emissiveIntensity * (mt.emissive?.getHSL({ h: 0, s: 0, l: 0 }).l ?? 0) === 0 && mt.side === THREE.FrontSide && mt.alphaTest === 0 && !mt.userData.own;
+    const plain = lambert && !mt.transparent && mt.emissiveIntensity * (mt.emissive?.getHSL({ h: 0, s: 0, l: 0 }).l ?? 0) === 0 && mt.side === FrontSide && mt.alphaTest === 0 && !mt.userData.own;
     let key: string, vc: boolean;
     if (plain) {
       key = 'vc:' + (mt.map ? mt.map.uuid : 'none');
@@ -83,8 +83,8 @@ export async function bakeStatic(root: THREE.Object3D, yieldFn?: () => Promise<v
     }
     let b = buckets.get(key);
     if (!b) {
-      let m: THREE.Material = mt;
-      if (vc && mt.map) m = new THREE.MeshLambertMaterial({ map: mt.map, vertexColors: true });
+      let m: Material = mt;
+      if (vc && mt.map) m = new MeshLambertMaterial({ map: mt.map, vertexColors: true });
       else if (vc) m = VERTEX_COLOR_MAT;
       b = { mat: m, vc, parts: [], order: mesh.renderOrder };
       buckets.set(key, b);
@@ -94,9 +94,9 @@ export async function bakeStatic(root: THREE.Object3D, yieldFn?: () => Promise<v
   });
   for (const m of remove) m.removeFromParent();
   // Drop groups that are now empty.
-  const prune = (o: THREE.Object3D) => {
+  const prune = (o: Object3D) => {
     for (const c of [...o.children]) prune(c);
-    if (o !== root && o.children.length === 0 && !(o as THREE.Mesh).isMesh && !o.userData.keep) o.removeFromParent();
+    if (o !== root && o.children.length === 0 && !(o as Mesh).isMesh && !o.userData.keep) o.removeFromParent();
   };
   prune(root);
   let drawables = 0;
@@ -109,7 +109,7 @@ export async function bakeStatic(root: THREE.Object3D, yieldFn?: () => Promise<v
     b.parts.forEach((p) => p.dispose());
     if (!geo) continue;
     if (b.vc) dropUndersides(geo);
-    const mesh = new THREE.Mesh(geo, b.mat);
+    const mesh = new Mesh(geo, b.mat);
     mesh.renderOrder = b.order;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
@@ -125,11 +125,11 @@ export async function bakeStatic(root: THREE.Object3D, yieldFn?: () => Promise<v
  * front saves the vertex work for them (the undersides of every box on the floor).
  */
 const DOWN = -0.9;
-function dropUndersides(geo: THREE.BufferGeometry) {
+function dropUndersides(geo: BufferGeometry) {
   const idx = geo.index;
   if (!idx) return;
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const pos = geo.attributes.position as BufferAttribute;
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
   const keep: number[] = [];
   for (let i = 0; i < idx.count; i += 3) {
     const i0 = idx.getX(i), i1 = idx.getX(i + 1), i2 = idx.getX(i + 2);
@@ -151,11 +151,11 @@ export interface Pool { x: number; z: number; r: number; a: number; color?: stri
 export interface Spill { x0: number; z0: number; x1: number; z1: number; a: number }
 
 /** Footprint of a placed object on the floor, measured in its own rotated frame. */
-export function footprintOf(o: THREE.Object3D): Footprint | null {
+export function footprintOf(o: Object3D): Footprint | null {
   const ry = o.rotation.y;
   o.rotation.y = 0;
   o.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(o);
+  const b = new Box3().setFromObject(o);
   o.rotation.y = ry;
   o.updateMatrixWorld(true);
   if (b.isEmpty() || b.min.y > 0.12) return null;
@@ -183,7 +183,7 @@ export function floorOverlay(
   spills: Spill[],
   walls: { x0: number; z0: number; x1: number; z1: number }[],
   ppu: number,
-): THREE.Mesh {
+): Mesh {
   const W = Math.round((bounds.x1 - bounds.x0) * ppu);
   const H = Math.round((bounds.z1 - bounds.z0) * ppu);
   const c = document.createElement('canvas');
@@ -246,13 +246,13 @@ export function floorOverlay(
     g.fillStyle = gr;
     g.fillRect(X(p.x - p.r), Z(p.z - p.r), p.r * 2 * ppu, p.r * 2 * ppu);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
   tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }),
+  tex.minFilter = LinearMipmapLinearFilter;
+  const mesh = new Mesh(
+    new PlaneGeometry(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0),
+    new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }),
   );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set((bounds.x0 + bounds.x1) / 2, 0.012, (bounds.z0 + bounds.z1) / 2);

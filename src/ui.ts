@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { Camera, Vector3 } from 'three';
 import { TEAM, COLORS, COMING_SOON, byKey, directReports, collaborators, type TeamMember } from './team';
 import type { BotAgent } from './scene/agents';
 import { ABOUT_ME, WORDMARK } from './copy';
@@ -84,7 +84,7 @@ interface TagEl { el: HTMLDivElement; key: string; st: string; stale: boolean; l
 
 export class Tags {
   private tags = new Map<string, TagEl>();
-  private v = new THREE.Vector3();
+  private v = new Vector3();
   hovered: string | null = null;
   /** Reduce motion: crowded-out tags stay put instead of taking turns on top. */
   calm = false;
@@ -153,7 +153,7 @@ export class Tags {
   private placed: TagEl[] = [];
   private order = (p: { pri: number; depth: number }, q: { pri: number; depth: number }) => q.pri - p.pri || p.depth - q.depth;
 
-  update(camera: THREE.Camera, width: number, height: number, selected: string | null, now = performance.now()) {
+  update(camera: Camera, width: number, height: number, selected: string | null, now = performance.now()) {
     const topSafe = width <= 640 ? 184 : 96;
     const bottomSafe = width <= 640 ? 112 : 68;
     const items = this.items;

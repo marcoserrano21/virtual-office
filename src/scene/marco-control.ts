@@ -4,7 +4,7 @@
 // collision sliding and soft separation from bots, so it reads human, never janky.
 // Bots keep their real statuses; conversation lines come from the bot's live state.
 
-import * as THREE from 'three';
+import { BoxGeometry, Camera, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, RingGeometry, Vector3 } from 'three';
 import type { BotAgent } from './agents';
 import { MARCO_SEAT, MARCO_SIT_SPOTS, BOOK_SPOTS, PORTALS, openFloorAt, type P, type Seat, type SitSpot, type BookSpot } from './layout';
 import { PERSONAS } from './personas';
@@ -34,9 +34,9 @@ export interface MarcoEls {
 export interface MarcoOpts {
   marco: BotAgent;
   agents: BotAgent[];
-  camera: THREE.Camera;
+  camera: Camera;
   canvas: HTMLCanvasElement;
-  scene: THREE.Object3D;
+  scene: Object3D;
   els: MarcoEls;
   reduced: () => boolean;
   kick: (ms?: number) => void;
@@ -73,28 +73,28 @@ export class MarcoControl {
   private nearBook: BookSpot | null = null;
   private seatedSeat: Seat = MARCO_SEAT;
   private carryingBook = false;
-  private bookMesh: THREE.Mesh;
+  private bookMesh: Mesh;
   private jumpY = 0;
   private jumpV = 0;
   private portalFired = '';
   talking: BotAgent | null = null;
   follow = true;
-  private marker: THREE.Mesh;
+  private marker: Mesh;
   private markerT = 0;
 
   constructor(opts: MarcoOpts) {
     this.o = opts;
     opts.marco.playerControlled = true;
     // Destination ring: a flat terracotta circle that settles where Marco is headed.
-    this.marker = new THREE.Mesh(
-      new THREE.RingGeometry(0.16, 0.22, 40),
-      new THREE.MeshBasicMaterial({ color: '#d85a38', transparent: true, opacity: 0, depthWrite: false }),
+    this.marker = new Mesh(
+      new RingGeometry(0.16, 0.22, 40),
+      new MeshBasicMaterial({ color: '#d85a38', transparent: true, opacity: 0, depthWrite: false }),
     );
     this.marker.rotation.x = -Math.PI / 2;
     this.marker.position.y = 0.02;
     opts.scene.add(this.marker);
     // The book Marco can pick up in the Library or his office.
-    this.bookMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.15), new THREE.MeshLambertMaterial({ color: '#d85a38' }));
+    this.bookMesh = new Mesh(new BoxGeometry(0.2, 0.045, 0.15), new MeshLambertMaterial({ color: '#d85a38' }));
     this.bookMesh.position.set(0, -0.36, 0.1);
     this.bookMesh.rotation.x = -0.5;
     this.bookMesh.visible = false;
@@ -469,7 +469,7 @@ export class MarcoControl {
     // Destination marker fade (still under reduce motion).
     if (this.markerT > 0) {
       this.markerT = Math.max(0, this.markerT - dt);
-      const mat = this.marker.material as THREE.MeshBasicMaterial;
+      const mat = this.marker.material as MeshBasicMaterial;
       mat.opacity = this.o.reduced() ? (this.markerT > 0 ? 0.85 : 0) : Math.min(0.85, this.markerT * 1.4);
       if (!this.o.reduced()) {
         const s = 1 + (1 - Math.min(1, this.markerT)) * 0.35;
@@ -497,13 +497,13 @@ export class MarcoControl {
     ix /= Math.max(1, m);
     iz /= Math.max(1, m);
     // Camera-relative: forward is where the camera looks, flattened to the floor.
-    const cam = this.o.camera as THREE.PerspectiveCamera;
-    const fwd = new THREE.Vector3();
+    const cam = this.o.camera as PerspectiveCamera;
+    const fwd = new Vector3();
     cam.getWorldDirection(fwd);
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
     fwd.normalize();
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const right = new Vector3(-fwd.z, 0, fwd.x);
     return {
       x: right.x * ix - fwd.x * iz,
       z: right.z * ix - fwd.z * iz,
@@ -543,7 +543,7 @@ export class MarcoControl {
     this.marker.position.set(p.x, 0.02, p.z);
     this.marker.scale.set(1, 1, 1);
     this.markerT = 1.1;
-    (this.marker.material as THREE.MeshBasicMaterial).opacity = 0.85;
+    (this.marker.material as MeshBasicMaterial).opacity = 0.85;
   }
 
   private updateNear(): void {

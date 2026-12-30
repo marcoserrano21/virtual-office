@@ -80,7 +80,7 @@ function preloadScene(): Plugin {
           if (c && c.type === 'chunk' && /[\\/]src[\\/]main\.ts$/.test(c.facadeModuleId ?? '')) walk(d);
         }
         const extra = [...files].filter((f) => f !== entry.fileName && !html.includes(f));
-        return { html, tags: extra.map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `${base}${f}` }, injectTo: 'head' as const })) };
+        return { html, tags: extra.map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, fetchpriority: 'high', href: `${base}${f}` }, injectTo: 'head' as const })) };
       },
     },
   };

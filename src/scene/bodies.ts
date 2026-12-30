@@ -6,7 +6,7 @@
 // Optional hair pieces carry a feature bit; a bot's style mask switches them on, and the
 // ones that are off collapse to a point, so every hairstyle shares the same draw call.
 // A per-bot build value narrows the torso (he 1, they 0.93, she 0.87).
-import * as THREE from 'three';
+import { BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace, SphereGeometry, TorusGeometry } from 'three';
 import { CPU_2D } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Avatar } from './bot';
@@ -17,21 +17,21 @@ import { LEG } from './bot';
 const FIXED = 0, SKIN = 1, SHIRT = 2, PANTS = 3, HAIR = 4, HAIR2 = 5;
 type Part = [w: number, h: number, d: number, x: number, y: number, z: number, slot: number, fixed?: string, feat?: number, rz?: number];
 
-function partGeometry(parts: Part[]): THREE.BufferGeometry {
+function partGeometry(parts: Part[]): BufferGeometry {
   const geos = parts.map(([w, h, d, x, y, z, slot, fixed, feat = 0, rz = 0]) => {
     // indexed: 24 vertices a box instead of 36, same look (faces keep their own corners)
-    const g = new THREE.BoxGeometry(w, h, d);
+    const g = new BoxGeometry(w, h, d);
     if (rz) g.rotateZ(rz);
     g.translate(x, y, z);
     g.deleteAttribute('uv');
     const n = g.attributes.position.count;
-    const c = new THREE.Color(fixed ?? '#ffffff');
+    const c = new Color(fixed ?? '#ffffff');
     const col = new Float32Array(n * 3);
     // slot and feature bit share one attribute (WebGL caps a program at 16)
     const sl = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; sl[i * 2] = slot; sl[i * 2 + 1] = feat; }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('slot', new THREE.Float32BufferAttribute(sl, 2));
+    g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.setAttribute('slot', new Float32BufferAttribute(sl, 2));
     return g;
   });
   const out = mergeGeometries(geos, false)!;
@@ -44,8 +44,8 @@ function partGeometry(parts: Part[]): THREE.BufferGeometry {
 // mascot. Rounded forms ride the same instanced meshes, so draw calls stay
 // flat. Segment counts stay low for weak GPUs; identity comes from each
 // bot's colors, hair clumps, and drawn face (3.6.1, faces.ts).
-type Shape = [geo: THREE.BufferGeometry, x: number, y: number, z: number, slot: number, fixed?: string, feat?: number, rz?: number, sx?: number, sy?: number, sz?: number, rx?: number];
-function shapeGeometry(shapes: Shape[]): THREE.BufferGeometry {
+type Shape = [geo: BufferGeometry, x: number, y: number, z: number, slot: number, fixed?: string, feat?: number, rz?: number, sx?: number, sy?: number, sz?: number, rx?: number];
+function shapeGeometry(shapes: Shape[]): BufferGeometry {
   const geos = shapes.map(([g, x, y, z, slot, fixed, feat = 0, rz = 0, sx = 1, sy = 1, sz = 1, rx = 0]) => {
     if (rx) g.rotateX(rx);
     if (rz) g.rotateZ(rz);
@@ -53,20 +53,20 @@ function shapeGeometry(shapes: Shape[]): THREE.BufferGeometry {
     g.translate(x, y, z);
     g.deleteAttribute('uv');
     const n = g.attributes.position.count;
-    const c = new THREE.Color(fixed ?? '#ffffff');
+    const c = new Color(fixed ?? '#ffffff');
     const col = new Float32Array(n * 3);
     const sl = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; sl[i * 2] = slot; sl[i * 2 + 1] = feat; }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('slot', new THREE.Float32BufferAttribute(sl, 2));
+    g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.setAttribute('slot', new Float32BufferAttribute(sl, 2));
     return g;
   });
   const out = mergeGeometries(geos, false)!;
   geos.forEach((g) => g.dispose());
   return out;
 }
-const blob = (r: number) => new THREE.SphereGeometry(r, 18, 14);
-const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 12);
+const blob = (r: number) => new SphereGeometry(r, 18, 14);
+const capsule = (r: number, len: number) => new CapsuleGeometry(r, len, 4, 12);
 
 // Chibi proportions (researched, original designs): about 2.5 head-units tall,
 // head near 40% of height, short wide torso, stub limbs, eyes low on the face (faces.ts).
@@ -78,7 +78,7 @@ const TORSO = shapeGeometry([
   [blob(0.13), 0, 0.375, 0, HAIR2, undefined, 0, 0, 1.15, 0.32, 0.95],
   [blob(0.09), 0, 0.41, 0, SKIN, undefined, 0, 0, 1, 0.45, 0.9],
 ]);
-const cone = (r: number, h: number) => new THREE.ConeGeometry(r, h, 10);
+const cone = (r: number, h: number) => new ConeGeometry(r, h, 10);
 // 3.6.1: skin head with ears; the detailed drawn face (faces.ts) rides a
 // curved patch on the sphere. Hair is its own instanced mesh below.
 const HEAD = shapeGeometry([
@@ -138,23 +138,23 @@ const HAIR_GEO = shapeGeometry([
   // gold hair ornaments: side spikes, rings, center gem (Yor)
   [cone(0.026, 0.13), -0.175, 0.27, 0.02, FIXED, '#e3b83c', 50, 0.7, 1, 1, 0.7],
   [cone(0.026, 0.13), 0.175, 0.27, 0.02, FIXED, '#e3b83c', 50, -0.7, 1, 1, 0.7],
-  [new THREE.TorusGeometry(0.032, 0.009, 8, 18), -0.168, 0.205, 0.045, FIXED, '#e3b83c', 50],
-  [new THREE.TorusGeometry(0.032, 0.009, 8, 18), 0.168, 0.205, 0.045, FIXED, '#e3b83c', 50],
+  [new TorusGeometry(0.032, 0.009, 8, 18), -0.168, 0.205, 0.045, FIXED, '#e3b83c', 50],
+  [new TorusGeometry(0.032, 0.009, 8, 18), 0.168, 0.205, 0.045, FIXED, '#e3b83c', 50],
   [blob(0.02), 0, 0.315, 0.115, FIXED, '#e3b83c', 50, 0, 1, 1.35, 0.6],
   // blindfold band (Gojo)
-  [new THREE.CylinderGeometry(0.172, 0.172, 0.085, 20, 1, true), 0, 0.14, 0, FIXED, '#24232a', 51, 0, 1, 1, 0.95],
+  [new CylinderGeometry(0.172, 0.172, 0.085, 20, 1, true), 0, 0.14, 0, FIXED, '#24232a', 51, 0, 1, 1, 0.95],
   // glasses: rings aligned to the drawn eyes, bridge, temples
-  [new THREE.TorusGeometry(0.04, 0.0055, 8, 20), -0.047, 0.132, 0.152, FIXED, '#2a2421', 52],
-  [new THREE.TorusGeometry(0.04, 0.0055, 8, 20), 0.047, 0.132, 0.152, FIXED, '#2a2421', 52],
-  [new THREE.BoxGeometry(0.03, 0.008, 0.008), 0, 0.142, 0.155, FIXED, '#2a2421', 52],
-  [new THREE.BoxGeometry(0.008, 0.008, 0.13), -0.09, 0.145, 0.09, FIXED, '#2a2421', 52],
-  [new THREE.BoxGeometry(0.008, 0.008, 0.13), 0.09, 0.145, 0.09, FIXED, '#2a2421', 52],
+  [new TorusGeometry(0.04, 0.0055, 8, 20), -0.047, 0.132, 0.152, FIXED, '#2a2421', 52],
+  [new TorusGeometry(0.04, 0.0055, 8, 20), 0.047, 0.132, 0.152, FIXED, '#2a2421', 52],
+  [new BoxGeometry(0.03, 0.008, 0.008), 0, 0.142, 0.155, FIXED, '#2a2421', 52],
+  [new BoxGeometry(0.008, 0.008, 0.13), -0.09, 0.145, 0.09, FIXED, '#2a2421', 52],
+  [new BoxGeometry(0.008, 0.008, 0.13), 0.09, 0.145, 0.09, FIXED, '#2a2421', 52],
   // butterfly at the back of the half-up (Fern)
   [blob(0.045), -0.055, 0.3, -0.16, FIXED, '#b8c4d8', 53, 0.5, 1.3, 0.8, 0.35],
   [blob(0.045), 0.055, 0.3, -0.16, FIXED, '#b8c4d8', 53, -0.5, 1.3, 0.8, 0.35],
   [capsule(0.012, 0.05), 0, 0.3, -0.165, FIXED, '#5a4a72', 53],
   // rope headband (Chrome)
-  [new THREE.TorusGeometry(0.175, 0.02, 8, 24), 0, 0.245, -0.01, FIXED, '#8a6a4a', 54, 0, 1, 1, 0.95, 1.35],
+  [new TorusGeometry(0.175, 0.02, 8, 24), 0, 0.245, -0.01, FIXED, '#8a6a4a', 54, 0, 1, 1, 0.95, 1.35],
   // star clip (Clip Bot)
   [cone(0.032, 0.07), 0.13, 0.27, 0.1, FIXED, '#f2c94c', 55, -0.6, 1, 1, 0.45],
   [blob(0.02), 0.145, 0.235, 0.105, FIXED, '#f2c94c', 55, 0, 1, 1, 0.5],
@@ -162,7 +162,7 @@ const HAIR_GEO = shapeGeometry([
 HAIR_GEO.scale(1.26, 1.22, 1.26);
 
 function hairMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const m = new MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -255,7 +255,7 @@ const ARM = shapeGeometry([
 ]);
 
 function bodyMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const m = new MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 slot;\nattribute vec3 iSkin;\nattribute vec3 iShirt;\nattribute vec3 iPants;\nattribute vec3 iHair;\nattribute vec3 iHair2;\nattribute vec3 iMisc;')
@@ -267,29 +267,29 @@ function bodyMaterial() {
 }
 
 export class BodyBatch {
-  private meshes: { mesh: THREE.InstancedMesh; joints: THREE.Object3D[]; fade: THREE.InstancedBufferAttribute; per: number }[] = [];
-  private shadows: THREE.InstancedMesh;
-  private faceMesh: THREE.InstancedMesh;
-  private faceFade: THREE.InstancedBufferAttribute;
-  private hairMesh: THREE.InstancedMesh;
-  private hairFade: THREE.InstancedBufferAttribute;
-  private shadowMat = new THREE.Matrix4();
-  group = new THREE.Group();
+  private meshes: { mesh: InstancedMesh; joints: Object3D[]; fade: InstancedBufferAttribute; per: number }[] = [];
+  private shadows: InstancedMesh;
+  private faceMesh: InstancedMesh;
+  private faceFade: InstancedBufferAttribute;
+  private hairMesh: InstancedMesh;
+  private hairFade: InstancedBufferAttribute;
+  private shadowMat = new Matrix4();
+  group = new Group();
 
   constructor(private avatars: Avatar[]) {
     const mat = bodyMaterial();
-    const add = (geo: THREE.BufferGeometry, pick: (a: Avatar) => THREE.Object3D[], widen = false) => {
+    const add = (geo: BufferGeometry, pick: (a: Avatar) => Object3D[], widen = false) => {
       const joints = avatars.flatMap(pick);
       const per = joints.length / avatars.length;
-      const mesh = new THREE.InstancedMesh(geo, mat, joints.length);
+      const mesh = new InstancedMesh(geo, mat, joints.length);
       mesh.frustumCulled = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       const attr = (k: 'skin' | 'shirt' | 'pants' | 'hair' | 'hair2') => {
         const a = new Float32Array(joints.length * 3);
         avatars.forEach((av, i) => {
           for (let j = 0; j < per; j++) av.colors[k].toArray(a, (i * per + j) * 3);
         });
-        return new THREE.InstancedBufferAttribute(a, 3);
+        return new InstancedBufferAttribute(a, 3);
       };
       geo.setAttribute('iSkin', attr('skin'));
       geo.setAttribute('iShirt', attr('shirt'));
@@ -302,7 +302,7 @@ export class BodyBatch {
       avatars.forEach((av, i) => {
         for (let j = 0; j < per; j++) { const o = (i * per + j) * 3; misc[o] = 1; misc[o + 1] = 0; misc[o + 2] = widen ? av.build : 1; }
       });
-      const fade = new THREE.InstancedBufferAttribute(misc, 3);
+      const fade = new InstancedBufferAttribute(misc, 3);
       geo.setAttribute('iMisc', fade);
       this.meshes.push({ mesh, joints, fade, per });
       this.group.add(mesh);
@@ -324,12 +324,12 @@ export class BodyBatch {
       cells[i * 2] = cell % FACE_COLS;
       cells[i * 2 + 1] = atlas.rows - 1 - Math.floor(cell / FACE_COLS);
     });
-    faceGeo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 2));
-    this.faceFade = new THREE.InstancedBufferAttribute(fades, 1);
+    faceGeo.setAttribute('aCell', new InstancedBufferAttribute(cells, 2));
+    this.faceFade = new InstancedBufferAttribute(fades, 1);
     faceGeo.setAttribute('aFade', this.faceFade);
-    this.faceMesh = new THREE.InstancedMesh(faceGeo, faceMaterial(atlas), avatars.length);
+    this.faceMesh = new InstancedMesh(faceGeo, faceMaterial(atlas), avatars.length);
     this.faceMesh.frustumCulled = false;
-    this.faceMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.faceMesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.group.add(this.faceMesh);
 
     // Unique hair per character (hair.ts): one instanced mesh, spec params
@@ -338,13 +338,13 @@ export class BodyBatch {
     const hAttr = (k: 'hair' | 'hair2') => {
       const a = new Float32Array(avatars.length * 3);
       avatars.forEach((av, i) => av.colors[k].toArray(a, i * 3));
-      return new THREE.InstancedBufferAttribute(a, 3);
+      return new InstancedBufferAttribute(a, 3);
     };
     hairGeo.setAttribute('iHair', hAttr('hair'));
     hairGeo.setAttribute('iHair2', hAttr('hair2'));
     const hMisc = new Float32Array(avatars.length * 3);
     avatars.forEach((_, i) => { hMisc[i * 3] = 1; });
-    this.hairFade = new THREE.InstancedBufferAttribute(hMisc, 3);
+    this.hairFade = new InstancedBufferAttribute(hMisc, 3);
     hairGeo.setAttribute('iMisc', this.hairFade);
     for (let q = 0; q < 4; q++) {
       const a = new Float32Array(avatars.length * 4);
@@ -352,11 +352,11 @@ export class BodyBatch {
         const params = hairParams(av.member.key);
         for (let j = 0; j < 4; j++) a[i * 4 + j] = params[q * 4 + j];
       });
-      hairGeo.setAttribute('iP' + (q + 1), new THREE.InstancedBufferAttribute(a, 4));
+      hairGeo.setAttribute('iP' + (q + 1), new InstancedBufferAttribute(a, 4));
     }
-    this.hairMesh = new THREE.InstancedMesh(hairGeo, hairMaterial(), avatars.length);
+    this.hairMesh = new InstancedMesh(hairGeo, hairMaterial(), avatars.length);
     this.hairMesh.frustumCulled = false;
-    this.hairMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.hairMesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.group.add(this.hairMesh);
 
     // Soft round blob under each bot, standing in for a real shadow.
@@ -369,11 +369,11 @@ export class BodyBatch {
     gr.addColorStop(1, 'rgba(50,32,20,0)');
     g.fillStyle = gr;
     g.fillRect(0, 0, 64, 64);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const plane = new THREE.PlaneGeometry(0.62, 0.62);
+    const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    const plane = new PlaneGeometry(0.62, 0.62);
     plane.rotateX(-Math.PI / 2);
-    this.shadows = new THREE.InstancedMesh(plane, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }), avatars.length);
+    this.shadows = new InstancedMesh(plane, new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }), avatars.length);
     this.shadows.frustumCulled = false;
     this.shadows.renderOrder = 1;
     this.group.add(this.shadows);

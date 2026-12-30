@@ -15,6 +15,7 @@ declare global {
     __voBoot?: {
       finish: (reduce: boolean, onDone: () => void) => void;
       fail: (msg: string, dashboard?: boolean) => void;
+      stage: (msg: string) => void;
     };
   }
 }
@@ -43,8 +44,11 @@ performance.mark('vo:bootstrap');
   const dead = window.setTimeout(() => fail('The office is taking too long to load. Try again.'), 10_000);
   window.__voBoot = {
     fail,
+    stage(msg) { if (!done) { const t = document.querySelector('.loading-txt'); if (t) t.textContent = msg; } },
     finish(reduce, onDone) {
-      if (done) return; done = true; clr();
+      // Progressive reveal may finish the skeleton early; the later finish still
+      // owes its callback (the arrival intro), so run it even when already done.
+      if (done) { onDone(); return; } done = true; clr();
       const go = () => { const l = $('loading'); l?.classList.add('done'); l?.setAttribute('aria-hidden', 'true'); l?.removeAttribute('aria-busy'); document.body.classList.remove('is-booting'); onDone(); };
       const wait = reduce ? 0 : Math.max(0, 400 - (Date.now() - t0));
       wait > 0 ? window.setTimeout(go, wait) : go();
@@ -89,3 +93,21 @@ void import('./main').then(() => {
   reportBootError(kind, e);
   window.__voBoot?.fail(bootErrorMessage(kind), true);
 });
+
+// Sibling pages (Dashboard / Invoicing / sample ops) are separate bundles. Prefetch the
+// document on hover/focus intent only, so first load never pays for pages not opened.
+{
+  const seen = new Set<string>();
+  const prefetch = (href: string) => {
+    if (seen.has(href)) return; seen.add(href);
+    const l = document.createElement('link'); l.rel = 'prefetch'; l.href = href; document.head.append(l);
+  };
+  addEventListener('pointerover', (e) => {
+    const a = (e.target as Element).closest?.('a[href^="/dashboard"],a[href^="/invoicing"],a[href^="/demo-ops"]') as HTMLAnchorElement | null;
+    if (a) prefetch(a.pathname);
+  }, { passive: true });
+  addEventListener('focusin', (e) => {
+    const a = (e.target as Element).closest?.('a[href^="/dashboard"],a[href^="/invoicing"],a[href^="/demo-ops"]') as HTMLAnchorElement | null;
+    if (a) prefetch(a.pathname);
+  });
+}

@@ -72,6 +72,10 @@ writeFileSync(join(out, '_headers'), [
   '  Cache-Control: no-store',
   '/demo/assets/*',
   '  Cache-Control: public, max-age=31536000, immutable',
+  '/fonts/*',
+  '  Cache-Control: public, max-age=31536000, immutable',
+  '/brand/*',
+  '  Cache-Control: public, max-age=86400',
   '',
 ].join('\n'));
 

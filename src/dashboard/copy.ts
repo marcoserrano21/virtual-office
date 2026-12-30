@@ -15,17 +15,17 @@ export const COPY = {
   loading: 'Loading…',
   loadingPanel: 'Loading your dashboard…',
   loadFailedTitle: "Couldn't load your dashboard",
-  loadFailedBody: "The office didn't answer. Check your connection and try again.",
+  loadFailedBody: 'Check your connection, then try again.',
   tryAgain: 'Try again',
 
-  example: 'Example data. Every name and number is fictional until the first real sync replaces it.',
+  example: 'Example data — fictional names and numbers.',
   noDataTitle: 'Start here',
   noDataBody: 'Add a prospect or tap Sync today.',
   noDataCmd: '',
 
   // First-timer onboarding & plain-English glossary (single column)
   guideAria: 'Where to start',
-  guideSummary: 'New here? Quick guide and terms',
+  guideSummary: 'Quick guide',
   glossary: [
     ['Stage', 'Where a prospect or project sits in your pipeline, from New through Won, Delivered or Closed.'],
     ['Confidence', 'How strong a fit a prospect looks based on the brief (low to high). Not a guarantee they will buy.'],
@@ -39,7 +39,7 @@ export const COPY = {
   needsYou: 'Your next steps',
   allMessages: 'All messages',
   caughtUpTitle: "You're caught up",
-  caughtUpBody: 'Nothing needs your call right now.',
+  caughtUpBody: 'Nothing needs you right now.',
   conflicts: (n: number) => `Our team updated ${n === 1 ? 'a brief' : `${n} briefs`} after your edit; pick which version wins.`,
   openConflicts: (n: number) => `Review ${n === 1 ? 'the card' : `${n} cards`}`,
   thisWeek: 'This week',
@@ -71,7 +71,7 @@ export const COPY = {
 
   // Work
   board: 'Pipeline', list: 'Grid', prospects: 'Prospects', projects: 'Projects',
-  boardEmpty: 'Nothing in the pipeline yet—add a prospect or sync your briefs.',
+  boardEmpty: 'Nothing here yet.',
   addProspect: 'Add prospect',
   addProspectNote: 'Saved here across every sync, alongside synced outreach briefs.',
   duplicateProspect: (n: string) => `${n} is already in prospects. Add anyway only if this is a different business.`,
@@ -84,24 +84,24 @@ export const COPY = {
   confidence: (c: string) => `${c[0].toUpperCase()}${c.slice(1)} confidence`,
   noDetails: 'No details yet',
   searchProspects: 'Search',
-  searchPlaceholder: 'Name, area or note',
+  searchPlaceholder: 'Search prospects',
   noMatchTitle: 'No prospects match',
   clearFilters: 'Clear filters',
   noProspects: 'No prospects yet',
-  countOf: (n: number, all: number) => `${n} of ${all} prospects`,
+  countOf: (n: number, all: number) => n === all ? `${n} prospects` : `${n} of ${all} prospects`,
   noProjectsTitle: 'No projects or proposals yet',
-  noProjectsBody: 'Scopes, proposals and active sprints show up here after you start a job or run a sync.',
+  noProjectsBody: 'Start a job or sync to see them here.',
 
   // Messages
   noMessagesTitle: 'No client messages yet',
-  noMessagesBody: 'Team drafts and logged outreach appear here—nothing ever sends automatically.',
+  noMessagesBody: 'Drafts and logged outreach land here. Nothing ever sends automatically.',
   noStatusTitle: 'Nothing with that status',
   noStatusBody: 'Pick another status or show all messages.',
 
   // Scorecards
   scorecardsNoneTitle: 'No weekly scorecards yet',
-  scorecardsNoneBody: 'They come from the Monday scorecard, one file per week.',
-  funnelNote: 'Bars show the running total, with hatched bars or ? marking blanks.',
+  scorecardsNoneBody: 'One Monday scorecard per week.',
+  funnelNote: 'Bars show the running total. Hatched or ? = blank.',
   funnelTapped: ' Rows marked Logged by you use your entries for the weeks you logged.',
   funnelSynthetic: " There's no scorecard file for this week yet, so only your entries count.",
   theWeek: 'The week',
@@ -111,7 +111,7 @@ export const COPY = {
 
   // Reference files (was the Shelf tab)
   filesTitle: 'Reference files',
-  filesNote: 'Reference plans only: No invoice or payment runs through this page.',
+  filesNote: 'Reference only. No invoice or payment runs through this page.',
   filesNone: 'No reference files yet—synced pitch, scope and payment docs appear here.',
 
   // drawer

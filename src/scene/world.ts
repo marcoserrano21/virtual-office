@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DodecahedronGeometry, DoubleSide, Group, IcosahedronGeometry, Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace, SphereGeometry, Texture, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { P, mat, glow, box, cyl, at } from './materials';
 import { woodFloor, rugAtlas, labelAtlas, plasterTexture, fabricTexture, artAtlas, motifKey, MOTIFS, rng, UsageBoard, RUG_PPU, CPU_2D, type RugItem } from './textures';
@@ -12,7 +12,7 @@ import {
 } from './layout';
 
 export interface World {
-  root: THREE.Group;
+  root: Group;
   usageBoard: UsageBoard;
   /** Set a laptop screen's glow (0 = off). Returns true when anything changed. */
   setScreen(botId: string, level: number, error?: boolean): boolean;
@@ -22,13 +22,13 @@ export interface World {
   bandViolations: string[];
   drawables: number;
   /** Materials the time-of-day lighting tints: the window sky and the lamp shades. */
-  lightMats: { sky: THREE.MeshBasicMaterial; shade: THREE.MeshLambertMaterial };
+  lightMats: { sky: MeshBasicMaterial; shade: MeshLambertMaterial };
   /**
    * Dollhouse cutaway for the 360 view. Walls between the camera and the room drop to a
    * low curb, and the C-suite glass and partitions drop to rail height when you look from
    * behind or from the left. Returns true while a wall is still moving (keep drawing).
    */
-  cutaway(cam: THREE.Vector3, now: number, instant: boolean): boolean;
+  cutaway(cam: Vector3, now: number, instant: boolean): boolean;
   /** Which cut groups are down right now, for tests. */
   cutState(): Record<string, number>;
   /** After-hours lighting: the floor lettering turns light ink (day: dark ink). */
@@ -37,21 +37,21 @@ export interface World {
 
 // ---------- small helpers ----------
 
-function rbox(w: number, h: number, d: number, color: string | THREE.Material, r = 0.03, seg = 1) {
+function rbox(w: number, h: number, d: number, color: string | Material, r = 0.03, seg = 1) {
   const m = typeof color === 'string' ? mat(color) : color;
   // A 3 cm round-over is about a pixel at the default zoom, but RoundedBoxGeometry costs
   // 108 triangles to a plain box's 12. Small radii get a plain box, so the baked floor
   // stays cheap for phones (see docs/CURRENT-STATE.md, Perf budget).
-  if (r <= 0.03 && seg === 1) return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  return new THREE.Mesh(new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)), m);
+  if (r <= 0.03 && seg === 1) return new Mesh(new BoxGeometry(w, h, d), m);
+  return new Mesh(new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)), m);
 }
-function group(...kids: THREE.Object3D[]) {
-  const g = new THREE.Group();
+function group(...kids: Object3D[]) {
+  const g = new Group();
   for (const k of kids) g.add(k);
   return g;
 }
 function tint(color: string, k: number) {
-  return '#' + new THREE.Color(color).multiplyScalar(k).getHexString();
+  return '#' + new Color(color).multiplyScalar(k).getHexString();
 }
 
 const METAL = P.charcoal;
@@ -71,14 +71,14 @@ const OFFICE_STYLE: Record<string, OfficeStyle> = {
   'CCO Office': { wall: '#33405e', trim: P.brass, chair: '#2b3346', shelf: true, plant: true, books: false, wallPiece: 'plaque' },
 };
 const SHADE_MAT = glow('#f2e4c8', '#ffd9a0', 0.55);
-const SCREEN_MARK = new THREE.MeshBasicMaterial({ color: '#000000' });
+const SCREEN_MARK = new MeshBasicMaterial({ color: '#000000' });
 
 // ---------- furniture ----------
 
 /** Oak top on a slim black steel frame, oak modesty panel toward the room. */
 function desk(w: number, top: string = P.woodLight) {
   const d = 0.62;
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(rbox(w, 0.035, d, top, 0.012), 0, DESK_H - 0.018, 0));
   const legH = DESK_H - 0.035;
   for (const sx of [-1, 1]) {
@@ -91,7 +91,7 @@ function desk(w: number, top: string = P.woodLight) {
 
 /** Upholstered task chair with a black base. Faces +z. */
 function chair(color: string) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(0.2, 0.2, 0.025, METAL, 10), 0, 0.02, 0));
   g.add(at(cyl(0.022, 0.022, CHAIR_H - 0.06, METAL, 6), 0, (CHAIR_H - 0.06) / 2 + 0.03, 0));
   g.add(at(rbox(0.44, 0.1, 0.42, color, 0.045, 2), 0, CHAIR_H - 0.02, 0));
@@ -102,15 +102,15 @@ function chair(color: string) {
 
 /** Laptop. The screen is a marker plane, pulled into one shared screens mesh later. */
 function laptop(screenId: string | null) {
-  const g = new THREE.Group();
+  const g = new Group();
   const shell = '#c9c3b9';
   g.add(at(box(0.34, 0.016, 0.23, shell), 0, 0.008, 0));
-  const lid = new THREE.Group();
+  const lid = new Group();
   lid.position.set(0, 0.016, 0.11);
   lid.rotation.x = 0.28;
   lid.add(at(box(0.34, 0.22, 0.012, shell), 0, 0.11, 0));
   if (screenId) {
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.18), SCREEN_MARK);
+    const screen = new Mesh(new PlaneGeometry(0.3, 0.18), SCREEN_MARK);
     screen.position.set(0, 0.11, -0.0075);
     screen.rotation.y = Math.PI;
     screen.userData.screenId = screenId;
@@ -127,7 +127,7 @@ function mug(color: string) {
 const BOOK_COLS = ['#a8735a', '#8f9c80', '#c4a46a', '#6f7b66', '#d8c9ae', '#6e5a4c', '#ebe2d2', '#9c7b5c'];
 function books(seed: number, n = 3) {
   const r = rng(seed);
-  const g = new THREE.Group();
+  const g = new Group();
   let y = 0;
   for (let i = 0; i < n; i++) {
     const h = 0.03 + r() * 0.02;
@@ -140,11 +140,11 @@ function books(seed: number, n = 3) {
 /** Leaves share three materials across the whole room. */
 const LEAVES = [P.leaf, P.leafDark, P.leafLight];
 function leafBall(r: number, color: string) {
-  return new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat(color));
+  return new Mesh(new IcosahedronGeometry(r, 0), mat(color));
 }
 
 function pot(r: number, h: number, color: string) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(r, r * 0.8, h, color, 10), 0, h / 2, 0));
   g.add(at(cyl(r * 0.92, r * 0.92, 0.012, '#5b4636', 10), 0, h - 0.005, 0));
   return g;
@@ -199,7 +199,7 @@ function smallPlant(seed: number, potColor: string = P.stoneware) {
 }
 
 /** Sofa along local x, facing +z. One shared fabric material, color baked into vertex colors. */
-let FABRIC: THREE.Texture | null = null;
+let FABRIC: Texture | null = null;
 function fabricMat(color: string) {
   FABRIC ??= fabricTexture('#ffffff', 11);
   return mat(color, { map: FABRIC, key: 'fab:' + color });
@@ -209,7 +209,7 @@ function sofa(len: number, color: string) {
   const fabDark = fabricMat(tint(color, 0.88));
   // 3.6.0 cozy pilot: puffy split cushions with deep round-overs, one small
   // terracotta accent pillow. Still baked static geometry, no new materials.
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(rbox(len, 0.18, 0.8, fabDark, 0.07, 2), 0, 0.09, 0));
   const seats = Math.max(1, Math.round(len / 0.85));
   const cw = (len - 0.34) / seats;
@@ -230,7 +230,7 @@ function armchair(color: string) {
 
 /** Open shelving: black uprights, oak shelves, books and a few ceramics. */
 function shelving(w: number, h: number, seed: number, depth = 0.34) {
-  const g = new THREE.Group();
+  const g = new Group();
   const r = rng(seed);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(box(0.025, h, 0.025, METAL), sx * (w / 2 - 0.015), h / 2, sz * (depth / 2 - 0.015)));
   const shelves = Math.max(2, Math.round(h / 0.42));
@@ -263,27 +263,27 @@ function shelving(w: number, h: number, seed: number, depth = 0.34) {
 
 /** Floor lamp: black stem, linen drum shade that glows a little. No real light. */
 function floorLamp(h = 1.5) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(0.16, 0.17, 0.025, METAL, 12), 0, 0.012, 0));
   g.add(at(cyl(0.012, 0.012, h - 0.1, METAL, 5), 0, (h - 0.1) / 2, 0));
-  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.26, 14), SHADE_MAT), 0, h, 0));
+  g.add(at(new Mesh(new CylinderGeometry(0.17, 0.2, 0.26, 14), SHADE_MAT), 0, h, 0));
   return g;
 }
 
 /** Desk or table lamp with a brass dome. */
 function deskLamp() {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(0.07, 0.08, 0.02, METAL, 10), 0, 0.01, 0));
   g.add(at(cyl(0.008, 0.008, 0.34, METAL, 5), 0, 0.18, 0));
   g.add(at(cyl(0.03, 0.11, 0.1, P.brass, 12), 0, 0.37, 0));
-  g.add(at(new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), SHADE_MAT), 0, 0.319, 0).rotateX(Math.PI / 2));
+  g.add(at(new Mesh(new CircleGeometry(0.1, 12), SHADE_MAT), 0, 0.319, 0).rotateX(Math.PI / 2));
   return g;
 }
 
 function tableLamp() {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(0.07, 0.09, 0.22, P.stoneware, 10), 0, 0.11, 0));
-  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.18, 12), SHADE_MAT), 0, 0.31, 0));
+  g.add(at(new Mesh(new CylinderGeometry(0.12, 0.15, 0.18, 12), SHADE_MAT), 0, 0.31, 0));
   return g;
 }
 
@@ -291,20 +291,20 @@ function tableLamp() {
  * Every piece of art and every living-wall panel samples one atlas through one material,
  * so all of it bakes into a single draw call (see docs/CURRENT-STATE.md, Perf budget).
  */
-let ART_MAT: THREE.Material | null = null;
+let ART_MAT: Material | null = null;
 function artPlane(w: number, h: number, key: string) {
   const atlas = artAtlas();
   ART_MAT ??= mat('#ffffff', { map: atlas.texture, key: 'art-atlas' });
-  const geo = new THREE.PlaneGeometry(w, h);
-  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  const geo = new PlaneGeometry(w, h);
+  const uv = geo.getAttribute('uv') as BufferAttribute;
   const q = atlas.cell(key);
   for (let k = 0; k < uv.count; k++) uv.setXY(k, q.u0 + uv.getX(k) * (q.u1 - q.u0), q.v0 + uv.getY(k) * (q.v1 - q.v0));
-  return new THREE.Mesh(geo, ART_MAT);
+  return new Mesh(geo, ART_MAT);
 }
 
 /** Framed art: thin black or oak frame with a linen mat. Wall mounted, faces +z. */
 function frameArt(w: number, h: number, key: string, frame: string = METAL) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(w, h, 0.03, frame), 0, 0, 0));
   g.add(at(box(w - 0.04, h - 0.04, 0.01, P.paper), 0, 0, 0.012));
   const pic = artPlane(w * 0.74, h * 0.74, key);
@@ -315,7 +315,7 @@ function frameArt(w: number, h: number, key: string, frame: string = METAL) {
 
 /** Living wall: a planted panel in a slim oak frame with a planter trough. Faces +z. */
 function livingWall(w: number, h: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(w + 0.06, h + 0.06, 0.04, P.wood), 0, 0, 0));
   const face = artPlane(w, h, 'living');
   face.position.z = 0.025;
@@ -333,8 +333,8 @@ const motifFor = (deskZone: string) => {
 };
 
 /** A wall run with black steel framed windows. Along local x, inner face at z = +0.15. */
-function wallRun(len: number, windows: [number, number][], plaster: THREE.Material, sky: THREE.Material) {
-  const g = new THREE.Group();
+function wallRun(len: number, windows: [number, number][], plaster: Material, sky: Material) {
+  const g = new Group();
   const sill = 0.85, head = 2.45, T = 0.3;
   const sorted = [...windows].sort((a, b) => a[0] - b[0]);
   let x = -len / 2;
@@ -346,7 +346,7 @@ function wallRun(len: number, windows: [number, number][], plaster: THREE.Materi
     seg(x, c - w / 2, 0, WALL_H);
     seg(c - w / 2, c + w / 2, 0, sill);
     seg(c - w / 2, c + w / 2, head, WALL_H);
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, head - sill), sky);
+    const pane = new Mesh(new PlaneGeometry(w, head - sill), sky);
     pane.position.set(c, (sill + head) / 2, -0.05);
     g.add(pane);
     g.add(at(box(w + 0.04, 0.05, 0.3, P.wood), c, sill + 0.025, 0.04)); // oak sill
@@ -376,9 +376,9 @@ function skyMaterial() {
   grad.addColorStop(1, '#ecdfc8');
   g.fillStyle = grad;
   g.fillRect(0, 0, 8, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({ map: t, color: '#dcd7cb' });
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return new MeshBasicMaterial({ map: t, color: '#dcd7cb' });
 }
 
 // ---------- flavor props ----------
@@ -389,7 +389,7 @@ function skyMaterial() {
  */
 let ledSerial = 0;
 function rack(seed: number, ledGroups: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(0.6, 1.7, 0.75, '#3a3632'), 0, 0.85, 0));
   g.add(at(box(0.52, 1.56, 0.01, '#2b2825'), 0, 0.86, 0.38));
   const r = rng(seed);
@@ -397,7 +397,7 @@ function rack(seed: number, ledGroups: number) {
     const y = 0.22 + i * 0.16;
     g.add(at(box(0.5, 0.11, 0.012, '#45403b'), 0, y, 0.39));
     for (let k = 0; k < 3; k++) {
-      const led = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.018), SCREEN_MARK);
+      const led = new Mesh(new PlaneGeometry(0.018, 0.018), SCREEN_MARK);
       led.userData.screenId = `led:${ledSerial++}`;
       led.userData.ledGroup = Math.floor(r() * ledGroups);
       led.position.set(0.16 + k * 0.03, y, 0.397);
@@ -408,7 +408,7 @@ function rack(seed: number, ledGroups: number) {
 }
 
 function stickyBoard(w: number, h: number, seed: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(w, h, 0.03, P.oat), 0, 0, 0));
   g.add(at(box(w + 0.03, 0.03, 0.04, P.wood), 0, h / 2, 0));
   const r = rng(seed);
@@ -424,7 +424,7 @@ function stickyBoard(w: number, h: number, seed: number) {
 }
 
 function trophy() {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(0.12, 0.04, 0.12, P.woodDark), 0, 0.02, 0));
   g.add(at(cyl(0.012, 0.02, 0.07, P.brass, 6), 0, 0.075, 0));
   g.add(at(cyl(0.06, 0.03, 0.08, P.brass, 10), 0, 0.15, 0));
@@ -432,9 +432,9 @@ function trophy() {
 }
 
 function clockFace() {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(0.34, 0.34, 0.04, METAL, 24), 0, 0, 0).rotateX(Math.PI / 2));
-  g.add(at(new THREE.Mesh(new THREE.CircleGeometry(0.31, 24), mat(P.paper)), 0, 0, 0.021));
+  g.add(at(new Mesh(new CircleGeometry(0.31, 24), mat(P.paper)), 0, 0, 0.021));
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const tick = box(0.016, i % 3 ? 0.035 : 0.06, 0.004, METAL);
@@ -442,10 +442,10 @@ function clockFace() {
     tick.rotation.z = -a;
     g.add(tick);
   }
-  const hour = new THREE.Group();
+  const hour = new Group();
   hour.add(at(box(0.024, 0.16, 0.005, METAL), 0, 0.07, 0));
   hour.position.z = 0.028;
-  const min = new THREE.Group();
+  const min = new Group();
   min.add(at(box(0.016, 0.24, 0.005, METAL), 0, 0.1, 0));
   min.position.z = 0.032;
   hour.userData.dynamic = true;
@@ -455,7 +455,7 @@ function clockFace() {
 }
 
 function speaker() {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(rbox(0.36, 0.6, 0.3, P.woodDark, 0.02), 0, 0.3, 0));
   g.add(at(cyl(0.11, 0.11, 0.01, METAL, 14), 0, 0.38, 0.152).rotateX(Math.PI / 2));
   g.add(at(cyl(0.05, 0.05, 0.01, METAL, 10), 0, 0.15, 0.152).rotateX(Math.PI / 2));
@@ -463,7 +463,7 @@ function speaker() {
 }
 
 function pegboard(w: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(w, 0.7, 0.03, P.woodLight), 0, 1.25, 0));
   g.add(at(box(0.03, 1.6, 0.03, METAL), -w / 2 + 0.02, 0.8, -0.02));
   g.add(at(box(0.03, 1.6, 0.03, METAL), w / 2 - 0.02, 0.8, -0.02));
@@ -474,7 +474,7 @@ function pegboard(w: number) {
 }
 
 function easel() {
-  const g = new THREE.Group();
+  const g = new Group();
   const l1 = box(0.03, 1.4, 0.03, P.wood); l1.position.set(-0.18, 0.7, 0); l1.rotation.z = -0.1; g.add(l1);
   const l2 = box(0.03, 1.4, 0.03, P.wood); l2.position.set(0.18, 0.7, 0); l2.rotation.z = 0.1; g.add(l2);
   const l3 = box(0.03, 1.3, 0.03, P.wood); l3.position.set(0, 0.65, -0.22); l3.rotation.x = 0.3; g.add(l3);
@@ -486,7 +486,7 @@ function easel() {
 }
 
 function whiteboard(w: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(box(w, 0.55, 0.025, P.paper), 0, 1.25, 0));
   g.add(at(box(w + 0.03, 0.02, 0.05, METAL), 0, 0.97, 0.01));
   for (const sx of [-1, 1]) g.add(at(box(0.025, 1.52, 0.025, METAL), sx * (w / 2 - 0.02), 0.76, -0.02));
@@ -497,7 +497,7 @@ function whiteboard(w: number) {
 }
 
 function telescope() {
-  const g = new THREE.Group();
+  const g = new Group();
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
     const leg = box(0.025, 0.9, 0.025, METAL);
@@ -513,7 +513,7 @@ function telescope() {
 }
 
 function credenza(w: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   const h = 0.55, d = 0.42;
   g.add(at(rbox(w, h - 0.1, d, P.woodDark, 0.015), 0, 0.1 + (h - 0.1) / 2, 0));
   for (let i = 0; i < 3; i++) g.add(at(box(w / 3 - 0.03, h - 0.16, 0.01, tint(P.woodDark, 1.12)), -w / 3 + (i * w) / 3, 0.1 + (h - 0.1) / 2, d / 2 + 0.003));
@@ -522,7 +522,7 @@ function credenza(w: number) {
 }
 
 function vase() {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(cyl(0.05, 0.07, 0.24, P.clay, 10), 0, 0.12, 0));
   for (let i = 0; i < 3; i++) {
     const s = box(0.01, 0.34, 0.01, P.olive);
@@ -547,14 +547,14 @@ export const pause = (): Promise<void> => new Promise((resolve) => {
 
 /** Felt acoustic panels: three soft slabs on a wall. */
 function acoustic(color: string) {
-  const g = new THREE.Group();
+  const g = new Group();
   for (let i = 0; i < 3; i++) g.add(at(rbox(0.32, 0.9, 0.05, color, 0.02), (i - 1) * 0.38, (i % 2) * 0.12, 0));
   return g;
 }
 
 /** Long low planter used as a soft divider between pods. */
 function planter(len: number, seed: number) {
-  const g = new THREE.Group();
+  const g = new Group();
   g.add(at(rbox(0.3, 0.34, len, P.woodDark, 0.02), 0, 0.17, 0));
   const r = rng(seed);
   const n = Math.max(2, Math.round(len / 0.45));
@@ -569,14 +569,14 @@ function planter(len: number, seed: number) {
 const LABEL_DAY = '#171310', LABEL_NIGHT = '#fff6e8';
 
 export async function buildWorld(): Promise<World> {
-  let labelMat: THREE.MeshBasicMaterial;
-  const root = new THREE.Group();
+  let labelMat: MeshBasicMaterial;
+  const root = new Group();
   const feet: Footprint[] = [];
   const pools: Pool[] = [];
-  const names = new Map<THREE.Object3D, string>();
+  const names = new Map<Object3D, string>();
 
   /** Place a floor-standing object and remember its contact shadow. */
-  const put = <T extends THREE.Object3D>(o: T, x: number, z: number, ry = 0, name = '', y = 0): T => {
+  const put = <T extends Object3D>(o: T, x: number, z: number, ry = 0, name = '', y = 0): T => {
     at(o, x, y, z, ry);
     root.add(o);
     if (name) names.set(o, name);
@@ -588,7 +588,7 @@ export async function buildWorld(): Promise<World> {
   const CX = (FLOOR.x0 + FLOOR.x1) / 2, CZ = (FLOOR.z0 + FLOOR.z1) / 2;
 
   // floor, slab, plinth
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat('#ffffff', { map: woodFloor(), key: 'floor' }));
+  const floor = new Mesh(new PlaneGeometry(W, D), mat('#ffffff', { map: woodFloor(), key: 'floor' }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(CX, 0, CZ);
   root.add(floor);
@@ -603,13 +603,13 @@ export async function buildWorld(): Promise<World> {
     const items: RugItem[] = ZONES.map((zone) => ({ zone, w: zone.rect.x1 - zone.rect.x0, d: zone.rect.z1 - zone.rect.z0 }));
     items.push({ round: true, w: NOOK.r * 2, d: NOOK.r * 2 });
     const atlas = rugAtlas(items);
-    const rugMat = new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.5 });
+    const rugMat = new MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.5 });
     items.forEach((it, i) => {
-      const geo = new THREE.PlaneGeometry(it.w, it.d);
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      const geo = new PlaneGeometry(it.w, it.d);
+      const uv = geo.getAttribute('uv') as BufferAttribute;
       const q = atlas.uv[i];
       for (let k = 0; k < uv.count; k++) uv.setXY(k, q.u0 + uv.getX(k) * (q.u1 - q.u0), q.v0 + uv.getY(k) * (q.v1 - q.v0));
-      const rug = new THREE.Mesh(geo, rugMat);
+      const rug = new Mesh(geo, rugMat);
       rug.rotation.x = -Math.PI / 2;
       if (it.zone) rug.position.set((it.zone.rect.x0 + it.zone.rect.x1) / 2, 0.006, (it.zone.rect.z0 + it.zone.rect.z1) / 2);
       else rug.position.set(NOOK.x, 0.009, NOOK.z);
@@ -620,13 +620,13 @@ export async function buildWorld(): Promise<World> {
   {
     const labeled = ZONES.filter((zn) => zn.label);
     const la = labelAtlas(labeled);
-    labelMat = new THREE.MeshBasicMaterial({ map: la.texture, transparent: true, depthWrite: false, toneMapped: false, color: LABEL_DAY });
+    labelMat = new MeshBasicMaterial({ map: la.texture, transparent: true, depthWrite: false, toneMapped: false, color: LABEL_DAY });
     labeled.forEach((zn, i) => {
-      const geo = new THREE.PlaneGeometry(zn.rect.x1 - zn.rect.x0 - 0.3, zn.band);
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      const geo = new PlaneGeometry(zn.rect.x1 - zn.rect.x0 - 0.3, zn.band);
+      const uv = geo.getAttribute('uv') as BufferAttribute;
       const q = la.uv[i];
       for (let k = 0; k < uv.count; k++) uv.setXY(k, q.u0 + uv.getX(k) * (q.u1 - q.u0), q.v0 + uv.getY(k) * (q.v1 - q.v0));
-      const m = new THREE.Mesh(geo, labelMat);
+      const m = new Mesh(geo, labelMat);
       m.rotation.x = -Math.PI / 2;
       m.position.set((zn.rect.x0 + zn.rect.x1) / 2, 0.011, zn.rect.z1 - zn.band / 2);
       m.renderOrder = 1;
@@ -644,7 +644,7 @@ export async function buildWorld(): Promise<World> {
   back.position.set(CX, 0, FLOOR.z0 - 0.15);
   // Each outer wall lives in its own group with everything hung on it, so the cutaway can
   // fold the whole wall down in one go (see git show f9209e6:docs/DESIGN.md, "Walls in the 360 view").
-  const backWall = new THREE.Group(), leftWall = new THREE.Group(), rightWall = new THREE.Group(), suite = new THREE.Group();
+  const backWall = new Group(), leftWall = new Group(), rightWall = new Group(), suite = new Group();
   for (const g of [backWall, leftWall, rightWall, suite]) { g.userData.dynamic = true; g.userData.keep = true; root.add(g); }
   backWall.add(back);
   // left wall runs along z; local x maps to world z = CZ - x
@@ -673,19 +673,19 @@ export async function buildWorld(): Promise<World> {
   // One shared glass material, so every pane bakes into one transparent draw call.
   {
     // two-sided, so the glass still reads as glass when the camera comes around behind it
-    const glass = new THREE.MeshLambertMaterial({ color: '#dfe7e2', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const glass = new MeshLambertMaterial({ color: '#dfe7e2', transparent: true, opacity: 0.16, depthWrite: false, side: DoubleSide });
     const gh = 2.3;
-    const g = new THREE.Group();
+    const g = new Group();
     const frame = (x0: number, z0: number, x1: number, z1: number, door?: [number, number]) => {
       const len = Math.hypot(x1 - x0, z1 - z0);
-      const run = new THREE.Group();
+      const run = new Group();
       const ry = Math.atan2(-(z1 - z0), x1 - x0);
       run.position.set(x0, 0, z0);
       run.rotation.y = ry;
       const spans: [number, number][] = door ? [[0, door[0]], [door[1], len]] : [[0, len]];
       for (const [a, b] of spans) {
         if (b - a < 0.01) continue;
-        const pane = new THREE.Mesh(new THREE.PlaneGeometry(b - a, gh - 0.1), glass);
+        const pane = new Mesh(new PlaneGeometry(b - a, gh - 0.1), glass);
         pane.position.set((a + b) / 2, gh / 2 + 0.02, 0);
         pane.renderOrder = 2;
         run.add(pane);
@@ -741,9 +741,9 @@ export async function buildWorld(): Promise<World> {
   const usageBoard = new UsageBoard();
   {
     const bw = 2.4, bh = (bw * 760) / 1400;
-    const g = new THREE.Group();
+    const g = new Group();
     g.add(at(box(bw + 0.08, bh + 0.08, 0.04, P.wood), 0, 0, 0));
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: usageBoard.texture, color: '#e8e2d6' }));
+    const face = new Mesh(new PlaneGeometry(bw, bh), new MeshBasicMaterial({ map: usageBoard.texture, color: '#e8e2d6' }));
     face.position.z = 0.022;
     g.add(face);
     backWall.add(at(g, -14.25, 1.9, wallZ + 0.02));
@@ -770,7 +770,7 @@ export async function buildWorld(): Promise<World> {
   // out of the visitor band (z -9.4 to -7), off the owner's path to the door (x cx+0.4 to
   // cx+1.2, z above -10.85) and below the windows (sill at 0.85).
   const clock = clockFace();
-  const add = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => root.add(at(o, x, y, z, ry));
+  const add = (o: Object3D, x: number, y: number, z: number, ry = 0) => root.add(at(o, x, y, z, ry));
   const B = (w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0) => add(box(w, h, d, c), x, y, z, ry);
   OFFICES.forEach((o, i) => {
     const st = OFFICE_STYLE[o.id];
@@ -817,7 +817,7 @@ export async function buildWorld(): Promise<World> {
     // COO, Erwin: a pinned wall map, a field camp table, a coat rack with a green cloak
     const o = office('COO Office');
     const pins: [number, number, string][] = [[-0.1, 0.1, '#a8333a'], [0.08, -0.05, '#a8333a'], [0.02, 0.17, P.charcoal], [-0.12, -0.15, '#2f6688']];
-    for (const [dx, dy, c] of pins) backWall.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), mat(c)), o.cx + 0.92 + dx, 1.45 + dy, wallZ + 0.04));
+    for (const [dx, dy, c] of pins) backWall.add(at(new Mesh(new SphereGeometry(0.014, 6, 4), mat(c)), o.cx + 0.92 + dx, 1.45 + dy, wallZ + 0.04));
     const x = o.cx + 0.82, z = -11.45;
     B(0.62, 0.02, 0.36, '#6f6a48', x, 0.46, z);
     for (const sx of [-1, 1]) { const l = box(0.02, 0.5, 0.02, P.wood); l.position.set(x + sx * 0.22, 0.23, z); l.rotation.x = 0.5; root.add(l); const l2 = box(0.02, 0.5, 0.02, P.wood); l2.position.set(x + sx * 0.22, 0.23, z); l2.rotation.x = -0.5; root.add(l2); }
@@ -845,7 +845,7 @@ export async function buildWorld(): Promise<World> {
     B(0.3, 0.03, 0.3, '#cfcac0', x, 0.635, z);
     add(cyl(0.11, 0.13, 0.12, '#a9a59c', 10), x, 0.71, z);
     add(cyl(0.035, 0.04, 0.06, '#a9a59c', 8), x, 0.79, z);
-    add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), mat('#a9a59c')), x, 0.88, z);
+    add(new Mesh(new SphereGeometry(0.075, 10, 8), mat('#a9a59c')), x, 0.88, z);
   }
   {
     // CTO, Chrome: a workbench with tools, rocks on the shelf, wires along the floor
@@ -860,13 +860,13 @@ export async function buildWorld(): Promise<World> {
     add(cyl(0.05, 0.06, 0.08, '#c98a3a', 10), x + 0.22, 0.52, z);
     const rr = rng(31);
     for (let k = 0; k < 6; k++) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.035 + rr() * 0.025, 0), mat(['#8a8178', '#6f665c', '#a39a8c', '#b5835a'][k % 4]));
+      const rock = new Mesh(new DodecahedronGeometry(0.035 + rr() * 0.025, 0), mat(['#8a8178', '#6f665c', '#a39a8c', '#b5835a'][k % 4]));
       rock.rotation.set(rr() * 3, rr() * 3, 0);
       add(rock, o.x0 + 0.24, SHELF_TOP + 0.04, -11.4 + k * 0.17);
     }
     for (const [dz, c] of [[0, '#c8504a'], [0.06, '#2f6688'], [0.12, '#e0b84a']] as [number, string][]) {
-      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x - 0.2, 0.46, z + 0.17), new THREE.Vector3(x - 0.3, 0.02, z + 0.35 + dz), new THREE.Vector3(o.cx - 0.1, 0.012, -10.95 + dz), new THREE.Vector3(o.cx - 0.45, 0.012, -11.0 + dz)]);
-      add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.008, 4), mat(c)), 0, 0, 0);
+      const curve = new CatmullRomCurve3([new Vector3(x - 0.2, 0.46, z + 0.17), new Vector3(x - 0.3, 0.02, z + 0.35 + dz), new Vector3(o.cx - 0.1, 0.012, -10.95 + dz), new Vector3(o.cx - 0.45, 0.012, -11.0 + dz)]);
+      add(new Mesh(new TubeGeometry(curve, 16, 0.008, 4), mat(c)), 0, 0, 0);
     }
   }
   {
@@ -886,7 +886,7 @@ export async function buildWorld(): Promise<World> {
     for (let k = 0; k < 26; k++) {
       const fx = bx - 0.42 + fr() * 0.84, fz = bz - 0.1 + fr() * 0.2;
       add(cyl(0.004, 0.004, 0.08, P.leaf, 3), fx, 0.25, fz);
-      add(new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), mat(k % 4 ? '#6f8fd6' : '#a9c1ef')), fx, 0.3, fz);
+      add(new Mesh(new SphereGeometry(0.022, 6, 4), mat(k % 4 ? '#6f8fd6' : '#a9c1ef')), fx, 0.3, fz);
     }
   }
   {
@@ -908,7 +908,7 @@ export async function buildWorld(): Promise<World> {
       B(0.04, 0.03, 0.05, P.brass, x - 0.18, y, z + 0.035);
     }
     add(cyl(0.06, 0.045, 0.02, '#d9dde4', 14), o.cx + 0.22, DESK_H + 0.01, OFFICE_DESK_Z - 0.05);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 14), mat('#e8e4dc'));
+    const ring = new Mesh(new TorusGeometry(0.022, 0.006, 6, 14), mat('#e8e4dc'));
     ring.rotation.x = -Math.PI / 2;
     add(ring, o.cx + 0.22, DESK_H + 0.028, OFFICE_DESK_Z - 0.05);
   }
@@ -957,7 +957,7 @@ export async function buildWorld(): Promise<World> {
   }
 
   // ---- open-floor pods: decor in the back area between chair lanes ----
-  const LED_COLS = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => new THREE.Color(c));
+  const LED_COLS = ['#9fd0a4', '#9fd0a4', '#e7c27d', '#9fd0a4', '#c9e0d2', '#9fd0a4'].map((c) => new Color(c));
   put(tallPlant(23, P.terra, 1.2), -17.4, -4.9, 0, 'plant');
   put(speaker(), -15.97, -4.7, 0, 'speaker');
   put(bush(21, P.stoneware, 0.75), -14.17, -4.7, 0, 'plant');
@@ -981,7 +981,7 @@ export async function buildWorld(): Promise<World> {
   const sofaColors = [P.oat, P.sage, P.linen, P.clay];
   SOFAS.forEach((s, i) => put(sofa(s.z1 - s.z0, sofaColors[i]), s.x, (s.z0 + s.z1) / 2, s.facing, 'sofa'));
   for (const t of COFFEE_TABLES) {
-    const g = new THREE.Group();
+    const g = new Group();
     g.add(at(rbox(0.85, 0.05, 2.2, P.wood, 0.02), 0, 0.28, 0));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(box(0.04, 0.26, 0.04, METAL), sx * 0.36, 0.13, sz * 1.0));
     g.add(at(books(70, 2), 0.1, 0.305, -0.5, 0.4));
@@ -1009,12 +1009,12 @@ export async function buildWorld(): Promise<World> {
 
   // ---- cafe: a coffee bar (oak top, sage front), stools at a round table ----
   {
-    const counter = new THREE.Group();
+    const counter = new Group();
     counter.add(at(box(3.2, 0.62, 0.62, P.sageDark), 0, 0.31, 0));
     counter.add(at(box(3.24, 0.04, 0.66, P.woodLight), 0, 0.64, 0));
     counter.add(at(box(3.2, 0.06, 0.02, P.brass), 0, 0.08, 0.32));
     put(counter, -5.5, 3.55, Math.PI, 'coffee bar');
-    const machine = new THREE.Group();
+    const machine = new Group();
     machine.add(at(rbox(0.42, 0.34, 0.3, P.cream, 0.04, 2), 0, 0.17, 0));
     machine.add(at(box(0.36, 0.04, 0.2, METAL), 0, 0.02, 0.06));
     machine.add(at(cyl(0.03, 0.03, 0.08, P.brass, 8), -0.08, 0.3, 0.12));
@@ -1023,7 +1023,7 @@ export async function buildWorld(): Promise<World> {
     const grinder = group(at(cyl(0.07, 0.08, 0.2, METAL, 10), 0, 0.1, 0), at(cyl(0.06, 0.03, 0.12, P.woodDark, 10), 0, 0.26, 0));
     root.add(at(grinder, -6.05, 0.66, 3.45));
     for (const [i, c] of [P.cream, P.terra, P.lake].entries()) root.add(at(mug(c), -5.6 + i * 0.13, 0.66, 3.55));
-    const dome = group(at(cyl(0.16, 0.16, 0.02, P.woodLight, 14), 0, 0.01, 0), at(new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(P.cream)), 0, 0.02, 0));
+    const dome = group(at(cyl(0.16, 0.16, 0.02, P.woodLight, 14), 0, 0.01, 0), at(new Mesh(new SphereGeometry(0.14, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(P.cream)), 0, 0.02, 0));
     root.add(at(dome, -5.05, 0.66, 3.5));
     root.add(at(bush(40, P.stoneware, 0.35), -4.4, 0.66, 3.55));
     root.add(at(bush(44, P.terra, 0.3), -3.95, 0.66, 3.5));
@@ -1031,14 +1031,14 @@ export async function buildWorld(): Promise<World> {
     pools.push({ x: -5.5, z: 4.1, r: 1.5, a: 0.14 });
     const fridge = group(at(rbox(0.72, 1.6, 0.68, P.cream, 0.04), 0, 0.8, 0), at(box(0.03, 0.4, 0.03, P.brass), 0.28, 1.1, 0.35));
     put(fridge, -2.38, 4.7, -Math.PI / 2, 'fridge');
-    const table = new THREE.Group();
+    const table = new Group();
     table.add(at(cyl(0.5, 0.5, 0.04, P.woodLight, 24), 0, 0.5, 0));
     table.add(at(cyl(0.04, 0.04, 0.48, METAL, 6), 0, 0.24, 0));
     table.add(at(cyl(0.25, 0.25, 0.02, METAL, 14), 0, 0.01, 0));
     table.add(at(vase(), 0.1, 0.52, -0.1));
     put(table, BREAK_TABLE.x, BREAK_TABLE.z, 0, 'break table');
     for (const s of STOOLS) {
-      const st = new THREE.Group();
+      const st = new Group();
       st.add(at(cyl(0.17, 0.17, 0.04, P.wood, 12), 0, STOOL_H - 0.02, 0));
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
@@ -1055,17 +1055,17 @@ export async function buildWorld(): Promise<World> {
   // three merge into a single draw call, and the picture is redrawn on the slow tick.
   const tvFeed = new TvFeed();
   {
-    const tvMat = new THREE.MeshBasicMaterial({ map: tvFeed.texture, toneMapped: false, color: '#d8d8d2' });
+    const tvMat = new MeshBasicMaterial({ map: tvFeed.texture, toneMapped: false, color: '#d8d8d2' });
     TVS.forEach((tv, i) => {
-      const g = new THREE.Group();
+      const g = new Group();
       g.add(at(rbox(1.0, 0.38, 0.36, P.woodDark, 0.02), 0, 0.19, 0));
       g.add(at(box(0.12, 0.05, 0.12, METAL), 0, 0.405, -0.02));
       g.add(at(box(0.04, 0.08, 0.03, METAL), 0, 0.46, -0.03));
       g.add(at(box(0.96, 0.56, 0.04, P.charcoal), 0, 0.78, -0.03));
-      const geo = new THREE.PlaneGeometry(0.88, 0.495);
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      const geo = new PlaneGeometry(0.88, 0.495);
+      const uv = geo.getAttribute('uv') as BufferAttribute;
       for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / TvFeed.COUNT);
-      const screen = new THREE.Mesh(geo, tvMat);
+      const screen = new Mesh(geo, tvMat);
       screen.position.set(0, 0.78, 0.0);
       g.add(screen);
       put(g, tv.x, tv.z, tv.facing, 'tv');
@@ -1076,16 +1076,16 @@ export async function buildWorld(): Promise<World> {
   // ---- research wall (Scoop Station) ----
   const research = new ResearchWall();
   {
-    const g = new THREE.Group();
+    const g = new Group();
     g.add(at(box(4.7, 0.5, 0.42, P.woodDark), 0, 0.25, 0.05));
-    const disp = new THREE.MeshBasicMaterial({ map: research.texture, toneMapped: false, color: '#d8d8d2' });
+    const disp = new MeshBasicMaterial({ map: research.texture, toneMapped: false, color: '#d8d8d2' });
     for (let i = 0; i < 3; i++) {
       const x = -1.48 + i * 1.48;
       g.add(at(box(1.4, 0.86, 0.05, METAL), x, 0.83 + 0.43, -0.05));
-      const geo = new THREE.PlaneGeometry(1.32, 0.78);
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      const geo = new PlaneGeometry(1.32, 0.78);
+      const uv = geo.getAttribute('uv') as BufferAttribute;
       for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / 3);
-      const screen = new THREE.Mesh(geo, disp);
+      const screen = new Mesh(geo, disp);
       screen.position.set(x, 0.83 + 0.43, -0.018);
       g.add(screen);
       g.add(at(box(0.05, 0.36, 0.05, METAL), x, 0.66, -0.06));
@@ -1104,7 +1104,7 @@ export async function buildWorld(): Promise<World> {
   // ---- meeting room (1.4.0): whiteboard wall, a six-seat table, the reserved Yor spot ----
   {
     // Freestanding whiteboard wall, kept low (1.3 m) so it never hides the Bot Lab lettering.
-    const wb = new THREE.Group();
+    const wb = new Group();
     const WB_W = 4.2, WB_H = 1.3;
     wb.add(at(box(WB_W, WB_H, 0.1, P.wallShade), 0, WB_H / 2, 0));
     wb.add(at(box(WB_W + 0.04, 0.04, 0.14, P.wood), 0, WB_H + 0.02, 0));
@@ -1180,8 +1180,8 @@ export async function buildWorld(): Promise<World> {
     }
     // storefront: steel frame, two fixed sidelights and two glass door leaves
     const gz = L.z1, DH = 2.1, FT = 2.55;
-    const lobbyGlass = new THREE.MeshLambertMaterial({ color: '#dfe9ec', transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
-    const pane = (w: number, h: number, x: number, y: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lobbyGlass); m.position.set(x, y, gz); m.renderOrder = 2; root.add(m); };
+    const lobbyGlass = new MeshLambertMaterial({ color: '#dfe9ec', transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide });
+    const pane = (w: number, h: number, x: number, y: number) => { const m = new Mesh(new PlaneGeometry(w, h), lobbyGlass); m.position.set(x, y, gz); m.renderOrder = 2; root.add(m); };
     const doorL = lcx - 0.85, doorR = lcx + 0.85;
     for (const x of [L.x0, doorL, lcx, doorR, L.x1]) B(0.07, DH, 0.08, METAL, x, DH / 2, gz);
     for (const x of [(L.x0 + doorL) / 2, (doorR + L.x1) / 2]) B(0.035, DH, 0.05, METAL, x, DH / 2, gz);
@@ -1253,9 +1253,9 @@ export async function buildWorld(): Promise<World> {
     B(w, 0.05, 0.2, P.wood, cx, 1.08, r.z1);
     B(0.16, 0.09, d - 0.3, accent, farX, 0.92, cz);
     // Glass above the low wall on the lobby side, door gap left open.
-    const glassMat = new THREE.MeshLambertMaterial({ color: '#dfe9ec', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+    const glassMat = new MeshLambertMaterial({ color: '#dfe9ec', transparent: true, opacity: 0.18, depthWrite: false, side: DoubleSide });
     for (const [z0, z1] of [[r.z0, pt.door.z0], [pt.door.z1, r.z1]] as const) {
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, 1.05), glassMat);
+      const pane = new Mesh(new PlaneGeometry(z1 - z0, 1.05), glassMat);
       pane.position.set(pt.door.x, 1.58, (z0 + z1) / 2); pane.rotation.y = Math.PI / 2; pane.renderOrder = 2; root.add(pane);
       B(0.06, 0.05, z1 - z0, METAL, pt.door.x, 2.12, (z0 + z1) / 2);
     }
@@ -1268,8 +1268,8 @@ export async function buildWorld(): Promise<World> {
     g2.fillStyle = '#f7f6f3'; g2.font = '700 58px system-ui, sans-serif';
     g2.textAlign = 'center'; g2.textBaseline = 'middle';
     g2.fillText(pt.label, 256, 66);
-    const tex = new THREE.CanvasTexture(cnv);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.33), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    const tex = new CanvasTexture(cnv);
+    const sign = new Mesh(new PlaneGeometry(1.3, 0.33), new MeshBasicMaterial({ map: tex, toneMapped: false }));
     sign.position.set(pt.door.x + (pt.id === 'dashboard' ? 0.1 : -0.1), 2.32, (pt.door.z0 + pt.door.z1) / 2);
     sign.rotation.y = pt.id === 'dashboard' ? Math.PI / 2 : -Math.PI / 2;
     root.add(sign);
@@ -1305,14 +1305,14 @@ export async function buildWorld(): Promise<World> {
 
   // ---- pull laptop screens into one dynamic mesh ----
   root.updateMatrixWorld(true);
-  const marks: THREE.Mesh[] = [];
-  root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.userData.screenId) marks.push(o as THREE.Mesh); });
-  const OFF = new THREE.Color('#26231f');
+  const marks: Mesh[] = [];
+  root.traverse((o) => { if ((o as Mesh).isMesh && o.userData.screenId) marks.push(o as Mesh); });
+  const OFF = new Color('#26231f');
   const ranges = new Map<string, { start: number; count: number; level: number; err: boolean }>();
   /** Rack LED vertex ranges, per blink group, and whether each group is lit. */
   const ledRanges: { start: number; count: number }[][] = LED_COLS.map(() => []);
   const ledOn: (boolean | null)[] = LED_COLS.map(() => null);
-  const geos: THREE.BufferGeometry[] = [];
+  const geos: BufferGeometry[] = [];
   let vtx = 0;
   for (const m of marks) {
     const g = flatten(m, m.matrixWorld, OFF);
@@ -1323,25 +1323,25 @@ export async function buildWorld(): Promise<World> {
     geos.push(g);
     m.removeFromParent();
   }
-  const screensGeo = new THREE.BufferGeometry();
+  const screensGeo = new BufferGeometry();
   {
     const pos = new Float32Array(vtx * 3), col = new Float32Array(vtx * 3);
     let o = 0;
     for (const g of geos) {
-      pos.set((g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array, o * 3);
-      col.set((g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array, o * 3);
+      pos.set((g.getAttribute('position') as BufferAttribute).array as Float32Array, o * 3);
+      col.set((g.getAttribute('color') as BufferAttribute).array as Float32Array, o * 3);
       o += g.getAttribute('position').count;
       g.dispose();
     }
-    screensGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    screensGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    screensGeo.setAttribute('position', new BufferAttribute(pos, 3));
+    screensGeo.setAttribute('color', new BufferAttribute(col, 3));
   }
-  const screens = new THREE.Mesh(screensGeo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const screens = new Mesh(screensGeo, new MeshBasicMaterial({ vertexColors: true }));
   screens.userData.dynamic = true;
   screens.matrixAutoUpdate = false;
   root.add(screens);
-  const ON = new THREE.Color('#cfe0d6'), ERR = new THREE.Color('#c98270'), LED_DIM = new THREE.Color('#2b2825'), tmp = new THREE.Color();
-  const colAttr = screensGeo.getAttribute('color') as THREE.BufferAttribute;
+  const ON = new Color('#cfe0d6'), ERR = new Color('#c98270'), LED_DIM = new Color('#2b2825'), tmp = new Color();
+  const colAttr = screensGeo.getAttribute('color') as BufferAttribute;
   function setScreen(botId: string, level: number, error = false): boolean {
     const r = ranges.get(botId);
     if (!r) return false;
@@ -1426,13 +1426,13 @@ export async function buildWorld(): Promise<World> {
   // the bots. Scale only: no new materials, no transparency sorting, no extra draw calls.
   const SUITE_LOW = 0.42;
   const cuts = [
-    { name: 'backWall', g: backWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < FLOOR.z0 + (was ? 1.5 : 0.5), low: 0 },
-    { name: 'leftWall', g: leftWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.x < FLOOR.x0 + (was ? 1.5 : 0.5), low: 0 },
-    { name: 'rightWall', g: rightWall, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.x > FLOOR.x1 - (was ? 1.5 : 0.5), low: 0 },
-    { name: 'suite', g: suite, down: 0, s: 1, test: (c: THREE.Vector3, was: boolean) => c.z < GLASS.z + (was ? 2 : 1) || c.x < FLOOR.x0 + (was ? 1 : 0) || c.x > FLOOR.x1 - (was ? 1 : 0), low: SUITE_LOW },
+    { name: 'backWall', g: backWall, down: 0, s: 1, test: (c: Vector3, was: boolean) => c.z < FLOOR.z0 + (was ? 1.5 : 0.5), low: 0 },
+    { name: 'leftWall', g: leftWall, down: 0, s: 1, test: (c: Vector3, was: boolean) => c.x < FLOOR.x0 + (was ? 1.5 : 0.5), low: 0 },
+    { name: 'rightWall', g: rightWall, down: 0, s: 1, test: (c: Vector3, was: boolean) => c.x > FLOOR.x1 - (was ? 1.5 : 0.5), low: 0 },
+    { name: 'suite', g: suite, down: 0, s: 1, test: (c: Vector3, was: boolean) => c.z < GLASS.z + (was ? 2 : 1) || c.x < FLOOR.x0 + (was ? 1 : 0) || c.x > FLOOR.x1 - (was ? 1 : 0), low: SUITE_LOW },
   ];
   let lastCut = 0;
-  function cutaway(cam: THREE.Vector3, now: number, instant: boolean): boolean {
+  function cutaway(cam: Vector3, now: number, instant: boolean): boolean {
     const dt = lastCut ? Math.min(0.1, (now - lastCut) / 1000) : 0.016;
     lastCut = now;
     let moving = false;

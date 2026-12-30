@@ -28,6 +28,9 @@ export function checkFact(p: Prospect): [string, string] {
   return ['Brief check', c.state === 'checked' ? `Checked in a browser${on}: ${c.ctas ?? '?'} buttons, ${c.broken ?? '?'} broken` : c.state === 'unverified' ? 'The brief says something is broken, but nobody checked it in a browser. Verify it before you pitch it.' : `We couldn't load the site${on}. Nothing is known to be broken.`];
 }
 const conflictChip = (st?: CardState) => (st?.conflicts.length ? badge(COPY.needsCall, 'warn') : '');
+/** Microcopy: card shows the decision, full note expands. First clause, capped. */
+export const shortNext = (t: string) => { const clean = t.replace(/\s+/g, ' ').trim(); const cut = clean.split(/(?<=[.:;])\s/)[0]; return cut.length <= 72 ? cut : `${cut.slice(0, 69).trimEnd()}…`; };
+const nextCell = (t: string | null | undefined) => !t ? 'Not set' : t.length <= 90 ? esc(t) : `<details class="gnext-fold"><summary><span class="gnext-short">${esc(shortNext(t))}</span> <span class="gnext-more">More</span></summary><span class="gnext-full">${esc(t)}</span></details>`;
 export const menuBtn = (key: string, name: string) => `<button type="button" class="btn icon kmenu" data-card-menu="${esc(key)}" aria-haspopup="dialog" aria-label="Actions for ${esc(name)}" title="Actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>`;
 
 function card(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
@@ -38,7 +41,7 @@ function card(kind: BoardKind, r: Prospect | Project, st?: CardState): string {
     ? [pr.area, conf ? COPY.confidence(conf) : null, pr.contact, pr.found ? `Found ${fmtDay(pr.found)}` : null]
     : [(r as Project).client, (r as Project).value !== null ? fmtMoney((r as Project).value) : null, (r as Project).updated ? `Updated ${fmtDay((r as Project).updated)}` : null]
   ).filter(Boolean).join(' · ') || COPY.noDetails;
-  const next = kind === 'prospect' && pr.nextStep ? `<span class="knext">Next: ${esc(pr.nextStep)}${pr.nextStepDue ? ` · due ${esc(fmtDay(pr.nextStepDue))}` : ''} · Owner Iggy</span>` : '';
+  const next = kind === 'prospect' && pr.nextStep ? `<span class="knext" title="${esc(pr.nextStep)}">Next: ${esc(shortNext(pr.nextStep))}${pr.nextStepDue ? ` · due ${esc(fmtDay(pr.nextStepDue))}` : ''}</span>` : '';
   return `<li class="kcard" data-card="${esc(key)}" data-drag-card="${esc(key)}"><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}" draggable="false"><span class="kname">${esc(name)}</span></a>${menuBtn(key, name)}${next}<span class="kmeta">${esc(meta)}</span><span class="kchips">${stageChip(statusOf(r))}${conflictChip(st)}${kind === 'prospect' ? checkChip(r as Prospect) : ''}${r.test ? '<span class="badge test">Test</span>' : ''}</span></li>`;
 }
 
@@ -61,7 +64,7 @@ export function boardHtml(b: Board, kind: BoardKind, stage: string, showTest: bo
       const foot = n > PAGE_SIZE ? `<div class="kcol-foot"><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg - 1}" aria-label="${esc(COPY.prevPage(c.label))}"${pg ? '' : ' disabled'}>${arrow('M15 6l-6 6 6 6')}</button><span class="kcol-range">${esc(COPY.pageOf(pg * PAGE_SIZE + 1, pg * PAGE_SIZE + shown.length, n))}</span><button type="button" class="btn icon" data-col-page="${c.id}" data-page="${pg + 1}" aria-label="${esc(COPY.nextPage(c.label))}"${pg < last ? '' : ' disabled'}>${arrow('M9 6l6 6-6 6')}</button></div>` : '';
       return `<section class="kcol${c.id === cur ? ' cur' : ''}" data-col="${c.id}" data-drop-col="${c.id}" aria-labelledby="kc-${i}"><h2 id="kc-${i}" class="kcol-h"><span>${esc(c.label)}</span><span class="tab-n">${n}</span></h2>${n ? `<ul class="kcards">${shown.map((r) => card(kind, r, b.cards.get(`${kind}:${r.id}`))).join('')}</ul>` : `<p class="kempty">${esc(COPY.colEmpty)}</p>`}${foot}</section>`;
     }).join('')}</div>`
-    : `<div class="card empty"><p class="empty-title">${esc(kind === 'prospect' ? COPY.boardEmpty : COPY.noProjectsTitle)}</p><p>${esc(kind === 'prospect' ? 'Start by adding one business you want to pitch, or sync briefs from your agent box.' : COPY.noProjectsBody)}</p><div class="empty-cta">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : ``}</div></div>`;
+    : `<div class="card empty"><p class="empty-title">${esc(kind === 'prospect' ? COPY.boardEmpty : COPY.noProjectsTitle)}</p><p>${esc(kind === 'prospect' ? 'Add one, or sync briefs.' : COPY.noProjectsBody)}</p><div class="empty-cta">${kind === 'prospect' ? `<button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button>` : ``}</div></div>`;
   void deleted;
   return `<div class="stack board-wrap">${stages}${body}</div>`;
 }
@@ -93,18 +96,18 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
     const key = `prospect:${p.id}`;
     return `<li class="grow" data-card="${esc(key)}">
       <span class="gcell gname"><label class="bulk-check"><input type="checkbox" data-bulk-select="${esc(key)}" aria-label="Select ${esc(p.name)}" /></label><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a>${p.test ? '<span class="badge test">Test</span>' : ''}</span>
-      <span class="gcell" data-label="Stage"><label class="sr-only" for="stage-${esc(p.id)}">Stage for ${esc(p.name)}</label><select id="stage-${esc(p.id)}" data-inline-stage="${esc(key)}">${stageOpts(p.status)}</select></span>
-      <span class="gcell gnext" data-label="Next step">${esc(p.nextStep ?? 'Not set')}</span>
-      <span class="gcell" data-label="Due">${p.nextStepDue ? esc(fmtDay(p.nextStepDue)) : '—'}</span>
-      <span class="gcell" data-label="Owner">Iggy</span>
-      <span class="gcell" data-label="Contact">${esc(p.contact ?? p.area ?? 'Not recorded')}</span>
-      <span class="gcell" data-label="Confidence">${esc(p.confidence ?? '—')}</span>
+      <span class="gcell gstage" data-label="Stage"><label class="sr-only" for="stage-${esc(p.id)}">Stage for ${esc(p.name)}</label><select id="stage-${esc(p.id)}" data-inline-stage="${esc(key)}">${stageOpts(p.status)}</select></span>
+      <span class="gcell gnext" data-label="Next">${nextCell(p.nextStep)}</span>
+      <span class="gcell gdue" data-label="Due">${p.nextStepDue ? esc(fmtDay(p.nextStepDue)) : '—'}</span>
+      <span class="gcell gowner" data-label="Owner">Iggy</span>
+      <span class="gcell gcontact" data-label="Contact">${esc(p.contact ?? p.area ?? 'Not recorded')}</span>
+      <span class="gcell gconf" data-label="Confidence">${esc(p.confidence ?? '—')}</span>
       <span class="gcell gacts"><span class="row-acts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></span>
     </li>`;
   };
   const list = rows.length
-    ? `<div class="grid-wrap"><div class="ghead" aria-hidden="true"><span>Name</span><span>Stage</span><span>Next step</span><span>Due</span><span>Owner</span><span>Contact</span><span>Confidence</span><span></span></div><ul class="grows">${rows.map(grow).join('')}</ul></div>`
-    : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><div class="empty-cta"><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><p>Add a business you want to pitch, or sync briefs from your team.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div></div>`;
+    ? `<div class="grid-wrap"><div class="ghead" aria-hidden="true"><span>Name</span><span>Stage</span><span>Next</span><span>Due</span><span>Owner</span><span>Contact</span><span>Confidence</span><span></span></div><ul class="grows">${rows.map(grow).join('')}</ul></div>`
+    : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><div class="empty-cta"><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><p>Add one, or sync briefs.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div></div>`;
   return `<div class="stack">${head}<p class="count" aria-live="polite">${esc(COPY.countOf(rows.length, all.length))}</p>${list}</div>`;
 }
 

@@ -1,13 +1,13 @@
 // Two tiny in-world effects. Each is one draw call, and both cost nothing when unused.
-import * as THREE from 'three';
+import { AdditiveBlending, Camera, CanvasTexture, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { CPU_2D } from './textures';
 
 function canvasTex(size: number, paint: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   paint(c.getContext('2d', CPU_2D)!);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
   return t;
 }
 
@@ -16,8 +16,8 @@ function canvasTex(size: number, paint: (g: CanvasRenderingContext2D) => void) {
  * shown for about 2 seconds, then gone. Hidden (not drawn) the rest of the time.
  */
 export class DoneGlow {
-  readonly mesh: THREE.Mesh;
-  private mat: THREE.MeshBasicMaterial;
+  readonly mesh: Mesh;
+  private mat: MeshBasicMaterial;
   private start = -1;
   static readonly MS = 2000;
 
@@ -30,10 +30,10 @@ export class DoneGlow {
       g.fillStyle = gr;
       g.fillRect(0, 0, 128, 128);
     });
-    this.mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 });
-    const geo = new THREE.PlaneGeometry(2.2, 2.2);
+    this.mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0 });
+    const geo = new PlaneGeometry(2.2, 2.2);
     geo.rotateX(-Math.PI / 2);
-    this.mesh = new THREE.Mesh(geo, this.mat);
+    this.mesh = new Mesh(geo, this.mat);
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -64,11 +64,11 @@ export class DoneGlow {
  * that is waiting. One instanced mesh; count is the number of waiting bots.
  */
 export class WaitMarkers {
-  readonly mesh: THREE.InstancedMesh;
-  private m = new THREE.Matrix4();
-  private v = new THREE.Vector3();
-  private right = new THREE.Vector3();
-  private s = new THREE.Vector3(1, 1, 1);
+  readonly mesh: InstancedMesh;
+  private m = new Matrix4();
+  private v = new Vector3();
+  private right = new Vector3();
+  private s = new Vector3(1, 1, 1);
 
   constructor(max: number) {
     const tex = canvasTex(128, (g) => {
@@ -90,16 +90,16 @@ export class WaitMarkers {
       g.textBaseline = 'middle';
       g.fillText('?', 64, 60);
     });
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.46, 0.46), mat, max);
+    const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+    this.mesh = new InstancedMesh(new PlaneGeometry(0.46, 0.46), mat, max);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   }
 
   /** Place one bubble per head, turned to face the camera. Call once per drawn frame. */
-  sync(heads: THREE.Vector3[], camera: THREE.Camera) {
+  sync(heads: Vector3[], camera: Camera) {
     this.mesh.count = heads.length;
     this.mesh.visible = heads.length > 0;
     if (!heads.length) return;
