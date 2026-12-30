@@ -1,21 +1,22 @@
-import * as THREE from 'three';
+import { BoxGeometry, CylinderGeometry, Material, Mesh, MeshLambertMaterial, Object3D, Texture } from 'three';
+import type { MeshLambertMaterialParameters } from 'three';
 
 // Everything is matte. Lambert shading is a fraction of the cost of the physically based
 // material and looks the same on surfaces that are fully rough and non-metal anyway.
-const cache = new Map<string, THREE.MeshLambertMaterial>();
-export function mat(color: string, opts: { map?: THREE.Texture; key?: string } = {}): THREE.MeshLambertMaterial {
+const cache = new Map<string, MeshLambertMaterial>();
+export function mat(color: string, opts: { map?: Texture; key?: string } = {}): MeshLambertMaterial {
   const key = opts.key ?? color + (opts.map ? ':' + opts.map.uuid : '');
   let m = cache.get(key);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ color, map: opts.map ?? null });
+    m = new MeshLambertMaterial({ color, map: opts.map ?? null });
     cache.set(key, m);
   }
   return m;
 }
 
 /** A material that glows a little (lamp shades, screens). Never cached: callers own it. */
-export function glow(color: string, emissive: string, intensity: number, extra: THREE.MeshLambertMaterialParameters = {}) {
-  return new THREE.MeshLambertMaterial({ color, emissive, emissiveIntensity: intensity, ...extra });
+export function glow(color: string, emissive: string, intensity: number, extra: MeshLambertMaterialParameters = {}) {
+  return new MeshLambertMaterial({ color, emissive, emissiveIntensity: intensity, ...extra });
 }
 
 /**
@@ -55,15 +56,15 @@ export const P = {
   whiteboard: '#fbfaf6',
 };
 
-export function box(w: number, h: number, d: number, color: string | THREE.Material) {
-  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'string' ? mat(color) : color);
+export function box(w: number, h: number, d: number, color: string | Material) {
+  return new Mesh(new BoxGeometry(w, h, d), typeof color === 'string' ? mat(color) : color);
 }
 
-export function cyl(rt: number, rb: number, h: number, color: string | THREE.Material, seg = 12) {
-  return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), typeof color === 'string' ? mat(color) : color);
+export function cyl(rt: number, rb: number, h: number, color: string | Material, seg = 12) {
+  return new Mesh(new CylinderGeometry(rt, rb, h, seg), typeof color === 'string' ? mat(color) : color);
 }
 
-export function at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry = 0): T {
+export function at<T extends Object3D>(o: T, x: number, y: number, z: number, ry = 0): T {
   o.position.set(x, y, z);
   o.rotation.y = ry;
   return o;

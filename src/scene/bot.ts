@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, Object3D } from 'three';
 import { COLORS, type TeamMember } from '../team';
 import { buildAccessory, buildFolder, MOUNT } from './accessories';
 import { FACES } from './faces';
@@ -58,35 +58,35 @@ export class Avatar {
   private poseStep = -1;
   /** per-bot offset into the ambient loop, so bots never fidget in sync */
   private offset = 0;
-  root = new THREE.Group();
-  hips = new THREE.Group();
-  head = new THREE.Group();
-  armL = new THREE.Group();
-  armR = new THREE.Group();
-  legL = { hip: new THREE.Group(), knee: new THREE.Group() };
-  legR = { hip: new THREE.Group(), knee: new THREE.Group() };
-  colors: { skin: THREE.Color; shirt: THREE.Color; pants: THREE.Color; hair: THREE.Color; hair2: THREE.Color };
+  root = new Group();
+  hips = new Group();
+  head = new Group();
+  armL = new Group();
+  armR = new Group();
+  legL = { hip: new Group(), knee: new Group() };
+  legR = { hip: new Group(), knee: new Group() };
+  colors: { skin: Color; shirt: Color; pants: Color; hair: Color; hair2: Color };
   /** torso width: he 1, they 0.93, she 0.87 */
   build = 1;
-  accessory: THREE.Group;
+  accessory: Group;
   mount: ReturnType<typeof mountOf>;
   private folder = buildFolder();
-  private handSlot = new THREE.Group();
-  hitbox: THREE.Mesh;
+  private handSlot = new Group();
+  hitbox: Mesh;
   pose: Pose = 'stand';
   private phase = 0;
   tagHeight = 1.2;
   private seatH = 0;
 
-  constructor(public member: TeamMember, private world: THREE.Object3D) {
+  constructor(public member: TeamMember, private world: Object3D) {
     const h = hash(member.botId);
     this.offset = (h % 1000) / 1000 * AMBIENT_CYCLE;
     this.colors = {
-      skin: new THREE.Color(FACES[member.key]?.skin ?? SKIN[h % SKIN.length]),
-      hair: new THREE.Color(member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
-      hair2: new THREE.Color(member.look?.hair2 ?? member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
-      shirt: new THREE.Color(COLORS[member.color]),
-      pants: new THREE.Color(PANTS[(h >>> 8) % PANTS.length]),
+      skin: new Color(FACES[member.key]?.skin ?? SKIN[h % SKIN.length]),
+      hair: new Color(member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      hair2: new Color(member.look?.hair2 ?? member.look?.hair ?? FACES[member.key]?.hair ?? HAIR[(h >>> 4) % HAIR.length]),
+      shirt: new Color(COLORS[member.color]),
+      pants: new Color(PANTS[(h >>> 8) % PANTS.length]),
     };
 
     this.build = member.pronouns === 'she' ? 0.87 : member.pronouns === 'they' ? 0.93 : 1;
@@ -107,7 +107,7 @@ export class Avatar {
     this.hips.add(this.head);
 
     // Hitbox for clicks. Invisible (no draw call); the raycaster still hits it.
-    this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.4, 0.62), new THREE.MeshBasicMaterial());
+    this.hitbox = new Mesh(new BoxGeometry(0.62, 1.4, 0.62), new MeshBasicMaterial());
     this.hitbox.visible = false;
     this.hitbox.position.y = 0.72;
     this.hitbox.userData.botId = member.botId;

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, Object3D, SphereGeometry, TorusGeometry } from 'three';
 import type { Accessory } from '../team';
 import { box, cyl, mat, P, at } from './materials';
 import { mergeGroup } from './bake';
@@ -15,8 +15,8 @@ export const MOUNT: Record<Accessory, Mount> = {
   'flip book': 'hand', rose: 'hand',
 };
 
-function g(...parts: THREE.Object3D[]) {
-  const grp = new THREE.Group();
+function g(...parts: Object3D[]) {
+  const grp = new Group();
   parts.forEach((p) => grp.add(p));
   return grp;
 }
@@ -25,23 +25,23 @@ function g(...parts: THREE.Object3D[]) {
  * Builds an accessory as a single merged mesh (one draw call) inside a group.
  * Origin is the grip point (or the base when resting on a desk).
  */
-export function buildAccessory(a: Accessory): THREE.Group {
+export function buildAccessory(a: Accessory): Group {
   const src = parts(a);
   const merged = mergeGroup(src);
-  src.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  src.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).geometry.dispose(); });
   return g(merged);
 }
 
-function parts(a: Accessory): THREE.Group {
+function parts(a: Accessory): Group {
   switch (a) {
     case 'crown mug': {
       const mug = at(cyl(0.05, 0.045, 0.1, P.cream), 0, 0.05, 0);
-      const handle = at(new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.009, 6, 12), mat(P.cream)), 0.055, 0.05, 0);
-      const crown = new THREE.Group();
+      const handle = at(new Mesh(new TorusGeometry(0.028, 0.009, 6, 12), mat(P.cream)), 0.055, 0.05, 0);
+      const crown = new Group();
       crown.add(at(cyl(0.052, 0.052, 0.018, '#c9a227'), 0, 0, 0));
       for (let i = 0; i < 5; i++) {
         const a2 = (i / 5) * Math.PI * 2;
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.03, 4), mat('#c9a227'));
+        const spike = new Mesh(new ConeGeometry(0.012, 0.03, 4), mat('#c9a227'));
         spike.position.set(Math.cos(a2) * 0.045, 0.022, Math.sin(a2) * 0.045);
         crown.add(spike);
       }
@@ -53,18 +53,18 @@ function parts(a: Accessory): THREE.Group {
     case 'tiny gavel': {
       const head = at(cyl(0.025, 0.025, 0.1, P.woodDark, 10), 0, 0.03, 0);
       head.rotation.z = Math.PI / 2;
-      return g(head, at(cyl(0.008, 0.008, 0.14, P.wood, 8), 0, 0.03, 0.07).rotateX(Math.PI / 2) as THREE.Object3D);
+      return g(head, at(cyl(0.008, 0.008, 0.14, P.wood, 8), 0, 0.03, 0.07).rotateX(Math.PI / 2) as Object3D);
     }
     case 'calculator':
       return g(at(box(0.1, 0.02, 0.14, '#4a4540'), 0, 0.01, 0), at(box(0.075, 0.004, 0.035, '#9fae8c'), 0, 0.022, -0.04), at(box(0.075, 0.004, 0.06, '#d8cfc0'), 0, 0.022, 0.025));
     case 'stopwatch': {
       const body = at(cyl(0.045, 0.045, 0.022, P.cream, 20), 0, 0.03, 0);
       const face = at(cyl(0.036, 0.036, 0.004, '#f7f1e6', 20), 0, 0.042, 0);
-      return g(body, face, at(cyl(0.008, 0.008, 0.02, P.steel, 8), 0, 0.03, -0.055).rotateX(Math.PI / 2) as THREE.Object3D);
+      return g(body, face, at(cyl(0.008, 0.008, 0.02, P.steel, 8), 0, 0.03, -0.055).rotateX(Math.PI / 2) as Object3D);
     }
     case 'megaphone': {
       // closed cone, so it reads from every side without double-sided rendering
-      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.18, 12, 1, false), mat(P.terra));
+      const cone = new Mesh(new CylinderGeometry(0.03, 0.08, 0.18, 12, 1, false), mat(P.terra));
       cone.rotation.x = Math.PI / 2;
       cone.position.set(0, 0.05, 0.06);
       const bell = at(cyl(0.07, 0.07, 0.006, P.ink, 12), 0, 0.05, 0.151);
@@ -89,7 +89,7 @@ function parts(a: Accessory): THREE.Group {
       return g(pot, stem, l1, l2);
     }
     case 'magnifying glass': {
-      const ring = at(new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.01, 8, 20), mat(P.charcoal)), 0, 0.1, 0);
+      const ring = at(new Mesh(new TorusGeometry(0.045, 0.01, 8, 20), mat(P.charcoal)), 0, 0.1, 0);
       const lens = at(cyl(0.04, 0.04, 0.004, '#c9d3d6', 20), 0, 0.1, 0);
       lens.rotation.x = Math.PI / 2;
       return g(ring, lens, at(cyl(0.01, 0.01, 0.08, P.woodDark, 8), 0, 0.025, 0));
@@ -97,7 +97,7 @@ function parts(a: Accessory): THREE.Group {
     case 'wrench':
       return g(at(box(0.025, 0.15, 0.012, P.steel), 0, 0.05, 0), at(box(0.06, 0.035, 0.012, P.steel), 0, 0.13, 0));
     case 'stylus':
-      return g(at(cyl(0.007, 0.007, 0.14, P.charcoal, 8), 0, 0.05, 0), at(new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.02, 8), mat(P.cream)), 0, -0.03, 0).rotateX(Math.PI) as THREE.Object3D);
+      return g(at(cyl(0.007, 0.007, 0.14, P.charcoal, 8), 0, 0.05, 0), at(new Mesh(new ConeGeometry(0.007, 0.02, 8), mat(P.cream)), 0, -0.03, 0).rotateX(Math.PI) as Object3D);
     case 'bookmark flag': {
       const pole = at(cyl(0.006, 0.006, 0.2, P.woodDark, 6), 0, 0.08, 0);
       const flag = at(box(0.006, 0.08, 0.07, '#55708f'), 0, 0.14, 0.035);
@@ -135,7 +135,7 @@ function parts(a: Accessory): THREE.Group {
     case 'antenna headband': {
       const band = at(box(0.3, 0.025, 0.03, P.charcoal), 0, 0, 0);
       const stalks = [-0.08, 0.08].map((x) => at(cyl(0.006, 0.006, 0.12, P.charcoal, 6), x, 0.07, 0));
-      const balls = [-0.08, 0.08].map((x) => at(new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), mat(P.terra)), x, 0.135, 0));
+      const balls = [-0.08, 0.08].map((x) => at(new Mesh(new SphereGeometry(0.02, 10, 8), mat(P.terra)), x, 0.135, 0));
       return g(band, ...stalks, ...balls);
     }
     case 'binoculars': {
@@ -145,11 +145,11 @@ function parts(a: Accessory): THREE.Group {
       return g(l, r, at(box(0.03, 0.02, 0.03, P.steel), 0, 0.03, 0));
     }
     case 'notepad':
-      return g(at(box(0.1, 0.014, 0.14, '#d9c78f'), 0, 0.007, 0), at(box(0.1, 0.006, 0.015, P.terra), 0, 0.017, -0.063), at(cyl(0.005, 0.005, 0.12, P.charcoal, 6), 0.065, 0.012, 0).rotateX(Math.PI / 2) as THREE.Object3D);
+      return g(at(box(0.1, 0.014, 0.14, '#d9c78f'), 0, 0.007, 0), at(box(0.1, 0.006, 0.015, P.terra), 0, 0.017, -0.063), at(cyl(0.005, 0.005, 0.12, P.charcoal, 6), 0.065, 0.012, 0).rotateX(Math.PI / 2) as Object3D);
     case 'swatch fan': {
       // a fan of paint chips pinned at one end with a brass rivet
       const chips = ['#b06a4f', '#c9a36b', '#8f9c80', '#66735a', '#d3b4a3', '#55708f'].map((c, i) => {
-        const chip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.004, 0.16).translate(0, 0, 0.07), mat(c));
+        const chip = new Mesh(new BoxGeometry(0.036, 0.004, 0.16).translate(0, 0, 0.07), mat(c));
         chip.position.set(0, 0.004 + i * 0.0045, -0.05);
         chip.rotation.y = -0.55 + i * 0.22;
         return chip;
@@ -183,7 +183,7 @@ function parts(a: Accessory): THREE.Group {
       // a single red rose on a slim stem: a quiet nod, nothing more
       const stem = at(cyl(0.006, 0.006, 0.16, P.leafDark, 5), 0, 0.08, 0);
       const leaf = at(box(0.03, 0.004, 0.016, P.leaf), 0.018, 0.07, 0);
-      const bloom = at(new THREE.Mesh(new THREE.IcosahedronGeometry(0.028, 0), mat('#9e2f35')), 0, 0.175, 0);
+      const bloom = at(new Mesh(new IcosahedronGeometry(0.028, 0), mat('#9e2f35')), 0, 0.175, 0);
       return g(stem, leaf, bloom);
     }
     case 'small trophy': {
@@ -196,8 +196,8 @@ function parts(a: Accessory): THREE.Group {
   }
 }
 
-export function buildFolder(): THREE.Group {
-  const f = new THREE.Group();
+export function buildFolder(): Group {
+  const f = new Group();
   f.add(at(box(0.2, 0.15, 0.018, P.folder), 0, 0, 0));
   f.add(at(box(0.07, 0.025, 0.018, P.folder), -0.05, 0.085, 0));
   f.add(at(box(0.17, 0.12, 0.004, P.paper), 0, 0, 0.011));

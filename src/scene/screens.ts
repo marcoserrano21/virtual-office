@@ -1,6 +1,6 @@
 // Decorative research screens. Purely ambient: no numbers, no axis labels,
 // nothing that could be mistaken for a real metric.
-import * as THREE from 'three';
+import { CanvasTexture, LinearFilter } from 'three';
 import { toTexture, rng, CPU_2D, SCREEN_SCALE, TV_SCALE } from './textures';
 
 const BG = '#23211e';
@@ -47,7 +47,7 @@ export class ResearchWall {
   readonly ph: number;
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
-  texture: THREE.CanvasTexture;
+  texture: CanvasTexture;
   panels: Screen[] = [new ChartScreen(), new MapScreen(), new TerminalScreen()];
   constructor() {
     const scale = Math.min(1, Math.max(0.5, SCREEN_SCALE));
@@ -60,7 +60,7 @@ export class ResearchWall {
     this.texture = toTexture(this.canvas);
     // Redrawn a few times a second: skip mipmaps so each upload stays cheap.
     this.texture.generateMipmaps = false;
-    this.texture.minFilter = THREE.LinearFilter;
+    this.texture.minFilter = LinearFilter;
   }
   frame(t: number) {
     const g = this.g;
@@ -189,7 +189,7 @@ export class TvFeed {
   readonly ph: number;
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
-  texture: THREE.CanvasTexture;
+  texture: CanvasTexture;
   constructor() {
     const scale = Math.min(2, Math.max(1, TV_SCALE));
     this.pw = Math.round(TvFeed.LAYOUT_W * scale);
@@ -200,7 +200,7 @@ export class TvFeed {
     this.g = this.canvas.getContext('2d', CPU_2D)!;
     this.texture = toTexture(this.canvas);
     this.texture.generateMipmaps = false;
-    this.texture.minFilter = THREE.LinearFilter;
+    this.texture.minFilter = LinearFilter;
   }
   frame(t: number) {
     const g = this.g;

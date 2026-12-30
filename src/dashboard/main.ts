@@ -212,7 +212,11 @@ function updateFresh(now = Date.now()) {
   const records = syncAt ? `Records ${Math.max(0, Math.round((now-syncAt)/60000))}m old` : 'Records not synced';
   const runner = data?.ops?.runner?.lastRunAt ? 'Runner checked in' : 'Runner not scheduled';
   const stateTxt = freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:!!loadError,pausedUntil:quotaUntil});
-  el.textContent = loadError ? `${loadError} · ${stateTxt} · ${records} · ${runner}` : data ? `${stateTxt} · ${freshness(data)} · ${records} · ${runner}` : COPY.loading;
+  // Microcopy: one line on screen (state + sync age); detail stays in title.
+  const shortState = stateTxt.split(' · ')[0];
+  const detail = loadError ? `${loadError} · ${stateTxt} · ${records} · ${runner}` : data ? `${stateTxt} · ${freshness(data)} · ${records} · ${runner}` : COPY.loading;
+  el.textContent = loadError ? `${loadError} · ${shortState}` : data ? `${shortState} · ${freshness(data).replace(/^Synced /, 'synced ').split(' · ')[0]}` : COPY.loading;
+  el.title = detail;
   el.classList.toggle('err', !!loadError);
   el.classList.remove('fresh-fading','fresh-gone');
   const syncBtn = document.querySelector<HTMLButtonElement>('[data-sync-today]');

@@ -1,6 +1,6 @@
 // Time-of-day lighting from Marco's clock (America/New_York), plus a manual after-hours look.
 // Only light colors, intensities and a few material tints change. No new lights, no new passes.
-import * as THREE from 'three';
+import { Color, DirectionalLight, HemisphereLight, MeshBasicMaterial, MeshLambertMaterial, Scene, WebGLRenderer } from 'three';
 import { etHour } from '../time';
 
 export type LightMode = 'auto' | 'day' | 'night';
@@ -35,14 +35,14 @@ export function phaseAt(hour: number): Phase {
   return 'morning';
 }
 
-interface Mixed { sky: THREE.Color; ground: THREE.Color; sun: THREE.Color; fill: THREE.Color; bg: THREE.Color; window: THREE.Color; hemi: number; sunI: number; fillI: number; shade: number; exposure: number }
+interface Mixed { sky: Color; ground: Color; sun: Color; fill: Color; bg: Color; window: Color; hemi: number; sunI: number; fillI: number; shade: number; exposure: number }
 
 function blank(): Mixed {
-  return { sky: new THREE.Color(), ground: new THREE.Color(), sun: new THREE.Color(), fill: new THREE.Color(), bg: new THREE.Color(), window: new THREE.Color(), hemi: 0, sunI: 0, fillI: 0, shade: 0, exposure: 1 };
+  return { sky: new Color(), ground: new Color(), sun: new Color(), fill: new Color(), bg: new Color(), window: new Color(), hemi: 0, sunI: 0, fillI: 0, shade: 0, exposure: 1 };
 }
 
 function mixLooks(a: Look, b: Look, k: number, out: Mixed) {
-  const c = new THREE.Color();
+  const c = new Color();
   out.sky.set(a.sky).lerp(c.set(b.sky), k);
   out.ground.set(a.ground).lerp(c.set(b.ground), k);
   out.sun.set(a.sun).lerp(c.set(b.sun), k);
@@ -78,9 +78,9 @@ function lookAt(hour: number, out: Mixed): number {
 }
 
 export interface LightRig {
-  hemi: THREE.HemisphereLight; sun: THREE.DirectionalLight; fill: THREE.DirectionalLight;
-  scene: THREE.Scene; renderer: THREE.WebGLRenderer;
-  sky: THREE.MeshBasicMaterial; shade: THREE.MeshLambertMaterial;
+  hemi: HemisphereLight; sun: DirectionalLight; fill: DirectionalLight;
+  scene: Scene; renderer: WebGLRenderer;
+  sky: MeshBasicMaterial; shade: MeshLambertMaterial;
 }
 
 export class Lighting {
@@ -160,7 +160,7 @@ export class Lighting {
     r.hemi.color.copy(c.sky); r.hemi.groundColor.copy(c.ground); r.hemi.intensity = c.hemi;
     r.sun.color.copy(c.sun); r.sun.intensity = c.sunI;
     r.fill.color.copy(c.fill); r.fill.intensity = c.fillI;
-    (r.scene.background as THREE.Color).copy(c.bg);
+    (r.scene.background as Color).copy(c.bg);
     r.sky.color.copy(c.window);
     r.shade.emissiveIntensity = c.shade;
     r.renderer.toneMappingExposure = c.exposure;

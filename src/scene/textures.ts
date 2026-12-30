@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { CanvasTexture, Color, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import type { Zone } from './layout';
 import { formatET } from '../time';
 import { WORDMARK } from '../copy';
@@ -46,14 +46,14 @@ function canvas(w: number, h: number) {
 }
 
 export function toTexture(c: HTMLCanvasElement, opts: { repeat?: [number, number]; srgb?: boolean } = {}) {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = opts.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  const t = new CanvasTexture(c);
+  t.colorSpace = opts.srgb === false ? NoColorSpace : SRGBColorSpace;
   t.anisotropy = MAX_ANISO;
   t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
   if (opts.repeat) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.wrapS = t.wrapT = RepeatWrapping;
     t.repeat.set(...opts.repeat);
   }
   return t;
@@ -72,7 +72,7 @@ export function rng(seed: number) {
 }
 
 function shade(hex: string, amt: number): string {
-  const c = new THREE.Color(hex);
+  const c = new Color(hex);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
   c.setHSL(hsl.h, hsl.s, Math.min(1, Math.max(0, hsl.l + amt)));
@@ -80,7 +80,7 @@ function shade(hex: string, amt: number): string {
 }
 
 /** Warm oak planks. One tile covers 6x6 world units. */
-export function woodFloor(): THREE.CanvasTexture {
+export function woodFloor(): CanvasTexture {
   const S = 1024;
   const { c, g } = canvas(S, S);
   const r = rng(7);
@@ -184,7 +184,7 @@ function paintRug(g: CanvasRenderingContext2D, zone: Zone, W: number, H: number,
  * rendered letters hold 4.5:1 on the rugs in either light. One extra draw call. A label may hold one line break
  * (Killua's formal title); two lines share one size.
  */
-export function labelAtlas(zones: Zone[]): { texture: THREE.CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] } {
+export function labelAtlas(zones: Zone[]): { texture: CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] } {
   const ppu = RUG_PPU, PAD = 4, MAX = 2048;
   const sizes = zones.map((zn) => ({ W: Math.round((zn.rect.x1 - zn.rect.x0 - 0.3) * ppu), H: Math.round(zn.band * ppu) }));
   const area = sizes.reduce((sum, s) => sum + (s.W + PAD) * (s.H + PAD), 0);
@@ -237,7 +237,7 @@ function paintRound(g: CanvasRenderingContext2D, W: number) {
 }
 
 export interface RugItem { zone?: Zone; round?: boolean; w: number; d: number }
-export interface RugAtlas { texture: THREE.CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] }
+export interface RugAtlas { texture: CanvasTexture; uv: { u0: number; v0: number; u1: number; v1: number }[] }
 
 /**
  * Every rug in the room packed into one texture, so all rugs share one material and
@@ -530,7 +530,7 @@ function paintTeam(g: CanvasRenderingContext2D, w: number, h: number, r: () => n
   });
 }
 
-export interface ArtAtlas { texture: THREE.CanvasTexture; cell(key: string): { u0: number; v0: number; u1: number; v1: number } }
+export interface ArtAtlas { texture: CanvasTexture; cell(key: string): { u0: number; v0: number; u1: number; v1: number } }
 
 let artAtlasCache: ArtAtlas | null = null;
 /**
@@ -661,7 +661,7 @@ export interface TodayNames { done: string[]; waiting: string[]; error: string[]
 /** Wall-mounted usage board. Redrawn only when the reading changes. */
 export class UsageBoard {
   canvas: HTMLCanvasElement;
-  texture: THREE.CanvasTexture;
+  texture: CanvasTexture;
   private key = '';
   /** Called after the board is redrawn, so the render loop can show it. */
   onDraw: () => void = () => undefined;

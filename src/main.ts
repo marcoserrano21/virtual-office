@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { Box3, Color, DirectionalLight, HemisphereLight, MOUSE, NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TOUCH, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TEAM, ROSTER, NON_OPERATIONAL_IDS, isActiveBot } from './team';
 import { STALE_WORKING_MS, validTs } from './freshness';
@@ -60,13 +60,13 @@ async function boot() {
   }
   let reduce = prefs.reduceMotion;
   document.documentElement.dataset.reduceMotion = reduce ? '1' : '0';
-  // Fonts first so canvas lettering uses the real faces.
-  await Promise.all([
-    document.fonts.load('400 64px Satoshi'),
-    document.fonts.load('500 64px Satoshi'),
-    document.fonts.load('600 64px Satoshi'),
-    document.fonts.load('700 64px Satoshi'),
-  ]).catch(() => undefined);
+  // Canvas lettering uses 600/700. Wait for those, but never let a slow font hold the
+  // office hostage: 600ms cap, swap fills in the rest (font-display: swap).
+  window.__voBoot?.stage('Building the room…');
+  await Promise.race([
+    Promise.all([document.fonts.load('600 64px Satoshi'), document.fonts.load('700 64px Satoshi')]).catch(() => undefined),
+    new Promise((r) => setTimeout(r, 600)),
+  ]);
   mark('fonts');
 
   // Quality tier: from the hardware, then trimmed by measured frame times.
@@ -98,7 +98,7 @@ async function boot() {
     }
   }
   // Default power preference: let laptops stay on the integrated GPU (quieter, cooler).
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: set.antialias, powerPreference: 'default', stencil: false });
+  const renderer = new WebGLRenderer({ canvas, antialias: set.antialias, powerPreference: 'default', stencil: false });
   // Browsers silently shrink a drawing buffer past the GPU's limits, which leaves part of a very wide
   // window unpainted, so the ratio never asks for more pixels than the GPU can hold.
   const gl = renderer.getContext();
@@ -115,8 +115,8 @@ async function boot() {
     document.documentElement.dataset.sharp = still ? '1' : '0';
   };
   applyPixels(false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = false; // contact shadows are painted into the floor instead
   setTextureQuality(Math.min(set.aniso, renderer.capabilities.getMaxAnisotropy()), set.rugPpu, set.artPx, {
@@ -124,18 +124,18 @@ async function boot() {
   });
   Avatar.ambientOn = set.ambientLoops;
 
-  const scene = new THREE.Scene();
+  const scene = new Scene();
   scene.matrixWorldAutoUpdate = false; // updated once per drawn frame, by hand
-  scene.background = new THREE.Color('#f1ebe1');
+  scene.background = new Color('#f1ebe1');
 
   // lights
-  const hemi = new THREE.HemisphereLight('#fff4e4', '#b59a7e', 1.15);
+  const hemi = new HemisphereLight('#fff4e4', '#b59a7e', 1.15);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight('#fff0dc', 2.0);
+  const sun = new DirectionalLight('#fff0dc', 2.0);
   sun.position.set(-8, 20, 10);
   sun.target.position.set(0, 0, 0);
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight('#dfe6ec', 0.35);
+  const fill = new DirectionalLight('#dfe6ec', 0.35);
   fill.position.set(14, 10, -6);
   scene.add(fill);
 
@@ -184,7 +184,7 @@ async function boot() {
   await pause();
 
   // camera
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
+  const camera = new PerspectiveCamera(30, 1, 0.5, 200);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -198,8 +198,8 @@ async function boot() {
   controls.rotateSpeed = 0.6;
   // Phones: one finger turns the office, two fingers pinch to zoom and drag to slide.
   // Desktop: drag turns, right-drag or Shift-drag slides (OrbitControls does Shift for us).
-  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+  controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
+  controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
   // Pinch and wheel zoom toward the fingers / mouse, not the middle of the screen.
   controls.zoomToCursor = true;
   // Keep the view over the office. OrbitControls clamps the target inside its own update,
@@ -209,7 +209,7 @@ async function boot() {
 
   const isPhone = () => innerWidth < 640;
   /** The starting view, which the compass button goes back to. */
-  const home = { target: new THREE.Vector3(), az: 0, polar: 0, dist: 0 };
+  const home = { target: new Vector3(), az: 0, polar: 0, dist: 0 };
   function fitCamera() {
     const w = innerWidth, h = innerHeight;
     camera.aspect = w / h;
@@ -219,15 +219,15 @@ async function boot() {
     // Phones look along the long side so the office runs top to bottom.
     const az = isPhone() ? 1.42 : 0.32;
     const polar = isPhone() ? 0.7 : 0.9;
-    const target = new THREE.Vector3(0, 0, isPhone() ? -0.4 : -0.6);
+    const target = new Vector3(0, 0, isPhone() ? -0.4 : -0.6);
     // a finger needs a quicker turn than a mouse: one swipe across a phone is about half a turn
     controls.rotateSpeed = isPhone() ? 1.0 : 0.6;
     // find the smallest distance that fits the floor corners (plus wall tops)
-    const corners: THREE.Vector3[] = [];
-    for (const x of [FLOOR.x0, FLOOR.x1]) for (const z of [FLOOR.z0, FLOOR.z1]) for (const y of [0, 3]) corners.push(new THREE.Vector3(x, y, z));
+    const corners: Vector3[] = [];
+    for (const x of [FLOOR.x0, FLOOR.x1]) for (const z of [FLOOR.z0, FLOOR.z1]) for (const y of [0, 3]) corners.push(new Vector3(x, y, z));
     // 1.5.0: keep the lobby and its sign in frame too
-    for (const x of [LOBBY.x0, LOBBY.x1]) for (const y of [0, 2.6]) corners.push(new THREE.Vector3(x, y, LOBBY.z1));
-    const dir = new THREE.Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
+    for (const x of [LOBBY.x0, LOBBY.x1]) for (const y of [0, 2.6]) corners.push(new Vector3(x, y, LOBBY.z1));
+    const dir = new Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
     const margin = isPhone() ? 0.98 : 0.92;
     let lo = 5, hi = 200;
     for (let i = 0; i < 40; i++) {
@@ -253,8 +253,28 @@ async function boot() {
   fitCamera();
   // Compile every shader up front without blocking the thread (parallel compile where the
   // GPU supports it), so the first frame is not one long task.
-  try { await renderer.compileAsync(scene, camera); } catch { /* first render compiles instead */ }
+  // Desktop compiles every shader up front. Phones/low tier skip it: the first render
+  // compiles only what is on screen, which is sooner than compiling the whole scene.
+  if (!mobile && tier !== 'low') { try { await renderer.compileAsync(scene, camera); } catch { /* first render compiles instead */ } }
   mark('compiled');
+  // Progressive first frame: show the room as soon as it can draw. HUD, tags and the
+  // first data poll finish behind the skeleton fade instead of blocking it. When the
+  // arrival intro will play, frame its door shot now (same coords startIntro uses)
+  // so the reveal never jump-cuts from the overview.
+  let introSeen = false;
+  try { introSeen = sessionStorage.getItem('vo-intro') === '1'; } catch { /* private mode */ }
+  if (!reduce && !introSeen && !PERF_FIXED) {
+    const t = new Vector3((LOBBY.x0 + LOBBY.x1) / 2, 1.15, LOBBY.z1 - 1.4);
+    const dist = isPhone() ? 11 : 8.6, polar = 1.25, az = 0.1;
+    controls.target.copy(t);
+    camera.position.set(t.x + dist * Math.sin(polar) * Math.sin(az), t.y + dist * Math.cos(polar), t.z + dist * Math.sin(polar) * Math.cos(az));
+    camera.lookAt(t);
+  }
+  scene.updateMatrixWorld();
+  bodies.sync();
+  renderer.render(scene, camera);
+  mark('firstFrame');
+  window.__voBoot?.finish(reduce, () => undefined);
   addEventListener('resize', () => { if (intro) { fly = null; endIntro(); } fitCamera(); applyPixels(stillSharp); kick(); });
 
   // Any camera change, including the damped glide after letting go, keeps frames coming.
@@ -308,13 +328,13 @@ async function boot() {
   // Moves glide around the target on a sphere (not in a straight line), so a half turn
   // back to the start swings around the room instead of diving through it.
   type Sph = { az: number; polar: number; dist: number };
-  let fly: { t0: number; ms: number; fromT: THREE.Vector3; toT: THREE.Vector3; from: Sph; to: Sph; smooth?: boolean } | null = null;
+  let fly: { t0: number; ms: number; fromT: Vector3; toT: Vector3; from: Sph; to: Sph; smooth?: boolean } | null = null;
   const sphNow = (): Sph => {
     const off = camera.position.clone().sub(controls.target);
     const dist = off.length();
     return { az: Math.atan2(off.x, off.z), polar: Math.acos(Math.min(1, Math.max(-1, off.y / dist))), dist };
   };
-  const placeCamera = (t: THREE.Vector3, q: Sph) => {
+  const placeCamera = (t: Vector3, q: Sph) => {
     controls.target.copy(t);
     camera.position.set(
       t.x + q.dist * Math.sin(q.polar) * Math.sin(q.az),
@@ -322,7 +342,7 @@ async function boot() {
       t.z + q.dist * Math.sin(q.polar) * Math.cos(q.az),
     );
   };
-  const glide = (toT: THREE.Vector3, to: Sph, ms = 650) => {
+  const glide = (toT: Vector3, to: Sph, ms = 650) => {
     const from = sphNow();
     // turn the short way round
     let d = (to.az - from.az) % (Math.PI * 2);
@@ -336,12 +356,12 @@ async function boot() {
   const flyTo = (botId: string) => {
     const a = byId.get(botId);
     if (!a) return;
-    const p = a.root.getWorldPosition(new THREE.Vector3());
+    const p = a.root.getWorldPosition(new Vector3());
     const now = sphNow();
     const d = Math.min(now.dist, controls.minDistance + 0.3 * (controls.maxDistance - controls.minDistance));
     if (hud.anyOpen) hud.close(false);
     card.open(a, true);
-    glide(new THREE.Vector3(p.x, 0, p.z), { ...now, dist: d });
+    glide(new Vector3(p.x, 0, p.z), { ...now, dist: d });
   };
   /** Back to the starting view: the compass button and the R key. */
   const resetView = () => glide(home.target, { az: home.az, polar: home.polar, dist: home.dist }, 800);
@@ -352,7 +372,7 @@ async function boot() {
     // so the glide eases off the door and settles into the overview without a jolt.
     const e = fly.smooth ? k * k * k * (k * (6 * k - 15) + 10) : k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
     const f = fly.from, t2 = fly.to;
-    placeCamera(new THREE.Vector3().lerpVectors(fly.fromT, fly.toT, e), { az: f.az + (t2.az - f.az) * e, polar: f.polar + (t2.polar - f.polar) * e, dist: f.dist + (t2.dist - f.dist) * e });
+    placeCamera(new Vector3().lerpVectors(fly.fromT, fly.toT, e), { az: f.az + (t2.az - f.az) * e, polar: f.polar + (t2.polar - f.polar) * e, dist: f.dist + (t2.dist - f.dist) * e });
     if (k >= 1) { fly = null; if (intro) endIntro(); }
     return true;
   };
@@ -367,7 +387,7 @@ async function boot() {
   const INTRO_MS = 3000;
   const INTRO_BEAT_MS = 700;
   let intro: { minP: number; maxP: number; minD: number; maxD: number; maxR: number } | null = null;
-  const introStart = () => ({ t: new THREE.Vector3((LOBBY.x0 + LOBBY.x1) / 2, 1.15, LOBBY.z1 - 1.4), q: { az: 0.1, polar: 1.25, dist: isPhone() ? 11 : 8.6 } });
+  const introStart = () => ({ t: new Vector3((LOBBY.x0 + LOBBY.x1) / 2, 1.15, LOBBY.z1 - 1.4), q: { az: 0.1, polar: 1.25, dist: isPhone() ? 11 : 8.6 } });
   function endIntro() {
     if (!intro) return;
     controls.minPolarAngle = intro.minP; controls.maxPolarAngle = intro.maxP;
@@ -534,7 +554,7 @@ async function boot() {
         // First move: one smooth glide to Marco instead of a long camera drag.
         followGlided = true;
         const now = sphNow();
-        glide(new THREE.Vector3(x, 0, z), { ...now, dist: Math.min(now.dist, controls.minDistance + 0.45 * (controls.maxDistance - controls.minDistance)) }, 900);
+        glide(new Vector3(x, 0, z), { ...now, dist: Math.min(now.dist, controls.minDistance + 0.45 * (controls.maxDistance - controls.minDistance)) }, 900);
         return;
       }
       followGlided = true;
@@ -584,9 +604,9 @@ async function boot() {
   // A tap opens a card. It counts as a tap when one finger (or the mouse) goes down and
   // up without moving much and without a second finger joining. Tags count too, and on
   // touch a tap near a bot still finds it.
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  const headV = new THREE.Vector3();
+  const ray = new Raycaster();
+  const ndc = new Vector2();
+  const headV = new Vector3();
   const pick = (cx: number, cy: number, touch: boolean): string | null => {
     const onTag = tags.tagAt(cx, cy, touch ? 8 : 2);
     if (onTag) return onTag;
@@ -649,8 +669,8 @@ async function boot() {
       // 3.5.0: tapping the floor walks Marco there.
       ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const floorHit = new THREE.Vector3();
-      if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), floorHit)) {
+      const floorHit = new Vector3();
+      if (ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), floorHit)) {
         card.close();
         marcoCtl.walkToPoint({ x: floorHit.x, z: floorHit.z });
       } else card.close();
@@ -882,8 +902,8 @@ async function boot() {
 
   // Test hook for the screenshot script (only with ?perf=fixed). Read-only except focus(), which only moves the camera.
   if (PERF_FIXED) {
-    const box3 = new THREE.Box3();
-    const v = new THREE.Vector3();
+    const box3 = new Box3();
+    const v = new Vector3();
     (window as unknown as { __office: unknown }).__office = {
       ready: () => shown,
       botRects: () => agents.map((a) => {
@@ -995,7 +1015,7 @@ async function boot() {
         controls.minDistance = Math.min(controls.minDistance, dist);
         controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar);
         controls.maxTargetRadius = Math.max(controls.maxTargetRadius, Math.hypot(x, z) + 1);
-        placeCamera(new THREE.Vector3(x, y, z), { az: home.az + (deg * Math.PI) / 180, polar, dist });
+        placeCamera(new Vector3(x, y, z), { az: home.az + (deg * Math.PI) / 180, polar, dist });
         controls.update();
         world.cutaway(camera.position, performance.now(), true);
         kick(600);
@@ -1042,8 +1062,8 @@ async function boot() {
     return changed;
   };
 
-  const heads: THREE.Vector3[] = TEAM.map(() => new THREE.Vector3());
-  const waitingHeads: THREE.Vector3[] = [];
+  const heads: Vector3[] = TEAM.map(() => new Vector3());
+  const waitingHeads: Vector3[] = [];
   const syncMarkers = () => {
     waitingHeads.length = 0;
     agents.forEach((a, i) => {

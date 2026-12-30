@@ -13,7 +13,7 @@
 // level with the eyes. Every face is an original drawing inspired by the
 // character's design language (eye color, expression, hair framing); no
 // copyrighted artwork is traced or copied.
-import * as THREE from 'three';
+import { BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Material, MeshLambertMaterial, SRGBColorSpace, Vector3 } from 'three';
 import { CPU_2D } from './textures';
 
 export type EyeShape = 'round' | 'sharp' | 'sleepy' | 'gentle' | 'determined';
@@ -79,7 +79,7 @@ const COLS = 8;
 
 /** Darken a hex color toward black by k (0..1) for brows/lashes. */
 function shade(hex: string, k: number): string {
-  const c = new THREE.Color(hex);
+  const c = new Color(hex);
   c.multiplyScalar(1 - k);
   return '#' + c.getHexString();
 }
@@ -267,7 +267,7 @@ function drawFace(g: CanvasRenderingContext2D, ox: number, oy: number, spec: Fac
   g.restore();
 }
 
-export interface FaceAtlas { texture: THREE.CanvasTexture; cellOf: Map<string, number>; rows: number }
+export interface FaceAtlas { texture: CanvasTexture; cellOf: Map<string, number>; rows: number }
 
 /** One atlas for the given roster keys, in roster order. */
 export function buildFaceAtlas(members: { key: string; hair: string }[]): FaceAtlas {
@@ -281,8 +281,8 @@ export function buildFaceAtlas(members: { key: string; hair: string }[]): FaceAt
     cellOf.set(m.key, i);
     drawFace(g, (i % COLS) * CELL, Math.floor(i / COLS) * CELL, FACES[m.key] ?? DEFAULT_FACE, m.hair);
   });
-  const texture = new THREE.CanvasTexture(c);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = new CanvasTexture(c);
+  texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
   return { texture, cellOf, rows };
 }
@@ -292,7 +292,7 @@ export function buildFaceAtlas(members: { key: string; hair: string }[]): FaceAt
  * bodies.ts): an ellipsoid segment hugging the skin sphere, azimuth +-56
  * degrees, elevation -44..+38 degrees around the head center.
  */
-export function facePatchGeometry(): THREE.BufferGeometry {
+export function facePatchGeometry(): BufferGeometry {
   const RX = 0.162, RY = 0.168, RZ = 0.157, CY = 0.15, K = 1.018;
   const AZ = 0.98, E0 = -0.77, E1 = 0.66, NU = 24, NV = 16;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
@@ -304,7 +304,7 @@ export function facePatchGeometry(): THREE.BufferGeometry {
       const y = CY + RY * K * Math.sin(e);
       const z = RZ * K * Math.cos(a) * Math.cos(e);
       pos.push(x, y, z);
-      const n = new THREE.Vector3(x / RX, (y - CY) / RY, z / RZ).normalize();
+      const n = new Vector3(x / RX, (y - CY) / RY, z / RZ).normalize();
       nor.push(n.x, n.y, n.z);
       uv.push(i / NU, j / NV);
     }
@@ -313,18 +313,18 @@ export function facePatchGeometry(): THREE.BufferGeometry {
     const a = j * (NU + 1) + i, b = a + 1, c2 = a + NU + 1, d = c2 + 1;
     idx.push(a, b, c2, b, d, c2); // outward winding, front faces the camera
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.scale(1.26, 1.22, 1.26);
   return geo;
 }
 
 /** Lambert material reading one atlas cell per instance, fading like the body. */
-export function faceMaterial(atlas: FaceAtlas): THREE.Material {
-  const m = new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.06, transparent: false });
+export function faceMaterial(atlas: FaceAtlas): Material {
+  const m = new MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.06, transparent: false });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec2 aCell;\nattribute float aFade;\nvarying float vFade;`)
