@@ -71,4 +71,5 @@ export const vitalsRules: Rule[] = [{ key: 'vitals', max: 10, windowMs: WINDOW_M
 /** 2.2: POST /api/dashboard/check from the sync script, 6 a minute. */
 export const syncCheckRules: Rule[] = [{ key: 'sync-check', max: DASHBOARD_PER_MIN, windowMs: WINDOW_MS }];
 /** 2.2: Marco's answers to sync asks and guard trips, like the goal. */
+export const laneFeedRules = (laneId: string): Rule[] => [{ key: `lane-feed:${laneId}`, max: 30, windowMs: WINDOW_MS }];
 export const syncDecideRules: Rule[] = [{ key: 'sync-decide', max: 20, windowMs: WINDOW_MS }];

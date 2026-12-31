@@ -2,7 +2,7 @@ import { BOT_IDS, ACTIVE_BOT_IDS, ACTIVE_TEAM, BOT_STATES, LEAD_IDS, LINE_MAX, R
 import { parseHeartbeat, parseOpsInput, parseSendInput } from '../src/ops';
 import { parseActivityInput } from '../src/activity-log';
 import { parseWith, formatWith, withStateError } from '../src/with';
-import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, type RateResult } from './rate-limit';
+import { statusRules, usageRules, dashboardRules, goalRules, tapRules, followupRules, followupsReadRules, cardRules, boardReadRules, syncCheckRules, syncDecideRules, laneFeedRules, type RateResult } from './rate-limit';
 import { parseCardInput } from '../src/board';
 import { parseProspectInput } from '../src/manual-prospect';
 import { NOTE_BODY_MAX_BYTES, parseNoteInput } from '../src/item-note';
@@ -29,6 +29,7 @@ import { isQuotaErrorText, quotaRetryAt } from '../src/autosync';
 import { defaultSnapshotCache, loadSnapshot, loadSnapshotKv, saveSnapshot, saveSnapshotKv, staleBody, validateBackup } from './snapshot-cache';
 import { activationReadiness, crmStorageMode, isSignalMember, parseStripeEvent, verifyStripeSignature } from './crm-store';
 import { verifyApplicationSignature } from './applications-store';
+import { parseLaneFeed } from '../src/lane-feed';
 import { isApplicationStatus, validateApplicationIntake, type ApplicationStatus } from '../src/applications';
 
 export { OfficeState } from './office-state';
@@ -410,6 +411,33 @@ async function handleDashboardPush(req: Request, env: Env): Promise<Response> {
   return json({ ok: true, receivedAt: now, hash, counts: { scorecards: v.scorecards.length, prospects: v.prospects.length, communications: v.communications.length, projects: v.projects.length, shelf: v.shelf.length, bodies: ing.value.bodies.length }, example: v.example });
 }
 
+
+/**
+ * Live Ops lane feed. POST /api/lane-feed: a lane reports its real task,
+ * status, receipt, preview, next gate, skills/rules/checklist. Shared
+ * STATUS_TOKEN only (same trust as the dashboard sync; per-bot tokens are
+ * scoped to their own bot status and cannot speak for a lane). The server
+ * stamps updatedAt, so freshness cannot be faked. GET reads the feed back
+ * with the same token; the dashboard gets it inside /api/dashboard.
+ */
+async function handleLaneFeed(req: Request, env: Env): Promise<Response> {
+  if ((await bearerOf(req, env))?.kind !== 'shared') return json({ error: 'unauthorized' }, 401);
+  if (req.method === 'GET') {
+    return withHeaders(json({ ok: true, lanes: await office(env).laneFeed(), now: Date.now() }),
+      { 'Cache-Control': 'private, no-store', Vary: 'Authorization' });
+  }
+  if (req.method !== 'POST') return withHeaders(json({ error: 'method not allowed, use GET or POST' }, 405), { Allow: 'GET, POST' });
+  if (!(req.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) return json({ error: 'content-type must be application/json' }, 415);
+  const body = await readJson(req, 16 * 1024);
+  if (body instanceof Response) return body;
+  const now = Date.now();
+  const parsed = parseLaneFeed(body, now);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
+  const r = await office(env).pushLaneFeed(laneFeedRules(parsed.value.id), parsed.value, now);
+  if (!r.ok) return limited(r);
+  return json({ ok: true, entry: r.entry });
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try { return await handleFetch(req, env, ctx); }
@@ -735,6 +763,7 @@ async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Prom
       return withHeaders(json({ error: 'method not allowed, use GET' }, 405), { Allow: 'GET' });
     }
     if (path === '/api/status' && req.method === 'POST') return handleStatusPush(req, env);
+    if (path === '/api/lane-feed') return handleLaneFeed(req, env);
     // 1.8.0: the dashboard takes a POST from the sync (bearer) and a GET from the page (session).
     if (path === '/api/dashboard' && req.method !== 'GET' && req.method !== 'POST') {
       return withHeaders(json({ error: 'method not allowed, use GET or POST' }, 405), { Allow: 'GET, POST' });

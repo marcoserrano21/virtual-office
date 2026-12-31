@@ -1,7 +1,10 @@
 - **International/remote:** Marco home/travel timezone settings (auto-detect + picker, travel banner), prospect/job/proposal/invoice country, timezone, currency, language, phone code, address country and async handoff; dual Marco/client time, 9-5 overlap/next window or async guidance, proposal call-window conversion, Intl currency formatting (JPY zero decimals), invoice tax/VAT/GST and payment notes (notes only, no tax advice), currency-grouped invoicing/Insights (never mixed), CSV international fields, offline draft queue/retry, PWA manifest. Fictional Berlin EUR, Tokyo JPY and Sydney AUD simulation fixture. Iggy upkeep: check freshness, approvals, follow-ups, stale work and queue; nothing sends itself. Ceilings: runner scheduling/token, Stripe held, sync source, real client results, tax/payment compliance remains Marco/accountant.
-# Changelog
 
 Newest first. What is live right now is in [CURRENT-STATE.md](CURRENT-STATE.md). Dated deploy, perf and test records from earlier releases are at the end of this file. Older entries name docs that were merged into CURRENT-STATE.md in 1.8.0 (WORKFLOWS, TESTING, perf-budget, DESIGN and others); their last text is in git: `git show f9209e6:docs/<NAME>.md`. Paths under `screenshots/` name files that were removed from the working tree in 1.8.0; they are still in git history: `git show bba3394:screenshots/<file>`. New shots go to `/tmp/office-shots/<topic>/` and never into the repo.
+
+## 3.11.0 Live Ops wall + lane feed
+
+Dec 30, 2026. Marco approved merge plus lane-feed writer. Dashboard Today gains the Live Ops wall (Iggy + Lanes 1-7: task, status, last update, receipt, preview, next gate, skills/rules/checklist), sample tour labeled Sample. Authenticated `POST /api/lane-feed` (shared STATUS_TOKEN, 30/min per lane, 16 KB cap) writes one `lane_ops` row per lane; server stamps updatedAt so freshness cannot be faked, working older than 2h demotes to Stale, unreported lanes read "No lane feed yet". Writer CLI `scripts/lane-feed.mjs`, contract in `docs/LIVE-OPS.md`. Schema 3.11.0 (lane_ops table, additive).
 
 ## 3.10.2 Office load failure truth + Applications queue
 

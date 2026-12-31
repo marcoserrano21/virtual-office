@@ -2347,3 +2347,33 @@ fieldset,.intl-fields,.line-items{border:0;padding:0;margin:0;min-width:0}
 .switch{white-space:normal;min-width:0}
 .menu-pop .motion-switch{padding-inline:12px}
 .bi .tab-n{top:0}
+
+/* Live Ops wall: quiet cards, one status word, no highlighted borders. */
+.ops-wall{padding:20px}
+.ops-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+.ops-head h2{margin:0;font-size:24px}
+.ops-feed{margin:0;color:var(--muted);font-size:14px}
+.ops-feed[data-feed="stale"],.ops-feed[data-feed="none"]{color:var(--ink-2);font-weight:600}
+.ops-summary{margin:6px 0 16px;color:var(--muted);font-size:14px}
+.ops-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.ops-card{background:var(--surface-2);border:1px solid transparent;border-radius:16px;padding:16px;min-width:0}
+.ops-card header{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.ops-lane{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ops-state{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:600}
+.ops-state i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.ops-card[data-status="working"] .ops-state i{background:#2e7d4f}
+.ops-card[data-status="waiting"] .ops-state i{background:#b7791f}
+.ops-card[data-status="blocked"] .ops-state i{background:#b23a2e}
+.ops-card[data-status="stale"] .ops-state i{background:#8a6d3b}
+.ops-card h3{margin:10px 0 4px;font-size:16px}
+.ops-task{margin:0 0 8px;color:var(--ink-2);overflow-wrap:anywhere}
+.ops-meta{margin:0 0 10px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.ops-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:14px}
+.ops-link{color:var(--ink);text-underline-offset:3px}
+.ops-none{color:var(--muted)}
+.ops-why summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--ink-2)}
+.ops-why p{margin:4px 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+@media (max-width:560px){.ops-wall{padding:16px}.ops-grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){.ops-card{animation:ops-in .35s ease both}.ops-card:nth-child(2n){animation-delay:.04s}@keyframes ops-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}}
+
+.ops-why{border:0;background:transparent;padding:0}

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { laneStatus, feedState, liveOpsHtml, sampleLanes, lanesFromBots } from '../src/dashboard/live-ops.ts';
+const now = Date.UTC(2026, 11, 30, 20, 0, 0), h = 3600000;
+const lanes = sampleLanes(now);
+assert.equal(lanes.length, 8);
+assert.equal(laneStatus(lanes[5], now), 'stale', 'stale working demotes');
+assert.equal(laneStatus(lanes[0], now), 'working');
+assert.equal(feedState(lanes, true, now).state, 'sample');
+assert.match(feedState(lanes, true, now).label, /^Sample · last update/);
+const old = lanes.map((l) => ({ ...l, updatedAt: now - 9 * h }));
+assert.equal(feedState(old, false, now).state, 'stale');
+assert.match(feedState(old, false, now).label, /not live/);
+assert.equal(feedState(lanesFromBots(undefined), false, now).state, 'none');
+const html = liveOpsHtml(lanes, { sample: true, now });
+for (const w of ['Live Ops', 'Lane 7', 'Stale', 'Next gate', 'Receipt:', 'Preview:', 'Skills, rules, checklist']) assert.ok(html.includes(w), w);
+assert.ok(!html.includes('>Live ·'), 'sample never reads live');
+console.log('live-ops ok');

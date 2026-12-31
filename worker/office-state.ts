@@ -37,6 +37,8 @@ import {
   ensureApplicationsSchema, insertApplication, listApplications, updateApplicationReview, applicationsCounts,
   type IntakeResult,
 } from './applications-store';
+import { ensureLaneSchema, readLaneFeed, upsertLane } from './lane-store';
+import type { LaneFeedInput } from '../src/lane-feed';
 import type { ApplicationIntakeInput, ApplicationRecord, ApplicationStatus } from '../src/applications';
 import type { StripeEvent } from '../src/crm';
 import type { MemberId } from '../src/signal-room';
@@ -257,6 +259,8 @@ export class OfficeState extends DurableObject<Env> {
     ensureCrmSchema(this.q); ensureSignalSchema(this.q);
     // 3.10.2: Applications intake queue table, additive only.
     ensureApplicationsSchema(this.q);
+    // Live Ops lane feed: one row per lane, additive only.
+    ensureLaneSchema(this.q);
     // 2.1: every change to the follow-up rule (business days after Sent). The newest row is the rule.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS followup_rule (id INTEGER PRIMARY KEY AUTOINCREMENT, days INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // 2.0: one-time recovery codes that were already used (hashes only, never the codes).
@@ -279,7 +283,7 @@ export class OfficeState extends DurableObject<Env> {
    * dashboard-relevant write, so /api/dashboard/revision never builds/stringifies the
    * full dashboard payload (3.4.12 did, every 30s per tab, saturating this single DO). */
   private ensureRevisionTriggers() {
-    const tables = ['status','history','dashboard','dashboard_body','goal_log','tap_log','card_log','card_deleted','sync_ask','manual_prospect','item_note','research_job','invoice','job_invoice','invoice_audit','proposal_draft','agreement','ops_kv','message_send','activity_log','activity_audit','job','job_task','deliverable','handoff','client_event','followup_rule'];
+    const tables = ['status','history','dashboard','dashboard_body','goal_log','tap_log','card_log','card_deleted','sync_ask','manual_prospect','item_note','research_job','invoice','job_invoice','invoice_audit','proposal_draft','agreement','ops_kv','message_send','activity_log','activity_audit','job','job_task','deliverable','handoff','client_event','followup_rule','lane_ops'];
     const existing = new Set(this.sql.exec<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'trigger'`).toArray().map((r) => r.name));
     const present = new Set(this.sql.exec<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`).toArray().map((r) => r.name));
     for (const t of tables) {
@@ -472,6 +476,14 @@ export class OfficeState extends DurableObject<Env> {
   }
 
   /** 1.8.0: the latest dashboard snapshot, or null when no sync has run yet. 2.0: plus the goal. */
+  /** Live Ops: rate check + upsert one lane in one DO request. */
+  async pushLaneFeed(rules: Rule[], input: LaneFeedInput, now: number) {
+    const r = this.rate(rules, now);
+    if (!r.ok) return r;
+    return { ...r, entry: upsertLane(this.q, input, now) };
+  }
+  async laneFeed() { return readLaneFeed(this.q); }
+
   async dashboard(now: number): Promise<DashboardResponse> {
     const goal = this.readGoal();
     // 2.1: the taps and the follow-up rule ride along; the page merges them over the rows.
@@ -488,7 +500,7 @@ export class OfficeState extends DurableObject<Env> {
       return { key: m.key, name: m.shortName, title: m.title, status, updatedAt: r?.updated_at ?? null, lastSeen: r?.updated_at ? agoLabel(Math.max(0, now - r.updated_at)) : null };
     });
     const activity = readActivity(this.q);
-    const extra = { bots, activity: activity.entries, activityAudit: activity.audit, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
+    const extra = { bots, laneOps: readLaneFeed(this.q), activity: activity.entries, activityAudit: activity.audit, ops: readOps(this.q, now), invoices: readInvoices(this.q).map((i) => ({ id: i.id, number: i.number, client: i.client, amountCents: i.amountCents, status: i.status, issuedDate: i.issuedDate, dueDate: i.dueDate, paidDate: i.paidDate, test: i.test === true, currency:i.currency, country:i.country, timezone:i.timezone, createdAt: i.createdAt })), cards: readCards(this.q), sync: this.syncState(), notes: notesMap(this.q), proposals: listAllProposals(this.q), research: latestResearchByKeys(this.q, Object.keys(notesMap(this.q)).concat(readManual(this.q).map((m)=>`prospect:${m.id}`))), jobs: listJobs(this.q), agreements: listAgreements(this.q), approvalInvoices, approvals: approvalInvoices };
     const row = this.sql.exec<{ received_at: number }>(`SELECT received_at FROM dashboard WHERE id = 1`).toArray()[0];
     const stored = this.mergedSnapshot(this.storedSnapshot());
     if (!stored) { const empty = { now, serverTime: now, snapshot: null, receivedAt: null, goal, taps, tapsOlder, followup, ...extra, deleted: [] as {key:string;title:string;at:number}[] }; return { ...empty, revision: this.revision() }; }

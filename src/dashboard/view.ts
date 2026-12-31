@@ -3,6 +3,7 @@
 // Every row, card and KPI with a source links to its item (#<kind>:<id>), which opens the drawer.
 // 3.0: four tabs. Today (next steps, follow-ups, the week), Work (prospects and projects as a board
 // or a list), Messages, Scorecards. Reference files open from the menu and from search.
+import { lanesFromBots, lanesFromFeed, liveOpsHtml } from './live-ops';
 import {
   COMM_STATUSES, FUNNEL, statusText, GOAL_DEFAULT, PROJECT_STAGES, PROSPECT_STATUSES, SHELF_GROUPS, summarize,
   type Communication, type DashboardResponse, type DashboardSnapshot, type Goal, type Project, type Prospect, type Scorecard,
@@ -712,7 +713,7 @@ export function today(s: DashboardSnapshot, st: ViewState): string {
   const counts = dashboardCounts(s, st.showTest, st);
   const pulse = `<p class="pulse-line" aria-label="Business pulse">${counts.prospectsInPlay} prospects in play · ${counts.openJobs} open jobs · <a href="#scorecards" data-tab-link="scorecards">Scorecards</a></p>`;
   const guide = visible(s.prospects, st.showTest).length === 0 ? startGuideHtml(s, st, now) : '';
-  return `<div class="stack">${guide}${foundingHtml(st)}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}${overdueHtml(st.res, now, st.showTest)}${pulse}${runnerStatusLine(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
+  return `<div class="stack">${guide}${foundingHtml(st)}${messenger}${approvalInboxHtml(s, st.res, st.showTest, now, st.board?.conflicts ?? [])}${iggyQueueHtml(s, st, now)}<section class="card">${liveOpsHtml(st.res?.laneOps?.length ? lanesFromFeed(st.res.laneOps) : lanesFromBots(st.res?.bots), { sample: !!s.example, now })}</section>${overdueHtml(st.res, now, st.showTest)}${pulse}${runnerStatusLine(st)}${orphansSection(st.orphans ?? [], st.taps ?? [])}</div>`;
 }
 
 /** The nine funnel stages: label, a running-total bar, and aligned week / total columns. */
