@@ -1,4 +1,4 @@
-// Single source of version truth (3.10.2).
+// Single source of version truth (3.11.0).
 //
 // APP_VERSION is the deployed app release. It must equal package.json
 // "version" (which Vite injects as __APP_VERSION__ for the About panel);
@@ -7,6 +7,6 @@
 //
 // SCHEMA_VERSION is the Durable Object SQLite schema stamp, NOT the app
 // version. It only moves when migrate() actually changes the schema.
-// Last schema change: 3.10.2 applications queue (applications table).
-export const APP_VERSION = '3.10.2';
-export const SCHEMA_VERSION = '3.10.2';
+// Last schema change: 3.11.0 Live Ops lane feed (lane_ops table).
+export const APP_VERSION = '3.11.0';
+export const SCHEMA_VERSION = '3.11.0';

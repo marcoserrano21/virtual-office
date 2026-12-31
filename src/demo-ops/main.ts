@@ -296,3 +296,7 @@ if(signalRoot){
   room=markRead(room,'marco');
   query='';restoreSel='#signal-input';render();});
 }
+
+import { liveOpsHtml, sampleLanes } from '../dashboard/live-ops';
+const opsRoot = document.getElementById('live-ops-wall');
+if (opsRoot) opsRoot.innerHTML = liveOpsHtml(sampleLanes(Date.now()), { sample: true, now: Date.now() });
