@@ -3,9 +3,11 @@
 // transitions, overdue, summary) come from src/invoicing-model.ts, the same code the
 // Worker validates with, so the page never promises something the API will refuse.
 import './invoicing.css';
+import '../styles/debox.css';
 import { initTheme } from '../theme';
 import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';
+import { initSelectChevrons } from '../select-chevrons';
 import { currencyOr, dualTime, formatCurrencyMinor, parseCurrencyToMinor } from '../intl';
 import {
   DISPLAY_STATUSES, PAY_METHOD_LABEL, STATUS_LABEL, addDays, canEditInvoice, centsToInput, deleteNeedsTypedNumber, displayStatus,
@@ -31,7 +33,7 @@ import { createSkeletonGate } from '../ui/skeleton';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initTheme();
-initMotion(); initRemote();
+initMotion(); initRemote(); initSelectChevrons();
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

@@ -350,5 +350,23 @@ await t('3.4.3 deleted-prospects tombstone list is never rendered in Work boards
   }
 });
 
+await t('Marco Dec 31: prospects grid pages 10 at a time, selection survives pages, page clamps', () => {
+  const many = Array.from({ length: 23 }, (_, i) => P(`p${String(i).padStart(2, '0')}`, 'Contacted'));
+  const page1 = prospectsHtml(many, '', '', null, false, 0, ['prospect:p00']);
+  assert.equal((page1.match(/class="grow"/g) ?? []).length, 10);
+  assert.match(page1, /1–10 of 23 · Page 1 of 3/);
+  assert.match(page1, /data-grid-page="-1"[^>]*disabled/);
+  assert.match(page1, /data-bulk-select="prospect:p00"[^>]*checked/);
+  assert.match(page1, /1 selected/);
+  const page3 = prospectsHtml(many, '', '', null, false, 2, ['prospect:p00']);
+  assert.equal((page3.match(/class="grow"/g) ?? []).length, 3);
+  assert.match(page3, /21–23 of 23 · Page 3 of 3/);
+  assert.match(page3, /data-grid-page="3"[^>]*disabled/);
+  const clamped = prospectsHtml(many, '', '', null, false, 99, []);
+  assert.match(clamped, /Page 3 of 3/);
+  const few = prospectsHtml(many.slice(0, 8), '', '', null);
+  assert.doesNotMatch(few, /grid-pager/);
+});
+
 console.log(`\n${n - fails}/${n} board, card store, guard, vitals and access checks passed`);
 if (fails) process.exit(1);

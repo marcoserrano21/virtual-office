@@ -709,3 +709,14 @@ fieldset,.intl-fields{border:0;padding:0;margin:0;min-width:0}
 .inv-dialog.is-stepped .field textarea{padding:12px}
 .bi .tab-n{top:0}
 .switch{white-space:normal;min-width:0}
+
+/* Marco Dec 31: one dropdown system, same as Dashboard. 48px selects,
+   full field width, rotating chevron element (src/select-chevrons.ts). */
+.select-wrap{position:relative;display:block;width:100%;min-width:0}
+.select-wrap>select{width:100%;height:48px;min-height:48px;box-sizing:border-box;padding:0 48px 0 16px;background-image:none;background-color:var(--surface);color:var(--ink);border:1px solid var(--control-line);border-radius:var(--r-sm)}
+.select-chev{position:absolute;right:16px;top:50%;width:12px;height:12px;color:var(--muted);pointer-events:none;transform:translateY(-50%);transition:transform 180ms ease-out}
+.select-chev svg{display:block;width:12px;height:12px}
+.select-wrap.is-open .select-chev{transform:translateY(-50%) rotate(180deg)}
+html[data-reduce-motion="1"] .select-chev{transition:none}
+@media (prefers-reduced-motion:reduce){.select-chev{transition:none}}
+@media (forced-colors:active){.select-chev{display:none}.select-wrap>select{appearance:auto}}

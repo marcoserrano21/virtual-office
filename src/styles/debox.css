@@ -1,0 +1,66 @@
+/* De-box layer Dec 31 2026: one surface, hairline hierarchy.
+   Notion calm blocks + Monday status scanning + Duolingo one clear action.
+   Containers lose fill/radius/border; rows separate by hairline; only
+   controls (inputs, buttons, menus, dialogs) keep a visible surface. */
+:root{--debox-gap:28px}
+.stack{gap:var(--debox-gap)}
+.section{gap:14px}
+/* containers: flat */
+.card,.queue-fold,.score-fold,.jobs-fold,.thread-fold,.ins-card,.job-card,
+.kcol,.kcard,.app-row,.inbox-item,.fu-item,.goal-box,.founding-row,
+.inv-item,.ready-item,.deleted-item,.activity-card,.app-review-box,
+.drawer-text,.marco-note,.drawer-log,.note-section,.line-items,
+.filter-sheet,.bulk-bar,.banner,.empty-state,.live-ops-card{
+  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.card-pad{padding:0}
+.hero .section-head{padding:0}
+/* folds: hairline rows, nested folds indent by rule not box */
+.queue-fold,.score-fold,.jobs-fold,.thread-fold,.drawer-fold,.guide-fold,
+.job-fold,.legacy-sc,.inbox-snoozed,.cal-fold,.intl-fold,.ins-table-fold,
+.agreement-terms,.workflow-guide-fold,.status-line-fold,.zero-fold{
+  border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;overflow:visible}
+.score-fold-body,.drawer-fold-body{padding:4px 0 18px 20px;border-left:1px solid var(--line);margin-left:6px}
+.fold-summary,.queue-fold>summary,.score-fold>summary{padding-inline:0!important;min-height:56px}
+.queue-fold[open]>summary,.score-fold[open]>summary{background:transparent!important}
+.fold-chev{background:transparent!important}
+.queue-fold .list{padding:0 0 12px}
+.score-group>.score-fold-body>.score-fold:first-child{border-top:0!important}
+/* stats: numbers on the page, hairline between */
+.stats{gap:0}
+.stat{padding:14px 16px 14px 0;border-top:1px solid var(--line)}
+/* lists / grid / kanban rows */
+.item{padding-inline:0}
+.grow{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important}
+.kcol{padding:0}
+.kcard{border-top:1px solid var(--line)!important;padding:14px 0}
+.app-row,.inbox-item,.inv-item,.ready-item{border-top:1px solid var(--line)!important;padding-inline:0!important}
+.list>.item:first-child{border-top:0}
+/* drawer / dialogs: one surface, sections by hairline */
+.drawer-panel,dialog{border:0!important}
+.drawer-sect,.job-sect,.app-answer-group{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;padding-inline:0!important}
+.fieldset,fieldset{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;padding-inline:0!important}
+.facts,.glossary{background:transparent!important;border:0!important}
+/* menus keep surface (floating) but no border */
+.menu-pop,.act-menu-pop,.kmenu{border:0!important;box-shadow:0 12px 32px rgb(0 0 0/.18)!important}
+/* chips/badges: text + dot, no pill fill */
+.badge,.fchip,.chip-x{background:transparent!important}
+.tabs{background:transparent!important;padding:0}
+.tabs [aria-selected="true"]{background:var(--ink);color:var(--bg)}
+.seg{background:transparent!important}
+/* tables hairlines only */
+table th,table td{border-left:0!important;border-right:0!important}
+/* invoicing letter keeps paper (document), surroundings flat */
+.letter-sheet{border:0!important}
+@media(max-width:820px){.score-fold-body,.drawer-fold-body{padding-left:14px}.stat{padding-right:8px}}
+@media(prefers-reduced-motion:reduce){.fold-chev svg{transition:none}}
+.panel,.thread-card,.shelf-item,.empty,.drawer-log,.msg-copy,.thread-copy,
+.legacy-sc,.runner-check,.goal-log,.menu-export,.table-wrap,.grid-wrap,
+.md-table,.palette,.activity-dialog,.toast,.ins-sub,.ins-rec,.ins-audit,
+.ins-stat,.pnote-sect,.signal-pinned,.signal-msg,.filter-sheet-body{
+  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.stat,.ins-stat{border:0!important;border-top:1px solid var(--line)!important;background:transparent!important;border-radius:0!important}
+table.rows,.ins-table,.funnel,.md-table table,table.rows tr{border:0!important}
+table.rows td,table.rows th{border-top:1px solid var(--line)!important}
+.legacy-sc>summary{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;padding-inline:0!important}
+.card>.list,.card>.table-wrap,.card>.grid-wrap{margin:0}
+.table-wrap,.grid-wrap{padding:0}
