@@ -5,9 +5,11 @@
 // showModal(), so focus stays inside, the page behind is inert and Esc closes it; focus goes
 // back to whatever opened it.
 import './dashboard.css';
+import '../styles/debox.css';
 import { initTheme } from '../theme';
 import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';
+import { initSelectChevrons } from '../select-chevrons';
 import { convertWallTime, currencyOr, dualTime, formatCurrencyMinor, overlapLabel } from '../intl';
 import { ITEM_KEY, parseGoalInput, statusText, type DashboardResponse, type GoalChange, type ItemResponse } from '../dashboard-model';
 import { LEGACY_TABS, TABS, composeDialogHtml, composeRecipientsHtml, dashboardSkeletonHtml, digestText, esc, exampleBanner, filesHtml, fmtDay, fmtTime, freshness, lastSyncAt, noData, notifications, rankPaletteCommands, tabBody, tabCounts, testBreakdownNote, testCount, type TabId, type ViewState, type WorkView } from './view';
@@ -56,12 +58,12 @@ import { createSkeletonGate } from '../ui/skeleton';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // 2.3: the theme rule is shared with the office (src/theme.ts)
 initTheme();
-initMotion(); initRemote();
+initMotion(); initRemote(); initSelectChevrons();
 
 // ---------- state ----------
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const st: ViewState = {
-  tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {},
+  tab: 'today', query: '', prospectStatus: '', commStatus: '', showTest: false, insightsIncludeTest: false, week: null, boardKind: 'prospect', stage: '', workView: 'board', colPage: {}, gridPage: 0, bulkSelected: [],
   msgProspect: '', msgChannel: '', msgDate: '', msgQuery: '', msgSort: 'az', msgPage: 1, msgView: 'list', signal: emptySignalState(), applications: emptyApplicationsState(), msgFiltersOpen: false, actFiltersOpen: false, workFiltersOpen: false, threadTools: {}, openThreads: [], actQuery: '', actType: '', actStatus: '', actChannel: '', actSort: 'newest', actPage: 1, tz: marcoTz(),
 };
 let data: DashboardResponse | null = null;
@@ -1837,9 +1839,13 @@ document.addEventListener('change', (e) => {
   if (sel) { const prev = sel.dataset.prev ?? sel.value; void moveProspect(sel.dataset.inlineStage!, sel.value, prev); return; }
   const bulk = (e.target as HTMLElement).closest<HTMLInputElement>('[data-bulk-select]');
   if (bulk) {
-    const checked = [...document.querySelectorAll<HTMLInputElement>('[data-bulk-select]:checked')];
+    // Selection lives in state, not just the DOM, so it survives grid pages and re-renders.
+    const key = bulk.dataset.bulkSelect!;
+    const cur = new Set(st.bulkSelected ?? []);
+    if (bulk.checked) cur.add(key); else cur.delete(key);
+    st.bulkSelected = [...cur];
     const bar = document.querySelector<HTMLElement>('[data-bulk-bar]');
-    if (bar) { bar.hidden = !checked.length; const c = bar.querySelector('[data-bulk-count]'); if (c) c.textContent = `${checked.length} selected`; }
+    if (bar) { bar.hidden = !cur.size; const c = bar.querySelector('[data-bulk-count]'); if (c) c.textContent = `${cur.size} selected`; }
   }
 });
 document.addEventListener('focusin', (e) => {
@@ -1856,11 +1862,11 @@ document.addEventListener('click', (e) => {
   if (prop) { openProposal(prop.dataset.proposalFor ?? ''); return; }
   const bulkStage = t.closest<HTMLElement>('[data-bulk-stage]');
   if (bulkStage) {
-    const keys = [...document.querySelectorAll<HTMLInputElement>('[data-bulk-select]:checked')].map((x) => x.dataset.bulkSelect!);
-    void (async () => { for (const k of keys) await postJson('/api/dashboard/card', { key: k, op: 'move', status: bulkStage.dataset.bulkStage, clientId: newClientId() }); await load(); showToast(`${keys.length} moved to ${bulkStage.dataset.bulkStage}.`); })();
+    const keys = [...(st.bulkSelected ?? [])];
+    void (async () => { for (const k of keys) await postJson('/api/dashboard/card', { key: k, op: 'move', status: bulkStage.dataset.bulkStage, clientId: newClientId() }); st.bulkSelected = []; await load(); showToast(`${keys.length} moved to ${bulkStage.dataset.bulkStage}.`); })();
     return;
   }
-  if (t.closest('[data-bulk-clear]')) { document.querySelectorAll<HTMLInputElement>('[data-bulk-select]').forEach((x) => { x.checked = false; }); const bar = document.querySelector<HTMLElement>('[data-bulk-bar]'); if (bar) bar.hidden = true; }
+  if (t.closest('[data-bulk-clear]')) { st.bulkSelected = []; document.querySelectorAll<HTMLInputElement>('[data-bulk-select]').forEach((x) => { x.checked = false; }); const bar = document.querySelector<HTMLElement>('[data-bulk-bar]'); if (bar) bar.hidden = true; }
 });
 document.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement).tagName;
@@ -2226,7 +2232,7 @@ panel.addEventListener('click', (e) => {
   const p = t.closest<HTMLButtonElement>('[data-pstatus]');
   const c = t.closest<HTMLButtonElement>('[data-cstatus]');
   const k = t.closest<HTMLAnchorElement>('[data-tab-link]');
-  if (p) { st.prospectStatus = p.dataset.pstatus ?? ''; render(); panel.querySelector<HTMLButtonElement>(`[data-pstatus="${CSS.escape(st.prospectStatus)}"]`)?.focus(); }
+  if (p) { st.prospectStatus = p.dataset.pstatus ?? ''; st.gridPage = 0; render(); panel.querySelector<HTMLButtonElement>(`[data-pstatus="${CSS.escape(st.prospectStatus)}"]`)?.focus(); }
   else if (c) {
     const v = c.dataset.cstatus ?? '';
     const cur = (st.commStatus ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -2414,7 +2420,13 @@ panel.addEventListener('click', (e) => {
     cur.kindFilter = kd; render(); return;
   }
   const bk = t.closest<HTMLElement>('[data-board]'), sg = t.closest<HTMLElement>('[data-stage]'), sy = t.closest<HTMLButtonElement>('[data-sync]');
-  const vw = t.closest<HTMLElement>('[data-view]'), pg = t.closest<HTMLButtonElement>('[data-col-page]');
+  const vw = t.closest<HTMLElement>('[data-view]'), pg = t.closest<HTMLButtonElement>('[data-col-page]'), gp = t.closest<HTMLButtonElement>('[data-grid-page]');
+  if (gp && !gp.disabled) {
+    st.gridPage = Number(gp.dataset.gridPage);
+    render();
+    panel.querySelector<HTMLButtonElement>(`[data-grid-page="${st.gridPage}"]`)?.focus();
+    return;
+  }
   if (t.closest('[data-work-board]')) { st.boardKind = 'prospect'; st.workView = 'board'; }
   if (bk) { st.boardKind = bk.dataset.board as BoardKind; st.stage = ''; render(); panel.querySelector<HTMLElement>(`[data-board="${st.boardKind}"]`)?.focus(); }
   else if (vw) { st.workView = vw.dataset.view as WorkView; render(); panel.querySelector<HTMLElement>(`[data-view="${st.workView}"]`)?.focus(); }
@@ -2446,6 +2458,7 @@ panel.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
   if (t.id !== 'q') return;
   st.query = t.value;
+  st.gridPage = 0;
   const pos = t.selectionStart;
   render();
   const q = $<HTMLInputElement>('q');

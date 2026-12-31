@@ -85,17 +85,25 @@ const CONF_RANK = (c: string | null) => (c ? CONFIDENCE.indexOf(c as never) : -1
 /** Default sort: confidence high to low, ties newest first. */
 export const byConfidence = (a: Prospect, b: Prospect) => CONF_RANK(b.confidence) - CONF_RANK(a.confidence) || (b.found ?? '').localeCompare(a.found ?? '') || a.name.localeCompare(b.name);
 
-export function prospectsHtml(all: Prospect[], query: string, status: string, b: Board | null, filtersOpen = false): string {
+/** Marco Dec 31: the prospects grid shows the first 10, then pages. */
+export const GRID_PAGE_SIZE = 10;
+/** Clamp a grid page to what exists now (filters or a sync can shrink the list). */
+export const gridPageOf = (page: number | undefined, n: number) => Math.max(0, Math.min(page ?? 0, Math.ceil(n / GRID_PAGE_SIZE) - 1));
+
+export function prospectsHtml(all: Prospect[], query: string, status: string, b: Board | null, filtersOpen = false, page = 0, selected: string[] = []): string {
   const q = query.trim().toLowerCase();
   const rows = all.filter((p) => (!status || p.status === status) && (!q || `${p.name} ${p.area ?? ''} ${p.note ?? ''} ${p.by ?? ''} ${p.nextStep ?? ''}`.toLowerCase().includes(q))).sort(byConfidence);
+  const pg = gridPageOf(page, rows.length), last = Math.max(0, Math.ceil(rows.length / GRID_PAGE_SIZE) - 1);
+  const shown = rows.slice(pg * GRID_PAGE_SIZE, pg * GRID_PAGE_SIZE + GRID_PAGE_SIZE);
+  const sel = new Set(selected);
   const fCount = status ? 1 : 0;
   const head = `<div class="psearch filter-wrap"><div class="filter-bar-top"><label class="field search filter-search"><span class="sr-only">${esc(COPY.searchProspects)}</span><input id="q" type="search" value="${esc(query)}" placeholder="${esc(COPY.searchPlaceholder)}" autocomplete="off" /></label><details class="filter-sheet" data-filter-sheet="work"${filtersOpen ? ' open' : ''}><summary class="filter-sheet-btn"><span>Filters</span>${fCount ? `<span class="filter-count">${fCount}</span>` : ''}</summary><div class="filter-sheet-body">${filterChips('pstatus', PROSPECT_STATUSES, countBy(all, (p) => p.status), status)}</div></details></div></div>
-  <div class="bulk-bar" data-bulk-bar hidden><span data-bulk-count></span><button type="button" class="btn btn-sm" data-bulk-stage="Contacted">Move to Contacted</button><button type="button" class="btn btn-sm" data-bulk-stage="Recommended">Park on bench</button><button type="button" class="btn btn-sm btn-quiet" data-bulk-clear>Clear</button></div>`;
+  <div class="bulk-bar" data-bulk-bar${sel.size ? '' : ' hidden'}><span data-bulk-count>${sel.size ? `${sel.size} selected` : ''}</span><button type="button" class="btn btn-sm" data-bulk-stage="Contacted">Move to Contacted</button><button type="button" class="btn btn-sm" data-bulk-stage="Recommended">Park on bench</button><button type="button" class="btn btn-sm btn-quiet" data-bulk-clear>Clear</button></div>`;
   const stageOpts = (cur: string) => PROSPECT_STATUSES.map((s)=>`<option value="${esc(s)}"${s===cur?' selected':''}>${esc(s)}</option>`).join('');
   const grow = (p: Prospect) => {
     const key = `prospect:${p.id}`;
     return `<li class="grow" data-card="${esc(key)}">
-      <span class="gcell gname"><label class="bulk-check"><input type="checkbox" data-bulk-select="${esc(key)}" aria-label="Select ${esc(p.name)}" /></label><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a>${p.test ? '<span class="badge test">Test</span>' : ''}</span>
+      <span class="gcell gname"><label class="bulk-check"><input type="checkbox" data-bulk-select="${esc(key)}" aria-label="Select ${esc(p.name)}"${sel.has(key) ? ' checked' : ''} /></label><a class="kcard-link" href="${esc(itemHref(key))}" data-item="${esc(key)}"><span class="kname">${esc(p.name)}</span></a>${p.test ? '<span class="badge test">Test</span>' : ''}</span>
       <span class="gcell gstage" data-label="Stage"><label class="sr-only" for="stage-${esc(p.id)}">Stage for ${esc(p.name)}</label><select id="stage-${esc(p.id)}" data-inline-stage="${esc(key)}">${stageOpts(p.status)}</select></span>
       <span class="gcell gnext" data-label="Next">${nextCell(p.nextStep)}</span>
       <span class="gcell gdue" data-label="Due">${p.nextStepDue ? esc(fmtDay(p.nextStepDue)) : '—'}</span>
@@ -105,8 +113,10 @@ export function prospectsHtml(all: Prospect[], query: string, status: string, b:
       <span class="gcell gacts"><span class="row-acts">${logButton(key, p.name)}${menuBtn(key, p.name)}</span></span>
     </li>`;
   };
+  const arrow = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const pager = rows.length > GRID_PAGE_SIZE ? `<nav class="grid-pager" aria-label="Prospects pages"><button type="button" class="btn icon" data-grid-page="${pg - 1}" aria-label="${esc(COPY.prevPage('prospects'))}"${pg ? '' : ' disabled'}>${arrow('M15 6l-6 6 6 6')}</button><span class="grid-range">${esc(COPY.pageOf(pg * GRID_PAGE_SIZE + 1, pg * GRID_PAGE_SIZE + shown.length, rows.length))} · Page ${pg + 1} of ${last + 1}</span><button type="button" class="btn icon" data-grid-page="${pg + 1}" aria-label="${esc(COPY.nextPage('prospects'))}"${pg < last ? '' : ' disabled'}>${arrow('M9 6l6 6-6 6')}</button></nav>` : '';
   const list = rows.length
-    ? `<div class="grid-wrap"><div class="ghead" aria-hidden="true"><span>Name</span><span>Stage</span><span>Next</span><span>Due</span><span>Owner</span><span>Contact</span><span>Confidence</span><span></span></div><ul class="grows">${rows.map(grow).join('')}</ul></div>`
+    ? `<div class="grid-wrap"><div class="ghead" aria-hidden="true"><span>Name</span><span>Stage</span><span>Next</span><span>Due</span><span>Owner</span><span>Contact</span><span>Confidence</span><span></span></div><ul class="grows">${shown.map(grow).join('')}</ul>${pager}</div>`
     : all.length ? `<div class="card empty"><p class="empty-title">${esc(COPY.noMatchTitle)}</p><div class="empty-cta"><button type="button" class="btn" data-pstatus="" data-clear>${esc(COPY.clearFilters)}</button></div></div>` : `<div class="card empty"><p class="empty-title">${esc(COPY.noProspects)}</p><p>Add one, or sync briefs.</p><div class="empty-cta"><button type="button" class="btn btn-sm btn-primary" data-add-prospect aria-haspopup="dialog">${esc(COPY.addProspect)}</button></div></div>`;
   return `<div class="stack">${head}<p class="count" aria-live="polite">${esc(COPY.countOf(rows.length, all.length))}</p>${list}</div>`;
 }

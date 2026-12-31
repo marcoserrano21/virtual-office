@@ -1485,8 +1485,19 @@ details[open]>summary .fold-chev svg{transform:rotate(180deg)}
 @media(max-width:820px){.msg-split{grid-template-columns:1fr}.thread-index{flex-direction:row;overflow-x:auto;position:static}.ghead{display:none}.grow{grid-template-columns:1fr 1fr}.gname{grid-column:1/-1}.gcell::before{content:attr(data-label);display:block;font-size:var(--t-sm);color:var(--muted);text-transform:uppercase}}
 
 .jobs-fold #jobs-h{display:none}
-.ghead,.grow{grid-template-columns:minmax(160px,1.3fr) 140px minmax(160px,1.3fr) 86px 64px minmax(110px,.9fr) 92px 76px}
-.gacts{overflow:hidden}
+/* Marco Dec 31: actions column fits Log + menu side by side (was 76px, Log wrapped vertical).
+   Log 68 + gap 8 + menu 44 = 120, column 124 with breathing; text columns give the room back. */
+.ghead,.grow{grid-template-columns:minmax(140px,1.2fr) 132px minmax(140px,1.2fr) 84px 60px minmax(120px,1fr) 84px 124px}
+.gacts{overflow:visible;justify-self:end}
+.gcontact{overflow-wrap:anywhere}
+.gacts .row-acts{gap:8px}
+.gacts .log-btn{width:auto;min-width:68px;padding:0 12px;white-space:nowrap;flex:none}
+.gacts .kmenu{flex:none;width:44px;height:44px;min-height:44px}
+.grid-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 4px}
+.grid-pager .btn{width:44px;height:44px;flex:none}
+.grid-pager .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.grid-range{font-size:var(--t-sm);font-variant-numeric:tabular-nums;color:var(--ink-2);text-align:center}
+@media(max-width:820px){.grow{grid-template-columns:1fr 1fr}.gacts{grid-column:1/-1;justify-self:start}.gacts::before{content:none}.grid-pager{padding:12px 4px 4px}}
 @media(max-width:820px){.thread-index a{flex:0 0 auto;white-space:nowrap}}
 
 /* 3.4.24 UI polish + Unslop: restraint, one skeleton, badges are exceptions.
@@ -2377,3 +2388,24 @@ fieldset,.intl-fields,.line-items{border:0;padding:0;margin:0;min-width:0}
 @media (prefers-reduced-motion:no-preference){.ops-card{animation:ops-in .35s ease both}.ops-card:nth-child(2n){animation-delay:.04s}@keyframes ops-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}}
 
 .ops-why{border:0;background:transparent;padding:0}
+
+/* Marco Dec 31: one dropdown system. Every select is 48px tall (44px for
+   inline row selects), full width of its field, same padding and chevron
+   position; the chevron is a real element (src/select-chevrons.ts) that
+   rotates 180deg while open, like the fold dropdowns. Borders stay neutral
+   1px, text clears the chevron by 48px, chevron sits 16px from the edge. */
+.select-wrap{position:relative;display:block;width:100%;min-width:0}
+.select-wrap>select{width:100%;height:48px;min-height:48px;box-sizing:border-box;padding:0 48px 0 16px;background-image:none;background-color:var(--surface);color:var(--ink);border:1px solid var(--control-line);border-radius:var(--r-sm)}
+.select-chev{position:absolute;right:16px;top:50%;width:12px;height:12px;color:var(--muted);pointer-events:none;transform:translateY(-50%);transition:transform 180ms ease-out}
+.select-chev svg{display:block;width:12px;height:12px}
+.select-wrap.is-open .select-chev{transform:translateY(-50%) rotate(180deg)}
+.gstage .select-wrap,.task-status .select-wrap{width:100%}
+.gstage select,.task-status select{height:44px;min-height:44px}
+.thread-tools .field{height:auto}
+.thread-tools .field input{height:48px;min-height:48px}
+.msg-filters .field:has(>select)::after,.thread-tools .field:has(>select)::after{content:none}
+html[data-reduce-motion="1"] .select-chev{transition:none}
+@media (prefers-reduced-motion:reduce){.select-chev{transition:none}}
+@media (forced-colors:active){.select-chev{display:none}.select-wrap>select{appearance:auto}}
+
+@media(max-width:820px){.gstage .select-wrap{max-width:220px}.gstage select{width:100%;max-width:none}}

@@ -86,6 +86,9 @@ export interface ViewState {
   msgFiltersOpen?: boolean;
   actFiltersOpen?: boolean;
   workFiltersOpen?: boolean;
+  /** Marco Dec 31: prospects grid page (10 a page) and bulk selection kept across pages. */
+  gridPage?: number;
+  bulkSelected?: string[];
   actQuery?: string; actType?: string; actStatus?: string; actChannel?: string;
   actSort?: 'newest' | 'oldest'; actPage?: number; actHighlight?: number;
   tz?: string;
@@ -973,7 +976,7 @@ export function filterChips(name: string, all: readonly string[], counts: Map<st
 }
 export const countBy = <T>(xs: T[], k: (x: T) => string) => xs.reduce((m, x) => m.set(k(x), (m.get(k(x)) ?? 0) + 1), new Map<string, number>());
 
-export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(visible(s.prospects, st.showTest), st.query, st.prospectStatus, st.board ?? null, st.workFiltersOpen);
+export const prospects = (s: DashboardSnapshot, st: ViewState) => prospectsHtml(visible(s.prospects, st.showTest), st.query, st.prospectStatus, st.board ?? null, st.workFiltersOpen, st.gridPage ?? 0, st.bulkSelected ?? []);
 
 // ---------- messages ----------
 
