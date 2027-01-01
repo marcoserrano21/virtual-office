@@ -102,7 +102,7 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
 
 /** Inline markdown: allowed links, **bold**, `code`. Everything else escaped. */
 function inline(raw: string, links: string[]): string {
-  const re = /\[([^\]\n]{1,200})\]\((https:\/\/[^)\s]+)\)|(https:\/\/[^\s<>()"'`\]]+)|\*\*([^*\n]{1,300})\*\*|`([^`\n]{1,300})`/g;
+  const re = /\[([^\]\n]{1,200})\]\((https:\/\/[^)\s]+)\)|(https:\/\/[^\s<>()"'`\]]+)|\*\*([^*\n]{1,300})\*\*|__([^_\n]{1,300})__|\*([^\*\n]{1,200})\*|`([^`\n]{1,300})`/g;
   let out = '', last = 0, m: RegExpExecArray | null;
   const allow = [...links, REPO_LINK];
   while ((m = re.exec(raw))) {
@@ -114,10 +114,19 @@ function inline(raw: string, links: string[]): string {
       const ok = allowedLink(url, allow);
       const text = m[1] ?? url;
       out += ok ? `<a href="${esc(ok)}" target="_blank" rel="noopener noreferrer nofollow">${esc(text)}<span class="sr-only"> (opens a new tab)</span></a>${esc(trail)}` : `${esc(text)}${m[1] ? ` (${esc(url)})` : ''}${esc(trail)}`;
-    } else if (m[4]) out += `<strong>${esc(m[4])}</strong>`;
-    else out += `<code>${esc(m[5])}</code>`;
+    } else if (m[4] || m[5]) out += `<strong>${esc(m[4] ?? m[5])}</strong>`;
+    else if (m[6]) out += `<em>${esc(m[6])}</em>`;
+    else out += `<code>${esc(m[7])}</code>`;
   }
   return out + esc(raw.slice(last));
+}
+
+/** CEO scan: a leading "Label:" becomes bold so the eye lands on the key first.
+ *  Display only; stored text untouched. Skips times/URLs (label has no digits-only start). */
+export function boldLeadLabel(raw: string, links: string[] = []): string {
+  const m = /^([A-Z][A-Za-z][A-Za-z /&'()-]{1,38}):\s+(.+)$/.exec(raw.trim());
+  if (!m || /^(https?|note)$/i.test(m[1])) return inline(raw, links);
+  return `<strong>${esc(m[1])}:</strong> ${inline(m[2], links)}`;
 }
 
 /** Sanitized text to safe HTML. Headings start at h3 (the drawer title is the h2). */
@@ -125,11 +134,16 @@ export function renderBody(text: string, links: string[] = []): string {
   const lines = text.split('\n');
   const out: string[] = [];
   let para: string[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
+  let list: { ordered: boolean; start: number; items: { text: string; level: number; check?: boolean }[] } | null = null;
   let table: string[][] | null = null;
   const flush = () => {
     if (para.length) { out.push(`<p>${para.map((l) => inline(l, links)).join('<br>')}</p>`); para = []; }
-    if (list) { out.push(`<${list.ordered ? 'ol' : 'ul'}>${list.items.map((i) => `<li>${inline(i, links)}</li>`).join('')}</${list.ordered ? 'ol' : 'ul'}>`); list = null; }
+    if (list) {
+      const tag = list.ordered ? 'ol' : 'ul';
+      const startAttr = list.ordered && list.start !== 1 ? ` start="${list.start}"` : '';
+      const items = list.items.map((i) => `<li${i.level ? ` class="md-nest-${Math.min(i.level, 3)}"` : ''}>${i.check === undefined ? '' : `<input type="checkbox" disabled${i.check ? ' checked' : ''} aria-label="${i.check ? 'Done' : 'To do'}"> `}${boldLeadLabel(i.text, links)}</li>`).join('');
+      out.push(`<${tag} class="md-list"${startAttr}>${items}</${tag}>`); list = null;
+    }
     if (table) {
       const [head, ...rows] = table;
       out.push(`<div class="md-table" tabindex="0" role="region" aria-label="Table"><table><thead><tr>${head.map((c) => `<th scope="col">${inline(c, links)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c, links)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
@@ -148,11 +162,21 @@ export function renderBody(text: string, links: string[] = []): string {
       continue;
     }
     if (table) flush();
-    if ((m = /^(?:[-*+]|(\d+)[.)])\s+(.+)$/.exec(t))) {
+    if ((m = /^(\s*)(?:[-*+\u2022\u2013]|(\d+)[.)])\s+(.+)$/.exec(l))) {
       if (para.length) flush();
-      const ordered = !!m[1];
+      const ordered = !!m[2];
       if (list && list.ordered !== ordered) flush();
-      (list ??= { ordered, items: [] }).items.push(m[2]);
+      const level = Math.min(3, Math.floor(m[1].replace(/\t/g, '  ').length / 2));
+      let text = m[3].trim();
+      let check: boolean | undefined;
+      const cm = /^\[([ xX])\]\s+(.+)$/.exec(text);
+      if (cm) { check = cm[1].toLowerCase() === 'x'; text = cm[2]; }
+      (list ??= { ordered, start: ordered ? parseInt(m[2], 10) : 1, items: [] }).items.push({ text, level, check });
+      continue;
+    }
+    // Continuation line indented under a list item joins that item, never breaks the list.
+    if (list && /^\s{2,}\S/.test(l) && list.items.length) {
+      list.items[list.items.length - 1].text += ` ${t}`;
       continue;
     }
     if (/^(-{3,}|\*{3,})$/.test(t)) { flush(); out.push('<hr>'); continue; }
@@ -243,13 +267,19 @@ export function noBodyHtml(info: ItemInfo | null): string {
 export function renderNoteText(text: string): string {
   const t = text.trim();
   if (!t) return '';
-  if (/^#{1,6}\s/m.test(t) || /^\s*(?:[-*+]|\d+[.)])\s/m.test(t) || /^\|.*\|$/m.test(t)) return renderBody(t, []);
-  const paras = t.split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+  if (/^#{1,6}\s/m.test(t) || /^\s*(?:[-*+\u2022\u2013]|\d+[.)])\s/m.test(t) || /^\|.*\|$/m.test(t)) return renderBody(t, []);
+  const paras = t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   return paras.map((para) => {
-    if (para.length <= 300) return `<p>${inline(para, [])}</p>`;
-    const sentences = para.match(/[^.!?]+[.!?]+["')\]]*\s*/g)?.map((x) => x.trim()).filter(Boolean) ?? [para];
-    if (sentences.length < 3) return `<p>${inline(para, [])}</p>`;
-    return `<ul class="note-lines">${sentences.map((x) => `<li>${inline(x, [])}</li>`).join('')}</ul>`;
+    const lines = para.split('\n').map((x) => x.trim()).filter(Boolean);
+    // Label: value lines read as a scannable list with bold keys.
+    if (lines.length >= 2 && lines.filter((x) => /^[A-Z][A-Za-z][A-Za-z /&'()-]{1,38}:\s+\S/.test(x)).length >= Math.ceil(lines.length / 2)) {
+      return `<ul class="md-list note-lines">${lines.map((x) => `<li>${boldLeadLabel(x, [])}</li>`).join('')}</ul>`;
+    }
+    const flat = lines.join(' ');
+    if (flat.length <= 220) return `<p>${boldLeadLabel(flat, [])}</p>`;
+    const sentences = flat.match(/[^.!?]+[.!?]+["')\]]*\s*/g)?.map((x) => x.trim()).filter(Boolean) ?? [flat];
+    if (sentences.length < 3) return `<p>${boldLeadLabel(flat, [])}</p>`;
+    return `<ul class="md-list note-lines">${sentences.map((x) => `<li>${boldLeadLabel(x, [])}</li>`).join('')}</ul>`;
   }).join('');
 }
 

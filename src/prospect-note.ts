@@ -5,16 +5,16 @@
 // Pure, zero DOM, shared by the dashboard page and Node unit tests.
 
 export const PROSPECT_NOTE_SECTIONS = [
-  { key: 'summary', label: 'Summary', hint: 'Two or three short lines. Who, what hurts, why now.', placeholder: 'Independent bakery in Orlando. Online ordering is phone-only. Owner wants fewer missed orders.' },
+  { key: 'summary', label: 'Summary', hint: 'Two or three short lines. Who, what hurts, why now.', placeholder: '**Leak:** online ordering is phone-only.\n**Why now:** owner wants fewer missed orders.\n**Fit:** independent bakery in Orlando.' },
   { key: 'context', label: 'Context', hint: 'Who they are and how we found them.', placeholder: 'Family-run bakery, one location. Found through Google Maps, checked Dec 30, 2026.' },
-  { key: 'evidence', label: 'Evidence', hint: 'One observed fact per line. No guesses.', placeholder: '- Website lists phone orders only.\n- Menu page has no order button.\n- 4.8 stars, 212 reviews (Google, Dec 30, 2026).' },
+  { key: 'evidence', label: 'Evidence', hint: 'One observed fact per line. No guesses.', placeholder: '- **Ordering:** phone only on the website.\n- **Menu:** no order button.\n- **Proof:** 4.8 stars, 212 reviews (Google, Dec 30, 2026).' },
   { key: 'offer', label: 'Offer', hint: 'The smallest paid step that fits the leak.', placeholder: 'Discovery, $400 founding. Preview plus plan in 7 days.' },
-  { key: 'nextstep', label: 'Next step', hint: 'One action, one owner, one date.', placeholder: 'Marco sends the intro email by Jan 2, 2027. Iggy drafts it first.' },
+  { key: 'nextstep', label: 'Next step', hint: 'One action, one owner, one date.', placeholder: '1. Iggy drafts the intro email.\n2. Marco approves and sends by Jan 2, 2027.' },
   { key: 'dates', label: 'Dates', hint: 'Key dates only, newest first.', placeholder: '- Dec 30, 2026: site checked.\n- Jan 2, 2027: intro due.' },
   { key: 'source', label: 'Source', hint: 'Where each fact came from, with the date checked.', placeholder: 'Website and Google listing, checked Dec 30, 2026.' },
   { key: 'script', label: 'Exact send script', hint: 'Ready to copy. Nothing extra.', placeholder: 'Hi Alex,\n\nI saw orders are phone-only on your site.\nWould a quick 15-minute call next week help?' },
   { key: 'followup', label: 'Follow-up', hint: 'When, how, and what changes if they reply.', placeholder: 'If no reply in 3 business days, one short bump. Then stop.' },
-  { key: 'objections', label: 'Objections', hint: 'Likely pushback, plain honest answer.', placeholder: 'Too busy: the preview is built for review, no meetings needed first.' },
+  { key: 'objections', label: 'Objections', hint: 'Likely pushback, plain honest answer.', placeholder: '- **Too busy:** preview is built for review, no meetings needed first.' },
   { key: 'success', label: 'Success check', hint: 'What a real yes looks like.', placeholder: 'Booked 15-minute call, or a clear yes or no.' },
 ] as const;
 
@@ -119,7 +119,7 @@ export const hasProspectNoteContent = (note: StructuredProspectNote): boolean =>
 /** Professional note format (Marco, Dec 30, 2026): short sections, one fact per
  *  line, dates and sources stated. Guidance for whoever inputs details next. */
 export const NOTE_FORMAT_GUIDANCE =
-  'Write it like a brief: Summary first, one fact per line under Evidence, one Next step with a date, and a Source. Short lines beat a wall of text.';
+  'Write it like a CEO brief Marco can scan in 10 seconds: **bold** the key fact, bullets (- ) for facts, numbers (1. ) for ordered steps, one fact per line, Summary first, one Next step with owner and date, Source last. Never a wall of text.';
 
 export function prospectNoteTemplate(): string {
   return PROSPECT_NOTE_SECTIONS
@@ -144,5 +144,15 @@ export function prospectNoteFormatWarnings(note: Partial<StructuredProspectNote>
   };
   wall('Existing note', note.legacy);
   for (const s of PROSPECT_NOTE_SECTIONS) wall(s.label, note[s.key]);
+  for (const s of PROSPECT_NOTE_SECTIONS) {
+    if (s.key === 'summary' || s.key === 'script') continue;
+    const lines = (note[s.key] ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length >= 3 && !lines.some((l) => /^(?:[-*+]|\d+[.)])\s/.test(l))) {
+      warnings.push(`${s.label}: use bullets (- ) or numbers (1. ) so it scans fast.`);
+    }
+    if (lines.some((l) => l.length > 160)) {
+      warnings.push(`${s.label}: a line is over 160 characters. Split it, one fact per line.`);
+    }
+  }
   return warnings;
 }
