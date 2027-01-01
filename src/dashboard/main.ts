@@ -10,6 +10,7 @@ import '../styles/board.css';
 import '../styles/compact.css';
 import '../styles/notes.css';
 import '../styles/surfaces.css';
+import '../styles/modal-system.css';
 import { initTheme } from '../theme';
 import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';

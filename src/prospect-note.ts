@@ -5,9 +5,9 @@
 // Pure, zero DOM, shared by the dashboard page and Node unit tests.
 
 export const PROSPECT_NOTE_SECTIONS = [
-  { key: 'summary', label: 'Summary', hint: 'Two or three short lines. Who, what hurts, why now.', placeholder: '**Leak:** online ordering is phone-only.\n**Why now:** owner wants fewer missed orders.\n**Fit:** independent bakery in Orlando.' },
-  { key: 'context', label: 'Context', hint: 'Who they are and how we found them.', placeholder: 'Family-run bakery, one location. Found through Google Maps, checked Dec 30, 2026.' },
-  { key: 'evidence', label: 'Evidence', hint: 'One observed fact per line. No guesses.', placeholder: '- **Ordering:** phone only on the website.\n- **Menu:** no order button.\n- **Proof:** 4.8 stars, 212 reviews (Google, Dec 30, 2026).' },
+  { key: 'summary', label: 'Summary', hint: 'Two or three short lines. Who, what hurts, why now.', placeholder: '**Leak:** online ordering is phone-only.\n**Why now:** owner wants fewer missed orders.\n**Fit:** independent local business in Orlando.' },
+  { key: 'context', label: 'Context', hint: 'Who they are and how we found them.', placeholder: 'Family-run local business, one location. Found through Google Maps, checked Dec 30, 2026.' },
+  { key: 'evidence', label: 'Evidence', hint: 'One observed fact per line. No guesses.', placeholder: '- **Ordering:** phone only on the website.\n- **Services:** no booking button.\n- **Proof:** 4.8 stars, 212 reviews (Google, Dec 30, 2026).' },
   { key: 'offer', label: 'Offer', hint: 'The smallest paid step that fits the leak.', placeholder: 'Discovery, $400 founding. Preview plus plan in 7 days.' },
   { key: 'nextstep', label: 'Next step', hint: 'One action, one owner, one date.', placeholder: '1. Iggy drafts the intro email.\n2. Marco approves and sends by Jan 2, 2027.' },
   { key: 'dates', label: 'Dates', hint: 'Key dates only, newest first.', placeholder: '- Dec 30, 2026: site checked.\n- Jan 2, 2027: intro due.' },
