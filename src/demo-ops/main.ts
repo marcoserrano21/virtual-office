@@ -3,6 +3,7 @@
 import './demo-ops.css';
 import '../styles/debox.css';
 import '../styles/surfaces.css';
+import '../styles/modal-system.css';
 import { initTheme } from '../theme';
 initTheme();
 import { renderTemplate } from '../ops';

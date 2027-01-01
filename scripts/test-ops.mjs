@@ -600,7 +600,7 @@ t('3.4.3 helper text one-sentence audit preserves safety, approval and legal mea
       assert.ok(sentenceCount(txt) <= 1, `${label} has multi-sentence helper (${sentenceCount(txt)}): "${txt}"`);
     }
   }
-  assert.match(dashHtml, /nothing here ever sends a message/i);
+  assert.match(dashHtml, /nothing sends from here/i);
   assert.match(dashHtml, /nothing is pushed or emailed/i);
   assert.match(invHtml, /audit tombstone/i);
   assert.match(officeHtml, /real bot status is never changed/i);

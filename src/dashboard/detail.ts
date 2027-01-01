@@ -63,7 +63,7 @@ export function itemInfo(s: DashboardSnapshot | null, key: string): ItemInfo | n
       ['Note', p.note],
       ...(tzMatters ? [['Country / timezone', [p.country, p.timezone, p.currency !== 'USD' ? p.currency : null].filter(Boolean).join(' \u00b7 ')] as [string, string]] : []),
     ];
-    const facts: [string, string][] = coreCandidates.filter(([, v]) => !!v) as [string, string][];
+    const facts: [string, string][] = coreCandidates.filter(([, v]) => !!v && !/^(none|null|undefined|—|-)$/i.test(v.trim())) as [string, string][];
     const extraFacts: [string, string][] = ([
       ['Found', p.found ? fmtDay(p.found) : null],
       ['By', p.by],
