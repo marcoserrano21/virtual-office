@@ -52,6 +52,7 @@ import {
   freshLabel, isQuotaBody, nextDelay, openQuotaCircuit, quotaRetryFromBody, readQuotaCircuit,
   readStaleCache, writeStaleCache,
 } from '../autosync';
+import { syncHealth } from '../runner-health';
 import { PollLeader } from '../poll-leader';
 import { emptySignalState, signalUnreadCount, SIGNAL_BODY_MAX, type SignalMessageApi } from './signal-view';
 import { applicationDetailHtml, emptyApplicationsState } from './applications-view';
@@ -216,15 +217,16 @@ let lastRenderedTab = '';
 function updateFresh(now = Date.now()) {
   const el = $('fresh');
   const syncAt = lastSyncAt(data);
-  const records = syncAt ? `Records ${Math.max(0, Math.round((now-syncAt)/60000))}m old` : 'Records not synced';
-  const runner = data?.ops?.runner?.lastRunAt ? 'Runner checked in' : 'Runner not scheduled';
+  const health = syncHealth(now, syncAt, data?.ops?.runner?.lastRunAt);
+  const records = health.label;
+  const runner = health.runnerLabel;
   const stateTxt = freshLabel({lastCheckedAt:lastChecked,now,online:navigator.onLine,pendingUpdate,failed:!!loadError,pausedUntil:quotaUntil});
   // Microcopy: one line on screen (state + sync age); detail stays in title.
   const shortState = stateTxt.split(' · ')[0];
   const detail = loadError ? `${loadError} · ${stateTxt} · ${records} · ${runner}` : data ? `${stateTxt} · ${freshness(data)} · ${records} · ${runner}` : COPY.loading;
-  el.textContent = loadError ? `${loadError} · ${shortState}` : data ? `${shortState} · ${freshness(data).replace(/^Synced /, 'synced ').split(' · ')[0]}` : COPY.loading;
+  el.textContent = loadError ? `${loadError} · ${shortState}` : data ? (health.state === 'fresh' ? `${shortState} · ${freshness(data).replace(/^Synced /, 'synced ').split(' · ')[0]}` : `${shortState} · ${health.label}`) : COPY.loading;
   el.title = detail;
-  el.classList.toggle('err', !!loadError);
+  el.classList.toggle('err', !!loadError || health.state !== 'fresh');
   el.classList.remove('fresh-fading','fresh-gone');
   const syncBtn = document.querySelector<HTMLButtonElement>('[data-sync-today]');
   if (syncBtn) syncBtn.disabled = (!data && !loadError) || $('refresh').getAttribute('aria-busy') === 'true';

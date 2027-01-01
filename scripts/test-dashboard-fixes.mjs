@@ -123,7 +123,7 @@ check(dashCss.includes('flex:0 0 20px'), 'sidebar icons fixed 20px slot');
 check(dashCss.includes('body.side-collapsed .side-foot .hd-bell .tab-n'), 'collapsed alerts badge cannot shift bell');
 check(main.includes('freshness stays visible'), 'Synced line persistent Phase 1');
 check(!main.includes("add('fresh-gone')"), 'Synced line never hides');
-check(main.includes('Runner not scheduled'), 'sync health persistent');
+check(main.includes('syncHealth') && main.includes('health.label'), 'sync health persistent, stale labeled in visible line');
 
 if (fails) process.exit(1);
 console.log('dashboard fixes guard pass');
