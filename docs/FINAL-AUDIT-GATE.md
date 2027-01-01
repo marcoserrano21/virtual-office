@@ -46,3 +46,5 @@ flush. Gate now measures all three rendered: sibling gap >=8px, text inset
 >=12px, child-box inset >=12px, every dropdown/modal/table opened,
 desktop+mobile dark+light, screenshots looked at. Guard:
 `scripts/test-breathing-space.mjs` in test:unit.
+
+> Superseded Jan 1, 2027: runner cadence is now every 10 minutes, 24/7 per docs/RUNNER.md; ranked gaps in docs/FACTORY-RELIABILITY-AUDIT.md. Table above is historical.
