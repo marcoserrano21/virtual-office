@@ -398,5 +398,24 @@ t('note format warnings + template + wall-of-text rendering, no data loss', () =
   assert.equal(parsed.source, 'Site, Dec 30, 2026.');
 });
 
+t('CEO-scannable renderer: bold, bullets, numbers, nesting, labels, safety', () => {
+  const html = renderNoteText('## Summary\n- **Leak:** phone-only ordering.\n  - Menu has no order button.\n- __Proof:__ 4.8 stars.\n\n## Next step\n3. Iggy drafts.\n4. Marco sends.\n\n- [x] Site checked\n- [ ] Email sent');
+  assert.match(html, /<strong>Leak:<\/strong>/);
+  assert.match(html, /<strong>Proof:<\/strong>/);
+  assert.match(html, /md-nest-1/);
+  assert.match(html, /<ol class="md-list" start="3">/);
+  assert.match(html, /type="checkbox" disabled checked/);
+  const labels = renderNoteText('Owner: Alex\nLeak: phone-only ordering\nNext: intro email Jan 2');
+  assert.match(labels, /<strong>Owner:<\/strong> Alex/);
+  assert.match(labels, /note-lines/);
+  const cont = renderNoteText('- First fact\n  continues here\n- Second fact');
+  assert.match(cont, /First fact continues here/);
+  const xss = renderNoteText('- <script>alert(1)</script> **bold**');
+  assert.ok(!xss.includes('<script>'), 'html escaped');
+  assert.match(xss, /<strong>bold<\/strong>/);
+  const w = prospectNoteFormatWarnings({ summary: 'S.', nextstep: 'N.', source: 'Src.', evidence: 'Line one here.\nLine two here.\nLine three here.' });
+  assert.ok(w.some((x) => x.includes('bullets')), 'unbulleted warning');
+});
+
 console.log(`\nnote+research: ${n - fails}/${n} passed`);
 if (fails) process.exit(1);
