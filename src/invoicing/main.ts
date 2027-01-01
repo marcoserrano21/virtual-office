@@ -4,6 +4,7 @@
 // Worker validates with, so the page never promises something the API will refuse.
 import './invoicing.css';
 import '../styles/debox.css';
+import '../styles/surfaces.css';
 import { initTheme } from '../theme';
 import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';

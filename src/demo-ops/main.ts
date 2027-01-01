@@ -2,6 +2,7 @@
 // This page never calls the API and holds no auth data.
 import './demo-ops.css';
 import '../styles/debox.css';
+import '../styles/surfaces.css';
 import { initTheme } from '../theme';
 initTheme();
 import { renderTemplate } from '../ops';
