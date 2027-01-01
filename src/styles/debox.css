@@ -55,7 +55,7 @@ table th,table td{border-left:0!important;border-right:0!important}
 @media(prefers-reduced-motion:reduce){.fold-chev svg{transition:none}}
 .panel,.thread-card,.shelf-item,.empty,.drawer-log,.msg-copy,.thread-copy,
 .legacy-sc,.runner-check,.goal-log,.menu-export,.table-wrap,.grid-wrap,
-.md-table,.palette,.activity-dialog,.toast,.ins-sub,.ins-rec,.ins-audit,
+.md-table,.ins-sub,.ins-rec,.ins-audit,
 .ins-stat,.pnote-sect,.signal-pinned,.signal-msg,.filter-sheet-body{
   background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
 .stat,.ins-stat{border:0!important;border-top:1px solid var(--line)!important;background:transparent!important;border-radius:0!important}
