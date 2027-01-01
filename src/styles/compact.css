@@ -1,0 +1,28 @@
+/* Compact redesign Dec 31 2026: Today/Work/drawer one viewport, max one
+   scroll. Text shifted right with measured left inset, never touching an
+   edge or corner. No highlighted borders; selected = fill only. */
+.stack{gap:20px}
+.section-head{padding-inline:16px}
+.card,.list .item,.ops-lane,.stat{padding-inline:16px}
+.list .item{min-height:48px;padding-block:10px}
+.tabs{display:flex;justify-content:center;gap:4px}
+.tabs [role="tab"]{min-height:44px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent}
+.tabs [aria-selected="true"]{background:var(--ink)!important;color:var(--bg)!important}
+summary,.fold-summary{min-height:44px;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.fold-chev{margin-left:auto;display:grid;place-items:center;width:36px;height:36px;flex:none}
+.drawer{border:0;position:fixed;top:0;right:0;left:auto;margin:0}
+.drawer-panel{font-size:16px;line-height:1.55}
+.drawer-head{padding:24px 32px 12px}
+.drawer-scroll{padding:8px 32px 32px;gap:20px}
+.drawer-sect{border:0!important;border-top:1px solid var(--line)!important;padding:18px 16px!important}
+.drawer-sect:first-of-type{border-top:0!important}
+.drawer-sect-h{font-size:16px;margin:0 0 10px}
+.drawer-badges{padding-inline:16px}
+.facts{gap:14px 28px}
+.drawer-fold-body{padding:12px 16px}
+.pnote-sect{padding:14px 16px;border-top:1px solid var(--line)}
+.ops-grid{gap:12px 24px}
+.ops-lane{padding-block:12px;border-top:1px solid var(--line)}
+@media(min-width:821px){.drawer{width:min(760px,94vw)}}
+@media(max-width:820px){.drawer-head{padding:20px 20px 10px}.drawer-scroll{padding:8px 20px 24px}.drawer-sect{padding:16px 12px!important}summary,.fold-summary{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){.fold-chev svg{transition:none}}

@@ -7,6 +7,7 @@
 import './dashboard.css';
 import '../styles/debox.css';
 import '../styles/board.css';
+import '../styles/compact.css';
 import { initTheme } from '../theme';
 import { initMotion } from '../motion';
 import { initRemote, marcoTz } from '../remote';
