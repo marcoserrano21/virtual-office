@@ -1,0 +1,52 @@
+/* Board redesign Dec 31 2026: Pipeline/Grid/Calendar + Prospects/Projects.
+   Root fix: debox layer forced .fchip transparent !important, killing the
+   selected ink fill while selected text stayed var(--bg) = invisible.
+   Selected = visible fill only, no highlighted borders, same weight/size. */
+.work-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.work-bar-acts{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.seg-kind,.seg-view,.seg{display:inline-flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--surface-2)!important;border:0}
+.seg-kind .fchip,.seg-view .fchip,.seg button{min-height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent!important;color:var(--ink-2);font-weight:600;white-space:nowrap;cursor:pointer}
+.seg-kind .fchip[aria-pressed="true"],.seg-view .fchip[aria-pressed="true"],.seg [aria-pressed="true"],.fchip[aria-pressed="true"]{background:var(--ink)!important;color:var(--bg)!important}
+.seg-kind .fchip[aria-pressed="true"] svg,.seg-view .fchip[aria-pressed="true"] svg{stroke:currentColor;color:inherit}
+.seg-kind .fchip:hover,.seg-view .fchip:hover{background:var(--plain-bg)!important}
+.seg-kind .fchip[aria-pressed="true"]:hover,.seg-view .fchip[aria-pressed="true"]:hover{background:var(--ink)!important}
+.tabs [aria-selected="true"]{background:var(--ink)!important;color:var(--bg)!important}
+/* chevrons: optically centered in disc, disc centered in summary row */
+.fold-summary,summary{display:flex;align-items:center;gap:12px}
+.fold-chev{display:grid!important;place-items:center;width:36px;height:36px;flex:none;margin-left:auto}
+.fold-chev svg{display:block;margin:auto;transform-origin:center}
+details[open]>summary .fold-chev svg{transform:rotate(180deg)}
+.select-chev{top:50%;transform:translateY(-50%)}
+.select-wrap.is-open .select-chev{transform:translateY(-50%) rotate(180deg)}
+/* board: columns by hairline + spacing, cards flat rows */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:24px;overflow-x:auto;scrollbar-width:none;padding-bottom:8px}
+.board::-webkit-scrollbar{display:none}
+.kcol{min-width:0}
+.kcol-head{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 0 8px;border-bottom:1px solid var(--line)}
+.kcard{padding:16px 0;border-top:0!important;border-bottom:1px solid var(--line)}
+.kcard .kname{font-weight:600;line-height:1.35}
+.kmeta{color:var(--muted);line-height:1.5}
+/* prospect modal/drawer: one surface, consistent sections */
+.drawer-panel,dialog{padding:24px}
+.drawer-sect{padding:20px 0!important}
+.drawer-sect:first-of-type{border-top:0!important;padding-top:8px!important}
+.drawer-sect-h{margin:0 0 12px;font-size:var(--t-14);letter-spacing:.02em}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px}
+.facts dt{color:var(--muted);font-size:var(--t-14)}
+.facts dd{margin:4px 0 0;line-height:1.5}
+.drawer-panel .btn,.drawer-panel button{min-height:44px}
+.drawer-panel select,.drawer-panel input{min-height:48px}
+.pnote-sect{padding:16px 0;border-top:1px solid var(--line)}
+.pnote-sect:first-child{border-top:0}
+.history-pager,.grid-pager{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:16px 0}
+@media(max-width:820px){
+ .work-bar{flex-direction:column;align-items:stretch}
+ .work-bar-acts{flex-direction:column;align-items:stretch}
+ .seg-kind{display:grid;grid-template-columns:1fr 1fr}
+ .seg-view{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+ .seg-view .fchip{padding:0 8px;min-width:0}
+ .add-prospect{align-self:flex-end}
+ .board{grid-auto-columns:minmax(78vw,1fr)}
+ .drawer-panel,dialog{padding:20px 16px}
+}
+@media(prefers-reduced-motion:reduce){.fold-chev svg,.select-chev{transition:none}}
