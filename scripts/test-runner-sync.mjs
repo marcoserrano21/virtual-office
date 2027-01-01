@@ -1,0 +1,16 @@
+import assert from 'node:assert'; import fs from 'node:fs';
+const { syncHealth, RECORDS_STALE_MS } = await import('../src/runner-health.ts');
+const now = 1_800_000_000_000;
+assert.equal(syncHealth(now, now - 5*60000, now).state, 'fresh');
+assert.equal(syncHealth(now, now - RECORDS_STALE_MS, now).state, 'fresh');
+const stale = syncHealth(now, now - 16*60000, now - 20*60000);
+assert.equal(stale.state, 'stale'); assert.match(stale.label, /Records stale, 16m old, auto-sync overdue/);
+assert.equal(stale.runnerState, 'stale');
+assert.equal(syncHealth(now, null, null).label, 'Records not synced yet');
+const timer = fs.readFileSync('scripts/activation/virtual-office-runner.timer','utf8');
+assert.match(timer, /\*:00\/10/); assert.match(timer, /Persistent=true/);
+assert.match(fs.readFileSync('scripts/activation/runner.cron.example','utf8'), /\*\/10 \* \* \* \*/);
+const runner = fs.readFileSync('scripts/agent-runner.mjs','utf8');
+assert.match(runner, /--sync/); assert.match(runner, /sync receipt/);
+assert.doesNotMatch(runner, /sendMail|sendMessage|invoices?\/.*POST/i);
+console.log('test-runner-sync: ok');

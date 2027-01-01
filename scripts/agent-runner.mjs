@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 3.1 preview: the overnight agent queue checker/dispatcher stub.
 //
-//   OFFICE_URL=https://... OFFICE_STATUS_TOKEN=... node scripts/agent-runner.mjs [--dry-run] [--claim]
+//   OFFICE_URL=https://... OFFICE_STATUS_TOKEN=... node scripts/agent-runner.mjs [--dry-run] [--claim] [--sync]
 //
 // What it does, honestly: it polls GET /api/research/queue and GET /api/agent/jobs
 // with the shared STATUS_TOKEN and logs the work items that need an agent
@@ -29,14 +29,16 @@ const lockPath=join(tmpdir(),'virtual-office-agent-runner.lock');
 try{const st=statSync(lockPath);if(Date.now()-st.mtimeMs<10*60000){console.log('agent-runner: duplicate run skipped (lock held)');process.exit(0);}unlinkSync(lockPath);}catch{}
 let lockFd;try{lockFd=openSync(lockPath,'wx');}catch{console.log('agent-runner: duplicate run skipped (lock held)');process.exit(0);}
 process.on('exit',()=>{try{closeSync(lockFd);unlinkSync(lockPath);}catch{}});
-const USAGE = 'usage: OFFICE_URL=... OFFICE_STATUS_TOKEN=... node scripts/agent-runner.mjs [--dry-run] [--claim]';
+const USAGE = 'usage: OFFICE_URL=... OFFICE_STATUS_TOKEN=... node scripts/agent-runner.mjs [--dry-run] [--claim] [--sync]';
 
 const args = process.argv.slice(2);
 let dryRun = false;
 let claim = false;
+let sync = false;
 for (const a of args) {
   if (a === '--dry-run') dryRun = true;
   else if (a === '--claim') claim = true;
+  else if (a === '--sync') sync = true;
   else if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
   else { console.error(`unknown flag: ${a}\n${USAGE}`); process.exit(2); }
 }
@@ -77,6 +79,18 @@ async function call(path, method = 'GET', body = null) {
 const list = (v) => (Array.isArray(v) ? v : []);
 
 try {
+  // Jan 1, 2027: --sync posts fresh records first (if-changed; a data drop
+  // still holds for Marco), then heartbeat. Receipt line is JSON, no secrets.
+  // Never sends messages, approves, or invoices.
+  let syncReceipt = null;
+  if (sync && !dryRun) {
+    const { spawnSync } = await import('node:child_process');
+    const r = spawnSync(process.execPath, ['scripts/sync-dashboard.mjs', '--if-changed', '--remote'], { encoding: 'utf8', env: process.env, timeout: 120000 });
+    syncReceipt = { at: new Date().toISOString(), ok: r.status === 0, exit: r.status };
+    console.log(`agent-runner: sync receipt ${JSON.stringify(syncReceipt)}`);
+    if (r.stdout) console.log(r.stdout.trim());
+    if (!syncReceipt.ok) { console.error((r.stderr || '').trim() || 'agent-runner: sync failed'); }
+  } else if (sync && dryRun) console.log('agent-runner: dry run, sync skipped, no writes.');
   const [researchBody, jobsBody, alertsBody] = await Promise.all([
     call('/api/research/queue'),
     call('/api/agent/jobs'),
@@ -104,7 +118,7 @@ try {
         queueDepth: pending.length + researching.length + todoAgentTasks.length,
         researchPending: pending.length,
         agentTasks: todoAgentTasks.length,
-        note: claim ? 'runner check with --claim' : 'runner check, log only',
+        note: sync ? (syncReceipt?.ok ? 'runner auto-sync ok' : 'runner auto-sync FAILED, records may go stale') : claim ? 'runner check with --claim' : 'runner check, log only',
       });
       console.log('agent-runner: heartbeat recorded for the dashboard runner card.');
       if (beat?.runner?.syncRequestedAt) {
