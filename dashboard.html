@@ -176,7 +176,7 @@
         <label class="field"><span>Next step</span><input name="nextStep" type="text" maxlength="160" autocomplete="off" placeholder="Send Discovery intro" /></label>
         <label class="field"><span>Next step due</span><input name="nextStepDue" type="date" /></label>
         <label class="field"><span>Area</span><input name="area" type="text" maxlength="80" autocomplete="off" /></label>
-        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not set</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
         <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="200"></textarea></label>
         <label class="switch"><input type="checkbox" name="test" /> <span>Sample / test prospect (hidden by default, excluded from totals)</span></label>
       </fieldset>
@@ -199,13 +199,13 @@
       <label class="field"><span>Area <span class="hint">optional</span></span><input name="area" type="text" maxlength="80" autocomplete="off" placeholder="Lake Nona, Kissimmee…" /></label>
       <div class="padd-grid">
         <label class="field"><span>Stage</span><select name="status"><optgroup label="To review"><option>New</option><option>In review</option></optgroup><optgroup label="Recommended"><option>Recommended</option></optgroup><optgroup label="Reaching out"><option>Outreach drafted</option><option>Contacted</option><option>Replied</option><option>Proposal</option></optgroup><optgroup label="Closed"><option>Won</option><option>Not a fit</option><option>Dropped</option></optgroup></select></label>
-        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not recorded</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
+        <label class="field"><span>Confidence</span><select name="confidence"><option value="">Not set</option><option>low</option><option>low to medium</option><option>medium</option><option>medium to high</option><option>high</option></select></label>
       </div>
       <label class="field"><span>Website <span class="hint">optional</span></span><input name="website" type="text" inputmode="url" maxlength="200" autocomplete="off" placeholder="example.com" /></label>
       <label class="field"><span>Contact <span class="hint">optional, person or how to reach them</span></span><input name="contact" type="text" maxlength="80" autocomplete="off" placeholder="Alex at the front desk" /></label>
-      <div class="padd-grid">
+      <div class="padd-grid padd-grid--next">
         <label class="field"><span>Next step <span class="hint">optional</span></span><input name="nextStep" type="text" maxlength="160" autocomplete="off" placeholder="Send Discovery intro" /></label>
-        <label class="field"><span>Next step due <span class="hint">optional</span></span><input name="nextStepDue" type="date" /></label>
+        <label class="field"><span>Due <span class="hint">optional</span></span><input name="nextStepDue" type="date" /></label>
       </div>
       <details class="intl-fold"><summary>International / remote</summary><fieldset class="stack bare intl-fields"><legend class="sr-only">International / remote</legend><div class="padd-grid">
 <label class="field"><span>Country</span><input name="country" maxlength="80" placeholder="Germany" /></label>
